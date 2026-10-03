@@ -27,3 +27,15 @@ Byggja fyrstu Manus-stýrðu, sjónrænu frumgerðina af íslenskum AI app- og v
 - Template-sía: Allt, Vefsíður, Innri kerfi, Bókun.
 - Credits card: 72 / 100 inneignir.
 - CTA-tilbúnar prototypestöður fyrir „Byggja“ og „Forskoða“.
+
+## Lóðrétt AI-sneið — lokið
+
+- Server capability er virkjuð í Webdev án gagnagrunns.
+- `server/ai.ts` notar `MANUS_API_URL` og `MANUS_API_KEY` eingöngu server-side.
+- `ai.suggest` tRPC mutation tekur íslenska prompt-hugmynd, kallar Manus LLM og skilar tillögu.
+- UI sýnir loading, villu, timeout og niðurstöðu í sérstöku Smiðsgreind-korti.
+- Raunprófun tókst með bókunarkerfi fyrir íslenska nuddstofu.
+
+## Næsta tæknilega skref
+
+Tengja AI-tillöguna við project-draft og Neon persistence: project, prompt, suggestion og credits ledger. Þar á eftir kemur project workspace þar sem notandi samþykkir tillöguna og heldur áfram í byggingu.
