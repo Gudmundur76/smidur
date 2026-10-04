@@ -1,8 +1,10 @@
 import { COOKIE_NAME } from "@shared/const";
+import { TRPCError } from "@trpc/server";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router } from "./_core/trpc";
 import { generateBuildSuggestion } from "./ai";
+import { createProjectDraft } from "./db";
 import { z } from "zod";
 
 export const appRouter = router({
@@ -25,6 +27,32 @@ export const appRouter = router({
         prompt: z.string().trim().min(10).max(2000),
       }))
       .mutation(({ input }) => generateBuildSuggestion(input.prompt)),
+  }),
+
+  projects: router({
+    createDraft: publicProcedure
+      .input(z.object({
+        prompt: z.string().trim().min(10).max(2000),
+        suggestion: z.string().trim().min(1).max(12000),
+        name: z.string().trim().min(1).max(160).default("Nýtt verkefni"),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await createProjectDraft({
+            ownerOpenId: ctx.user?.openId ?? "preview-anonymous",
+            name: input.name,
+            prompt: input.prompt,
+            suggestion: input.suggestion,
+          });
+        } catch (error) {
+          console.error("[Projects] Failed to create draft:", error);
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "Ekki tókst að vista verkefnið. Prófaðu aftur.",
+            cause: error,
+          });
+        }
+      }),
   }),
 
   // TODO: add feature routers here, e.g.

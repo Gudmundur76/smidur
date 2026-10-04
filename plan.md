@@ -39,3 +39,9 @@ Byggja fyrstu Manus-stýrðu, sjónrænu frumgerðina af íslenskum AI app- og v
 ## Næsta tæknilega skref
 
 Tengja AI-tillöguna við project-draft og Neon persistence: project, prompt, suggestion og credits ledger. Þar á eftir kemur project workspace þar sem notandi samþykkir tillöguna og heldur áfram í byggingu.
+
+## Neon persistence — implementation lokið, runtime pending
+
+Schema og query layer eru nú PostgreSQL-native: `projects` geymir prompt og Smiðsgreindartillögu og `credits_ledger` skráir 6 credit notkun við save. `Nota þessa tillögu` kallar `projects.createDraft` og notar `preview-anonymous` þar til auth ownership er virkjað.
+
+Drizzle baseline migration er komin í `drizzle/0000_neon_baseline.sql`. Hún hefur ekki verið keyrð gegn Neon enn vegna þess að secure `DATABASE_URL` var ekki gilt og Webdev addon workspace recovery leyfði ekki nýtt input-card í þessari lotu. Næsta rekstrarskref er `pnpm db:migrate`, síðan raunprófun á save-flæðinu í preview.
