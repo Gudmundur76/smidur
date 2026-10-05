@@ -20,3 +20,16 @@
 - [x] Workspace sýnir Activity panel og admin-only Aðgangsstýring-panel með role toggle.
 - [x] Browser-próf staðfesti `Verkefni stofnað` activity entry á project 1 eftir backfill.
 - [ ] Næsti áfangi: project collaborators/memberships með role `owner`, `editor`, `viewer` og invite flow.
+
+## Phase 6 — Project collaborators og invite flow
+
+- [x] `project_memberships` með unique project/user constraint, owner/editor/viewer role og project/user indexes.
+- [x] `project_invites` með hashed one-time token, pending/accepted/revoked status, 7 daga expiry og project/email indexes.
+- [x] Migration `0006_project_memberships.sql` backfill-ar owner membership fyrir eldri projects.
+- [x] Owner getur búið til invite fyrir editor eða viewer; raw token er aðeins skilað einu sinni og aðeins hash er vistað.
+- [x] Innskráður notandi getur samþykkt token aðeins ef email passar við invite email; núverandi hærra role er aldrei lækkað.
+- [x] Owner getur séð members, breytt editor/viewer role og fjarlægt non-owner members; owner er óbreytanlegur.
+- [x] Workspace sýnir Collaborators panel, invite form, pending invites og token acceptance form.
+- [x] Project list, Workspace, Activity, versions og entity CRUD nota project membership access; entity writes krefjast editor eða owner.
+- [x] Typecheck, 13 tests, production build, health/routes og authenticated browser-próf á owner membership/collaborators UI standast.
+- [ ] Næsti áfangi: invite revoke/resend og full email delivery integration.

@@ -4,7 +4,7 @@ import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { enforceAiRateLimit, generateBuildSuggestion, verifySuggestionToken } from "./ai";
-import { BUILD_COST, InsufficientCreditsError, bulkDeleteEntityRecords, createEntityRecord, createProjectDraft, createProjectVersion, deleteEntityRecord, ensureProjectVersion, getCreditBalance, getProjectById, listAuditEvents, listEntityRecords, listProjectVersions, listProjects, listUsers, rollbackProjectVersion, setUserRole, updateEntityRecord } from "./db";
+import { BUILD_COST, InsufficientCreditsError, acceptProjectInvite, bulkDeleteEntityRecords, createEntityRecord, createProjectDraft, createProjectInvite, createProjectVersion, deleteEntityRecord, ensureProjectVersion, getCreditBalance, getProjectById, listAuditEvents, listEntityRecords, listProjectInvites, listProjectMembers, listProjectVersions, listProjects, listUsers, removeProjectMember, rollbackProjectVersion, setUserRole, updateEntityRecord, updateProjectMemberRole } from "./db";
 import { z } from "zod";
 
 const promptInput = z.string().trim().min(10, "Lýstu hugmyndinni aðeins nánar.").max(2000, "Lýsingin má vera að hámarki 2.000 stafir.");
@@ -38,6 +38,33 @@ export const appRouter = router({
     recent: protectedProcedure.input(z.object({ projectId: z.coerce.number().int().positive(), limit: z.coerce.number().int().min(1).max(100).default(30) })).query(async ({ ctx, input }) => {
       try { return await listAuditEvents(ctx.user.openId, input.projectId, input.limit); }
       catch (error) { throw new TRPCError({ code: "NOT_FOUND", message: "Ekki tókst að sækja activity log.", cause: error }); }
+    }),
+  }),
+
+  collaborators: router({
+    members: protectedProcedure.input(z.object({ projectId: z.coerce.number().int().positive() })).query(async ({ ctx, input }) => {
+      try { return await listProjectMembers(ctx.user.openId, input.projectId); }
+      catch (error) { throw new TRPCError({ code: "FORBIDDEN", message: "Þú hefur ekki aðgang að þessu verkefni.", cause: error }); }
+    }),
+    invites: protectedProcedure.input(z.object({ projectId: z.coerce.number().int().positive() })).query(async ({ ctx, input }) => {
+      try { return await listProjectInvites(ctx.user.openId, input.projectId); }
+      catch (error) { throw new TRPCError({ code: "FORBIDDEN", message: "Aðeins owner getur séð boð í verkefnið.", cause: error }); }
+    }),
+    createInvite: protectedProcedure.input(z.object({ projectId: z.coerce.number().int().positive(), email: z.string().trim().email().max(320), role: z.enum(["editor", "viewer"]) })).mutation(async ({ ctx, input }) => {
+      try { return await createProjectInvite({ actorOpenId: ctx.user.openId, ...input }); }
+      catch (error) { throw new TRPCError({ code: "BAD_REQUEST", message: error instanceof Error ? error.message : "Ekki tókst að búa til boð.", cause: error }); }
+    }),
+    acceptInvite: protectedProcedure.input(z.object({ token: z.string().trim().min(32).max(128) })).mutation(async ({ ctx, input }) => {
+      try { return await acceptProjectInvite({ actorOpenId: ctx.user.openId, actorEmail: ctx.user.email, ...input }); }
+      catch (error) { throw new TRPCError({ code: "BAD_REQUEST", message: error instanceof Error ? error.message : "Ekki tókst að samþykkja boðið.", cause: error }); }
+    }),
+    updateRole: protectedProcedure.input(z.object({ projectId: z.coerce.number().int().positive(), memberOpenId: z.string().min(1).max(64), role: z.enum(["editor", "viewer"]) })).mutation(async ({ ctx, input }) => {
+      try { return await updateProjectMemberRole({ actorOpenId: ctx.user.openId, ...input }); }
+      catch (error) { throw new TRPCError({ code: "FORBIDDEN", message: error instanceof Error ? error.message : "Ekki tókst að uppfæra hlutverk.", cause: error }); }
+    }),
+    remove: protectedProcedure.input(z.object({ projectId: z.coerce.number().int().positive(), memberOpenId: z.string().min(1).max(64) })).mutation(async ({ ctx, input }) => {
+      try { return await removeProjectMember({ actorOpenId: ctx.user.openId, ...input }); }
+      catch (error) { throw new TRPCError({ code: "FORBIDDEN", message: error instanceof Error ? error.message : "Ekki tókst að fjarlægja collaborator.", cause: error }); }
     }),
   }),
 

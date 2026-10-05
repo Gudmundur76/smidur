@@ -2,6 +2,8 @@ import { index, integer, jsonb, pgEnum, pgTable, serial, text, timestamp, unique
 
 export const userRoleEnum = pgEnum("user_role", ["user", "admin"]);
 export const projectStatusEnum = pgEnum("project_status", ["draft", "ready"]);
+export const projectMemberRoleEnum = pgEnum("project_member_role", ["owner", "editor", "viewer"]);
+export const projectInviteStatusEnum = pgEnum("project_invite_status", ["pending", "accepted", "revoked"]);
 
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
@@ -29,6 +31,35 @@ export const projects = pgTable("projects", {
 }, table => ({
   idempotencyKeyUnique: uniqueIndex("projects_idempotency_key_unique").on(table.idempotencyKey),
   ownerIndex: index("projects_owner_idx").on(table.ownerOpenId),
+}));
+
+export const projectMemberships = pgTable("project_memberships", {
+  id: serial("id").primaryKey(),
+  projectId: integer("projectId").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  userOpenId: varchar("userOpenId", { length: 64 }).notNull().references(() => users.openId, { onDelete: "cascade" }),
+  role: projectMemberRoleEnum("role").notNull().default("viewer"),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull(),
+}, table => ({
+  projectUserUnique: uniqueIndex("project_memberships_project_user_unique").on(table.projectId, table.userOpenId),
+  projectIndex: index("project_memberships_project_idx").on(table.projectId),
+  userIndex: index("project_memberships_user_idx").on(table.userOpenId),
+}));
+
+export const projectInvites = pgTable("project_invites", {
+  id: serial("id").primaryKey(),
+  projectId: integer("projectId").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  email: varchar("email", { length: 320 }).notNull(),
+  role: projectMemberRoleEnum("role").notNull().default("viewer"),
+  tokenHash: varchar("tokenHash", { length: 64 }).notNull().unique(),
+  invitedByOpenId: varchar("invitedByOpenId", { length: 64 }).notNull().references(() => users.openId, { onDelete: "cascade" }),
+  status: projectInviteStatusEnum("status").notNull().default("pending"),
+  expiresAt: timestamp("expiresAt", { withTimezone: true }).notNull(),
+  acceptedAt: timestamp("acceptedAt", { withTimezone: true }),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+}, table => ({
+  projectStatusIndex: index("project_invites_project_status_idx").on(table.projectId, table.status),
+  emailIndex: index("project_invites_email_idx").on(table.email),
 }));
 
 export const projectVersions = pgTable("project_versions", {
@@ -91,6 +122,8 @@ export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type Project = typeof projects.$inferSelect;
 export type InsertProject = typeof projects.$inferInsert;
+export type ProjectMembership = typeof projectMemberships.$inferSelect;
+export type ProjectInvite = typeof projectInvites.$inferSelect;
 export type ProjectVersion = typeof projectVersions.$inferSelect;
 export type ProjectEntityRecord = typeof projectEntityRecords.$inferSelect;
 export type AuditEvent = typeof auditEvents.$inferSelect;

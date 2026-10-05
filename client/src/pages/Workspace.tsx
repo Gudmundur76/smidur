@@ -11,6 +11,7 @@ import {
   MessageCircle,
   ShieldCheck,
   Sparkles,
+  UserPlus,
   WandSparkles,
   X,
   Zap,
@@ -34,17 +35,28 @@ export default function Workspace() {
   const auth = useAuth({ redirectOnUnauthenticated: true });
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notice, setNotice] = useState("");
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteRole, setInviteRole] = useState<"editor" | "viewer">("viewer");
+  const [inviteToken, setInviteToken] = useState("");
+  const [acceptToken, setAcceptToken] = useState("");
   const projectId = Number(id);
   const projectQuery = trpc.projects.byId.useQuery(
     { id: projectId },
     { enabled: Number.isInteger(projectId) && projectId > 0, retry: false },
   );
+  const project = projectQuery.data;
+  const isOwner = project?.ownerOpenId === auth.user?.openId;
   const credits = trpc.credits.balance.useQuery(undefined, { retry: false });
   const activity = trpc.audit.recent.useQuery({ projectId, limit: 8 }, { enabled: Number.isInteger(projectId) && projectId > 0, retry: false });
+  const members = trpc.collaborators.members.useQuery({ projectId }, { enabled: Number.isInteger(projectId) && projectId > 0, retry: false });
+  const invites = trpc.collaborators.invites.useQuery({ projectId }, { enabled: isOwner, retry: false });
   const adminUsers = trpc.admin.users.useQuery(undefined, { enabled: auth.user?.role === "admin", retry: false });
   const setRole = trpc.admin.setRole.useMutation({ onSuccess: () => void adminUsers.refetch() });
+  const createInvite = trpc.collaborators.createInvite.useMutation({ onSuccess: result => { setInviteToken(result.token); setInviteEmail(""); void invites.refetch(); void activity.refetch(); } });
+  const acceptInvite = trpc.collaborators.acceptInvite.useMutation({ onSuccess: result => { setAcceptToken(""); setNotice("Boðið samþykkt — þú ert nú collaborator."); void members.refetch(); void activity.refetch(); setLocation(`/projects/${result.projectId}`); } });
+  const updateMemberRole = trpc.collaborators.updateRole.useMutation({ onSuccess: () => { void members.refetch(); void activity.refetch(); } });
+  const removeMember = trpc.collaborators.remove.useMutation({ onSuccess: () => { void members.refetch(); void activity.refetch(); } });
 
-  const project = projectQuery.data;
   const projectDate = useMemo(() => formatDate(project?.createdAt ?? null), [project?.createdAt]);
 
   if (auth.loading || projectQuery.isLoading) {
@@ -123,6 +135,18 @@ export default function Workspace() {
             {activity.isError && <p className="workspace-muted">Activity log er ekki aðgengilegt eins og er.</p>}
             {!activity.isLoading && !activity.isError && activity.data?.length === 0 && <p className="workspace-muted">Engin activity enn.</p>}
             <div className="activity-list">{activity.data?.map(event => <div className="activity-item" key={event.id}><span className="activity-dot" /><div><strong>{eventLabel(event.eventType)}</strong><small>{formatDateTime(event.createdAt)}</small></div></div>)}</div>
+          </article>
+          <article className="workspace-card collaborators-card">
+            <div className="workspace-card-heading"><span className="card-icon lime"><UserPlus size={16} /></span><div><span className="eyebrow">Team</span><h2>Collaborators</h2></div></div>
+            <p className="workspace-muted">Owner, editor og viewer halda aðgangi að sama verkefni án þess að deila lykli.</p>
+            <div className="member-list">
+              {members.isLoading && <p className="workspace-muted">Sæki collaborators…</p>}
+              {members.data?.map(member => <div className="member-row" key={member.userOpenId}><div><strong>{member.name || member.email || member.userOpenId}</strong><small>{member.email || member.role}</small></div><div className="member-actions"><span className={`member-role ${member.role}`}>{member.role}</span>{isOwner && member.role !== "owner" && <><select value={member.role} onChange={event => updateMemberRole.mutate({ projectId, memberOpenId: member.userOpenId, role: event.target.value as "editor" | "viewer" })} disabled={updateMemberRole.isPending}><option value="viewer">viewer</option><option value="editor">editor</option></select><button className="icon-button" aria-label="Fjarlægja collaborator" onClick={() => removeMember.mutate({ projectId, memberOpenId: member.userOpenId })} disabled={removeMember.isPending}><X size={14} /></button></>}</div></div>)}
+            </div>
+            {isOwner && <form className="invite-form" onSubmit={event => { event.preventDefault(); if (inviteEmail.trim()) createInvite.mutate({ projectId, email: inviteEmail, role: inviteRole }); }}><div className="invite-fields"><input aria-label="Netfang collaborators" type="email" placeholder="netfang@fyrirtaeki.is" value={inviteEmail} onChange={event => setInviteEmail(event.target.value)} required /><select aria-label="Hlutverk collaborators" value={inviteRole} onChange={event => setInviteRole(event.target.value as "editor" | "viewer")}><option value="viewer">viewer</option><option value="editor">editor</option></select><button className="build-btn" type="submit" disabled={createInvite.isPending}><UserPlus size={14} /> Bjóða</button></div>{createInvite.error && <small className="form-error">{createInvite.error.message}</small>}</form>}
+            {inviteToken && <div className="invite-token"><strong>Boð tilbúið</strong><span>Límdu þennan token í invite-link eða sendu honum öruggt:</span><code>{inviteToken}</code><button className="text-button" onClick={() => void navigator.clipboard?.writeText(inviteToken)}>Afrita token</button></div>}
+            {isOwner && invites.data && invites.data.length > 0 && <div className="pending-invites"><span className="eyebrow">Boð í bið</span>{invites.data.map(invite => <div key={invite.id}><span>{invite.email}</span><small>{invite.role}</small></div>)}</div>}
+            <form className="accept-invite-form" onSubmit={event => { event.preventDefault(); if (acceptToken.trim()) acceptInvite.mutate({ token: acceptToken.trim() }); }}><span className="eyebrow">Ertu með invite token?</span><div className="invite-fields"><input aria-label="Invite token" placeholder="Límdu token hér" value={acceptToken} onChange={event => setAcceptToken(event.target.value)} /><button className="text-button" type="submit" disabled={acceptInvite.isPending}>Samþykkja boð</button></div>{acceptInvite.error && <small className="form-error">{acceptInvite.error.message}</small>}</form>
           </article>
           {auth.user.role === "admin" && <article className="workspace-card roles-card"><div className="workspace-card-heading"><span className="card-icon"><ShieldCheck size={16} /></span><div><span className="eyebrow">Admin</span><h2>Aðgangsstýring</h2></div></div><p className="workspace-muted">Stjórnaðu hlutverki notenda án þess að breyta þínu eigin hlutverki.</p><div className="role-list">{adminUsers.data?.map(user => <div className="role-row" key={user.openId}><div><strong>{user.name || user.email || user.openId}</strong><small>{user.role === "admin" ? "Stjórnandi" : "Notandi"}</small></div>{user.openId === auth.user?.openId ? <span className="role-self">Þú</span> : <button className="role-toggle" onClick={() => setRole.mutate({ targetOpenId: user.openId, role: user.role === "admin" ? "user" : "admin" })} disabled={setRole.isPending}>{user.role === "admin" ? "Gera notanda" : "Gera stjórnanda"}</button>}</div>)}</div></article>}
         </section>

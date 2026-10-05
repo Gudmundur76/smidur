@@ -301,3 +301,25 @@ a { color:inherit; text-decoration:none; }
 .role-toggle:disabled { opacity:.5; cursor:wait; }
 .role-self { background:#f5f6f1; border-color:#e5e7df; color:#929b8e; }
 @media (max-width:760px) { .workspace-ops-grid { grid-template-columns:1fr; } }
+
+.collaborators-card { min-width:0; }
+.member-list { display:flex; flex-direction:column; margin-top:15px; }
+.member-row { display:flex; align-items:center; justify-content:space-between; gap:12px; border-top:1px solid #e7e8e1; padding:11px 0; }
+.member-row > div:first-child { display:flex; flex-direction:column; gap:3px; min-width:0; }
+.member-row strong { color:#53604e; font-size:11px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.member-row small { color:#9ba397; font-size:9px; }
+.member-actions { display:flex; align-items:center; gap:7px; flex:none; }
+.member-actions select,.invite-fields select { border:1px solid #dfe5d7; border-radius:5px; padding:7px 8px; background:#fbfcf8; color:#64705f; font:600 10px var(--sans); }
+.member-role { border-radius:99px; padding:4px 7px; background:#f1f5e9; color:#6c8b43; font:700 9px var(--sans); text-transform:uppercase; letter-spacing:.08em; }
+.member-role.owner { background:#e8f2ca; color:#587830; }
+.invite-form,.accept-invite-form,.pending-invites { margin-top:16px; border-top:1px solid #e7e8e1; padding-top:14px; }
+.invite-fields { display:flex; align-items:center; gap:7px; margin-top:8px; }
+.invite-fields input { flex:1; min-width:0; border:1px solid #dfe5d7; border-radius:5px; padding:9px 10px; background:#fbfcf8; color:#53604e; font:500 11px var(--sans); outline:none; }
+.invite-fields input:focus { border-color:#a7cc67; box-shadow:0 0 0 3px #edf5df; }
+.form-error { display:block; color:#aa6045; font-size:10px; margin-top:7px; }
+.invite-token { display:flex; flex-direction:column; gap:5px; margin-top:14px; padding:11px; border:1px dashed #bdd98c; border-radius:6px; background:#f7faef; color:#6e7b67; font-size:10px; }
+.invite-token strong { color:#587830; font-size:11px; }
+.invite-token code { overflow-wrap:anywhere; color:#53604e; font:600 10px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.pending-invites > div { display:flex; justify-content:space-between; gap:8px; border-top:1px solid #eef0ea; padding:8px 0 0; margin-top:8px; color:#53604e; font-size:10px; }
+.pending-invites small { color:#9ba397; }
+@media (max-width:760px) { .member-row { align-items:flex-start; flex-direction:column; }.member-actions { width:100%; justify-content:flex-end; }.invite-fields { flex-wrap:wrap; }.invite-fields input { flex-basis:100%; } }
