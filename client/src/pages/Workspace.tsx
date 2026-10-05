@@ -9,6 +9,7 @@ import {
   LogOut,
   Menu,
   MessageCircle,
+  ShieldCheck,
   Sparkles,
   WandSparkles,
   X,
@@ -39,6 +40,9 @@ export default function Workspace() {
     { enabled: Number.isInteger(projectId) && projectId > 0, retry: false },
   );
   const credits = trpc.credits.balance.useQuery(undefined, { retry: false });
+  const activity = trpc.audit.recent.useQuery({ projectId, limit: 8 }, { enabled: Number.isInteger(projectId) && projectId > 0, retry: false });
+  const adminUsers = trpc.admin.users.useQuery(undefined, { enabled: auth.user?.role === "admin", retry: false });
+  const setRole = trpc.admin.setRole.useMutation({ onSuccess: () => void adminUsers.refetch() });
 
   const project = projectQuery.data;
   const projectDate = useMemo(() => formatDate(project?.createdAt ?? null), [project?.createdAt]);
@@ -112,9 +116,28 @@ export default function Workspace() {
             <ol className="build-steps"><li className="complete"><span>1</span><div><strong>Hugmynd vistuð</strong><small>Prompt og tillaga eru örugglega geymd.</small></div><Check size={15} /></li><li className="complete"><span>2</span><div><strong>Preview tilbúið</strong><small>Fyrsta gagnvirka útgáfan er komin upp.</small></div><Check size={15} /></li><li><span>3</span><div><strong>Fínstilla með prompti</strong><small>Segðu Amplify hvað á að breytast næst.</small></div></li></ol>
           </article>
         </section>
+        <section className="workspace-ops-grid">
+          <article className="workspace-card activity-card">
+            <div className="workspace-card-heading"><span className="card-icon lime"><Clock3 size={16} /></span><div><span className="eyebrow">Audit trail</span><h2>Activity</h2></div></div>
+            {activity.isLoading && <p className="workspace-muted">Sæki activity…</p>}
+            {activity.isError && <p className="workspace-muted">Activity log er ekki aðgengilegt eins og er.</p>}
+            {!activity.isLoading && !activity.isError && activity.data?.length === 0 && <p className="workspace-muted">Engin activity enn.</p>}
+            <div className="activity-list">{activity.data?.map(event => <div className="activity-item" key={event.id}><span className="activity-dot" /><div><strong>{eventLabel(event.eventType)}</strong><small>{formatDateTime(event.createdAt)}</small></div></div>)}</div>
+          </article>
+          {auth.user.role === "admin" && <article className="workspace-card roles-card"><div className="workspace-card-heading"><span className="card-icon"><ShieldCheck size={16} /></span><div><span className="eyebrow">Admin</span><h2>Aðgangsstýring</h2></div></div><p className="workspace-muted">Stjórnaðu hlutverki notenda án þess að breyta þínu eigin hlutverki.</p><div className="role-list">{adminUsers.data?.map(user => <div className="role-row" key={user.openId}><div><strong>{user.name || user.email || user.openId}</strong><small>{user.role === "admin" ? "Stjórnandi" : "Notandi"}</small></div>{user.openId === auth.user?.openId ? <span className="role-self">Þú</span> : <button className="role-toggle" onClick={() => setRole.mutate({ targetOpenId: user.openId, role: user.role === "admin" ? "user" : "admin" })} disabled={setRole.isPending}>{user.role === "admin" ? "Gera notanda" : "Gera stjórnanda"}</button>}</div>)}</div></article>}
+        </section>
         {notice && <div className="workspace-notice"><Sparkles size={14} />{notice}</div>}
         <footer className="footer"><span>AMPLIFY / WORKSPACE</span><span>Byggt fyrir íslenskar hugmyndir</span><span><MessageCircle size={14} /> Fáðu aðstoð</span></footer>
       </main>
     </div>
   );
+}
+
+function formatDateTime(value: Date | string) {
+  return new Intl.DateTimeFormat("is-IS", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+}
+
+function eventLabel(eventType: string) {
+  const labels: Record<string, string> = { "project.created": "Verkefni stofnað", "project.version_created": "Ný útgáfa búin til", "project.rollback": "Útgáfa endurheimt", "entity.created": "Færsla stofnuð", "entity.updated": "Færsla uppfærð", "entity.deleted": "Færslu eytt", "entity.bulk_deleted": "Færslum eytt í hópi", "user.role_changed": "Hlutverk notanda uppfært" };
+  return labels[eventType] ?? "Activity skráð";
 }

@@ -60,6 +60,21 @@ export const projectEntityRecords = pgTable("project_entity_records", {
   ownerIndex: index("project_entity_records_owner_idx").on(table.ownerOpenId),
 }));
 
+export const auditEvents = pgTable("audit_events", {
+  id: serial("id").primaryKey(),
+  projectId: integer("projectId").references(() => projects.id, { onDelete: "cascade" }),
+  actorOpenId: varchar("actorOpenId", { length: 64 }).notNull().references(() => users.openId, { onDelete: "cascade" }),
+  eventType: varchar("eventType", { length: 64 }).notNull(),
+  entityType: varchar("entityType", { length: 64 }),
+  entityId: varchar("entityId", { length: 128 }),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>().default({}).notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+}, table => ({
+  projectCreatedIndex: index("audit_events_project_created_idx").on(table.projectId, table.createdAt),
+  actorCreatedIndex: index("audit_events_actor_created_idx").on(table.actorOpenId, table.createdAt),
+  typeIndex: index("audit_events_type_idx").on(table.eventType),
+}));
+
 export const creditsLedger = pgTable("credits_ledger", {
   id: serial("id").primaryKey(),
   ownerOpenId: varchar("ownerOpenId", { length: 64 }).notNull().references(() => users.openId, { onDelete: "cascade" }),
@@ -78,4 +93,5 @@ export type Project = typeof projects.$inferSelect;
 export type InsertProject = typeof projects.$inferInsert;
 export type ProjectVersion = typeof projectVersions.$inferSelect;
 export type ProjectEntityRecord = typeof projectEntityRecords.$inferSelect;
+export type AuditEvent = typeof auditEvents.$inferSelect;
 export type CreditLedgerEntry = typeof creditsLedger.$inferSelect;

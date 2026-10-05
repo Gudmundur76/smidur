@@ -286,3 +286,18 @@ a { color:inherit; text-decoration:none; }
 .dynamic-pagination button { display:inline-flex; align-items:center; gap:4px; border:1px solid #dfe5d7; border-radius:5px; padding:7px 9px; background:#fbfcf8; color:#64705f; font:600 10px var(--sans); cursor:pointer; }
 .dynamic-pagination button:disabled { opacity:.4; cursor:not-allowed; }
 @media (max-width:760px) { .dynamic-table-toolbar { padding:0 16px 14px; }.dynamic-pagination { padding-left:16px; padding-right:16px; } }
+
+.workspace-ops-grid { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(320px,.9fr); gap:18px; margin-top:18px; }
+.workspace-muted { color:#889183; font-size:11px; line-height:1.6; }
+.activity-list,.role-list { display:flex; flex-direction:column; gap:0; margin-top:16px; }
+.activity-item,.role-row { display:flex; align-items:center; gap:10px; padding:11px 0; border-top:1px solid #e7e8e1; }
+.activity-item > div { display:flex; flex-direction:column; gap:3px; }
+.activity-item strong,.role-row strong { color:#53604e; font-size:11px; font-weight:600; }
+.activity-item small,.role-row small { color:#9ba397; font-size:9px; }
+.activity-dot { width:7px; height:7px; flex:none; border-radius:50%; background:#a7cc67; box-shadow:0 0 0 4px #edf5df; }
+.role-row { justify-content:space-between; }
+.role-row > div { display:flex; flex-direction:column; gap:3px; min-width:0; }
+.role-toggle,.role-self { flex:none; border:1px solid #dce6cc; border-radius:5px; padding:7px 9px; background:#f4f8eb; color:#607c3b; font:600 9px var(--sans); cursor:pointer; }
+.role-toggle:disabled { opacity:.5; cursor:wait; }
+.role-self { background:#f5f6f1; border-color:#e5e7df; color:#929b8e; }
+@media (max-width:760px) { .workspace-ops-grid { grid-template-columns:1fr; } }

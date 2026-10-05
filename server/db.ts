@@ -1,13 +1,14 @@
 import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { creditsLedger, InsertUser, projectEntityRecords, projectVersions, projects, users } from "../drizzle/schema";
+import { auditEvents, creditsLedger, InsertUser, projectEntityRecords, projectVersions, projects, users } from "../drizzle/schema";
 import { appSpecSchema, createGeneratedAppSpec, validateEntityRecord } from "../shared/appSpec";
 import { ENV } from "./_core/env";
 
 export const BUILD_COST = 6;
 export const STARTING_CREDITS = 72;
 export type GeneratedAppType = "booking" | "generic";
+export type AuditEventType = "project.created" | "project.version_created" | "project.rollback" | "entity.created" | "entity.updated" | "entity.deleted" | "entity.bulk_deleted" | "user.role_changed";
 
 export function inferGeneratedAppType(prompt: string, suggestion: string | null = null): GeneratedAppType {
   return /bókun|boka|jóg|yoga|tíma|stúdíó|studio|booking/i.test(`${prompt} ${suggestion ?? ""}`) ? "booking" : "generic";
@@ -39,6 +40,12 @@ export async function getDb() {
   return _db;
 }
 
+type DbWriteSource = Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "insert">;
+
+function writeAuditEvent(source: DbWriteSource, input: { projectId?: number; actorOpenId: string; eventType: AuditEventType; entityType?: string; entityId?: string; metadata?: Record<string, unknown> }) {
+  return source.insert(auditEvents).values({ ...input, metadata: input.metadata ?? {} });
+}
+
 export async function upsertUser(user: InsertUser): Promise<void> {
   if (!user.openId) throw new Error("User openId is required for upsert");
   const db = await getDb();
@@ -64,6 +71,36 @@ export async function getUserByOpenId(openId: string) {
   if (!db) return undefined;
   const result = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
   return result.length > 0 ? result[0] : undefined;
+}
+
+export async function listAuditEvents(ownerOpenId: string, projectId: number, limit = 30) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db.transaction(async tx => {
+    const [project] = await tx.select({ id: projects.id, name: projects.name }).from(projects).where(and(eq(projects.id, projectId), eq(projects.ownerOpenId, ownerOpenId))).limit(1);
+    if (!project) throw new Error("Project not found");
+    const existing = await tx.select({ id: auditEvents.id }).from(auditEvents).where(eq(auditEvents.projectId, projectId)).limit(1);
+    if (existing.length === 0) await writeAuditEvent(tx, { projectId, actorOpenId: ownerOpenId, eventType: "project.created", entityType: "project", entityId: String(projectId), metadata: { name: project.name, legacyBackfill: true } });
+    return tx.select().from(auditEvents).where(eq(auditEvents.projectId, projectId)).orderBy(desc(auditEvents.createdAt), desc(auditEvents.id)).limit(limit);
+  });
+}
+
+export async function listUsers() {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db.select({ openId: users.openId, name: users.name, email: users.email, role: users.role, createdAt: users.createdAt }).from(users).orderBy(desc(users.createdAt));
+}
+
+export async function setUserRole(input: { actorOpenId: string; targetOpenId: string; role: "user" | "admin" }) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  if (input.actorOpenId === input.targetOpenId) throw new Error("Þú getur ekki breytt þínu eigin hlutverki.");
+  return db.transaction(async tx => {
+    const [updated] = await tx.update(users).set({ role: input.role, updatedAt: new Date() }).where(eq(users.openId, input.targetOpenId)).returning({ openId: users.openId, name: users.name, email: users.email, role: users.role });
+    if (!updated) throw new Error("Notandi fannst ekki.");
+    await writeAuditEvent(tx, { actorOpenId: input.actorOpenId, eventType: "user.role_changed", entityType: "user", entityId: input.targetOpenId, metadata: { role: input.role } });
+    return updated;
+  });
 }
 
 export async function getCreditBalance(ownerOpenId: string) {
@@ -129,6 +166,7 @@ export async function rollbackProjectVersion(ownerOpenId: string, projectId: num
       updatedAt: new Date(),
     }).where(and(eq(projects.id, projectId), eq(projects.ownerOpenId, ownerOpenId))).returning();
     if (!project) throw new Error("Project not found");
+    await writeAuditEvent(tx, { projectId, actorOpenId: ownerOpenId, eventType: "project.rollback", entityType: "project_version", entityId: String(version.id), metadata: { version: version.version } });
     return version;
   });
 }
@@ -150,6 +188,7 @@ export async function createProjectDraft(input: { ownerOpenId: string; idempoten
     await tx.insert(creditsLedger).values({ ownerOpenId: input.ownerOpenId, projectId: inserted[0].id, amount: -BUILD_COST, reason: "AI project build" });
     const appType = inferGeneratedAppType(input.prompt, input.suggestion);
     await tx.insert(projectVersions).values({ projectId: inserted[0].id, ownerOpenId: input.ownerOpenId, version: 1, prompt: input.prompt, suggestion: input.suggestion, appType, spec: buildGeneratedSpec(appType, input.name) });
+    await writeAuditEvent(tx, { projectId: inserted[0].id, actorOpenId: input.ownerOpenId, eventType: "project.created", entityType: "project", entityId: String(inserted[0].id), metadata: { name: input.name, appType } });
     return inserted[0];
   });
 }
@@ -168,6 +207,7 @@ export async function createProjectVersion(input: { ownerOpenId: string; project
     const [version] = await tx.insert(projectVersions).values({ projectId: input.projectId, ownerOpenId: input.ownerOpenId, version: versionNumber, prompt: input.prompt, suggestion: input.suggestion, appType, spec: buildGeneratedSpec(appType, project.name) }).returning();
     await tx.update(projects).set({ currentVersion: versionNumber, prompt: input.prompt, suggestion: input.suggestion, updatedAt: new Date() }).where(eq(projects.id, input.projectId));
     await tx.insert(creditsLedger).values({ ownerOpenId: input.ownerOpenId, projectId: input.projectId, amount: -BUILD_COST, reason: `Generated preview v${versionNumber}` });
+    await writeAuditEvent(tx, { projectId: input.projectId, actorOpenId: input.ownerOpenId, eventType: "project.version_created", entityType: "project_version", entityId: String(version.id), metadata: { version: versionNumber, appType } });
     return version;
   });
 }
@@ -208,6 +248,7 @@ export async function createEntityRecord(input: { ownerOpenId: string; projectId
     const { spec } = await getCurrentProjectSpec(tx, input.ownerOpenId, input.projectId);
     const data = validateEntityRecord(spec, input.entityId, input.data);
     const [record] = await tx.insert(projectEntityRecords).values({ projectId: input.projectId, ownerOpenId: input.ownerOpenId, entityId: input.entityId, data }).returning();
+    await writeAuditEvent(tx, { projectId: input.projectId, actorOpenId: input.ownerOpenId, eventType: "entity.created", entityType: input.entityId, entityId: String(record.id) });
     return record;
   });
 }
@@ -220,6 +261,7 @@ export async function updateEntityRecord(input: { ownerOpenId: string; projectId
     const data = validateEntityRecord(spec, input.entityId, input.data);
     const [record] = await tx.update(projectEntityRecords).set({ data, updatedAt: new Date() }).where(and(eq(projectEntityRecords.id, input.recordId), eq(projectEntityRecords.ownerOpenId, input.ownerOpenId), eq(projectEntityRecords.projectId, input.projectId), eq(projectEntityRecords.entityId, input.entityId))).returning();
     if (!record) throw new Error("Record not found");
+    await writeAuditEvent(tx, { projectId: input.projectId, actorOpenId: input.ownerOpenId, eventType: "entity.updated", entityType: input.entityId, entityId: String(record.id) });
     return record;
   });
 }
@@ -227,9 +269,12 @@ export async function updateEntityRecord(input: { ownerOpenId: string; projectId
 export async function deleteEntityRecord(input: { ownerOpenId: string; projectId: number; entityId: string; recordId: number }) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
-  const [record] = await db.delete(projectEntityRecords).where(and(eq(projectEntityRecords.id, input.recordId), eq(projectEntityRecords.ownerOpenId, input.ownerOpenId), eq(projectEntityRecords.projectId, input.projectId), eq(projectEntityRecords.entityId, input.entityId))).returning({ id: projectEntityRecords.id });
-  if (!record) throw new Error("Record not found");
-  return record;
+  return db.transaction(async tx => {
+    const [record] = await tx.delete(projectEntityRecords).where(and(eq(projectEntityRecords.id, input.recordId), eq(projectEntityRecords.ownerOpenId, input.ownerOpenId), eq(projectEntityRecords.projectId, input.projectId), eq(projectEntityRecords.entityId, input.entityId))).returning({ id: projectEntityRecords.id });
+    if (!record) throw new Error("Record not found");
+    await writeAuditEvent(tx, { projectId: input.projectId, actorOpenId: input.ownerOpenId, eventType: "entity.deleted", entityType: input.entityId, entityId: String(record.id) });
+    return record;
+  });
 }
 
 export async function bulkDeleteEntityRecords(input: { ownerOpenId: string; projectId: number; entityId: string; recordIds: number[] }) {
@@ -244,6 +289,7 @@ export async function bulkDeleteEntityRecords(input: { ownerOpenId: string; proj
       eq(projectEntityRecords.entityId, input.entityId),
       inArray(projectEntityRecords.id, input.recordIds),
     )).returning({ id: projectEntityRecords.id });
+    await writeAuditEvent(tx, { projectId: input.projectId, actorOpenId: input.ownerOpenId, eventType: "entity.bulk_deleted", entityType: input.entityId, metadata: { recordIds: deleted.map(record => record.id), deletedCount: deleted.length } });
     return { deletedCount: deleted.length };
   });
 }

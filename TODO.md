@@ -9,3 +9,14 @@
 - [x] Row actions styðja update og delete; allar aðgerðir eru bundnar við authenticated owner, project ID og entity ID.
 - [x] Authenticated browser-próf staðfesti create, update og delete í Neon með test record `Prófunarjóga`; test record var hreinsað eftir prófið.
 - [x] Pagination, search og bulk actions eru komin fyrir stærri entity collections; search state sýnir einnig tómt niðurstöðuskilaboð.
+
+## Phase 5 — Activity log, audit trail og user roles
+
+- [x] `audit_events` migration með project/actor foreign keys, JSONB metadata og indexed timestamps er apply-uð í Neon.
+- [x] Project create/version/rollback og entity create/update/delete/bulk-delete skrifa audit event í sömu transaction.
+- [x] Eldri projects fá `project.created` legacy backfill í fyrsta activity query.
+- [x] Protected `audit.recent` query er owner-scoped við project.
+- [x] Admin-only `admin.users` og `admin.setRole` endpoints eru komin; self-role change er bannað.
+- [x] Workspace sýnir Activity panel og admin-only Aðgangsstýring-panel með role toggle.
+- [x] Browser-próf staðfesti `Verkefni stofnað` activity entry á project 1 eftir backfill.
+- [ ] Næsti áfangi: project collaborators/memberships með role `owner`, `editor`, `viewer` og invite flow.

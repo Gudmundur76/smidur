@@ -2,9 +2,9 @@ import { COOKIE_NAME } from "@shared/const";
 import { TRPCError } from "@trpc/server";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
-import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
+import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { enforceAiRateLimit, generateBuildSuggestion, verifySuggestionToken } from "./ai";
-import { BUILD_COST, InsufficientCreditsError, bulkDeleteEntityRecords, createEntityRecord, createProjectDraft, createProjectVersion, deleteEntityRecord, ensureProjectVersion, getCreditBalance, getProjectById, listEntityRecords, listProjectVersions, listProjects, rollbackProjectVersion, updateEntityRecord } from "./db";
+import { BUILD_COST, InsufficientCreditsError, bulkDeleteEntityRecords, createEntityRecord, createProjectDraft, createProjectVersion, deleteEntityRecord, ensureProjectVersion, getCreditBalance, getProjectById, listAuditEvents, listEntityRecords, listProjectVersions, listProjects, listUsers, rollbackProjectVersion, setUserRole, updateEntityRecord } from "./db";
 import { z } from "zod";
 
 const promptInput = z.string().trim().min(10, "Lýstu hugmyndinni aðeins nánar.").max(2000, "Lýsingin má vera að hámarki 2.000 stafir.");
@@ -32,6 +32,21 @@ export const appRouter = router({
 
   credits: router({
     balance: protectedProcedure.query(({ ctx }) => getCreditBalance(ctx.user.openId)),
+  }),
+
+  audit: router({
+    recent: protectedProcedure.input(z.object({ projectId: z.coerce.number().int().positive(), limit: z.coerce.number().int().min(1).max(100).default(30) })).query(async ({ ctx, input }) => {
+      try { return await listAuditEvents(ctx.user.openId, input.projectId, input.limit); }
+      catch (error) { throw new TRPCError({ code: "NOT_FOUND", message: "Ekki tókst að sækja activity log.", cause: error }); }
+    }),
+  }),
+
+  admin: router({
+    users: adminProcedure.query(() => listUsers()),
+    setRole: adminProcedure.input(z.object({ targetOpenId: z.string().min(1).max(64), role: z.enum(["user", "admin"]) })).mutation(async ({ ctx, input }) => {
+      try { return await setUserRole({ actorOpenId: ctx.user.openId, ...input }); }
+      catch (error) { throw new TRPCError({ code: "BAD_REQUEST", message: error instanceof Error ? error.message : "Ekki tókst að uppfæra hlutverk.", cause: error }); }
+    }),
   }),
 
   entities: router({
