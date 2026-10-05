@@ -4,7 +4,7 @@ import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { enforceAiRateLimit, generateBuildSuggestion, verifySuggestionToken } from "./ai";
-import { BUILD_COST, InsufficientCreditsError, createEntityRecord, createProjectDraft, createProjectVersion, deleteEntityRecord, ensureProjectVersion, getCreditBalance, getProjectById, listEntityRecords, listProjectVersions, listProjects, rollbackProjectVersion, updateEntityRecord } from "./db";
+import { BUILD_COST, InsufficientCreditsError, bulkDeleteEntityRecords, createEntityRecord, createProjectDraft, createProjectVersion, deleteEntityRecord, ensureProjectVersion, getCreditBalance, getProjectById, listEntityRecords, listProjectVersions, listProjects, rollbackProjectVersion, updateEntityRecord } from "./db";
 import { z } from "zod";
 
 const promptInput = z.string().trim().min(10, "Lýstu hugmyndinni aðeins nánar.").max(2000, "Lýsingin má vera að hámarki 2.000 stafir.");
@@ -35,8 +35,8 @@ export const appRouter = router({
   }),
 
   entities: router({
-    list: protectedProcedure.input(z.object({ projectId: z.coerce.number().int().positive(), entityId: z.string().regex(/^[a-z][a-z0-9-]{1,48}$/) })).query(async ({ ctx, input }) => {
-      try { return await listEntityRecords(ctx.user.openId, input.projectId, input.entityId); }
+    list: protectedProcedure.input(z.object({ projectId: z.coerce.number().int().positive(), entityId: z.string().regex(/^[a-z][a-z0-9-]{1,48}$/), page: z.coerce.number().int().positive().default(1), pageSize: z.coerce.number().int().min(5).max(50).default(10), search: z.string().trim().max(120).optional() })).query(async ({ ctx, input }) => {
+      try { return await listEntityRecords(ctx.user.openId, input.projectId, input.entityId, input); }
       catch (error) { throw new TRPCError({ code: "NOT_FOUND", message: "Entity fannst ekki í þessu verkefni.", cause: error }); }
     }),
     create: protectedProcedure.input(z.object({ projectId: z.coerce.number().int().positive(), entityId: z.string().regex(/^[a-z][a-z0-9-]{1,48}$/), data: entityDataInput })).mutation(async ({ ctx, input }) => {
@@ -50,6 +50,10 @@ export const appRouter = router({
     delete: protectedProcedure.input(z.object({ projectId: z.coerce.number().int().positive(), entityId: z.string().regex(/^[a-z][a-z0-9-]{1,48}$/), recordId: z.coerce.number().int().positive() })).mutation(async ({ ctx, input }) => {
       try { return await deleteEntityRecord({ ownerOpenId: ctx.user.openId, ...input }); }
       catch (error) { throw new TRPCError({ code: "NOT_FOUND", message: "Ekki tókst að eyða færslu.", cause: error }); }
+    }),
+    bulkDelete: protectedProcedure.input(z.object({ projectId: z.coerce.number().int().positive(), entityId: z.string().regex(/^[a-z][a-z0-9-]{1,48}$/), recordIds: z.array(z.coerce.number().int().positive()).min(1).max(100).refine(ids => new Set(ids).size === ids.length, "Sama færsla má ekki koma tvisvar.") })).mutation(async ({ ctx, input }) => {
+      try { return await bulkDeleteEntityRecords({ ownerOpenId: ctx.user.openId, ...input }); }
+      catch (error) { throw new TRPCError({ code: "BAD_REQUEST", message: "Ekki tókst að eyða völdum færslum.", cause: error }); }
     }),
   }),
 

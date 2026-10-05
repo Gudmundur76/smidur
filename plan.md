@@ -68,6 +68,12 @@ Rollback notar `projects.currentVersion` pointer. `projects.rollback` sannreynir
 
 `GeneratedAppRenderer` sækir records með tRPC, sýnir empty state eða raunverulega Neon table, og renderar generated form úr field definitions. Create, update og delete actions eru owner-scoped; legacy renderer er enn fallback fyrir project versions án valid app-spec.
 
+## Collections — pagination, search og bulk actions
+
+`entities.list` tekur `page`, `pageSize` og optional search-texta og skilar records ásamt total count og total pages. Search notar parameterized JSONB text search í Neon og er takmarkað við 120 stafi; page size er 5–50. Dynamic table sýnir search toolbar, result count og pagination controls.
+
+Selected rows eru owner/project/entity scoped og `entities.bulkDelete` tekur að hámarki 100 unique record IDs í einni transaction eftir að current app-spec entity er staðfest. UI-ið sýnir selected count, bulk delete action og skýra empty-search niðurstöðu.
+
 ## Neon persistence — implementation og runtime staðfest
 
 Schema og query layer eru nú PostgreSQL-native: `projects` geymir prompt og Smiðsgreindartillögu og `credits_ledger` skráir 6 credit notkun við save. `Nota þessa tillögu` kallar protected `projects.createDraft` með undirrituðu server-token, idempotency key og atomic transaction.

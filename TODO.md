@@ -8,4 +8,4 @@
 - [x] Dynamic form styður create og update með required fields, number, boolean, select, textarea og text/datetime input.
 - [x] Row actions styðja update og delete; allar aðgerðir eru bundnar við authenticated owner, project ID og entity ID.
 - [x] Authenticated browser-próf staðfesti create, update og delete í Neon með test record `Prófunarjóga`; test record var hreinsað eftir prófið.
-- [ ] Bæta við pagination, search og bulk actions fyrir stærri entity collections í næsta áfanga.
+- [x] Pagination, search og bulk actions eru komin fyrir stærri entity collections; search state sýnir einnig tómt niðurstöðuskilaboð.

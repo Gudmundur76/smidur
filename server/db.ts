@@ -1,4 +1,4 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { creditsLedger, InsertUser, projectEntityRecords, projectVersions, projects, users } from "../drizzle/schema";
@@ -185,11 +185,20 @@ async function getCurrentProjectSpec(source: DbSelectSource | null, ownerOpenId:
   return { project, spec: parsed.data };
 }
 
-export async function listEntityRecords(ownerOpenId: string, projectId: number, entityId: string) {
+export async function listEntityRecords(ownerOpenId: string, projectId: number, entityId: string, options: { page: number; pageSize: number; search?: string }) {
   const db = await getDb();
   const { spec } = await getCurrentProjectSpec(db, ownerOpenId, projectId);
   if (!spec.entities.some(entity => entity.id === entityId)) throw new Error("Entity not found");
-  return db!.select().from(projectEntityRecords).where(and(eq(projectEntityRecords.ownerOpenId, ownerOpenId), eq(projectEntityRecords.projectId, projectId), eq(projectEntityRecords.entityId, entityId))).orderBy(desc(projectEntityRecords.createdAt));
+  const filters = [eq(projectEntityRecords.ownerOpenId, ownerOpenId), eq(projectEntityRecords.projectId, projectId), eq(projectEntityRecords.entityId, entityId)];
+  if (options.search) filters.push(sql`${projectEntityRecords.data}::text ILIKE ${`%${options.search}%`}`);
+  const where = and(...filters);
+  const offset = (options.page - 1) * options.pageSize;
+  const [records, [{ total }]] = await Promise.all([
+    db!.select().from(projectEntityRecords).where(where).orderBy(desc(projectEntityRecords.updatedAt), desc(projectEntityRecords.id)).limit(options.pageSize).offset(offset),
+    db!.select({ total: count() }).from(projectEntityRecords).where(where),
+  ]);
+  const totalCount = Number(total ?? 0);
+  return { records, total: totalCount, page: options.page, pageSize: options.pageSize, totalPages: Math.max(1, Math.ceil(totalCount / options.pageSize)) };
 }
 
 export async function createEntityRecord(input: { ownerOpenId: string; projectId: number; entityId: string; data: unknown }) {
@@ -221,4 +230,20 @@ export async function deleteEntityRecord(input: { ownerOpenId: string; projectId
   const [record] = await db.delete(projectEntityRecords).where(and(eq(projectEntityRecords.id, input.recordId), eq(projectEntityRecords.ownerOpenId, input.ownerOpenId), eq(projectEntityRecords.projectId, input.projectId), eq(projectEntityRecords.entityId, input.entityId))).returning({ id: projectEntityRecords.id });
   if (!record) throw new Error("Record not found");
   return record;
+}
+
+export async function bulkDeleteEntityRecords(input: { ownerOpenId: string; projectId: number; entityId: string; recordIds: number[] }) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db.transaction(async tx => {
+    const { spec } = await getCurrentProjectSpec(tx, input.ownerOpenId, input.projectId);
+    if (!spec.entities.some(entity => entity.id === input.entityId)) throw new Error("Entity not found");
+    const deleted = await tx.delete(projectEntityRecords).where(and(
+      eq(projectEntityRecords.ownerOpenId, input.ownerOpenId),
+      eq(projectEntityRecords.projectId, input.projectId),
+      eq(projectEntityRecords.entityId, input.entityId),
+      inArray(projectEntityRecords.id, input.recordIds),
+    )).returning({ id: projectEntityRecords.id });
+    return { deletedCount: deleted.length };
+  });
 }

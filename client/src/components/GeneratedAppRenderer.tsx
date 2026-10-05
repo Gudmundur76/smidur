@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { ArrowRight, CalendarDays, Check, CircleHelp, LayoutDashboard, Pencil, Plus, Sparkles, Trash2, Users, X } from "lucide-react";
+import { useState } from "react";
+import { ArrowRight, CalendarDays, Check, CircleHelp, ChevronLeft, ChevronRight, LayoutDashboard, Pencil, Plus, Search, Sparkles, Trash2, Users, X } from "lucide-react";
 import type { AppEntity, AppField, AppPage, AppSpec } from "@shared/appSpec";
 import { trpc } from "@/lib/trpc";
 
@@ -7,6 +7,7 @@ type Props = { spec: AppSpec; projectId: number; projectName: string; activePage
 type RecordValue = string | number | boolean | null;
 type RecordData = Record<string, RecordValue>;
 
+const PAGE_SIZE = 10;
 const iconFor = (icon: string) => icon.includes("calendar") ? <CalendarDays size={15} /> : icon.includes("users") ? <Users size={15} /> : icon.includes("help") ? <CircleHelp size={15} /> : <LayoutDashboard size={15} />;
 
 export default function GeneratedAppRenderer({ spec, projectId, projectName, activePageId, onPageChange }: Props) {
@@ -34,27 +35,41 @@ function DynamicDashboard({ page, entity, spec }: { page: AppPage; entity?: AppE
 }
 
 function DynamicTable({ entity, projectId }: { entity: AppEntity; projectId: number }) {
-  const recordsQuery = trpc.entities.list.useQuery({ projectId, entityId: entity.id }, { retry: false });
-  const createMutation = trpc.entities.create.useMutation({ onSuccess: () => { void recordsQuery.refetch(); setFormOpen(false); setDraft({}); } });
-  const updateMutation = trpc.entities.update.useMutation({ onSuccess: () => { void recordsQuery.refetch(); setEditingId(null); setDraft({}); } });
-  const deleteMutation = trpc.entities.delete.useMutation({ onSuccess: () => void recordsQuery.refetch() });
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState("");
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [editingId, setEditingId] = useState<number | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [draft, setDraft] = useState<RecordData>({});
-  const records = recordsQuery.data ?? [];
+  const queryInput = { projectId, entityId: entity.id, page, pageSize: PAGE_SIZE, search: search.trim() || undefined };
+  const recordsQuery = trpc.entities.list.useQuery(queryInput, { retry: false, placeholderData: previous => previous });
+  const createMutation = trpc.entities.create.useMutation({ onSuccess: () => { void recordsQuery.refetch(); setFormOpen(false); setDraft({}); } });
+  const updateMutation = trpc.entities.update.useMutation({ onSuccess: () => { void recordsQuery.refetch(); setEditingId(null); setFormOpen(false); setDraft({}); } });
+  const deleteMutation = trpc.entities.delete.useMutation({ onSuccess: () => { setSelectedIds(new Set()); void recordsQuery.refetch(); } });
+  const bulkDeleteMutation = trpc.entities.bulkDelete.useMutation({ onSuccess: () => { setSelectedIds(new Set()); void recordsQuery.refetch(); } });
+  const records = recordsQuery.data?.records ?? [];
+  const total = recordsQuery.data?.total ?? 0;
+  const totalPages = recordsQuery.data?.totalPages ?? 1;
+  const selectedCount = selectedIds.size;
+  const allSelected = records.length > 0 && records.every(record => selectedIds.has(record.id));
   const busy = createMutation.isPending || updateMutation.isPending;
   const submit = () => {
     const data = normalizeRecord(entity, draft);
     if (editingId) updateMutation.mutate({ projectId, entityId: entity.id, recordId: editingId, data });
     else createMutation.mutate({ projectId, entityId: entity.id, data });
   };
-  return <div className="dynamic-panel"><div className="dynamic-panel-heading"><div><span className="generated-eyebrow">Entity · Neon</span><h2>{entity.pluralLabel}</h2></div><button className="generated-primary" onClick={() => { setDraft({}); setEditingId(null); setFormOpen(true); }}><Plus size={14} /> Ný færsla</button></div>
+  const toggleSelected = (recordId: number) => setSelectedIds(current => { const next = new Set(current); if (next.has(recordId)) next.delete(recordId); else next.add(recordId); return next; });
+  const toggleAll = () => setSelectedIds(current => allSelected ? new Set([...current].filter(id => !records.some(record => record.id === id))) : new Set([...current, ...records.map(record => record.id)]));
+  const changeSearch = (value: string) => { setSearch(value); setPage(1); setSelectedIds(new Set()); };
+  const changePage = (nextPage: number) => { setPage(nextPage); setSelectedIds(new Set()); };
+  return <div className="dynamic-panel">
+    <div className="dynamic-panel-heading"><div><span className="generated-eyebrow">Entity · Neon</span><h2>{entity.pluralLabel}</h2></div><button className="generated-primary" onClick={() => { setDraft({}); setEditingId(null); setFormOpen(true); }}><Plus size={14} /> Ný færsla</button></div>
+    <div className="dynamic-table-toolbar"><label className="dynamic-search"><Search size={14} /><input value={search} onChange={event => changeSearch(event.target.value)} placeholder={`Leita í ${entity.pluralLabel.toLowerCase()}…`} aria-label={`Leita í ${entity.pluralLabel}`} /></label><span className="dynamic-result-count">{total} {total === 1 ? "færsla" : "færslur"}</span>{selectedCount > 0 && <button className="dynamic-bulk-delete" onClick={() => bulkDeleteMutation.mutate({ projectId, entityId: entity.id, recordIds: [...selectedIds] })} disabled={bulkDeleteMutation.isPending}><Trash2 size={13} /> Eyða völdum ({selectedCount})</button>}</div>
     {recordsQuery.isLoading && <p className="dynamic-muted">Sæki færslur…</p>}
     {recordsQuery.isError && <p className="dynamic-error">Ekki tókst að sækja færslur.</p>}
-    {!recordsQuery.isLoading && records.length === 0 && <div className="dynamic-empty dynamic-empty-inline"><Sparkles size={24} /><h2>Engar færslur enn</h2><p>Búðu til fyrstu færsluna í Neon.</p><button className="generated-primary" onClick={() => setFormOpen(true)}><Plus size={14} /> Bæta við</button></div>}
-    {records.length > 0 && <div className="dynamic-table-wrap"><table className="dynamic-table"><thead><tr>{entity.fields.map(field => <th key={field.id}>{field.label}</th>)}<th>Aðgerðir</th></tr></thead><tbody>{records.map(record => <tr key={record.id} className={selectedId === record.id ? "selected" : ""} onClick={() => setSelectedId(record.id)}>{entity.fields.map(field => <td key={field.id}>{formatValue(field, record.data[field.id])}</td>)}<td className="dynamic-row-actions"><button aria-label="Breyta færslu" onClick={event => { event.stopPropagation(); setEditingId(record.id); setDraft(record.data as RecordData); setFormOpen(true); }}><Pencil size={13} /></button><button aria-label="Eyða færslu" onClick={event => { event.stopPropagation(); deleteMutation.mutate({ projectId, entityId: entity.id, recordId: record.id }); }} disabled={deleteMutation.isPending}><Trash2 size={13} /></button></td></tr>)}</tbody></table></div>}
-    {formOpen && <div className="dynamic-form-wrap"><div className="dynamic-form-heading"><div><span className="generated-eyebrow">{editingId ? "Breyta færslu" : "Ný færsla"}</span><h3>{entity.label}</h3></div><button className="prompt-editor-close" onClick={() => setFormOpen(false)} aria-label="Loka formi"><X size={15} /></button></div>{entity.fields.map(field => <RecordField key={field.id} field={field} value={draft[field.id]} onChange={value => setDraft(current => ({ ...current, [field.id]: value }))} />)}<button className="generated-primary" onClick={submit} disabled={busy}><Check size={14} /> {busy ? "Vista…" : editingId ? "Uppfæra" : "Vista í Neon"}</button>{(createMutation.error || updateMutation.error) && <p className="dynamic-error">{createMutation.error?.message ?? updateMutation.error?.message}</p>}</div>}
+    {!recordsQuery.isLoading && records.length === 0 && <div className="dynamic-empty dynamic-empty-inline"><Sparkles size={24} /><h2>{search ? "Engar niðurstöður" : "Engar færslur enn"}</h2><p>{search ? "Prófaðu annað leitarorð." : "Búðu til fyrstu færsluna í Neon."}</p>{!search && <button className="generated-primary" onClick={() => setFormOpen(true)}><Plus size={14} /> Bæta við</button>}</div>}
+    {records.length > 0 && <><div className="dynamic-table-wrap"><table className="dynamic-table"><thead><tr><th className="dynamic-select-cell"><input type="checkbox" checked={allSelected} onChange={toggleAll} aria-label="Velja allar sýndar færslur" /></th>{entity.fields.map(field => <th key={field.id}>{field.label}</th>)}<th>Aðgerðir</th></tr></thead><tbody>{records.map(record => <tr key={record.id} className={selectedIds.has(record.id) ? "selected" : ""} onClick={() => toggleSelected(record.id)}><td className="dynamic-select-cell"><input type="checkbox" checked={selectedIds.has(record.id)} onChange={() => toggleSelected(record.id)} onClick={event => event.stopPropagation()} aria-label={`Velja ${record.id}`} /></td>{entity.fields.map(field => <td key={field.id}>{formatValue(field, record.data[field.id])}</td>)}<td className="dynamic-row-actions"><button aria-label="Breyta færslu" onClick={event => { event.stopPropagation(); setEditingId(record.id); setDraft(record.data as RecordData); setFormOpen(true); }}><Pencil size={13} /></button><button aria-label="Eyða færslu" onClick={event => { event.stopPropagation(); deleteMutation.mutate({ projectId, entityId: entity.id, recordId: record.id }); }} disabled={deleteMutation.isPending}><Trash2 size={13} /></button></td></tr>)}</tbody></table></div><div className="dynamic-pagination"><span>Sýni síðu {page} af {totalPages}</span><div><button onClick={() => changePage(page - 1)} disabled={page <= 1}><ChevronLeft size={14} /> Fyrri</button><button onClick={() => changePage(page + 1)} disabled={page >= totalPages}>Næsta <ChevronRight size={14} /></button></div></div></>}
+    {formOpen && <div className="dynamic-form-wrap"><div className="dynamic-form-heading"><div><span className="generated-eyebrow">{editingId ? "Breyta færslu" : "Ný færsla"}</span><h3>{entity.label}</h3></div><button className="prompt-editor-close" onClick={() => setFormOpen(false)} aria-label="Loka formi"><X size={15} /></button></div>{entity.fields.map(field => <RecordField key={field.id} field={field} value={draft[field.id]} onChange={value => setDraft(current => ({ ...current, [field.id]: value }))} />)}<button className="generated-primary" onClick={submit} disabled={busy}><Check size={14} /> {busy ? "Vista…" : editingId ? "Uppfæra" : "Vista í Neon"}</button>{(createMutation.error || updateMutation.error || bulkDeleteMutation.error) && <p className="dynamic-error">{createMutation.error?.message ?? updateMutation.error?.message ?? bulkDeleteMutation.error?.message}</p>}</div>}
   </div>;
 }
 
