@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleHelp,
+  Globe2,
   LayoutDashboard,
   Menu,
   Plus,
@@ -54,6 +55,7 @@ export default function ProjectPreview() {
   const [activeVersionId, setActiveVersionId] = useState<number | null>(null);
   const [activePageId, setActivePageId] = useState<string | undefined>();
   const [rollbackMessage, setRollbackMessage] = useState("");
+  const [publishMessage, setPublishMessage] = useState("");
   const versionsQuery = trpc.projects.versions.useQuery(
     { projectId },
     { enabled: Number.isInteger(projectId) && projectId > 0, retry: false },
@@ -74,6 +76,8 @@ export default function ProjectPreview() {
       await Promise.all([projectQuery.refetch(), versionsQuery.refetch()]);
     },
   });
+  const publishProject = trpc.projects.publish.useMutation({ onSuccess: async result => { setPublishMessage(`/share/${result.project.publicSlug}`); await projectQuery.refetch(); } });
+  const unpublishProject = trpc.projects.unpublish.useMutation({ onSuccess: async () => { setPublishMessage(""); await projectQuery.refetch(); } });
   const activeVersion = versionsQuery.data?.find(version => version.id === activeVersionId)
     ?? versionsQuery.data?.find(version => version.version === projectQuery.data?.currentVersion)
     ?? versionsQuery.data?.[0];
@@ -109,7 +113,7 @@ export default function ProjectPreview() {
       <header className="generated-toolbar">
         <button className="preview-back" onClick={() => setLocation(`/projects/${project.id}`)}><ArrowLeft size={15} /> Til baka í Workspace</button>
         <div className="preview-toolbar-center"><span className="preview-live-dot" /> Live preview <span>/</span> {project.name}</div>
-        <div className="preview-toolbar-actions"><span><Zap size={13} /> Generated af Amplify</span><button className="preview-edit" onClick={() => { setEditPrompt(displayPrompt); setEditing(true); }}><Sparkles size={13} /> Breyta með prompti</button><button className="preview-exit" onClick={() => setLocation(`/projects/${project.id}`)}>Loka preview <X size={14} /></button></div>
+        <div className="preview-toolbar-actions"><span><Zap size={13} /> Generated af Amplify</span><button className="preview-publish" onClick={() => project.publishedVersion ? unpublishProject.mutate({ projectId: project.id }) : publishProject.mutate({ projectId: project.id })} disabled={publishProject.isPending || unpublishProject.isPending}><Globe2 size={13} /> {publishProject.isPending ? "Birti…" : unpublishProject.isPending ? "Tek úr birtingu…" : project.publishedVersion ? "Taka úr birtingu" : "Publish"}</button><button className="preview-edit" onClick={() => { setEditPrompt(displayPrompt); setEditing(true); }}><Sparkles size={13} /> Breyta með prompti</button><button className="preview-exit" onClick={() => setLocation(`/projects/${project.id}`)}>Loka preview <X size={14} /></button></div>
         <button className="preview-mobile-menu" onClick={() => setMobileOpen(!mobileOpen)} aria-label="Opna preview valmynd">{mobileOpen ? <X size={18} /> : <Menu size={18} />}</button>
       </header>
       <div className="generated-canvas">
@@ -124,6 +128,7 @@ export default function ProjectPreview() {
         <main className="generated-main">
           {versionsQuery.data && versionsQuery.data.length > 0 && <div className="version-strip"><span>Útgáfur</span>{versionsQuery.data.map(version => <button key={version.id} className={version.id === activeVersion?.id ? "version-chip active" : "version-chip"} onClick={() => { setActiveVersionId(version.id); setRollbackMessage(""); setTab("Yfirlit"); }}>{version.version}</button>)}{activeVersion && activeVersion.version !== project.currentVersion && <button className="version-restore" onClick={() => rollbackVersion.mutate({ projectId: project.id, versionId: activeVersion.id })} disabled={rollbackVersion.isPending}>{rollbackVersion.isPending ? "Endurheimti…" : "Endurheimta valda útgáfu"}</button>}</div>}
           {rollbackMessage && <div className="rollback-message"><Save size={13} /> {rollbackMessage}</div>}
+          {publishMessage && <div className="publish-message"><Globe2 size={13} /> Public link: <button className="text-button" onClick={() => void navigator.clipboard?.writeText(`${window.location.origin}${publishMessage}`)}>{window.location.origin}{publishMessage}</button></div>}
           {dynamicSpec ? <GeneratedAppRenderer spec={dynamicSpec} projectId={project.id} projectName={project.name} activePageId={currentPageId} onPageChange={setActivePageId} /> : bookingProject ? <BookingApp tab={tab} booked={booked} onBook={setBooked} projectName={project.name} /> : <GenericApp projectName={project.name} prompt={displayPrompt} />}
         </main>
       </div>

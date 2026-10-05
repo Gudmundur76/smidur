@@ -327,3 +327,19 @@ a { color:inherit; text-decoration:none; }
 .text-button.danger { color:#aa6045; }
 .pending-invites small { color:#9ba397; }
 @media (max-width:760px) { .member-row { align-items:flex-start; flex-direction:column; }.member-actions { width:100%; justify-content:flex-end; }.invite-fields { flex-wrap:wrap; }.invite-fields input { flex-basis:100%; } }
+
+/* Published share surface */
+.preview-publish { display:inline-flex; align-items:center; gap:6px; border:1px solid rgba(202,255,64,.45); color:#d8ff70; background:rgba(202,255,64,.08); border-radius:999px; padding:8px 11px; font-size:11px; cursor:pointer; }
+.preview-publish:disabled { opacity:.55; cursor:wait; }
+.publish-message { display:flex; align-items:center; gap:7px; margin:12px 0; padding:10px 13px; border:1px solid rgba(202,255,64,.35); background:rgba(202,255,64,.07); color:#d8ff70; font-size:12px; }
+.publish-message .text-button { color:#d8ff70; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.published-shell { min-height:100vh; background:#0a0c09; color:#f2f4ec; }
+.published-header { height:64px; display:flex; justify-content:space-between; align-items:center; padding:0 28px; border-bottom:1px solid rgba(255,255,255,.09); background:rgba(10,12,9,.88); }
+.published-header > div { display:flex; align-items:center; gap:10px; }
+.published-header strong { font-family:var(--font-serif, Georgia, serif); font-size:18px; font-weight:500; }
+.published-badge { display:flex; align-items:center; gap:6px; color:#caff40; font-size:11px; letter-spacing:.04em; }
+.published-main { max-width:1380px; margin:0 auto; padding:34px 28px 56px; }
+.published-footer { text-align:center; color:#798075; font-size:11px; padding:18px; border-top:1px solid rgba(255,255,255,.08); }
+.public-generated-app .generated-primary, .public-generated-app .dynamic-action { pointer-events:none; opacity:.6; }
+.public-data-placeholder { min-height:280px; display:grid; place-items:center; }
+@media (max-width:700px) { .published-header { padding:0 16px; } .published-badge { display:none; } .published-main { padding:18px 14px 40px; } .preview-publish { padding:7px 8px; } }

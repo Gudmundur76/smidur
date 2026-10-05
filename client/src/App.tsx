@@ -7,6 +7,7 @@ import { ThemeProvider } from "./contexts/ThemeContext";
 import Home from "./pages/Home";
 import ProjectPreview from "./pages/ProjectPreview";
 import Workspace from "./pages/Workspace";
+import PublishedPreview from "./pages/PublishedPreview";
 
 function Router() {
   // make sure to consider if you need authentication for certain routes
@@ -15,6 +16,7 @@ function Router() {
       <Route path={"/"} component={Home} />
       <Route path={"/projects/:id"} component={Workspace} />
       <Route path={"/projects/:id/preview"} component={ProjectPreview} />
+      <Route path={"/share/:slug"} component={PublishedPreview} />
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route */}
       <Route component={NotFound} />

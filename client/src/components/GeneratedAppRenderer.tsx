@@ -3,29 +3,29 @@ import { ArrowRight, CalendarDays, Check, CircleHelp, ChevronLeft, ChevronRight,
 import type { AppEntity, AppField, AppPage, AppSpec } from "@shared/appSpec";
 import { trpc } from "@/lib/trpc";
 
-type Props = { spec: AppSpec; projectId: number; projectName: string; activePageId?: string; onPageChange: (pageId: string) => void };
+type Props = { spec: AppSpec; projectId: number; projectName: string; activePageId?: string; onPageChange: (pageId: string) => void; readOnly?: boolean };
 type RecordValue = string | number | boolean | null;
 type RecordData = Record<string, RecordValue>;
 
 const PAGE_SIZE = 10;
 const iconFor = (icon: string) => icon.includes("calendar") ? <CalendarDays size={15} /> : icon.includes("users") ? <Users size={15} /> : icon.includes("help") ? <CircleHelp size={15} /> : <LayoutDashboard size={15} />;
 
-export default function GeneratedAppRenderer({ spec, projectId, projectName, activePageId, onPageChange }: Props) {
+export default function GeneratedAppRenderer({ spec, projectId, projectName, activePageId, onPageChange, readOnly = false }: Props) {
   const pageId = activePageId && spec.pages.some(page => page.id === activePageId) ? activePageId : spec.pages[0].id;
   const page = spec.pages.find(item => item.id === pageId) ?? spec.pages[0];
-  return <div className="dynamic-generated-app">
+  return <div className={readOnly ? "dynamic-generated-app public-generated-app" : "dynamic-generated-app"}>
     <div className="dynamic-app-heading"><div><span className="generated-eyebrow">{projectName}</span><h1>{page.title}</h1><p>Byggt úr app-spec með {spec.entities.length} {spec.entities.length === 1 ? "entity" : "entities"}.</p></div><button className="generated-primary"><Plus size={15} /> {spec.actions.find(action => action.kind === "create")?.label ?? "Ný aðgerð"}</button></div>
     <div className="dynamic-app-layout">
       <aside className="dynamic-app-nav"><span className="dynamic-app-nav-label">Navigation</span>{spec.navigation.map(item => <button key={item.pageId} className={item.pageId === page.id ? "dynamic-app-nav-item active" : "dynamic-app-nav-item"} onClick={() => onPageChange(item.pageId)}>{iconFor(item.icon)} {item.label}</button>)}</aside>
-      <section className="dynamic-app-content"><DynamicPage page={page} spec={spec} projectId={projectId} /></section>
+      <section className="dynamic-app-content"><DynamicPage page={page} spec={spec} projectId={projectId} readOnly={readOnly} /></section>
     </div>
   </div>;
 }
 
-function DynamicPage({ page, spec, projectId }: { page: AppPage; spec: AppSpec; projectId: number }) {
+function DynamicPage({ page, spec, projectId, readOnly }: { page: AppPage; spec: AppSpec; projectId: number; readOnly: boolean }) {
   const entity = page.entityId ? spec.entities.find(item => item.id === page.entityId) : undefined;
-  if (page.layout === "table" && entity) return <DynamicTable entity={entity} projectId={projectId} />;
-  if (page.layout === "form" && entity) return <DynamicForm entity={entity} projectId={projectId} />;
+  if (page.layout === "table" && entity) return <DynamicTable entity={entity} projectId={projectId} readOnly={readOnly} />;
+  if (page.layout === "form" && entity) return <DynamicForm entity={entity} projectId={projectId} readOnly={readOnly} />;
   if (page.layout === "empty") return <div className="dynamic-empty"><Sparkles size={28} /><h2>{page.title}</h2><p>Þessi síða er tilbúin fyrir næsta byggingarskref.</p></div>;
   return <DynamicDashboard page={page} entity={entity} spec={spec} />;
 }
@@ -34,7 +34,7 @@ function DynamicDashboard({ page, entity, spec }: { page: AppPage; entity?: AppE
   return <><div className="dynamic-stats"><div><span>Færslur</span><strong>{entity ? entity.fields.length + 2 : 0}</strong><small>Virkar færslur</small></div><div><span>Staða</span><strong>Tilbúið</strong><small className="positive">Spec staðfest</small></div><div><span>Aðgerðir</span><strong>{spec.actions.length}</strong><small>Skilgreindar aðgerðir</small></div></div><div className="dynamic-panel"><div className="dynamic-panel-heading"><div><span className="generated-eyebrow">Yfirlit</span><h2>{page.title}</h2></div><Sparkles size={19} /></div><p className="dynamic-muted">Þetta yfirlit er teiknað beint úr app-spec contractinu. Veldu entity-síðu í navigation til að skoða raunveruleg Neon-gögn.</p><div className="dynamic-action-row">{spec.actions.slice(0, 3).map(action => <button key={action.id} className="dynamic-action">{action.label} <ArrowRight size={13} /></button>)}</div></div></>;
 }
 
-function DynamicTable({ entity, projectId }: { entity: AppEntity; projectId: number }) {
+function DynamicTable({ entity, projectId, readOnly = false }: { entity: AppEntity; projectId: number; readOnly?: boolean }) {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
@@ -42,7 +42,7 @@ function DynamicTable({ entity, projectId }: { entity: AppEntity; projectId: num
   const [formOpen, setFormOpen] = useState(false);
   const [draft, setDraft] = useState<RecordData>({});
   const queryInput = { projectId, entityId: entity.id, page, pageSize: PAGE_SIZE, search: search.trim() || undefined };
-  const recordsQuery = trpc.entities.list.useQuery(queryInput, { retry: false, placeholderData: previous => previous });
+  const recordsQuery = trpc.entities.list.useQuery(queryInput, { enabled: !readOnly, retry: false, placeholderData: previous => previous });
   const createMutation = trpc.entities.create.useMutation({ onSuccess: () => { void recordsQuery.refetch(); setFormOpen(false); setDraft({}); } });
   const updateMutation = trpc.entities.update.useMutation({ onSuccess: () => { void recordsQuery.refetch(); setEditingId(null); setFormOpen(false); setDraft({}); } });
   const deleteMutation = trpc.entities.delete.useMutation({ onSuccess: () => { setSelectedIds(new Set()); void recordsQuery.refetch(); } });
@@ -62,6 +62,7 @@ function DynamicTable({ entity, projectId }: { entity: AppEntity; projectId: num
   const toggleAll = () => setSelectedIds(current => allSelected ? new Set([...current].filter(id => !records.some(record => record.id === id))) : new Set([...current, ...records.map(record => record.id)]));
   const changeSearch = (value: string) => { setSearch(value); setPage(1); setSelectedIds(new Set()); };
   const changePage = (nextPage: number) => { setPage(nextPage); setSelectedIds(new Set()); };
+  if (readOnly) return <div className="dynamic-panel public-data-placeholder"><div className="dynamic-empty"><Sparkles size={24} /><h2>{entity.pluralLabel}</h2><p>Þetta er public preview. Raunveruleg gögn birtast aðeins eftir innskráningu.</p></div></div>;
   return <div className="dynamic-panel">
     <div className="dynamic-panel-heading"><div><span className="generated-eyebrow">Entity · Neon</span><h2>{entity.pluralLabel}</h2></div><button className="generated-primary" onClick={() => { setDraft({}); setEditingId(null); setFormOpen(true); }}><Plus size={14} /> Ný færsla</button></div>
     <div className="dynamic-table-toolbar"><label className="dynamic-search"><Search size={14} /><input value={search} onChange={event => changeSearch(event.target.value)} placeholder={`Leita í ${entity.pluralLabel.toLowerCase()}…`} aria-label={`Leita í ${entity.pluralLabel}`} /></label><span className="dynamic-result-count">{total} {total === 1 ? "færsla" : "færslur"}</span>{selectedCount > 0 && <button className="dynamic-bulk-delete" onClick={() => bulkDeleteMutation.mutate({ projectId, entityId: entity.id, recordIds: [...selectedIds] })} disabled={bulkDeleteMutation.isPending}><Trash2 size={13} /> Eyða völdum ({selectedCount})</button>}</div>
@@ -73,8 +74,8 @@ function DynamicTable({ entity, projectId }: { entity: AppEntity; projectId: num
   </div>;
 }
 
-function DynamicForm({ entity, projectId }: { entity: AppEntity; projectId: number }) {
-  return <DynamicTable entity={entity} projectId={projectId} />;
+function DynamicForm({ entity, projectId, readOnly = false }: { entity: AppEntity; projectId: number; readOnly?: boolean }) {
+  return <DynamicTable entity={entity} projectId={projectId} readOnly={readOnly} />;
 }
 
 function RecordField({ field, value, onChange }: { field: AppField; value: RecordValue | undefined; onChange: (value: RecordValue) => void }) {

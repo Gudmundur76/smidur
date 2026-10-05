@@ -4,7 +4,7 @@ import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { enforceAiRateLimit, generateBuildSuggestion, verifySuggestionToken } from "./ai";
-import { BUILD_COST, InsufficientCreditsError, acceptProjectInvite, bulkDeleteEntityRecords, createEntityRecord, createProjectDraft, createProjectInvite, createProjectVersion, deleteEntityRecord, ensureProjectVersion, getCreditBalance, getProjectById, listAuditEvents, listEntityRecords, listProjectInvites, listProjectMembers, listProjectVersions, listProjects, listUsers, removeProjectMember, resendProjectInvite, revokeProjectInvite, rollbackProjectVersion, setUserRole, updateEntityRecord, updateProjectMemberRole } from "./db";
+import { BUILD_COST, InsufficientCreditsError, acceptProjectInvite, bulkDeleteEntityRecords, createEntityRecord, createProjectDraft, createProjectInvite, createProjectVersion, deleteEntityRecord, ensureProjectVersion, getCreditBalance, getProjectById, getPublishedProjectBySlug, listAuditEvents, listEntityRecords, listProjectInvites, listProjectMembers, listProjectVersions, listProjects, listUsers, publishProject, removeProjectMember, resendProjectInvite, revokeProjectInvite, rollbackProjectVersion, setUserRole, unpublishProject, updateEntityRecord, updateProjectMemberRole } from "./db";
 import { z } from "zod";
 
 const promptInput = z.string().trim().min(10, "Lýstu hugmyndinni aðeins nánar.").max(2000, "Lýsingin má vera að hámarki 2.000 stafir.");
@@ -109,6 +109,11 @@ export const appRouter = router({
 
   projects: router({
     list: protectedProcedure.query(({ ctx }) => listProjects(ctx.user.openId)),
+    shared: publicProcedure.input(z.object({ slug: z.string().regex(/^[a-z0-9-]{3,80}$/) })).query(async ({ input }) => {
+      const result = await getPublishedProjectBySlug(input.slug);
+      if (!result) throw new TRPCError({ code: "NOT_FOUND", message: "Þetta published app fannst ekki." });
+      return result;
+    }),
     byId: protectedProcedure
       .input(z.object({ id: z.coerce.number().int().positive() }))
       .query(async ({ ctx, input }) => {
@@ -143,6 +148,14 @@ export const appRouter = router({
           throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Ekki tókst að vista nýja útgáfu. Prófaðu aftur.", cause: error });
         }
       }),
+    publish: protectedProcedure.input(z.object({ projectId: z.coerce.number().int().positive() })).mutation(async ({ ctx, input }) => {
+      try { return await publishProject(ctx.user.openId, input.projectId); }
+      catch (error) { throw new TRPCError({ code: "FORBIDDEN", message: error instanceof Error ? error.message : "Ekki tókst að birta project.", cause: error }); }
+    }),
+    unpublish: protectedProcedure.input(z.object({ projectId: z.coerce.number().int().positive() })).mutation(async ({ ctx, input }) => {
+      try { return await unpublishProject(ctx.user.openId, input.projectId); }
+      catch (error) { throw new TRPCError({ code: "FORBIDDEN", message: error instanceof Error ? error.message : "Ekki tókst að taka project úr birtingu.", cause: error }); }
+    }),
     rollback: protectedProcedure
       .input(z.object({ projectId: z.coerce.number().int().positive(), versionId: z.coerce.number().int().positive() }))
       .mutation(async ({ ctx, input }) => {

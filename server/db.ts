@@ -9,7 +9,7 @@ import { ENV } from "./_core/env";
 export const BUILD_COST = 6;
 export const STARTING_CREDITS = 72;
 export type GeneratedAppType = "booking" | "generic";
-export type AuditEventType = "project.created" | "project.version_created" | "project.rollback" | "project.invite_created" | "project.invite_accepted" | "project.invite_revoked" | "project.invite_resent" | "project.member_role_changed" | "project.member_removed" | "entity.created" | "entity.updated" | "entity.deleted" | "entity.bulk_deleted" | "user.role_changed";
+export type AuditEventType = "project.created" | "project.version_created" | "project.rollback" | "project.published" | "project.unpublished" | "project.invite_created" | "project.invite_accepted" | "project.invite_revoked" | "project.invite_resent" | "project.member_role_changed" | "project.member_removed" | "entity.created" | "entity.updated" | "entity.deleted" | "entity.bulk_deleted" | "user.role_changed";
 export type ProjectMemberRole = "owner" | "editor" | "viewer";
 const roleRank: Record<ProjectMemberRole, number> = { viewer: 1, editor: 2, owner: 3 };
 
@@ -65,6 +65,11 @@ async function requireProjectAccess(source: DbQuerySource, actorOpenId: string, 
 
 function hashInviteToken(token: string) {
   return createHash("sha256").update(token).digest("hex");
+}
+
+function createPublicSlug(name: string) {
+  const base = name.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48) || "amplify-app";
+  return `${base}-${randomBytes(5).toString("hex")}`;
 }
 
 export async function upsertUser(user: InsertUser): Promise<void> {
@@ -293,6 +298,42 @@ export async function rollbackProjectVersion(ownerOpenId: string, projectId: num
     await writeAuditEvent(tx, { projectId, actorOpenId: ownerOpenId, eventType: "project.rollback", entityType: "project_version", entityId: String(version.id), metadata: { version: version.version } });
     return version;
   });
+}
+
+export async function publishProject(actorOpenId: string, projectId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db.transaction(async tx => {
+    const { project } = await requireProjectAccess(tx, actorOpenId, projectId, "editor");
+    const [version] = await tx.select().from(projectVersions).where(and(eq(projectVersions.projectId, projectId), eq(projectVersions.version, project.currentVersion))).limit(1);
+    if (!version) throw new Error("Engin útgáfa fannst til að birta.");
+    const publicSlug = project.publicSlug ?? createPublicSlug(project.name);
+    const [published] = await tx.update(projects).set({ publicSlug, publishedVersion: version.version, publishedAt: new Date(), status: "ready", updatedAt: new Date() }).where(eq(projects.id, projectId)).returning();
+    await writeAuditEvent(tx, { projectId, actorOpenId, eventType: "project.published", entityType: "project_version", entityId: String(version.id), metadata: { version: version.version, publicSlug } });
+    return { project: published, version };
+  });
+}
+
+export async function unpublishProject(actorOpenId: string, projectId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db.transaction(async tx => {
+    const { project } = await requireProjectAccess(tx, actorOpenId, projectId, "owner");
+    const [updated] = await tx.update(projects).set({ publishedVersion: null, publishedAt: null, status: "draft", updatedAt: new Date() }).where(eq(projects.id, projectId)).returning();
+    if (!updated) throw new Error("Project fannst ekki.");
+    await writeAuditEvent(tx, { projectId, actorOpenId, eventType: "project.unpublished", entityType: "project", entityId: String(projectId), metadata: { publicSlug: project.publicSlug } });
+    return updated;
+  });
+}
+
+export async function getPublishedProjectBySlug(publicSlug: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const [project] = await db.select().from(projects).where(and(eq(projects.publicSlug, publicSlug), sql`${projects.publishedVersion} is not null`)).limit(1);
+  if (!project?.publishedVersion) return undefined;
+  const [version] = await db.select().from(projectVersions).where(and(eq(projectVersions.projectId, project.id), eq(projectVersions.version, project.publishedVersion))).limit(1);
+  if (!version) return undefined;
+  return { project, version };
 }
 
 export async function createProjectDraft(input: { ownerOpenId: string; idempotencyKey: string; name: string; prompt: string; suggestion: string }) {

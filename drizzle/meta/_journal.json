@@ -50,6 +50,13 @@
       "when": 1791237779659,
       "tag": "0006_project_memberships",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1791238693440,
+      "tag": "0007_published_share",
+      "breakpoints": true
     }
   ]
 }
