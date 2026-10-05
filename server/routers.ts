@@ -4,7 +4,7 @@ import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { enforceAiRateLimit, generateBuildSuggestion, verifySuggestionToken } from "./ai";
-import { BUILD_COST, InsufficientCreditsError, createProjectDraft, getCreditBalance, getProjectById, listProjects } from "./db";
+import { BUILD_COST, InsufficientCreditsError, createProjectDraft, createProjectVersion, ensureProjectVersion, getCreditBalance, getProjectById, listProjectVersions, listProjects } from "./db";
 import { z } from "zod";
 
 const promptInput = z.string().trim().min(10, "Lýstu hugmyndinni aðeins nánar.").max(2000, "Lýsingin má vera að hámarki 2.000 stafir.");
@@ -43,6 +43,31 @@ export const appRouter = router({
           throw new TRPCError({ code: "NOT_FOUND", message: "Verkefnið fannst ekki eða þú hefur ekki aðgang að því." });
         }
         return project;
+      }),
+    versions: protectedProcedure
+      .input(z.object({ projectId: z.coerce.number().int().positive() }))
+      .query(async ({ ctx, input }) => {
+        await ensureProjectVersion(ctx.user.openId, input.projectId);
+        return listProjectVersions(ctx.user.openId, input.projectId);
+      }),
+    createVersion: protectedProcedure
+      .input(z.object({
+        projectId: z.coerce.number().int().positive(),
+        prompt: promptInput,
+        suggestion: z.string().trim().min(1, "Tillagan vantar.").max(12000),
+        suggestionToken: z.string().min(32).max(4096),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        if (!verifySuggestionToken(input.suggestionToken, ctx.user.openId, input.prompt, input.suggestion)) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Tillagan er útrunnin eða ekki gild. Keyrðu breytinguna aftur." });
+        }
+        try {
+          return await createProjectVersion({ ownerOpenId: ctx.user.openId, projectId: input.projectId, prompt: input.prompt, suggestion: input.suggestion });
+        } catch (error) {
+          if (error instanceof InsufficientCreditsError) throw new TRPCError({ code: "PRECONDITION_FAILED", message: error.message });
+          console.error("[Projects] Failed to create version:", error);
+          throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Ekki tókst að vista nýja útgáfu. Prófaðu aftur.", cause: error });
+        }
       }),
     createDraft: protectedProcedure
       .input(z.object({

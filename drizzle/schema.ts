@@ -1,4 +1,4 @@
-import { index, integer, pgEnum, pgTable, serial, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/pg-core";
+import { index, integer, jsonb, pgEnum, pgTable, serial, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/pg-core";
 
 export const userRoleEnum = pgEnum("user_role", ["user", "admin"]);
 export const projectStatusEnum = pgEnum("project_status", ["draft", "ready"]);
@@ -30,6 +30,22 @@ export const projects = pgTable("projects", {
   ownerIndex: index("projects_owner_idx").on(table.ownerOpenId),
 }));
 
+export const projectVersions = pgTable("project_versions", {
+  id: serial("id").primaryKey(),
+  projectId: integer("projectId").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  ownerOpenId: varchar("ownerOpenId", { length: 64 }).notNull().references(() => users.openId, { onDelete: "cascade" }),
+  version: integer("version").notNull(),
+  prompt: text("prompt").notNull(),
+  suggestion: text("suggestion").notNull(),
+  appType: varchar("appType", { length: 40 }).notNull(),
+  spec: jsonb("spec").$type<Record<string, unknown>>().notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+}, table => ({
+  projectVersionUnique: uniqueIndex("project_versions_project_version_unique").on(table.projectId, table.version),
+  projectIndex: index("project_versions_project_idx").on(table.projectId),
+  ownerIndex: index("project_versions_owner_idx").on(table.ownerOpenId),
+}));
+
 export const creditsLedger = pgTable("credits_ledger", {
   id: serial("id").primaryKey(),
   ownerOpenId: varchar("ownerOpenId", { length: 64 }).notNull().references(() => users.openId, { onDelete: "cascade" }),
@@ -46,4 +62,5 @@ export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type Project = typeof projects.$inferSelect;
 export type InsertProject = typeof projects.$inferInsert;
+export type ProjectVersion = typeof projectVersions.$inferSelect;
 export type CreditLedgerEntry = typeof creditsLedger.$inferSelect;

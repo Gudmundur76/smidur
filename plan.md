@@ -46,7 +46,13 @@ Byggja fyrstu Manus-stýrðu, sjónrænu frumgerðina af íslenskum AI app- og v
 
 `client/src/pages/ProjectPreview.tsx` er protected route fyrir `/projects/:id/preview`. Hún les sama eigandabundna project úr Neon og býr til fyrstu keyranlegu client-side app-útgáfuna úr prompt/suggestion. Booking-ly关键词 eins og bókun, jóg, tímar og stúdíó sýna íslenskt bókunarapp með dashboard, stundatöflu, viðskiptavinum og virkum „Bóka“-hnöppum; önnur project fá generic generated app-skjá sem heldur áfram að sýna promptið og byggingarplan.
 
-Workspace hefur nú „Samþykkja og byrja“ CTA sem opnar preview-ið. Preview hefur eigin toolbar, mobile navigation, tabs, booking interaction og fallback fyrir næstu tegundir verkefna. Þetta er vísvitandi fyrsta preview-sneið án generated source persistence; næsti áfangi er að vista app-spec/version og styðja iterative prompt changes.
+Workspace hefur nú „Samþykkja og byrja“ CTA sem opnar preview-ið. Preview hefur eigin toolbar, mobile navigation, tabs, booking interaction og fallback fyrir næstu tegundir verkefna.
+
+## Persisted Generated Versions — implementation
+
+`project_versions` geymir `projectId`, `ownerOpenId`, version númer, prompt, server-staðfesta tillögu, `appType` og JSONB `spec`. Fyrsta draft fær version 1 í sömu transaction og project/credit ledger; eldri project fá version 1 lazy-created í `projects.versions` query.
+
+`projects.createVersion` sannreynir user-bound suggestion token, krefst nægra credits, býr til næsta version og uppfærir project snapshot í einni Neon transaction. `ProjectPreview` sýnir version strip, opnar iterative prompt editor og notar sama AI suggestion flow áður en ný version er vistuð. Ný generated version kostar 6 credits; þetta er skýrt í editor UI.
 
 ## Neon persistence — implementation og runtime staðfest
 

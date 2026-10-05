@@ -15,6 +15,13 @@
       "when": 1791200932558,
       "tag": "0001_p0_hardening",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1791233003258,
+      "tag": "0002_project_versions",
+      "breakpoints": true
     }
   ]
 }

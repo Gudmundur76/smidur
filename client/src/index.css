@@ -184,3 +184,28 @@ a { color:inherit; text-decoration:none; }
 .generic-lines i:nth-child(2) { width:90%; }.generic-lines i:nth-child(3) { width:46%; }
 .preview-loading,.preview-error { display:flex; min-height:100vh; flex-direction:column; align-items:center; justify-content:center; gap:15px; background:#f7f7f4; color:#818b7c; font-size:11px; }.preview-error h1 { margin:0; color:#2b392a; font:400 42px var(--serif); }.preview-error button { margin-top:5px; }
 @media (max-width:760px) { .generated-toolbar { padding:0 16px; }.preview-toolbar-center,.preview-toolbar-actions { display:none; }.preview-mobile-menu { display:flex; }.generated-sidebar { position:fixed; inset:54px auto 0 0; z-index:60; width:240px; transform:translateX(-105%); transition:transform .25s ease; box-shadow:14px 0 36px rgba(32,42,30,.12); }.generated-sidebar.open { transform:translateX(0); }.generated-scrim { position:fixed; inset:54px 0 0; z-index:50; border:0; background:rgba(35,42,32,.22); }.generated-main { padding:35px 16px 45px; }.generated-page-heading { align-items:flex-start; flex-direction:column; gap:19px; margin-bottom:24px; }.generated-stats { grid-template-columns:1fr; }.generated-stats > div { border-right:0; border-bottom:1px solid #e0e2d9; }.generated-stats > div:last-child { border-bottom:0; }.generated-content-grid { grid-template-columns:1fr; }.schedule-card { flex-wrap:wrap; }.schedule-card .spots { margin-left:auto; }.schedule-card button { width:100%; }.schedule-row { align-items:flex-start; }.schedule-row time { padding-top:12px; }.generated-panel-heading { align-items:flex-start; flex-direction:column; }.date-nav { align-self:flex-end; margin-top:-34px; }.generic-hero-panel h2 { font-size:25px; } }
+
+
+
+
+/* Iterative generated preview editor */
+.preview-edit { display:flex; align-items:center; gap:5px; padding:7px 9px; border:1px solid #dce4c9; border-radius:5px; background:#f3f8e7; color:#648238; font-size:9px; cursor:pointer; }
+.preview-edit:hover { background:#e8f3d2; }
+.prompt-editor-scrim { position:fixed; inset:0; z-index:100; display:grid; place-items:center; padding:20px; background:rgba(36,46,33,.28); backdrop-filter:blur(8px); }
+.prompt-editor { position:relative; width:min(560px,100%); padding:31px; border:1px solid #d9e3c8; border-radius:12px; background:#fbfcf8; box-shadow:0 28px 90px rgba(31,45,27,.2); }
+.prompt-editor h2 { margin:0; color:#2d382d; font:400 34px/1.05 var(--serif); letter-spacing:-.04em; }
+.prompt-editor p { max-width:430px; margin:12px 0 22px; color:#7f8b7b; font-size:11px; line-height:1.7; }
+.prompt-editor textarea { display:block; width:100%; box-sizing:border-box; resize:vertical; padding:14px; border:1px solid #dfe5d7; border-radius:7px; outline:none; background:#f4f6ef; color:#354233; font:12px/1.6 var(--sans); }
+.prompt-editor textarea:focus { border-color:#9cbe60; box-shadow:0 0 0 3px rgba(156,190,96,.15); }
+.prompt-editor-close { position:absolute; top:18px; right:18px; display:grid; place-items:center; width:28px; height:28px; border:1px solid #dfe5d7; border-radius:50%; background:transparent; color:#7e897a; cursor:pointer; }
+.prompt-editor-close:hover { color:#394834; background:#f0f4e8; }
+.prompt-editor-footer { display:flex; align-items:center; justify-content:space-between; gap:15px; margin-top:17px; }
+.prompt-editor-footer > span { display:flex; align-items:center; gap:5px; color:#8b9785; font:9px var(--mono); }
+.prompt-editor-footer > span svg { color:#8eaf4d; }
+.prompt-editor-error { margin-top:12px; color:#b66e4f; font-size:10px; }
+@media (max-width:760px) { .preview-edit { display:none; } .prompt-editor { padding:27px 21px 22px; } .prompt-editor h2 { font-size:29px; } .prompt-editor-footer { align-items:flex-start; flex-direction:column; } .prompt-editor-footer .generated-primary { width:100%; } }
+
+.version-strip { display:flex; align-items:center; gap:6px; max-width:1070px; margin:0 auto 20px; color:#9aa294; font:8px var(--mono); letter-spacing:.08em; text-transform:uppercase; }
+.version-chip { min-width:25px; height:24px; padding:0 7px; border:1px solid #dce3d4; border-radius:5px; background:#fff; color:#8a9583; font:10px var(--mono); cursor:pointer; }
+.version-chip:hover,.version-chip.active { border-color:#abc878; background:#eaf4d7; color:#567436; }
+@media (max-width:760px) { .version-strip { margin-bottom:14px; } }

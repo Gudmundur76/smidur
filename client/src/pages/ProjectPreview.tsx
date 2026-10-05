@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   Menu,
   Plus,
+  Save,
   Search,
   Sparkles,
   Users,
@@ -46,7 +47,26 @@ export default function ProjectPreview() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [tab, setTab] = useState<PreviewTab>("Yfirlit");
   const [booked, setBooked] = useState<number | null>(null);
-  const bookingProject = useMemo(() => isBookingProject(projectQuery.data), [projectQuery.data]);
+  const [editing, setEditing] = useState(false);
+  const [editPrompt, setEditPrompt] = useState("");
+  const [activeVersionId, setActiveVersionId] = useState<number | null>(null);
+  const versionsQuery = trpc.projects.versions.useQuery(
+    { projectId },
+    { enabled: Number.isInteger(projectId) && projectId > 0, retry: false },
+  );
+  const aiSuggestion = trpc.ai.suggest.useMutation();
+  const createVersion = trpc.projects.createVersion.useMutation({
+    onSuccess: async version => {
+      setActiveVersionId(version.id);
+      setEditing(false);
+      setEditPrompt("");
+      await versionsQuery.refetch();
+    },
+  });
+  const activeVersion = versionsQuery.data?.find(version => version.id === activeVersionId) ?? versionsQuery.data?.[0];
+  const displayPrompt = activeVersion?.prompt ?? projectQuery.data?.prompt ?? "";
+  const displaySuggestion = activeVersion?.suggestion ?? projectQuery.data?.suggestion ?? null;
+  const bookingProject = useMemo(() => isBookingProject({ prompt: displayPrompt, suggestion: displaySuggestion }), [displayPrompt, displaySuggestion]);
 
   if (auth.loading || projectQuery.isLoading) {
     return <div className="preview-loading"><div className="loading-orbit" /><span>Hleð generated preview…</span></div>;
@@ -57,12 +77,21 @@ export default function ProjectPreview() {
   }
 
   const project = projectQuery.data;
+  const savePromptChange = async () => {
+    if (!editPrompt.trim() || aiSuggestion.isPending || createVersion.isPending) return;
+    try {
+      const result = await aiSuggestion.mutateAsync({ prompt: editPrompt.trim() });
+      createVersion.mutate({ projectId: project.id, prompt: editPrompt.trim(), suggestion: result.suggestion, suggestionToken: result.suggestionToken });
+    } catch {
+      // The mutation error is rendered in the editor below.
+    }
+  };
   return (
     <div className="generated-preview-shell">
       <header className="generated-toolbar">
         <button className="preview-back" onClick={() => setLocation(`/projects/${project.id}`)}><ArrowLeft size={15} /> Til baka í Workspace</button>
         <div className="preview-toolbar-center"><span className="preview-live-dot" /> Live preview <span>/</span> {project.name}</div>
-        <div className="preview-toolbar-actions"><span><Zap size={13} /> Generated af Amplify</span><button className="preview-exit" onClick={() => setLocation(`/projects/${project.id}`)}>Loka preview <X size={14} /></button></div>
+        <div className="preview-toolbar-actions"><span><Zap size={13} /> Generated af Amplify</span><button className="preview-edit" onClick={() => { setEditPrompt(displayPrompt); setEditing(true); }}><Sparkles size={13} /> Breyta með prompti</button><button className="preview-exit" onClick={() => setLocation(`/projects/${project.id}`)}>Loka preview <X size={14} /></button></div>
         <button className="preview-mobile-menu" onClick={() => setMobileOpen(!mobileOpen)} aria-label="Opna preview valmynd">{mobileOpen ? <X size={18} /> : <Menu size={18} />}</button>
       </header>
       <div className="generated-canvas">
@@ -75,9 +104,11 @@ export default function ProjectPreview() {
         </aside>
         {mobileOpen && <button className="generated-scrim" aria-label="Loka valmynd" onClick={() => setMobileOpen(false)} />}
         <main className="generated-main">
-          {bookingProject ? <BookingApp tab={tab} booked={booked} onBook={setBooked} projectName={project.name} /> : <GenericApp projectName={project.name} prompt={project.prompt} />}
+          {versionsQuery.data && versionsQuery.data.length > 0 && <div className="version-strip"><span>Útgáfur</span>{versionsQuery.data.map(version => <button key={version.id} className={version.id === (activeVersion?.id ?? versionsQuery.data?.[0]?.id) ? "version-chip active" : "version-chip"} onClick={() => { setActiveVersionId(version.id); setTab("Yfirlit"); }}>{version.version}</button>)}</div>}
+          {bookingProject ? <BookingApp tab={tab} booked={booked} onBook={setBooked} projectName={project.name} /> : <GenericApp projectName={project.name} prompt={displayPrompt} />}
         </main>
       </div>
+      {editing && <div className="prompt-editor-scrim"><section className="prompt-editor" role="dialog" aria-modal="true" aria-labelledby="prompt-editor-title"><button className="prompt-editor-close" onClick={() => setEditing(false)} aria-label="Loka editor"><X size={17} /></button><span className="generated-eyebrow">Iterative build</span><h2 id="prompt-editor-title">Hvað á að breytast?</h2><p>Segðu Amplify hvað þú vilt fínstilla. Ný AI-tillaga verður vistuð sem næsta útgáfa.</p><textarea value={editPrompt} onChange={event => setEditPrompt(event.target.value)} rows={5} aria-label="Breyta prompti" placeholder="Til dæmis: Bættu við greiðslu fyrir klippikort…" /><div className="prompt-editor-footer"><span><Zap size={13} /> 6 inneignir fyrir nýja útgáfu</span><button className="generated-primary" onClick={savePromptChange} disabled={!editPrompt.trim() || aiSuggestion.isPending || createVersion.isPending}>{aiSuggestion.isPending ? "Mótar…" : createVersion.isPending ? "Vista…" : <><Save size={14} /> Vista nýja útgáfu</>}</button></div>{(aiSuggestion.error || createVersion.error) && <div className="prompt-editor-error">{createVersion.error?.message ?? "Ekki tókst að móta nýja tillögu. Prófaðu aftur."}</div>}</section></div>}
     </div>
   );
 }

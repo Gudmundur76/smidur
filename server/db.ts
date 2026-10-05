@@ -1,11 +1,22 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { creditsLedger, InsertUser, projects, users } from "../drizzle/schema";
+import { creditsLedger, InsertUser, projectVersions, projects, users } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
 export const BUILD_COST = 6;
 export const STARTING_CREDITS = 72;
+export type GeneratedAppType = "booking" | "generic";
+
+export function inferGeneratedAppType(prompt: string, suggestion: string | null = null): GeneratedAppType {
+  return /bókun|boka|jóg|yoga|tíma|stúdíó|studio|booking/i.test(`${prompt} ${suggestion ?? ""}`) ? "booking" : "generic";
+}
+
+function buildGeneratedSpec(appType: GeneratedAppType) {
+  return appType === "booking"
+    ? { appType, tabs: ["Yfirlit", "Tímar", "Viðskiptavinir"], primaryAction: "Bóka" }
+    : { appType, tabs: ["Yfirlit", "Byggingarplan"], primaryAction: "Skoða tillögu" };
+}
 
 export class InsufficientCreditsError extends Error {
   constructor() {
@@ -19,10 +30,7 @@ let _db: ReturnType<typeof drizzle> | null = null;
 export async function getDb() {
   if (!_db && ENV.databaseUrl) {
     try {
-      const client = postgres(ENV.databaseUrl, {
-        max: 2,
-        prepare: false,
-      });
+      const client = postgres(ENV.databaseUrl, { max: 2, prepare: false });
       _db = drizzle(client);
     } catch (error) {
       console.warn("[Database] Failed to connect:", error);
@@ -34,50 +42,27 @@ export async function getDb() {
 
 export async function upsertUser(user: InsertUser): Promise<void> {
   if (!user.openId) throw new Error("User openId is required for upsert");
-
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
-
-  const values: InsertUser = {
-    openId: user.openId,
-    lastSignedIn: user.lastSignedIn ?? new Date(),
-  };
+  const values: InsertUser = { openId: user.openId, lastSignedIn: user.lastSignedIn ?? new Date() };
   const updateSet: Record<string, unknown> = { lastSignedIn: values.lastSignedIn };
-
   const textFields = ["name", "email", "loginMethod"] as const;
   for (const field of textFields) {
     const value = user[field];
-    if (value !== undefined) {
-      values[field] = value ?? null;
-      updateSet[field] = value ?? null;
-    }
+    if (value !== undefined) { values[field] = value ?? null; updateSet[field] = value ?? null; }
   }
-
-  if (user.role !== undefined) {
-    values.role = user.role;
-    updateSet.role = user.role;
-  } else if (user.openId === ENV.ownerOpenId) {
-    values.role = "admin";
-    updateSet.role = "admin";
-  }
-
+  if (user.role !== undefined) { values.role = user.role; updateSet.role = user.role; }
+  else if (user.openId === ENV.ownerOpenId) { values.role = "admin"; updateSet.role = "admin"; }
   await db.transaction(async tx => {
     const inserted = await tx.insert(users).values(values).onConflictDoNothing({ target: users.openId }).returning({ id: users.id });
     await tx.update(users).set(updateSet).where(eq(users.openId, user.openId));
-    if (inserted.length > 0) {
-      await tx.insert(creditsLedger).values({
-        ownerOpenId: user.openId,
-        amount: STARTING_CREDITS,
-        reason: "Initial Amplify credits",
-      });
-    }
+    if (inserted.length > 0) await tx.insert(creditsLedger).values({ ownerOpenId: user.openId, amount: STARTING_CREDITS, reason: "Initial Amplify credits" });
   });
 }
 
 export async function getUserByOpenId(openId: string) {
   const db = await getDb();
   if (!db) return undefined;
-
   const result = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
   return result.length > 0 ? result[0] : undefined;
 }
@@ -85,91 +70,78 @@ export async function getUserByOpenId(openId: string) {
 export async function getCreditBalance(ownerOpenId: string) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
-
-  const [result] = await db
-    .select({ balance: sql<number>`coalesce(sum(${creditsLedger.amount}), 0)` })
-    .from(creditsLedger)
-    .where(eq(creditsLedger.ownerOpenId, ownerOpenId));
+  const [result] = await db.select({ balance: sql<number>`coalesce(sum(${creditsLedger.amount}), 0)` }).from(creditsLedger).where(eq(creditsLedger.ownerOpenId, ownerOpenId));
   return Number(result?.balance ?? 0);
 }
 
 export async function listProjects(ownerOpenId: string) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
-
-  return db
-    .select()
-    .from(projects)
-    .where(eq(projects.ownerOpenId, ownerOpenId))
-    .orderBy(desc(projects.updatedAt), desc(projects.createdAt));
+  return db.select().from(projects).where(eq(projects.ownerOpenId, ownerOpenId)).orderBy(desc(projects.updatedAt), desc(projects.createdAt));
 }
 
 export async function getProjectById(ownerOpenId: string, projectId: number) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
-
-  const result = await db
-    .select()
-    .from(projects)
-    .where(and(eq(projects.ownerOpenId, ownerOpenId), eq(projects.id, projectId)))
-    .limit(1);
+  const result = await db.select().from(projects).where(and(eq(projects.ownerOpenId, ownerOpenId), eq(projects.id, projectId))).limit(1);
   return result[0];
 }
 
-export async function createProjectDraft(input: {
-  ownerOpenId: string;
-  idempotencyKey: string;
-  name: string;
-  prompt: string;
-  suggestion: string;
-}) {
+export async function listProjectVersions(ownerOpenId: string, projectId: number) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
+  return db.select().from(projectVersions).where(and(eq(projectVersions.ownerOpenId, ownerOpenId), eq(projectVersions.projectId, projectId))).orderBy(desc(projectVersions.version));
+}
 
+export async function ensureProjectVersion(ownerOpenId: string, projectId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
   return db.transaction(async tx => {
-    const existing = await tx
-      .select()
-      .from(projects)
-      .where(and(eq(projects.ownerOpenId, input.ownerOpenId), eq(projects.idempotencyKey, input.idempotencyKey)))
-      .limit(1);
+    const [project] = await tx.select().from(projects).where(and(eq(projects.ownerOpenId, ownerOpenId), eq(projects.id, projectId))).limit(1);
+    if (!project) return undefined;
+    const [existing] = await tx.select().from(projectVersions).where(and(eq(projectVersions.ownerOpenId, ownerOpenId), eq(projectVersions.projectId, projectId))).orderBy(desc(projectVersions.version)).limit(1);
+    if (existing) return existing;
+    const appType = inferGeneratedAppType(project.prompt, project.suggestion);
+    const [version] = await tx.insert(projectVersions).values({ projectId: project.id, ownerOpenId, version: 1, prompt: project.prompt, suggestion: project.suggestion ?? "", appType, spec: buildGeneratedSpec(appType) }).returning();
+    return version;
+  });
+}
+
+export async function createProjectDraft(input: { ownerOpenId: string; idempotencyKey: string; name: string; prompt: string; suggestion: string }) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db.transaction(async tx => {
+    const existing = await tx.select().from(projects).where(and(eq(projects.ownerOpenId, input.ownerOpenId), eq(projects.idempotencyKey, input.idempotencyKey))).limit(1);
     if (existing[0]) return existing[0];
-
-    const [balanceRow] = await tx
-      .select({ balance: sql<number>`coalesce(sum(${creditsLedger.amount}), 0)` })
-      .from(creditsLedger)
-      .where(eq(creditsLedger.ownerOpenId, input.ownerOpenId));
+    const [balanceRow] = await tx.select({ balance: sql<number>`coalesce(sum(${creditsLedger.amount}), 0)` }).from(creditsLedger).where(eq(creditsLedger.ownerOpenId, input.ownerOpenId));
     if (Number(balanceRow?.balance ?? 0) < BUILD_COST) throw new InsufficientCreditsError();
-
-    const inserted = await tx
-      .insert(projects)
-      .values({
-        ownerOpenId: input.ownerOpenId,
-        idempotencyKey: input.idempotencyKey,
-        name: input.name,
-        prompt: input.prompt,
-        suggestion: input.suggestion,
-        status: "draft",
-      })
-      .onConflictDoNothing({ target: projects.idempotencyKey })
-      .returning();
-
+    const inserted = await tx.insert(projects).values({ ownerOpenId: input.ownerOpenId, idempotencyKey: input.idempotencyKey, name: input.name, prompt: input.prompt, suggestion: input.suggestion, status: "draft" }).onConflictDoNothing({ target: projects.idempotencyKey }).returning();
     if (!inserted[0]) {
-      const concurrent = await tx
-        .select()
-        .from(projects)
-        .where(and(eq(projects.ownerOpenId, input.ownerOpenId), eq(projects.idempotencyKey, input.idempotencyKey)))
-        .limit(1);
+      const concurrent = await tx.select().from(projects).where(and(eq(projects.ownerOpenId, input.ownerOpenId), eq(projects.idempotencyKey, input.idempotencyKey))).limit(1);
       if (concurrent[0]) return concurrent[0];
       throw new Error("Ekki tókst að tryggja verkefnið");
     }
-
-    await tx.insert(creditsLedger).values({
-      ownerOpenId: input.ownerOpenId,
-      projectId: inserted[0].id,
-      amount: -BUILD_COST,
-      reason: "AI project build",
-    });
-
+    await tx.insert(creditsLedger).values({ ownerOpenId: input.ownerOpenId, projectId: inserted[0].id, amount: -BUILD_COST, reason: "AI project build" });
+    const appType = inferGeneratedAppType(input.prompt, input.suggestion);
+    await tx.insert(projectVersions).values({ projectId: inserted[0].id, ownerOpenId: input.ownerOpenId, version: 1, prompt: input.prompt, suggestion: input.suggestion, appType, spec: buildGeneratedSpec(appType) });
     return inserted[0];
+  });
+}
+
+export async function createProjectVersion(input: { ownerOpenId: string; projectId: number; prompt: string; suggestion: string }) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db.transaction(async tx => {
+    const [project] = await tx.select().from(projects).where(and(eq(projects.ownerOpenId, input.ownerOpenId), eq(projects.id, input.projectId))).limit(1);
+    if (!project) throw new Error("Project not found");
+    const [balanceRow] = await tx.select({ balance: sql<number>`coalesce(sum(${creditsLedger.amount}), 0)` }).from(creditsLedger).where(eq(creditsLedger.ownerOpenId, input.ownerOpenId));
+    if (Number(balanceRow?.balance ?? 0) < BUILD_COST) throw new InsufficientCreditsError();
+    const [next] = await tx.select({ version: sql<number>`coalesce(max(${projectVersions.version}), 0) + 1` }).from(projectVersions).where(eq(projectVersions.projectId, input.projectId));
+    const versionNumber = Number(next?.version ?? 1);
+    const appType = inferGeneratedAppType(input.prompt, input.suggestion);
+    const [version] = await tx.insert(projectVersions).values({ projectId: input.projectId, ownerOpenId: input.ownerOpenId, version: versionNumber, prompt: input.prompt, suggestion: input.suggestion, appType, spec: buildGeneratedSpec(appType) }).returning();
+    await tx.update(projects).set({ prompt: input.prompt, suggestion: input.suggestion, updatedAt: new Date() }).where(eq(projects.id, input.projectId));
+    await tx.insert(creditsLedger).values({ ownerOpenId: input.ownerOpenId, projectId: input.projectId, amount: -BUILD_COST, reason: `Generated preview v${versionNumber}` });
+    return version;
   });
 }

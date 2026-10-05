@@ -9,7 +9,7 @@
 ## Project Workspace — outcome
 
 - [x] Þegar authenticated notandi vistar Smiðsgreindartillögu er hann færður á `/projects/:id` og fær protected workspace-view fyrir nýja project-ið.
-- [x] Workspace sækir project úr Neon eftir project ID og authenticated owner; notandi fær ekki aðgang að project-i annars notanda.
+- [x] Workspace sækir project úr Neon eftir project ID og authenticated owner; notandi fær ekki aðgang að project annars notanda.
 - [x] Workspace sýnir project-nafn, upprunalegt prompt, server-staðfesta tillögu, draft-stöðu, vistunardagsetningu og credits-stöðu.
 - [x] Workspace sýnir næstu byggingarskref og responsive mobile navigation í Amplify editorial dark motion stíl.
 - [x] Home sýnir raunveruleg recent projects úr Neon og opnar rétt workspace þegar project-kort er valið.
@@ -24,24 +24,32 @@
 - [x] Preview hefur responsive desktop/mobile layout, eigin toolbar og mobile navigation.
 - [x] Önnur prompt fá generic generated preview með promptinu, byggingarplani og næsta CTA.
 - [x] Authenticated browser-próf staðfesti `/projects/1/preview`, booking dashboard og virka breytingu úr „Bóka“ í „Bókað“.
-- [ ] Vista generated app-spec/version í Neon og leyfa iterative breytingar með nýju prompti.
+
+## Persisted Generated Versions — outcome
+
+- [x] `project_versions` migration geymir `projectId`, authenticated owner, version númer, prompt, suggestion, appType og JSONB app-spec með foreign keys og unique `(projectId, version)`.
+- [x] Ný project fá generated version 1 í sömu transaction og project save og credit ledger; eldri project fá version 1 lazy-created í protected query.
+- [x] Protected `projects.versions` sía alltaf á authenticated owner og protected `projects.createVersion` sannreynir user-bound AI suggestion token.
+- [x] Ný version er atomic: credit balance er athugað, project snapshot uppfært, version skrifuð og 6 credits dregnar frá í sömu Neon transaction.
+- [x] Generated preview sýnir útgáfustiku, leyfir að velja fyrri version og opnar „Breyta með prompti“ editor með skýrri 6-credit tilkynningu.
+- [ ] Framkvæma eitt fullkomið live version-2 save-próf eftir að notandi samþykkir að eyða 6 credits í runtime-prófið.
 
 ## Sannprófun
 
 - `pnpm check` — passed
-- `pnpm build` — passed
+- `pnpm build` — passed; CSS bundle 122 KB eftir restore
 - `pnpm test -- --run` — 10 tests passed
-- `pnpm db:migrate` — applied successfully with secure Neon runtime value
-- `GET /api/health` — 200 OK locally and on public Preview
+- `pnpm db:migrate` — project_versions migration applied successfully with secure Neon runtime value
+- `GET /api/health` — 200 OK locally
 - Route manifest JSON — valid and includes `/projects/:id/preview`
-- Authenticated browser preview — passed; `/projects/1/preview` rendered and booking interaction worked
+- Authenticated browser preview — passed; `/projects/1/preview` rendered booking app and editor opened
 - Neon schema, foreign keys, indexes og Drizzle migration ledger staðfest með Neon MCP.
 
 ## Neon staða
 
-- [x] PostgreSQL/Drizzle schema fyrir `users`, `projects` og `credits_ledger` er tilbúið.
+- [x] PostgreSQL/Drizzle schema fyrir `users`, `projects`, `project_versions` og `credits_ledger` er tilbúið.
 - [x] Amplify Neon project er í Frankfurt með `amplify` database.
-- [x] `drizzle/0000_neon_baseline.sql` og `drizzle/0001_p0_hardening.sql` eru í repository.
+- [x] `drizzle/0000_neon_baseline.sql`, `drizzle/0001_p0_hardening.sql` og `drizzle/0002_project_versions.sql` eru í repository.
 - [x] P0 migration history og schema-hardening hafa verið apply-uð í Neon.
 - [x] Gilt `DATABASE_URL` er vistað í secure Development/Preview runtime og lesið sem `amplify_owner` með raunverulegu Neon hosti.
 
