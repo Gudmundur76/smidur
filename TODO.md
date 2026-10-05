@@ -34,7 +34,10 @@
 - [x] PostgreSQL/Drizzle schema fyrir `users`, `projects` og `credits_ledger` er tilbúið.
 - [x] `postgres` driver og Neon Drizzle config eru komin í verkefnið.
 - [x] `drizzle/0000_neon_baseline.sql` er generated og tilbúið til keyrslu.
-- [ ] Keyra `pnpm db:migrate` gegn Neon þegar Webdev addon recovery er lokið og gilt `DATABASE_URL` er samstillt.
-- [ ] Raunprófa „Nota þessa tillögu“ með project draft í Neon.
+- [x] Stofna `Amplify` Neon project í `aws-eu-central-1` / Frankfurt með `amplify` database.
+- [x] Apply-a og staðfesta `users`, `projects` og `credits_ledger` töflur í Neon.
+- [ ] Samstilla gilt `DATABASE_URL` í Amplify runtime; secure cardið inniheldur enn ekki `postgresql://...` URI.
+- [ ] Keyra `pnpm db:migrate` úr Amplify runtime sem endanlega migration-staðfestingu.
+- [ ] Raunprófa „Nota þessa tillögu“ með project draft í Amplify preview.
 
 > Secure secret-input þarf gilt URI sem byrjar á `postgresql://` eða `postgres://`; credential má ekki senda í spjalli.

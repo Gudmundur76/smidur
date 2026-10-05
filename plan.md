@@ -44,4 +44,4 @@ Tengja AI-tillöguna við project-draft og Neon persistence: project, prompt, su
 
 Schema og query layer eru nú PostgreSQL-native: `projects` geymir prompt og Smiðsgreindartillögu og `credits_ledger` skráir 6 credit notkun við save. `Nota þessa tillögu` kallar `projects.createDraft` og notar `preview-anonymous` þar til auth ownership er virkjað.
 
-Drizzle baseline migration er komin í `drizzle/0000_neon_baseline.sql`. Hún hefur ekki verið keyrð gegn Neon enn vegna þess að secure `DATABASE_URL` var ekki gilt og Webdev addon workspace recovery leyfði ekki nýtt input-card í þessari lotu. Næsta rekstrarskref er `pnpm db:migrate`, síðan raunprófun á save-flæðinu í preview.
+Drizzle baseline migration er komin í `drizzle/0000_neon_baseline.sql`. Neon projectið `Amplify` var stofnað í Frankfurt og schema-ið var apply-að og staðfest í `amplify` database gegnum Neon MCP. Eftir stendur aðeins að samstilla gilt `DATABASE_URL` í Amplify runtime; secure cardið hefur enn tekið við texta sem er ekki PostgreSQL URI. Þegar það er leiðrétt er næsta rekstrarskref `pnpm db:migrate`, síðan raunprófun á save-flæðinu í preview.
