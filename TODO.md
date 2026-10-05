@@ -7,4 +7,4 @@
 - [x] `/share/:slug` sækir aðeins published project/version í public procedure og sýnir read-only app-spec renderer.
 - [x] Public share sýnir ekki raunveruleg Neon entity records og er með read-only controls til að forðast óheimilar mutations.
 - [x] Route manifest, typecheck, 13 tests, production build, migration og health checks standast.
-- [ ] Raunverulegt publish-smellipróf bíður eftir explicit confirmation þar sem það gerir project opinbert.
+- [x] Með explicit confirmation var project 1 birt sem version 1 og public share verified á `/share/nytt-verkefni-adea7015ec`.
