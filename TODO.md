@@ -41,13 +41,21 @@
 - [x] Contractið sannreynir cross-references: navigation verður að vísa í þekkta page ID og page `entityId` verður að vísa í þekkt entity.
 - [x] `createGeneratedAppSpec` býr til valid booking/generic specs sem eru vistaðar í JSONB `project_versions.spec` við nýja project/version.
 - [x] Unit tests staðfesta valid booking spec og rejection á óþekktum references.
-- [ ] Nota app-spec contractið í dynamic renderer í næsta áfanga; hardcoded booking preview er enn fallback þar til rendererinn er byggður.
+- [x] Dynamic renderer les app-spec og teiknar navigation, dashboard, entity tables, forms og actions; legacy version spec er backfill-að án credits.
+
+## Phase 3 — Dynamic renderer
+
+- [x] `GeneratedAppRenderer` les validated `project_versions.spec` og skiptir á milli pages úr contractinu.
+- [x] Navigation, dashboard cards, entity tables, forms og actions eru generated úr spec, með responsive mobile layout.
+- [x] Preview notar legacy booking/generic renderer aðeins þegar version er með eldra eða ógilt spec-form.
+- [x] Authenticated browser-próf staðfesti dynamic Yfirlit og Tímar entity table fyrir project #1.
+- [ ] Tengja generated entities við raunverulegt Neon CRUD í næsta áfanga.
 
 ## Sannprófun
 
 - `pnpm check` — passed
 - `pnpm test -- --run` — 12 tests passed
-- `pnpm build` — passed; CSS bundle 123.21 KB eftir rollback UI
+- `pnpm build` — passed; CSS bundle 127.50 KB eftir dynamic renderer UI
 - `pnpm db:migrate` — currentVersion rollback migration applied successfully with secure Neon runtime value
 - `GET /api/health` — 200 OK locally
 - Route manifest JSON — valid and includes `/projects/:id/preview`

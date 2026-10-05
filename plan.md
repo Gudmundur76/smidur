@@ -60,6 +60,8 @@ Rollback notar `projects.currentVersion` pointer. `projects.rollback` sannreynir
 
 `shared/appSpec.ts` skilgreinir Zod-contract fyrir `schemaVersion`, app type/name, pages, navigation, entities/fields, actions, permissions og theme. Cross-reference validation tryggir að navigation og page/entity tengingar vísi aðeins í IDs sem eru til. `createGeneratedAppSpec` framleiðir typed booking/generic specs sem eru vistaðar í JSONB `project_versions.spec`; framtíðar dynamic renderer getur því lesið sama contract án þess að treysta á hardcoded UI.
 
+`client/src/components/GeneratedAppRenderer.tsx` les validated spec og renderar dynamic navigation, dashboard, entity tables, forms og action buttons. `ProjectPreview` notar rendererinn fyrir ný og legacy versions eftir idempotent spec backfill; gamla hardcoded booking/generic UI er aðeins fallback þegar spec er ekki valid.
+
 ## Neon persistence — implementation og runtime staðfest
 
 Schema og query layer eru nú PostgreSQL-native: `projects` geymir prompt og Smiðsgreindartillögu og `credits_ledger` skráir 6 credit notkun við save. `Nota þessa tillögu` kallar protected `projects.createDraft` með undirrituðu server-token, idempotency key og atomic transaction.

@@ -20,6 +20,8 @@ import {
 import { useLocation, useParams } from "wouter";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
+import GeneratedAppRenderer from "@/components/GeneratedAppRenderer";
+import { appSpecSchema } from "@shared/appSpec";
 
 type PreviewTab = "Yfirlit" | "Tímar" | "Viðskiptavinir";
 
@@ -50,6 +52,7 @@ export default function ProjectPreview() {
   const [editing, setEditing] = useState(false);
   const [editPrompt, setEditPrompt] = useState("");
   const [activeVersionId, setActiveVersionId] = useState<number | null>(null);
+  const [activePageId, setActivePageId] = useState<string | undefined>();
   const [rollbackMessage, setRollbackMessage] = useState("");
   const versionsQuery = trpc.projects.versions.useQuery(
     { projectId },
@@ -76,6 +79,11 @@ export default function ProjectPreview() {
     ?? versionsQuery.data?.[0];
   const displayPrompt = activeVersion?.prompt ?? projectQuery.data?.prompt ?? "";
   const displaySuggestion = activeVersion?.suggestion ?? projectQuery.data?.suggestion ?? null;
+  const dynamicSpec = useMemo(() => {
+    const result = activeVersion ? appSpecSchema.safeParse(activeVersion.spec) : null;
+    return result?.success ? result.data : null;
+  }, [activeVersion]);
+  const currentPageId = dynamicSpec?.pages.some(page => page.id === activePageId) ? activePageId : dynamicSpec?.pages[0]?.id;
   const bookingProject = useMemo(() => isBookingProject({ prompt: displayPrompt, suggestion: displaySuggestion }), [displayPrompt, displaySuggestion]);
 
   if (auth.loading || projectQuery.isLoading) {
@@ -108,7 +116,7 @@ export default function ProjectPreview() {
         <aside className={mobileOpen ? "generated-sidebar open" : "generated-sidebar"}>
           <div className="generated-brand"><span className="generated-brand-mark">H</span><div><strong>{bookingProject ? "Hringurinn" : project.name}</strong><small>Generated app</small></div></div>
           <nav aria-label="Generated app valmynd">
-            {(["Yfirlit", "Tímar", "Viðskiptavinir"] as PreviewTab[]).map(item => <button key={item} className={tab === item ? "generated-nav active" : "generated-nav"} onClick={() => { setTab(item); setMobileOpen(false); }}><span>{item === "Yfirlit" ? <LayoutDashboard size={15} /> : item === "Tímar" ? <CalendarDays size={15} /> : <Users size={15} />}</span>{item}</button>)}
+            {dynamicSpec ? dynamicSpec.navigation.map(item => <button key={item.pageId} className={currentPageId === item.pageId ? "generated-nav active" : "generated-nav"} onClick={() => { setActivePageId(item.pageId); setMobileOpen(false); }}><span>{item.icon.includes("calendar") ? <CalendarDays size={15} /> : item.icon.includes("users") ? <Users size={15} /> : <LayoutDashboard size={15} />}</span>{item.label}</button>) : (["Yfirlit", "Tímar", "Viðskiptavinir"] as PreviewTab[]).map(item => <button key={item} className={tab === item ? "generated-nav active" : "generated-nav"} onClick={() => { setTab(item); setMobileOpen(false); }}><span>{item === "Yfirlit" ? <LayoutDashboard size={15} /> : item === "Tímar" ? <CalendarDays size={15} /> : <Users size={15} />}</span>{item}</button>)}
           </nav>
           <div className="generated-sidebar-bottom"><div className="generated-ai-note"><Sparkles size={15} /><span>Byggt úr íslensku prompti</span></div><button className="generated-help"><CircleHelp size={14} /> Aðstoð</button></div>
         </aside>
@@ -116,7 +124,7 @@ export default function ProjectPreview() {
         <main className="generated-main">
           {versionsQuery.data && versionsQuery.data.length > 0 && <div className="version-strip"><span>Útgáfur</span>{versionsQuery.data.map(version => <button key={version.id} className={version.id === activeVersion?.id ? "version-chip active" : "version-chip"} onClick={() => { setActiveVersionId(version.id); setRollbackMessage(""); setTab("Yfirlit"); }}>{version.version}</button>)}{activeVersion && activeVersion.version !== project.currentVersion && <button className="version-restore" onClick={() => rollbackVersion.mutate({ projectId: project.id, versionId: activeVersion.id })} disabled={rollbackVersion.isPending}>{rollbackVersion.isPending ? "Endurheimti…" : "Endurheimta valda útgáfu"}</button>}</div>}
           {rollbackMessage && <div className="rollback-message"><Save size={13} /> {rollbackMessage}</div>}
-          {bookingProject ? <BookingApp tab={tab} booked={booked} onBook={setBooked} projectName={project.name} /> : <GenericApp projectName={project.name} prompt={displayPrompt} />}
+          {dynamicSpec ? <GeneratedAppRenderer spec={dynamicSpec} projectName={project.name} activePageId={currentPageId} onPageChange={setActivePageId} /> : bookingProject ? <BookingApp tab={tab} booked={booked} onBook={setBooked} projectName={project.name} /> : <GenericApp projectName={project.name} prompt={displayPrompt} />}
         </main>
       </div>
       {editing && <div className="prompt-editor-scrim"><section className="prompt-editor" role="dialog" aria-modal="true" aria-labelledby="prompt-editor-title"><button className="prompt-editor-close" onClick={() => setEditing(false)} aria-label="Loka editor"><X size={17} /></button><span className="generated-eyebrow">Iterative build</span><h2 id="prompt-editor-title">Hvað á að breytast?</h2><p>Segðu Amplify hvað þú vilt fínstilla. Ný AI-tillaga verður vistuð sem næsta útgáfa.</p><textarea value={editPrompt} onChange={event => setEditPrompt(event.target.value)} rows={5} aria-label="Breyta prompti" placeholder="Til dæmis: Bættu við greiðslu fyrir klippikort…" /><div className="prompt-editor-footer"><span><Zap size={13} /> 6 inneignir fyrir nýja útgáfu</span><button className="generated-primary" onClick={savePromptChange} disabled={!editPrompt.trim() || aiSuggestion.isPending || createVersion.isPending}>{aiSuggestion.isPending ? "Mótar…" : createVersion.isPending ? "Vista…" : <><Save size={14} /> Vista nýja útgáfu</>}</button></div>{(aiSuggestion.error || createVersion.error) && <div className="prompt-editor-error">{createVersion.error?.message ?? "Ekki tókst að móta nýja tillögu. Prófaðu aftur."}</div>}</section></div>}

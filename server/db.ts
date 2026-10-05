@@ -2,7 +2,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { creditsLedger, InsertUser, projectVersions, projects, users } from "../drizzle/schema";
-import { createGeneratedAppSpec } from "../shared/appSpec";
+import { appSpecSchema, createGeneratedAppSpec } from "../shared/appSpec";
 import { ENV } from "./_core/env";
 
 export const BUILD_COST = 6;
@@ -99,7 +99,13 @@ export async function ensureProjectVersion(ownerOpenId: string, projectId: numbe
     const [project] = await tx.select().from(projects).where(and(eq(projects.ownerOpenId, ownerOpenId), eq(projects.id, projectId))).limit(1);
     if (!project) return undefined;
     const [existing] = await tx.select().from(projectVersions).where(and(eq(projectVersions.ownerOpenId, ownerOpenId), eq(projectVersions.projectId, projectId))).orderBy(desc(projectVersions.version)).limit(1);
-    if (existing) return existing;
+    if (existing) {
+      const parsed = appSpecSchema.safeParse(existing.spec);
+      if (parsed.success) return existing;
+      const appType = inferGeneratedAppType(existing.prompt, existing.suggestion);
+      const [upgraded] = await tx.update(projectVersions).set({ spec: buildGeneratedSpec(appType, project.name) }).where(eq(projectVersions.id, existing.id)).returning();
+      return upgraded ?? existing;
+    }
     const appType = inferGeneratedAppType(project.prompt, project.suggestion);
     const [version] = await tx.insert(projectVersions).values({ projectId: project.id, ownerOpenId, version: 1, prompt: project.prompt, suggestion: project.suggestion ?? "", appType, spec: buildGeneratedSpec(appType, project.name) }).returning();
     return version;
