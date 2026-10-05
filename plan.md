@@ -40,8 +40,8 @@ Byggja fyrstu Manus-stýrðu, sjónrænu frumgerðina af íslenskum AI app- og v
 
 Tengja AI-tillöguna við project-draft og Neon persistence: project, prompt, suggestion og credits ledger. Þar á eftir kemur project workspace þar sem notandi samþykkir tillöguna og heldur áfram í byggingu.
 
-## Neon persistence — implementation lokið, runtime pending
+## Neon persistence — implementation og runtime staðfest
 
 Schema og query layer eru nú PostgreSQL-native: `projects` geymir prompt og Smiðsgreindartillögu og `credits_ledger` skráir 6 credit notkun við save. `Nota þessa tillögu` kallar protected `projects.createDraft` með undirrituðu server-token, idempotency key og atomic transaction.
 
-Drizzle baseline migration er komin í `drizzle/0000_neon_baseline.sql` og P0 migration í `drizzle/0001_p0_hardening.sql`. Neon projectið `Amplify` var stofnað í Frankfurt; schema, indexes, foreign keys og Drizzle migration ledger voru apply-uð og staðfest í `amplify` database gegnum Neon MCP. Eftir stendur að setja gilt `DATABASE_URL` í runtime til að keyra end-to-end save-próf í preview; secret má ekki fara í Git eða spjall.
+Drizzle baseline migration er komin í `drizzle/0000_neon_baseline.sql` og P0 migration í `drizzle/0001_p0_hardening.sql`. Neon projectið `Amplify` var stofnað í Frankfurt; schema, indexes, foreign keys og Drizzle migration ledger voru apply-uð og staðfest í `amplify` database gegnum Neon MCP. Gilt `DATABASE_URL` er nú vistað í secure Development/Preview runtime, `pnpm db:migrate` tókst og `/api/health` svarar bæði local og public Preview. Password sem var límt í spjall þarf að resetta í Neon.

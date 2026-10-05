@@ -11,6 +11,8 @@
 - `pnpm check` — passed
 - `pnpm build` — passed
 - `pnpm test -- --run` — 10 tests passed
+- `pnpm db:migrate` — applied successfully with secure Neon runtime value
+- `GET /api/health` — 200 OK locally and on public Preview
 - Neon schema, foreign keys, indexes og Drizzle migration ledger staðfest með Neon MCP.
 
 ## Neon staða
@@ -19,9 +21,10 @@
 - [x] Amplify Neon project er í Frankfurt með `amplify` database.
 - [x] `drizzle/0000_neon_baseline.sql` og `drizzle/0001_p0_hardening.sql` eru í repository.
 - [x] P0 migration history og schema-hardening hafa verið apply-uð í Neon.
-- [ ] Setja gilt `DATABASE_URL` í Amplify runtime svo server-backed preview geti ræst og end-to-end save-próf geti keyrt.
+- [x] Gilt `DATABASE_URL` er vistað í secure Development/Preview runtime og lesið sem `amplify_owner` með raunverulegu Neon hosti.
+- [ ] End-to-end „Nota þessa tillögu“ save-próf í Preview eftir auth/LLM innskráningu.
 
-> Secure secret-input þarf gilt URI sem byrjar á `postgresql://` eða `postgres://`; credential má ekki senda í spjalli.
+> Ekki setja database credential í Git eða spjall. Password sem var límt í spjall þarf að resetta í Neon.
 
 ## P0 hardening — lokið
 
