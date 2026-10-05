@@ -1,16 +1,25 @@
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { creditsLedger, InsertUser, projects, users } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
+export const BUILD_COST = 6;
+export const STARTING_CREDITS = 72;
+
+export class InsufficientCreditsError extends Error {
+  constructor() {
+    super("Þú átt ekki nægar inneignir til að byggja þetta verkefni.");
+    this.name = "InsufficientCreditsError";
+  }
+}
+
 let _db: ReturnType<typeof drizzle> | null = null;
 
-/** Lazily create one small postgres-js pool so local tooling still works without a DB. */
 export async function getDb() {
-  if (!_db && process.env.DATABASE_URL) {
+  if (!_db && ENV.databaseUrl) {
     try {
-      const client = postgres(process.env.DATABASE_URL, {
+      const client = postgres(ENV.databaseUrl, {
         max: 2,
         prepare: false,
       });
@@ -24,14 +33,10 @@ export async function getDb() {
 }
 
 export async function upsertUser(user: InsertUser): Promise<void> {
-  if (!user.openId) {
-    throw new Error("User openId is required for upsert");
-  }
+  if (!user.openId) throw new Error("User openId is required for upsert");
 
   const db = await getDb();
-  if (!db) {
-    throw new Error("Database is not available");
-  }
+  if (!db) throw new Error("Database is not available");
 
   const values: InsertUser = {
     openId: user.openId,
@@ -56,48 +61,88 @@ export async function upsertUser(user: InsertUser): Promise<void> {
     updateSet.role = "admin";
   }
 
-  await db.insert(users).values(values).onConflictDoUpdate({
-    target: users.openId,
-    set: updateSet,
+  await db.transaction(async tx => {
+    const inserted = await tx.insert(users).values(values).onConflictDoNothing({ target: users.openId }).returning({ id: users.id });
+    await tx.update(users).set(updateSet).where(eq(users.openId, user.openId));
+    if (inserted.length > 0) {
+      await tx.insert(creditsLedger).values({
+        ownerOpenId: user.openId,
+        amount: STARTING_CREDITS,
+        reason: "Initial Amplify credits",
+      });
+    }
   });
 }
 
 export async function getUserByOpenId(openId: string) {
   const db = await getDb();
-  if (!db) {
-    console.warn("[Database] Cannot get user: database not available");
-    return undefined;
-  }
+  if (!db) return undefined;
 
   const result = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
   return result.length > 0 ? result[0] : undefined;
 }
 
+export async function getCreditBalance(ownerOpenId: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+
+  const [result] = await db
+    .select({ balance: sql<number>`coalesce(sum(${creditsLedger.amount}), 0)` })
+    .from(creditsLedger)
+    .where(eq(creditsLedger.ownerOpenId, ownerOpenId));
+  return Number(result?.balance ?? 0);
+}
+
 export async function createProjectDraft(input: {
   ownerOpenId: string;
+  idempotencyKey: string;
   name: string;
   prompt: string;
   suggestion: string;
 }) {
   const db = await getDb();
-  if (!db) {
-    throw new Error("Database is not available");
-  }
+  if (!db) throw new Error("Database is not available");
 
-  const [project] = await db.insert(projects).values({
-    ownerOpenId: input.ownerOpenId,
-    name: input.name,
-    prompt: input.prompt,
-    suggestion: input.suggestion,
-    status: "draft",
-  }).returning();
+  return db.transaction(async tx => {
+    const existing = await tx
+      .select()
+      .from(projects)
+      .where(and(eq(projects.ownerOpenId, input.ownerOpenId), eq(projects.idempotencyKey, input.idempotencyKey)))
+      .limit(1);
+    if (existing[0]) return existing[0];
 
-  await db.insert(creditsLedger).values({
-    ownerOpenId: input.ownerOpenId,
-    projectId: project.id,
-    amount: -6,
-    reason: "AI project suggestion",
+    const [balanceRow] = await tx
+      .select({ balance: sql<number>`coalesce(sum(${creditsLedger.amount}), 0)` })
+      .from(creditsLedger)
+      .where(eq(creditsLedger.ownerOpenId, input.ownerOpenId));
+    if (Number(balanceRow?.balance ?? 0) < BUILD_COST) throw new InsufficientCreditsError();
+
+    const inserted = await tx
+      .insert(projects)
+      .values({
+        ownerOpenId: input.ownerOpenId,
+        idempotencyKey: input.idempotencyKey,
+        name: input.name,
+        prompt: input.prompt,
+        suggestion: input.suggestion,
+        status: "draft",
+      })
+      .onConflictDoNothing({ target: projects.idempotencyKey })
+      .returning();
+
+    if (!inserted[0]) {
+      const concurrent = await tx.select().from(projects).where(eq(projects.idempotencyKey, input.idempotencyKey)).limit(1);
+      if (concurrent[0]) return concurrent[0];
+      throw new Error("Ekki tókst að tryggja verkefnið");
+    }
+
+    await tx.insert(creditsLedger).values({
+      ownerOpenId: input.ownerOpenId,
+      projectId: inserted[0].id,
+      amount: -BUILD_COST,
+      reason: "AI project build",
+    });
+
+    return inserted[0];
   });
-
-  return project;
 }

@@ -1,7 +1,7 @@
 # Amplify — samþykkt frumgerð
 
 ## Markmið
-Byggja fyrstu Manus-stýrðu, sjónrænu frumgerðina af íslenskum AI app- og vef-byggjara. Frumgerðin sýnir SaaS + þjónustu + pay-as-you-go credits vörumódelið á íslensku, án backend, innskráningar eða Neon-tengingar í þessari útgáfu.
+Byggja fyrstu Manus-stýrðu, sjónrænu frumgerðina af íslenskum AI app- og vef-byggjara. Lausnin sýnir SaaS + þjónustu + pay-as-you-go credits vörumódelið á íslensku og er nú með server-side AI, auth-required routes og Neon persistence.
 
 ## Hönnunarstefna
 - **Design movement:** editorial dark motion / cinematic product studio.
@@ -25,7 +25,7 @@ Byggja fyrstu Manus-stýrðu, sjónrænu frumgerðina af íslenskum AI app- og v
 - Yfirlitskort fyrir nýleg verkefni.
 - Prompt composer með íslenskum dæmum.
 - Template-sía: Allt, Vefsíður, Innri kerfi, Bókun.
-- Credits card: 72 / 100 inneignir.
+- Credits card: raunveruleg inneign úr Neon; nýr notandi fær 72 upphafsinneignir.
 - CTA-tilbúnar prototypestöður fyrir „Byggja“ og „Forskoða“.
 
 ## Lóðrétt AI-sneið — lokið
@@ -42,6 +42,6 @@ Tengja AI-tillöguna við project-draft og Neon persistence: project, prompt, su
 
 ## Neon persistence — implementation lokið, runtime pending
 
-Schema og query layer eru nú PostgreSQL-native: `projects` geymir prompt og Smiðsgreindartillögu og `credits_ledger` skráir 6 credit notkun við save. `Nota þessa tillögu` kallar `projects.createDraft` og notar `preview-anonymous` þar til auth ownership er virkjað.
+Schema og query layer eru nú PostgreSQL-native: `projects` geymir prompt og Smiðsgreindartillögu og `credits_ledger` skráir 6 credit notkun við save. `Nota þessa tillögu` kallar protected `projects.createDraft` með undirrituðu server-token, idempotency key og atomic transaction.
 
-Drizzle baseline migration er komin í `drizzle/0000_neon_baseline.sql`. Neon projectið `Amplify` var stofnað í Frankfurt og schema-ið var apply-að og staðfest í `amplify` database gegnum Neon MCP. Eftir stendur aðeins að samstilla gilt `DATABASE_URL` í Amplify runtime; secure cardið hefur enn tekið við texta sem er ekki PostgreSQL URI. Þegar það er leiðrétt er næsta rekstrarskref `pnpm db:migrate`, síðan raunprófun á save-flæðinu í preview.
+Drizzle baseline migration er komin í `drizzle/0000_neon_baseline.sql` og P0 migration í `drizzle/0001_p0_hardening.sql`. Neon projectið `Amplify` var stofnað í Frankfurt; schema, indexes, foreign keys og Drizzle migration ledger voru apply-uð og staðfest í `amplify` database gegnum Neon MCP. Eftir stendur að setja gilt `DATABASE_URL` í runtime til að keyra end-to-end save-próf í preview; secret má ekki fara í Git eða spjall.

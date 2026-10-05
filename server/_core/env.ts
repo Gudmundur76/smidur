@@ -10,3 +10,21 @@ export const ENV = {
   get forgeApiUrl() { return process.env.MANUS_API_URL ?? ""; },
   get forgeApiKey() { return process.env.MANUS_API_KEY ?? ""; },
 };
+
+export function validateRuntimeEnv() {
+  if (process.env.NODE_ENV === "test") return;
+  if (!ENV.databaseUrl) {
+    throw new Error("DATABASE_URL vantar. Stilltu Neon PostgreSQL connection string áður en serverinn er ræstur.");
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(ENV.databaseUrl);
+  } catch {
+    throw new Error("DATABASE_URL er ekki gilt URL.");
+  }
+
+  if (!/^postgres(?:ql)?:$/.test(parsed.protocol) || !parsed.hostname || !parsed.pathname.slice(1)) {
+    throw new Error("DATABASE_URL þarf að vera gilt Neon PostgreSQL URL með host og database.");
+  }
+}

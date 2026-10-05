@@ -1,28 +1,38 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { generateBuildSuggestion } from "./ai";
+import {
+  createSuggestionToken,
+  enforceAiRateLimit,
+  generateBuildSuggestion,
+  verifySuggestionToken,
+} from "./ai";
 
 const originalFetch = globalThis.fetch;
 const originalApiUrl = process.env.MANUS_API_URL;
 const originalApiKey = process.env.MANUS_API_KEY;
+const originalJwtSecret = process.env.MANUS_JWT_SECRET;
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
   process.env.MANUS_API_URL = originalApiUrl;
   process.env.MANUS_API_KEY = originalApiKey;
+  process.env.MANUS_JWT_SECRET = originalJwtSecret;
   vi.restoreAllMocks();
 });
 
 describe("Smiðsgreind client", () => {
-  it("sendir hugmyndina server-side og skilar assistant svari", async () => {
+  it("sendir hugmyndina server-side og skilar assistant svari með token", async () => {
     process.env.MANUS_API_URL = "https://manus.example";
     process.env.MANUS_API_KEY = "server-only-key";
+    process.env.MANUS_JWT_SECRET = "test-secret";
     globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({
       choices: [{ message: { content: "HUGMYND\nBókunarkerfi." } }],
     }), { status: 200, headers: { "Content-Type": "application/json" } }));
 
-    const result = await generateBuildSuggestion("Bókunarkerfi fyrir litla snyrtistofu");
+    const prompt = "Bókunarkerfi fyrir litla snyrtistofu";
+    const result = await generateBuildSuggestion(prompt);
 
     expect(result.suggestion).toContain("HUGMYND");
+    expect(verifySuggestionToken(result.suggestionToken, prompt, result.suggestion)).toBe(true);
     expect(globalThis.fetch).toHaveBeenCalledWith(
       "https://manus.example/v1/chat/completions",
       expect.objectContaining({
@@ -30,6 +40,22 @@ describe("Smiðsgreind client", () => {
         headers: expect.objectContaining({ Authorization: "Bearer server-only-key" }),
       }),
     );
+  });
+
+  it("hafnar breyttri tillögu þó hún komi með gilt token fyrir annað svar", () => {
+    process.env.MANUS_JWT_SECRET = "test-secret";
+    const prompt = "Bókunarkerfi fyrir litla snyrtistofu";
+    const token = createSuggestionToken(prompt, "Rétt server-svar", 1_000);
+
+    expect(verifySuggestionToken(token, prompt, "Breytt svar", 1_001)).toBe(false);
+    expect(verifySuggestionToken(token, prompt, "Rétt server-svar", 1_001)).toBe(true);
+    expect(verifySuggestionToken(token, prompt, "Rétt server-svar", 601_001)).toBe(false);
+  });
+
+  it("takmarkar AI-köll á hvern notanda", () => {
+    const now = Date.now() + 10_000_000;
+    for (let i = 0; i < 5; i += 1) enforceAiRateLimit(`rate-test-${now}`, now);
+    expect(() => enforceAiRateLimit(`rate-test-${now}`, now)).toThrow("náð hámarki");
   });
 
   it("skilar skýrri villu þegar service er ekki uppsett", async () => {
