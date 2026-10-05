@@ -62,6 +62,12 @@ Rollback notar `projects.currentVersion` pointer. `projects.rollback` sannreynir
 
 `client/src/components/GeneratedAppRenderer.tsx` les validated spec og renderar dynamic navigation, dashboard, entity tables, forms og action buttons. `ProjectPreview` notar rendererinn fyrir ný og legacy versions eftir idempotent spec backfill; gamla hardcoded booking/generic UI er aðeins fallback þegar spec er ekki valid.
 
+## Generated Entities + CRUD — implementation
+
+`project_entity_records` geymir JSONB record data undir owner/project/entity composite scope. Protected `entities.list`, `entities.create`, `entities.update` og `entities.delete` procedures sækja current version spec, sannreyna entity ID og field types server-side og nota alltaf `ownerOpenId` í öllum queries. Payload stærðir eru takmarkaðar til að verja runtime og Neon.
+
+`GeneratedAppRenderer` sækir records með tRPC, sýnir empty state eða raunverulega Neon table, og renderar generated form úr field definitions. Create, update og delete actions eru owner-scoped; legacy renderer er enn fallback fyrir project versions án valid app-spec.
+
 ## Neon persistence — implementation og runtime staðfest
 
 Schema og query layer eru nú PostgreSQL-native: `projects` geymir prompt og Smiðsgreindartillögu og `credits_ledger` skráir 6 credit notkun við save. `Nota þessa tillögu` kallar protected `projects.createDraft` með undirrituðu server-token, idempotency key og atomic transaction.

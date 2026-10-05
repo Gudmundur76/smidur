@@ -29,6 +29,13 @@
       "when": 1791233625959,
       "tag": "0003_current_version_rollback",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1791236511572,
+      "tag": "0004_project_entity_records",
+      "breakpoints": true
     }
   ]
 }

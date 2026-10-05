@@ -4,10 +4,11 @@ import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { enforceAiRateLimit, generateBuildSuggestion, verifySuggestionToken } from "./ai";
-import { BUILD_COST, InsufficientCreditsError, createProjectDraft, createProjectVersion, ensureProjectVersion, getCreditBalance, getProjectById, listProjectVersions, listProjects, rollbackProjectVersion } from "./db";
+import { BUILD_COST, InsufficientCreditsError, createEntityRecord, createProjectDraft, createProjectVersion, deleteEntityRecord, ensureProjectVersion, getCreditBalance, getProjectById, listEntityRecords, listProjectVersions, listProjects, rollbackProjectVersion, updateEntityRecord } from "./db";
 import { z } from "zod";
 
 const promptInput = z.string().trim().min(10, "Lýstu hugmyndinni aðeins nánar.").max(2000, "Lýsingin má vera að hámarki 2.000 stafir.");
+const entityDataInput = z.record(z.string().max(64), z.union([z.string().max(2000), z.number().finite(), z.boolean(), z.null()])).refine(data => Object.keys(data).length <= 30, "Entity má hafa að hámarki 30 fields.");
 
 export const appRouter = router({
   system: systemRouter,
@@ -31,6 +32,25 @@ export const appRouter = router({
 
   credits: router({
     balance: protectedProcedure.query(({ ctx }) => getCreditBalance(ctx.user.openId)),
+  }),
+
+  entities: router({
+    list: protectedProcedure.input(z.object({ projectId: z.coerce.number().int().positive(), entityId: z.string().regex(/^[a-z][a-z0-9-]{1,48}$/) })).query(async ({ ctx, input }) => {
+      try { return await listEntityRecords(ctx.user.openId, input.projectId, input.entityId); }
+      catch (error) { throw new TRPCError({ code: "NOT_FOUND", message: "Entity fannst ekki í þessu verkefni.", cause: error }); }
+    }),
+    create: protectedProcedure.input(z.object({ projectId: z.coerce.number().int().positive(), entityId: z.string().regex(/^[a-z][a-z0-9-]{1,48}$/), data: entityDataInput })).mutation(async ({ ctx, input }) => {
+      try { return await createEntityRecord({ ownerOpenId: ctx.user.openId, ...input }); }
+      catch (error) { throw new TRPCError({ code: "BAD_REQUEST", message: error instanceof Error ? error.message : "Ekki tókst að stofna færslu.", cause: error }); }
+    }),
+    update: protectedProcedure.input(z.object({ projectId: z.coerce.number().int().positive(), entityId: z.string().regex(/^[a-z][a-z0-9-]{1,48}$/), recordId: z.coerce.number().int().positive(), data: entityDataInput })).mutation(async ({ ctx, input }) => {
+      try { return await updateEntityRecord({ ownerOpenId: ctx.user.openId, ...input }); }
+      catch (error) { throw new TRPCError({ code: "BAD_REQUEST", message: error instanceof Error ? error.message : "Ekki tókst að uppfæra færslu.", cause: error }); }
+    }),
+    delete: protectedProcedure.input(z.object({ projectId: z.coerce.number().int().positive(), entityId: z.string().regex(/^[a-z][a-z0-9-]{1,48}$/), recordId: z.coerce.number().int().positive() })).mutation(async ({ ctx, input }) => {
+      try { return await deleteEntityRecord({ ownerOpenId: ctx.user.openId, ...input }); }
+      catch (error) { throw new TRPCError({ code: "NOT_FOUND", message: "Ekki tókst að eyða færslu.", cause: error }); }
+    }),
   }),
 
   projects: router({

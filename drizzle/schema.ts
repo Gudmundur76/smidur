@@ -47,6 +47,19 @@ export const projectVersions = pgTable("project_versions", {
   ownerIndex: index("project_versions_owner_idx").on(table.ownerOpenId),
 }));
 
+export const projectEntityRecords = pgTable("project_entity_records", {
+  id: serial("id").primaryKey(),
+  projectId: integer("projectId").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  ownerOpenId: varchar("ownerOpenId", { length: 64 }).notNull().references(() => users.openId, { onDelete: "cascade" }),
+  entityId: varchar("entityId", { length: 64 }).notNull(),
+  data: jsonb("data").$type<Record<string, unknown>>().notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull(),
+}, table => ({
+  projectEntityIndex: index("project_entity_records_project_entity_idx").on(table.projectId, table.entityId),
+  ownerIndex: index("project_entity_records_owner_idx").on(table.ownerOpenId),
+}));
+
 export const creditsLedger = pgTable("credits_ledger", {
   id: serial("id").primaryKey(),
   ownerOpenId: varchar("ownerOpenId", { length: 64 }).notNull().references(() => users.openId, { onDelete: "cascade" }),
@@ -64,4 +77,5 @@ export type InsertUser = typeof users.$inferInsert;
 export type Project = typeof projects.$inferSelect;
 export type InsertProject = typeof projects.$inferInsert;
 export type ProjectVersion = typeof projectVersions.$inferSelect;
+export type ProjectEntityRecord = typeof projectEntityRecords.$inferSelect;
 export type CreditLedgerEntry = typeof creditsLedger.$inferSelect;

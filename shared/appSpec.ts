@@ -74,6 +74,30 @@ export const appSpecSchema = z.object({
 export type AppSpec = z.infer<typeof appSpecSchema>;
 export type AppPage = z.infer<typeof appPageSchema>;
 export type AppEntity = z.infer<typeof appEntitySchema>;
+export type AppField = z.infer<typeof appFieldSchema>;
+
+export const entityRecordDataSchema = z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]));
+
+export function validateEntityRecord(spec: AppSpec, entityId: string, rawData: unknown): Record<string, string | number | boolean | null> {
+  const entity = spec.entities.find(item => item.id === entityId);
+  if (!entity) throw new Error("Entity fannst ekki í app-spec.");
+  const data = entityRecordDataSchema.parse(rawData);
+  const fieldMap = new Map(entity.fields.map(field => [field.id, field]));
+  for (const key of Object.keys(data)) {
+    if (!fieldMap.has(key)) throw new Error(`Óþekkt field í ${entityId}: ${key}`);
+  }
+  for (const field of entity.fields) {
+    const value = data[field.id];
+    if (field.required && (value === undefined || value === null || value === "")) throw new Error(`${field.label} er nauðsynlegt.`);
+    if (value === undefined || value === null || value === "") continue;
+    const valid = field.type === "number" || field.type === "currency" ? typeof value === "number" || (typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value)))
+      : field.type === "boolean" ? typeof value === "boolean"
+        : typeof value === "string";
+    if (!valid) throw new Error(`${field.label} er með ógilt snið.`);
+    if (field.type === "select" && field.options && !field.options.some(option => option.value === String(value))) throw new Error(`${field.label} inniheldur óheimilt gildi.`);
+  }
+  return data;
+}
 
 export function createGeneratedAppSpec(appType: AppSpec["appType"], name: string): AppSpec {
   if (appType === "booking") {

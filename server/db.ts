@@ -1,8 +1,8 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { creditsLedger, InsertUser, projectVersions, projects, users } from "../drizzle/schema";
-import { appSpecSchema, createGeneratedAppSpec } from "../shared/appSpec";
+import { creditsLedger, InsertUser, projectEntityRecords, projectVersions, projects, users } from "../drizzle/schema";
+import { appSpecSchema, createGeneratedAppSpec, validateEntityRecord } from "../shared/appSpec";
 import { ENV } from "./_core/env";
 
 export const BUILD_COST = 6;
@@ -170,4 +170,55 @@ export async function createProjectVersion(input: { ownerOpenId: string; project
     await tx.insert(creditsLedger).values({ ownerOpenId: input.ownerOpenId, projectId: input.projectId, amount: -BUILD_COST, reason: `Generated preview v${versionNumber}` });
     return version;
   });
+}
+
+type DbSelectSource = { select: NonNullable<Awaited<ReturnType<typeof getDb>>>["select"] };
+
+async function getCurrentProjectSpec(source: DbSelectSource | null, ownerOpenId: string, projectId: number) {
+  if (!source) throw new Error("Database is not available");
+  const [project] = await source.select().from(projects).where(and(eq(projects.ownerOpenId, ownerOpenId), eq(projects.id, projectId))).limit(1);
+  if (!project) throw new Error("Project not found");
+  const [version] = await source.select().from(projectVersions).where(and(eq(projectVersions.ownerOpenId, ownerOpenId), eq(projectVersions.projectId, projectId), eq(projectVersions.version, project.currentVersion))).limit(1);
+  if (!version) throw new Error("Project spec not found");
+  const parsed = appSpecSchema.safeParse(version.spec);
+  if (!parsed.success) throw new Error("Project spec is invalid");
+  return { project, spec: parsed.data };
+}
+
+export async function listEntityRecords(ownerOpenId: string, projectId: number, entityId: string) {
+  const db = await getDb();
+  const { spec } = await getCurrentProjectSpec(db, ownerOpenId, projectId);
+  if (!spec.entities.some(entity => entity.id === entityId)) throw new Error("Entity not found");
+  return db!.select().from(projectEntityRecords).where(and(eq(projectEntityRecords.ownerOpenId, ownerOpenId), eq(projectEntityRecords.projectId, projectId), eq(projectEntityRecords.entityId, entityId))).orderBy(desc(projectEntityRecords.createdAt));
+}
+
+export async function createEntityRecord(input: { ownerOpenId: string; projectId: number; entityId: string; data: unknown }) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db.transaction(async tx => {
+    const { spec } = await getCurrentProjectSpec(tx, input.ownerOpenId, input.projectId);
+    const data = validateEntityRecord(spec, input.entityId, input.data);
+    const [record] = await tx.insert(projectEntityRecords).values({ projectId: input.projectId, ownerOpenId: input.ownerOpenId, entityId: input.entityId, data }).returning();
+    return record;
+  });
+}
+
+export async function updateEntityRecord(input: { ownerOpenId: string; projectId: number; entityId: string; recordId: number; data: unknown }) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db.transaction(async tx => {
+    const { spec } = await getCurrentProjectSpec(tx, input.ownerOpenId, input.projectId);
+    const data = validateEntityRecord(spec, input.entityId, input.data);
+    const [record] = await tx.update(projectEntityRecords).set({ data, updatedAt: new Date() }).where(and(eq(projectEntityRecords.id, input.recordId), eq(projectEntityRecords.ownerOpenId, input.ownerOpenId), eq(projectEntityRecords.projectId, input.projectId), eq(projectEntityRecords.entityId, input.entityId))).returning();
+    if (!record) throw new Error("Record not found");
+    return record;
+  });
+}
+
+export async function deleteEntityRecord(input: { ownerOpenId: string; projectId: number; entityId: string; recordId: number }) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const [record] = await db.delete(projectEntityRecords).where(and(eq(projectEntityRecords.id, input.recordId), eq(projectEntityRecords.ownerOpenId, input.ownerOpenId), eq(projectEntityRecords.projectId, input.projectId), eq(projectEntityRecords.entityId, input.entityId))).returning({ id: projectEntityRecords.id });
+  if (!record) throw new Error("Record not found");
+  return record;
 }
