@@ -131,7 +131,11 @@ export async function createProjectDraft(input: {
       .returning();
 
     if (!inserted[0]) {
-      const concurrent = await tx.select().from(projects).where(eq(projects.idempotencyKey, input.idempotencyKey)).limit(1);
+      const concurrent = await tx
+        .select()
+        .from(projects)
+        .where(and(eq(projects.ownerOpenId, input.ownerOpenId), eq(projects.idempotencyKey, input.idempotencyKey)))
+        .limit(1);
       if (concurrent[0]) return concurrent[0];
       throw new Error("Ekki tókst að tryggja verkefnið");
     }

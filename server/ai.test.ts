@@ -29,10 +29,11 @@ describe("Smiðsgreind client", () => {
     }), { status: 200, headers: { "Content-Type": "application/json" } }));
 
     const prompt = "Bókunarkerfi fyrir litla snyrtistofu";
-    const result = await generateBuildSuggestion(prompt);
+    const result = await generateBuildSuggestion(prompt, "user-1");
 
     expect(result.suggestion).toContain("HUGMYND");
-    expect(verifySuggestionToken(result.suggestionToken, prompt, result.suggestion)).toBe(true);
+    expect(verifySuggestionToken(result.suggestionToken, "user-1", prompt, result.suggestion)).toBe(true);
+    expect(verifySuggestionToken(result.suggestionToken, "user-2", prompt, result.suggestion)).toBe(false);
     expect(globalThis.fetch).toHaveBeenCalledWith(
       "https://manus.example/v1/chat/completions",
       expect.objectContaining({
@@ -45,11 +46,12 @@ describe("Smiðsgreind client", () => {
   it("hafnar breyttri tillögu þó hún komi með gilt token fyrir annað svar", () => {
     process.env.MANUS_JWT_SECRET = "test-secret";
     const prompt = "Bókunarkerfi fyrir litla snyrtistofu";
-    const token = createSuggestionToken(prompt, "Rétt server-svar", 1_000);
+    const token = createSuggestionToken("user-1", prompt, "Rétt server-svar", 1_000);
 
-    expect(verifySuggestionToken(token, prompt, "Breytt svar", 1_001)).toBe(false);
-    expect(verifySuggestionToken(token, prompt, "Rétt server-svar", 1_001)).toBe(true);
-    expect(verifySuggestionToken(token, prompt, "Rétt server-svar", 601_001)).toBe(false);
+    expect(verifySuggestionToken(token, "user-1", prompt, "Breytt svar", 1_001)).toBe(false);
+    expect(verifySuggestionToken(token, "user-1", prompt, "Rétt server-svar", 1_001)).toBe(true);
+    expect(verifySuggestionToken(token, "user-2", prompt, "Rétt server-svar", 1_001)).toBe(false);
+    expect(verifySuggestionToken(token, "user-1", prompt, "Rétt server-svar", 601_001)).toBe(false);
   });
 
   it("takmarkar AI-köll á hvern notanda", () => {
@@ -62,7 +64,7 @@ describe("Smiðsgreind client", () => {
     delete process.env.MANUS_API_URL;
     delete process.env.MANUS_API_KEY;
 
-    await expect(generateBuildSuggestion("Ný hugmynd að appi")).rejects.toThrow(
+    await expect(generateBuildSuggestion("Ný hugmynd að appi", "user-1")).rejects.toThrow(
       "Smiðsgreind er ekki tengd í þessu vinnuumhverfi enn.",
     );
   });

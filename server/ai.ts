@@ -69,9 +69,10 @@ function getSigningSecret() {
   return ENV.cookieSecret;
 }
 
-export function createSuggestionToken(prompt: string, suggestion: string, now = Date.now()) {
+export function createSuggestionToken(ownerOpenId: string, prompt: string, suggestion: string, now = Date.now()) {
   const payload = {
     exp: now + SUGGESTION_TOKEN_TTL_MS,
+    ownerHash: hashValue(ownerOpenId),
     promptHash: hashValue(prompt),
     suggestionHash: hashValue(suggestion),
   };
@@ -80,7 +81,7 @@ export function createSuggestionToken(prompt: string, suggestion: string, now = 
   return `${encodedPayload}.${signature}`;
 }
 
-export function verifySuggestionToken(token: string, prompt: string, suggestion: string, now = Date.now()) {
+export function verifySuggestionToken(token: string, ownerOpenId: string, prompt: string, suggestion: string, now = Date.now()) {
   try {
     const [encodedPayload, encodedSignature] = token.split(".");
     if (!encodedPayload || !encodedSignature) return false;
@@ -91,11 +92,13 @@ export function verifySuggestionToken(token: string, prompt: string, suggestion:
 
     const payload = JSON.parse(Buffer.from(encodedPayload, "base64url").toString("utf8")) as {
       exp?: number;
+      ownerHash?: string;
       promptHash?: string;
       suggestionHash?: string;
     };
     return Boolean(
       payload.exp && payload.exp > now &&
+      payload.ownerHash === hashValue(ownerOpenId) &&
       payload.promptHash === hashValue(prompt) &&
       payload.suggestionHash === hashValue(suggestion),
     );
@@ -104,7 +107,7 @@ export function verifySuggestionToken(token: string, prompt: string, suggestion:
   }
 }
 
-export async function generateBuildSuggestion(prompt: string) {
+export async function generateBuildSuggestion(prompt: string, ownerOpenId: string) {
   const apiUrl = process.env.MANUS_API_URL;
   const apiKey = process.env.MANUS_API_KEY;
 
@@ -157,7 +160,7 @@ export async function generateBuildSuggestion(prompt: string) {
     const suggestion = content.trim();
     return {
       suggestion,
-      suggestionToken: createSuggestionToken(prompt, suggestion),
+      suggestionToken: createSuggestionToken(ownerOpenId, prompt, suggestion),
     };
   } catch (error) {
     if (error instanceof TRPCError) throw error;

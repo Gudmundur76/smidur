@@ -3,7 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
-import { createSuggestionToken, enforceAiRateLimit, generateBuildSuggestion, verifySuggestionToken } from "./ai";
+import { enforceAiRateLimit, generateBuildSuggestion, verifySuggestionToken } from "./ai";
 import { BUILD_COST, InsufficientCreditsError, createProjectDraft, getCreditBalance } from "./db";
 import { z } from "zod";
 
@@ -25,7 +25,7 @@ export const appRouter = router({
       .input(z.object({ prompt: promptInput }))
       .mutation(({ ctx, input }) => {
         enforceAiRateLimit(ctx.user.openId);
-        return generateBuildSuggestion(input.prompt);
+        return generateBuildSuggestion(input.prompt, ctx.user.openId);
       }),
   }),
 
@@ -43,7 +43,7 @@ export const appRouter = router({
         name: z.string().trim().min(1).max(160).default("Nýtt verkefni"),
       }))
       .mutation(async ({ ctx, input }) => {
-        if (!verifySuggestionToken(input.suggestionToken, input.prompt, input.suggestion)) {
+        if (!verifySuggestionToken(input.suggestionToken, ctx.user.openId, input.prompt, input.suggestion)) {
           throw new TRPCError({
             code: "BAD_REQUEST",
             message: "Tillagan er útrunnin eða ekki gild. Keyrðu bygginguna aftur.",
