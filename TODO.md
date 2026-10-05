@@ -1,10 +1,9 @@
 
-## Phase 8 — Publish og public share
+## Phase 9 — Provider-agnostic authentication
 
-- [x] Projects hafa `publicSlug`, `publishedVersion` og `publishedAt`; migration `0007_published_share.sql` er apply-uð í Neon.
-- [x] Owner/editor geta publish-að current version; publish er atomic, audit-loggað og endurnýtir slug þegar project er birt aftur.
-- [x] Owner getur unpublish-að; það fjarlægir published state en varðveitir allar immutable versions.
-- [x] `/share/:slug` sækir aðeins published project/version í public procedure og sýnir read-only app-spec renderer.
-- [x] Public share sýnir ekki raunveruleg Neon entity records og er með read-only controls til að forðast óheimilar mutations.
-- [x] Route manifest, typecheck, 13 tests, production build, migration og health checks standast.
-- [x] Með explicit confirmation var project 1 birt sem version 1 og public share verified á `/share/nytt-verkefni-adea7015ec`.
+- [x] Sameiginlegt `AuthIdentity` contract skilgreinir `userId`, `subject`, `provider`, `email` og `name`.
+- [x] Núverandi Manus user er adapet-aður í canonical identity við server auth boundary með `provider: "manus"`.
+- [x] tRPC protected/admin procedures krefjast bæði user session og canonical identity.
+- [x] Engin breyting var gerð á núverandi Manus login, OAuth callback, permissions eða database ownership.
+- [x] Unit test, typecheck, 14 tests, production build og diff hygiene standast.
+- [ ] Næsti auth-áfangi: bæta Neon Auth adapter og identity-linking migration; ekki framkvæma fyrr en Neon Auth callback/cookie contract hefur verið valið.

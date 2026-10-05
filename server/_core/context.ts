@@ -1,11 +1,14 @@
 import type { CreateExpressContextOptions } from "@trpc/server/adapters/express";
 import type { User } from "../../drizzle/schema";
+import type { AuthIdentity } from "../../shared/auth";
 import { sdk } from "./sdk";
+import { identityFromManusUser } from "./identity";
 
 export type TrpcContext = {
   req: CreateExpressContextOptions["req"];
   res: CreateExpressContextOptions["res"];
   user: User | null;
+  identity: AuthIdentity | null;
 };
 
 export async function createContext(
@@ -24,5 +27,6 @@ export async function createContext(
     req: opts.req,
     res: opts.res,
     user,
+    identity: user ? identityFromManusUser(user) : null,
   };
 }
