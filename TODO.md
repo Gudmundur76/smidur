@@ -41,4 +41,4 @@
 - [x] Workspace sýnir `Senda aftur` og `Afturkalla` controls fyrir pending invites og birtir nýja tokenið aðeins við resend response.
 - [x] Accept flow heldur hærra núverandi role; resend/revoke hefur engin áhrif á memberships.
 - [x] Typecheck, 13 tests, production build og authenticated Workspace smoke-próf standast.
-- [ ] Raunveruleg email sending bíður eftir provider/connector vali; enginn email provider er tengdur í session.
+- [x] Manual-token delivery er samþykkt workflow: owner afritar nýja tokenið úr Workspace og sendir það utan kerfis; enginn email provider er tengdur.
