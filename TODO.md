@@ -35,16 +35,23 @@
 - [x] Rollback uppfærir aðeins `projects.currentVersion`, prompt og suggestion í atomic transaction; eldri `project_versions` eru immutable og engin inneign er notuð.
 - [ ] Framkvæma eitt fullkomið live version-2 save-próf eftir að notandi samþykkir að eyða 6 credits í runtime-prófið.
 
+## Phase 2 — App-spec contract
+
+- [x] `shared/appSpec.ts` skilgreinir versioned Zod contract fyrir pages, navigation, entities, fields, actions, permissions og theme.
+- [x] Contractið sannreynir cross-references: navigation verður að vísa í þekkta page ID og page `entityId` verður að vísa í þekkt entity.
+- [x] `createGeneratedAppSpec` býr til valid booking/generic specs sem eru vistaðar í JSONB `project_versions.spec` við nýja project/version.
+- [x] Unit tests staðfesta valid booking spec og rejection á óþekktum references.
+- [ ] Nota app-spec contractið í dynamic renderer í næsta áfanga; hardcoded booking preview er enn fallback þar til rendererinn er byggður.
+
 ## Sannprófun
 
 - `pnpm check` — passed
-- `pnpm build` — passed; CSS bundle 122 KB eftir restore
-- `pnpm test -- --run` — 10 tests passed
-- `pnpm db:migrate` — project_versions migration applied successfully with secure Neon runtime value
+- `pnpm test -- --run` — 12 tests passed
+- `pnpm build` — passed; CSS bundle 123.21 KB eftir rollback UI
 - `pnpm db:migrate` — currentVersion rollback migration applied successfully with secure Neon runtime value
 - `GET /api/health` — 200 OK locally
 - Route manifest JSON — valid and includes `/projects/:id/preview`
-- Authenticated browser preview — passed; `/projects/1/preview` rendered booking app and editor opened
+- Authenticated browser preview — passed; version 1 rendered and rollback UI is visible when applicable
 - Neon schema, foreign keys, indexes og Drizzle migration ledger staðfest með Neon MCP.
 
 ## Neon staða

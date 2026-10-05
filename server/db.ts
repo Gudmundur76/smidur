@@ -2,6 +2,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { creditsLedger, InsertUser, projectVersions, projects, users } from "../drizzle/schema";
+import { createGeneratedAppSpec } from "../shared/appSpec";
 import { ENV } from "./_core/env";
 
 export const BUILD_COST = 6;
@@ -12,10 +13,8 @@ export function inferGeneratedAppType(prompt: string, suggestion: string | null 
   return /bókun|boka|jóg|yoga|tíma|stúdíó|studio|booking/i.test(`${prompt} ${suggestion ?? ""}`) ? "booking" : "generic";
 }
 
-function buildGeneratedSpec(appType: GeneratedAppType) {
-  return appType === "booking"
-    ? { appType, tabs: ["Yfirlit", "Tímar", "Viðskiptavinir"], primaryAction: "Bóka" }
-    : { appType, tabs: ["Yfirlit", "Byggingarplan"], primaryAction: "Skoða tillögu" };
+function buildGeneratedSpec(appType: GeneratedAppType, name: string) {
+  return createGeneratedAppSpec(appType, name);
 }
 
 export class InsufficientCreditsError extends Error {
@@ -102,7 +101,7 @@ export async function ensureProjectVersion(ownerOpenId: string, projectId: numbe
     const [existing] = await tx.select().from(projectVersions).where(and(eq(projectVersions.ownerOpenId, ownerOpenId), eq(projectVersions.projectId, projectId))).orderBy(desc(projectVersions.version)).limit(1);
     if (existing) return existing;
     const appType = inferGeneratedAppType(project.prompt, project.suggestion);
-    const [version] = await tx.insert(projectVersions).values({ projectId: project.id, ownerOpenId, version: 1, prompt: project.prompt, suggestion: project.suggestion ?? "", appType, spec: buildGeneratedSpec(appType) }).returning();
+    const [version] = await tx.insert(projectVersions).values({ projectId: project.id, ownerOpenId, version: 1, prompt: project.prompt, suggestion: project.suggestion ?? "", appType, spec: buildGeneratedSpec(appType, project.name) }).returning();
     return version;
   });
 }
@@ -144,7 +143,7 @@ export async function createProjectDraft(input: { ownerOpenId: string; idempoten
     }
     await tx.insert(creditsLedger).values({ ownerOpenId: input.ownerOpenId, projectId: inserted[0].id, amount: -BUILD_COST, reason: "AI project build" });
     const appType = inferGeneratedAppType(input.prompt, input.suggestion);
-    await tx.insert(projectVersions).values({ projectId: inserted[0].id, ownerOpenId: input.ownerOpenId, version: 1, prompt: input.prompt, suggestion: input.suggestion, appType, spec: buildGeneratedSpec(appType) });
+    await tx.insert(projectVersions).values({ projectId: inserted[0].id, ownerOpenId: input.ownerOpenId, version: 1, prompt: input.prompt, suggestion: input.suggestion, appType, spec: buildGeneratedSpec(appType, input.name) });
     return inserted[0];
   });
 }
@@ -160,7 +159,7 @@ export async function createProjectVersion(input: { ownerOpenId: string; project
     const [next] = await tx.select({ version: sql<number>`coalesce(max(${projectVersions.version}), 0) + 1` }).from(projectVersions).where(eq(projectVersions.projectId, input.projectId));
     const versionNumber = Number(next?.version ?? 1);
     const appType = inferGeneratedAppType(input.prompt, input.suggestion);
-    const [version] = await tx.insert(projectVersions).values({ projectId: input.projectId, ownerOpenId: input.ownerOpenId, version: versionNumber, prompt: input.prompt, suggestion: input.suggestion, appType, spec: buildGeneratedSpec(appType) }).returning();
+    const [version] = await tx.insert(projectVersions).values({ projectId: input.projectId, ownerOpenId: input.ownerOpenId, version: versionNumber, prompt: input.prompt, suggestion: input.suggestion, appType, spec: buildGeneratedSpec(appType, project.name) }).returning();
     await tx.update(projects).set({ currentVersion: versionNumber, prompt: input.prompt, suggestion: input.suggestion, updatedAt: new Date() }).where(eq(projects.id, input.projectId));
     await tx.insert(creditsLedger).values({ ownerOpenId: input.ownerOpenId, projectId: input.projectId, amount: -BUILD_COST, reason: `Generated preview v${versionNumber}` });
     return version;

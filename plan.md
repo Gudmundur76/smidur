@@ -56,6 +56,10 @@ Workspace hefur nú „Samþykkja og byrja“ CTA sem opnar preview-ið. Preview
 
 Rollback notar `projects.currentVersion` pointer. `projects.rollback` sannreynir eiganda og project/version tengingu, uppfærir current snapshot í atomic transaction og eyðir engum credits; fyrri `project_versions` eru aldrei eyddar eða yfirskrifaðar.
 
+## App-spec Contract — implementation
+
+`shared/appSpec.ts` skilgreinir Zod-contract fyrir `schemaVersion`, app type/name, pages, navigation, entities/fields, actions, permissions og theme. Cross-reference validation tryggir að navigation og page/entity tengingar vísi aðeins í IDs sem eru til. `createGeneratedAppSpec` framleiðir typed booking/generic specs sem eru vistaðar í JSONB `project_versions.spec`; framtíðar dynamic renderer getur því lesið sama contract án þess að treysta á hardcoded UI.
+
 ## Neon persistence — implementation og runtime staðfest
 
 Schema og query layer eru nú PostgreSQL-native: `projects` geymir prompt og Smiðsgreindartillögu og `credits_ledger` skráir 6 credit notkun við save. `Nota þessa tillögu` kallar protected `projects.createDraft` með undirrituðu server-token, idempotency key og atomic transaction.
