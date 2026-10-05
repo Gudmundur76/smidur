@@ -3,8 +3,17 @@
 - [x] Amplify dashboard sýnir íslenskt UI með premium editorial/dark motion yfirbragði, án Ethan Vale efnis, vörumerkis eða ljósmynda.
 - [x] Stór prompt composer leyfir notanda að lýsa appi eða vef á íslensku og prompt-flýtival fyllir composer sjálfkrafa.
 - [x] Template-grid, project cards, credits copy og responsive mobile navigation eru tilbúin.
-- [x] `/manus-routes.json` lýsir `/` route.
+- [x] `/manus-routes.json` lýsir `/` og `/projects/:id` routes.
 - [x] Server-side Smiðsgreind sendir prompt í Manus LLM, skilar structured íslenskri tillögu og sýnir localized villur.
+
+## Project Workspace — outcome
+
+- [x] Þegar authenticated notandi vistar Smiðsgreindartillögu er hann færður á `/projects/:id` og fær protected workspace-view fyrir nýja project-ið.
+- [x] Workspace sækir project úr Neon eftir project ID og authenticated owner; notandi fær ekki aðgang að project-i annars notanda.
+- [x] Workspace sýnir project-nafn, upprunalegt prompt, server-staðfesta tillögu, draft-stöðu, vistunardagsetningu og credits-stöðu.
+- [x] Workspace sýnir næstu þrjú byggingarskref og responsive mobile navigation í Amplify editorial dark motion stíl.
+- [x] Home sýnir raunveruleg recent projects úr Neon og opnar rétt workspace þegar project-kort er valið.
+- [x] End-to-end browser-próf tókst: íslenskt prompt var keyrt, Smiðsgreindartillaga birtist, project #1 vistaðist í Neon, credits breyttust úr 72 í 66 og redirect opnaði `/projects/1` með prompt, tillögu og „Tillagan er vistuð í Neon“.
 
 ## Sannprófun
 
@@ -13,6 +22,7 @@
 - `pnpm test -- --run` — 10 tests passed
 - `pnpm db:migrate` — applied successfully with secure Neon runtime value
 - `GET /api/health` — 200 OK locally and on public Preview
+- Route manifest JSON — valid and includes dynamic workspace route
 - Neon schema, foreign keys, indexes og Drizzle migration ledger staðfest með Neon MCP.
 
 ## Neon staða
@@ -22,7 +32,6 @@
 - [x] `drizzle/0000_neon_baseline.sql` og `drizzle/0001_p0_hardening.sql` eru í repository.
 - [x] P0 migration history og schema-hardening hafa verið apply-uð í Neon.
 - [x] Gilt `DATABASE_URL` er vistað í secure Development/Preview runtime og lesið sem `amplify_owner` með raunverulegu Neon hosti.
-- [ ] End-to-end „Nota þessa tillögu“ save-próf í Preview eftir auth/LLM innskráningu.
 
 > Ekki setja database credential í Git eða spjall. Password sem var límt í spjall þarf að resetta í Neon.
 

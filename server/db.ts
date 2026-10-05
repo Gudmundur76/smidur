@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { creditsLedger, InsertUser, projects, users } from "../drizzle/schema";
@@ -91,6 +91,29 @@ export async function getCreditBalance(ownerOpenId: string) {
     .from(creditsLedger)
     .where(eq(creditsLedger.ownerOpenId, ownerOpenId));
   return Number(result?.balance ?? 0);
+}
+
+export async function listProjects(ownerOpenId: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+
+  return db
+    .select()
+    .from(projects)
+    .where(eq(projects.ownerOpenId, ownerOpenId))
+    .orderBy(desc(projects.updatedAt), desc(projects.createdAt));
+}
+
+export async function getProjectById(ownerOpenId: string, projectId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+
+  const result = await db
+    .select()
+    .from(projects)
+    .where(and(eq(projects.ownerOpenId, ownerOpenId), eq(projects.id, projectId)))
+    .limit(1);
+  return result[0];
 }
 
 export async function createProjectDraft(input: {

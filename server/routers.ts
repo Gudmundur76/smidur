@@ -4,7 +4,7 @@ import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { enforceAiRateLimit, generateBuildSuggestion, verifySuggestionToken } from "./ai";
-import { BUILD_COST, InsufficientCreditsError, createProjectDraft, getCreditBalance } from "./db";
+import { BUILD_COST, InsufficientCreditsError, createProjectDraft, getCreditBalance, getProjectById, listProjects } from "./db";
 import { z } from "zod";
 
 const promptInput = z.string().trim().min(10, "Lýstu hugmyndinni aðeins nánar.").max(2000, "Lýsingin má vera að hámarki 2.000 stafir.");
@@ -34,6 +34,16 @@ export const appRouter = router({
   }),
 
   projects: router({
+    list: protectedProcedure.query(({ ctx }) => listProjects(ctx.user.openId)),
+    byId: protectedProcedure
+      .input(z.object({ id: z.coerce.number().int().positive() }))
+      .query(async ({ ctx, input }) => {
+        const project = await getProjectById(ctx.user.openId, input.id);
+        if (!project) {
+          throw new TRPCError({ code: "NOT_FOUND", message: "Verkefnið fannst ekki eða þú hefur ekki aðgang að því." });
+        }
+        return project;
+      }),
     createDraft: protectedProcedure
       .input(z.object({
         prompt: promptInput,

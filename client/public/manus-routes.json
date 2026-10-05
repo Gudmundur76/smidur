@@ -1,1 +1,1 @@
-{"routes":[{"path":"/","title":"Amplify — Yfirlit"}]}
+{"routes":[{"path":"/","title":"Amplify — Yfirlit"},{"path":"/projects/:id","title":"Amplify — Workspace"}]}

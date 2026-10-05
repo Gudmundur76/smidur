@@ -9,12 +9,10 @@ import {
   CircleHelp,
   Command,
   CreditCard,
-  Grid2X2,
   LayoutTemplate,
   Menu,
   MessageCircle,
   Plus,
-  Search,
   Settings2,
   Sparkles,
   SquareArrowOutUpRight,
@@ -22,6 +20,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
+import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 
 type Template = {
@@ -47,11 +46,17 @@ const prompts = [
   "Einfalt CRM fyrir þjónustufyrirtæki",
 ];
 
+function formatProjectDate(value: Date | string | null) {
+  if (!value) return "Nýtt";
+  return new Intl.DateTimeFormat("is-IS", { day: "numeric", month: "short" }).format(new Date(value));
+}
+
 function StatusPill({ children }: { children: React.ReactNode }) {
   return <span className="status-pill"><i />{children}</span>;
 }
 
 export default function Home() {
+  const [, setLocation] = useLocation();
   const [prompt, setPrompt] = useState("");
   const [filter, setFilter] = useState("Allt");
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -59,6 +64,7 @@ export default function Home() {
   const [building, setBuilding] = useState(false);
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const credits = trpc.credits.balance.useQuery(undefined, { retry: false });
+  const recentProjects = trpc.projects.list.useQuery(undefined, { retry: false });
   const aiSuggestion = trpc.ai.suggest.useMutation({
     onSuccess: () => {
       setBuilding(false);
@@ -71,7 +77,7 @@ export default function Home() {
   });
   const createDraft = trpc.projects.createDraft.useMutation({
     onSuccess: (project) => {
-      setNotice(`Tillagan er vistuð sem verkefni #${project.id}. Við getum byrjað að byggja næst.`);
+      setLocation(`/projects/${project.id}`);
     },
     onError: (error) => setNotice(error.data?.code === "PRECONDITION_FAILED" ? error.message : "Ekki tókst að vista tillöguna. Prófaðu aftur."),
   });
@@ -118,25 +124,25 @@ export default function Home() {
         <nav className="side-nav" aria-label="Aðalvalmynd">
           <span className="nav-label">Vinnusvæði</span>
           <a className="nav-link active" href="#heim"><Command size={16} />Yfirlit<span className="nav-shortcut">⌘ 1</span></a>
-          <a className="nav-link" href="#verkefni"><Box size={16} />Verkefni<span className="nav-count">3</span></a>
+          <a className="nav-link" href="#verkefni"><Box size={16} />Verkefni<span className="nav-count">{recentProjects.data?.length ?? "—"}</span></a>
           <a className="nav-link" href="#templates"><LayoutTemplate size={16} />Templates</a>
           <a className="nav-link" href="#innsýn"><BarChart3 size={16} />Innsýn</a>
           <span className="nav-label lower">Vettvangur</span>
           <a className="nav-link" href="#inneignir"><CreditCard size={16} />Inneignir<span className="nav-dot" /></a>
           <a className="nav-link" href="#stillingar"><Settings2 size={16} />Stillingar</a>
         </nav>
-        <div className="side-bottom"><div className="help-card"><CircleHelp size={16} /><div><strong>Þarftu aðstoð?</strong><span>Við hjálpum þér af stað.</span></div><ArrowUpRight size={14} /></div><div className="profile"><div className="profile-avatar">HJ</div><div><strong>Hrafn Jónsson</strong><span>Business plan</span></div><ChevronDown size={14} /></div></div>
+        <div className="side-bottom"><div className="help-card"><CircleHelp size={16} /><div><strong>Þarftu aðstoð?</strong><span>Við hjálpum þér af stað.</span></div><ArrowUpRight size={14} /></div><div className="profile"><div className="profile-avatar">HJ</div><div><strong>Amplify notandi</strong><span>Business plan</span></div><ChevronDown size={14} /></div></div>
       </aside>
       {mobileOpen && <button className="scrim" aria-label="Loka valmynd" onClick={() => setMobileOpen(false)} />}
       <main className="main-content" id="heim">
-        <header className="topbar"><button className="mobile-menu icon-button" onClick={() => setMobileOpen(true)} aria-label="Opna valmynd"><Menu size={21} /></button><div className="breadcrumb"><span>Yfirlit</span><span className="slash">/</span><strong>Nýtt verkefni</strong></div><div className="top-actions"><button className="top-action"><Bell size={17} /><i /></button><div className="credits-mini"><Zap size={14} />{credits.data ?? "—"} <span>inneignir</span></div></div></header>
+        <header className="topbar"><button className="mobile-menu icon-button" onClick={() => setMobileOpen(true)} aria-label="Opna valmynd"><Menu size={21} /></button><div className="breadcrumb"><span>Yfirlit</span><span className="slash">/</span><strong>Nýtt verkefni</strong></div><div className="top-actions"><button className="top-action" aria-label="Tilkynningar"><Bell size={17} /><i /></button><div className="credits-mini"><Zap size={14} />{credits.data ?? "—"} <span>inneignir</span></div></div></header>
         <section className="hero" aria-labelledby="hero-title">
           <div className="hero-kicker"><StatusPill>AI byggjarinn er tilbúinn</StatusPill><span className="kicker-line" /><span>03. október 2026</span></div>
           <h1 id="hero-title">Byggðu eitthvað<br /><em>sem skiptir máli.</em></h1>
           <p className="hero-lede">Lýstu hugmyndinni þinni á íslensku. Amplify breytir henni í fallegt, nothæft app — með þér í hverju skrefi.</p>
-          <div className="composer-wrap"><div className={building ? "composer building" : "composer"}><div className="composer-top"><span className="composer-label"><WandSparkles size={15} />Segðu Amplify hvað þú vilt byggja</span><span className="model-badge">Smiðsgreind <span>β</span></span></div><textarea value={prompt} onChange={(event) => { setPrompt(event.target.value); if (createDraft.isSuccess) createDraft.reset(); }} placeholder="Til dæmis: Búðu til bókunarkerfi fyrir litla snyrtistofu…" rows={3} aria-label="Lýstu appinu þínu" /><div className="composer-bottom"><div className="prompt-chips">{prompts.map((item) => <button key={item} onClick={() => { setPrompt(item); setNotice(""); createDraft.reset(); }}>{item}</button>)}</div><div className="composer-actions"><span className="credit-estimate"><Zap size={13} />~ 6 inneignir</span><button className="preview-btn" onClick={() => runBuild("preview")}><SquareArrowOutUpRight size={15} />Forskoða</button><button className="build-btn" onClick={() => runBuild("build")} disabled={building}>{building ? "Mótar…" : <>Byggja <ArrowUpRight size={16} /></>}</button></div></div></div>{notice && <div className={notice.includes("Byrjaðu") || notice.includes("Ekki") || notice.includes("ekki") ? "composer-notice warning" : "composer-notice"}><Sparkles size={14} />{notice}</div>}{aiSuggestion.data?.suggestion && <div className="suggestion-card"><div className="suggestion-heading"><span><Sparkles size={15} />Tillaga frá Smiðsgreind</span><small>{createDraft.isSuccess ? "Vistuð í Neon" : "Fyrsta útgáfa"}</small></div><div className="suggestion-body">{aiSuggestion.data.suggestion}</div><button className="suggestion-cta" onClick={saveSuggestion} disabled={createDraft.isPending || createDraft.isSuccess}>{createDraft.isPending ? "Vista…" : createDraft.isSuccess ? "Verkefni vistað" : <>Nota þessa tillögu <ArrowUpRight size={15} /></>}</button></div>}</div>
+          <div className="composer-wrap"><div className={building ? "composer building" : "composer"}><div className="composer-top"><span className="composer-label"><WandSparkles size={15} />Segðu Amplify hvað þú vilt byggja</span><span className="model-badge">Smiðsgreind <span>β</span></span></div><textarea value={prompt} onChange={(event) => { setPrompt(event.target.value); if (createDraft.isSuccess) createDraft.reset(); }} placeholder="Til dæmis: Búðu til bókunarkerfi fyrir litla snyrtistofu…" rows={3} aria-label="Lýstu appinu þínu" /><div className="composer-bottom"><div className="prompt-chips">{prompts.map((item) => <button key={item} onClick={() => { setPrompt(item); setNotice(""); createDraft.reset(); }}>{item}</button>)}</div><div className="composer-actions"><span className="credit-estimate"><Zap size={13} />~ 6 inneignir</span><button className="preview-btn" onClick={() => runBuild("preview")}><SquareArrowOutUpRight size={15} />Forskoða</button><button className="build-btn" onClick={() => runBuild("build")} disabled={building}>{building ? "Mótar…" : <>Byggja <ArrowUpRight size={16} /></>}</button></div></div></div>{notice && <div className={notice.includes("Byrjaðu") || notice.includes("Ekki") || notice.includes("ekki") ? "composer-notice warning" : "composer-notice"}><Sparkles size={14} />{notice}</div>}{aiSuggestion.data?.suggestion && <div className="suggestion-card"><div className="suggestion-heading"><span><Sparkles size={15} />Tillaga frá Smiðsgreind</span><small>{createDraft.isSuccess ? "Vistuð í Neon" : "Fyrsta útgáfa"}</small></div><div className="suggestion-body">{aiSuggestion.data.suggestion}</div><button className="suggestion-cta" onClick={saveSuggestion} disabled={createDraft.isPending || createDraft.isSuccess}>{createDraft.isPending ? "Vista…" : createDraft.isSuccess ? "Opna workspace…" : <>Nota þessa tillögu <ArrowUpRight size={15} /></>}</button></div>}</div>
         </section>
-        <section className="projects-section" id="verkefni"><div className="section-heading"><div><span className="eyebrow">Nýlegt</span><h2>Verkefnin þín</h2></div><a href="#verkefni">Sjá öll verkefni <ArrowUpRight size={15} /></a></div><div className="project-grid"><ProjectCard name="Hringurinn" subtitle="Bókunarkerfi fyrir snyrtistofu" time="Fyrir 2 klst." art="ring" /><ProjectCard name="Norður & Co." subtitle="Vefsíða / vörumerki" time="Í gær" art="north" /><button className="new-project" onClick={() => document.querySelector("textarea")?.focus()}><span><Plus size={19} /></span><strong>Nýtt verkefni</strong><small>Byrjaðu með hugmynd</small></button></div></section>
+        <section className="projects-section" id="verkefni"><div className="section-heading"><div><span className="eyebrow">Nýlegt</span><h2>Verkefnin þín</h2></div><a href="#verkefni">Sjá öll verkefni <ArrowUpRight size={15} /></a></div><div className="project-grid">{recentProjects.data?.slice(0, 2).map((project, index) => <ProjectCard key={project.id} name={project.name} subtitle={project.prompt} time={formatProjectDate(project.updatedAt)} art={index % 2 === 0 ? "ring" : "north"} onOpen={() => setLocation(`/projects/${project.id}`)} />)}{!recentProjects.isLoading && !recentProjects.error && recentProjects.data?.length === 0 && <div className="empty-projects"><Check size={17} /><strong>Fyrsta verkefnið þitt bíður</strong><span>Byrjaðu með hugmyndinni hér að ofan.</span></div>}<button className="new-project" onClick={() => document.querySelector("textarea")?.focus()}><span><Plus size={19} /></span><strong>Nýtt verkefni</strong><small>Byrjaðu með hugmynd</small></button></div></section>
         <section className="templates-section" id="templates"><div className="section-heading"><div><span className="eyebrow">Byrjaðu hér</span><h2>Veldu þinn grunn</h2></div><div className="filter-tabs">{["Allt", "Vefsíður", "Innri kerfi", "Bókun"].map((item) => <button key={item} className={filter === item ? "selected" : ""} onClick={() => setFilter(item)}>{item}</button>)}</div></div><div className="template-grid">{filteredTemplates.map((template) => <TemplateCard key={template.name} template={template} onUse={() => { setPrompt(template.description); setNotice(`${template.name} grunnurinn er kominn í composer.`); document.querySelector("textarea")?.scrollIntoView({ behavior: "smooth", block: "center" }); }} />)}</div></section>
         <footer className="footer"><span>AMPLIFY / 01</span><span>Byggt fyrir íslenskar hugmyndir</span><span><MessageCircle size={14} /> Fáðu aðstoð</span></footer>
       </main>
@@ -144,8 +150,8 @@ export default function Home() {
   );
 }
 
-function ProjectCard({ name, subtitle, time, art }: { name: string; subtitle: string; time: string; art: string }) {
-  return <article className="project-card"><div className={`project-art ${art}`}><span className="art-orbit" /><span className="art-type">{art === "ring" ? "BOOKING / 01" : "BRAND / 02"}</span><ArrowUpRight className="art-arrow" size={18} /></div><div className="project-meta"><div><strong>{name}</strong><span>{subtitle}</span></div><small>{time}</small></div></article>;
+function ProjectCard({ name, subtitle, time, art, onOpen }: { name: string; subtitle: string; time: string; art: string; onOpen: () => void }) {
+  return <article className="project-card" onClick={onOpen} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") onOpen(); }} role="button" tabIndex={0} aria-label={`Opna ${name}`}><div className={`project-art ${art}`}><span className="art-orbit" /><span className="art-type">{art === "ring" ? "PROJECT / 01" : "PROJECT / 02"}</span><ArrowUpRight className="art-arrow" size={18} /></div><div className="project-meta"><div><strong>{name}</strong><span>{subtitle}</span></div><small>{time}</small></div></article>;
 }
 
 function TemplateCard({ template, onUse }: { template: Template; onUse: () => void }) {

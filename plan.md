@@ -36,9 +36,11 @@ Byggja fyrstu Manus-stýrðu, sjónrænu frumgerðina af íslenskum AI app- og v
 - UI sýnir loading, villu, timeout og niðurstöðu í sérstöku Smiðsgreind-korti.
 - Raunprófun tókst með bókunarkerfi fyrir íslenska nuddstofu.
 
-## Næsta tæknilega skref
+## Project Workspace — implementation
 
-Tengja AI-tillöguna við project-draft og Neon persistence: project, prompt, suggestion og credits ledger. Þar á eftir kemur project workspace þar sem notandi samþykkir tillöguna og heldur áfram í byggingu.
+`client/src/pages/Workspace.tsx` er protected workspace fyrir `/projects/:id`. Hann les eigandabundið project úr Neon, sýnir prompt, server-staðfesta Smiðsgreindartillögu, credits-stöðu og þrjú næstu byggingarskref. Home les nú raunveruleg project úr Neon og redirectar notanda beint í workspace þegar `Nota þessa tillögu` lýkur.
+
+`projects.list` og `projects.byId` eru protected tRPC queries sem sía alltaf á authenticated `ownerOpenId`. Dynamic route `/projects/:id` er skráð í `manus-routes.json`; workspace notar sama editorial dark motion kerfi og dashboardið og hefur responsive mobile navigation.
 
 ## Neon persistence — implementation og runtime staðfest
 
