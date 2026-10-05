@@ -107,6 +107,27 @@ export async function ensureProjectVersion(ownerOpenId: string, projectId: numbe
   });
 }
 
+export async function rollbackProjectVersion(ownerOpenId: string, projectId: number, versionId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db.transaction(async tx => {
+    const [version] = await tx.select().from(projectVersions).where(and(
+      eq(projectVersions.id, versionId),
+      eq(projectVersions.projectId, projectId),
+      eq(projectVersions.ownerOpenId, ownerOpenId),
+    )).limit(1);
+    if (!version) throw new Error("Version not found");
+    const [project] = await tx.update(projects).set({
+      currentVersion: version.version,
+      prompt: version.prompt,
+      suggestion: version.suggestion,
+      updatedAt: new Date(),
+    }).where(and(eq(projects.id, projectId), eq(projects.ownerOpenId, ownerOpenId))).returning();
+    if (!project) throw new Error("Project not found");
+    return version;
+  });
+}
+
 export async function createProjectDraft(input: { ownerOpenId: string; idempotencyKey: string; name: string; prompt: string; suggestion: string }) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
@@ -140,7 +161,7 @@ export async function createProjectVersion(input: { ownerOpenId: string; project
     const versionNumber = Number(next?.version ?? 1);
     const appType = inferGeneratedAppType(input.prompt, input.suggestion);
     const [version] = await tx.insert(projectVersions).values({ projectId: input.projectId, ownerOpenId: input.ownerOpenId, version: versionNumber, prompt: input.prompt, suggestion: input.suggestion, appType, spec: buildGeneratedSpec(appType) }).returning();
-    await tx.update(projects).set({ prompt: input.prompt, suggestion: input.suggestion, updatedAt: new Date() }).where(eq(projects.id, input.projectId));
+    await tx.update(projects).set({ currentVersion: versionNumber, prompt: input.prompt, suggestion: input.suggestion, updatedAt: new Date() }).where(eq(projects.id, input.projectId));
     await tx.insert(creditsLedger).values({ ownerOpenId: input.ownerOpenId, projectId: input.projectId, amount: -BUILD_COST, reason: `Generated preview v${versionNumber}` });
     return version;
   });

@@ -50,6 +50,7 @@ export default function ProjectPreview() {
   const [editing, setEditing] = useState(false);
   const [editPrompt, setEditPrompt] = useState("");
   const [activeVersionId, setActiveVersionId] = useState<number | null>(null);
+  const [rollbackMessage, setRollbackMessage] = useState("");
   const versionsQuery = trpc.projects.versions.useQuery(
     { projectId },
     { enabled: Number.isInteger(projectId) && projectId > 0, retry: false },
@@ -63,7 +64,16 @@ export default function ProjectPreview() {
       await versionsQuery.refetch();
     },
   });
-  const activeVersion = versionsQuery.data?.find(version => version.id === activeVersionId) ?? versionsQuery.data?.[0];
+  const rollbackVersion = trpc.projects.rollback.useMutation({
+    onSuccess: async version => {
+      setActiveVersionId(version.id);
+      setRollbackMessage(`Útgáfa ${version.version} er nú virk. Engin inneign var notuð.`);
+      await Promise.all([projectQuery.refetch(), versionsQuery.refetch()]);
+    },
+  });
+  const activeVersion = versionsQuery.data?.find(version => version.id === activeVersionId)
+    ?? versionsQuery.data?.find(version => version.version === projectQuery.data?.currentVersion)
+    ?? versionsQuery.data?.[0];
   const displayPrompt = activeVersion?.prompt ?? projectQuery.data?.prompt ?? "";
   const displaySuggestion = activeVersion?.suggestion ?? projectQuery.data?.suggestion ?? null;
   const bookingProject = useMemo(() => isBookingProject({ prompt: displayPrompt, suggestion: displaySuggestion }), [displayPrompt, displaySuggestion]);
@@ -104,7 +114,8 @@ export default function ProjectPreview() {
         </aside>
         {mobileOpen && <button className="generated-scrim" aria-label="Loka valmynd" onClick={() => setMobileOpen(false)} />}
         <main className="generated-main">
-          {versionsQuery.data && versionsQuery.data.length > 0 && <div className="version-strip"><span>Útgáfur</span>{versionsQuery.data.map(version => <button key={version.id} className={version.id === (activeVersion?.id ?? versionsQuery.data?.[0]?.id) ? "version-chip active" : "version-chip"} onClick={() => { setActiveVersionId(version.id); setTab("Yfirlit"); }}>{version.version}</button>)}</div>}
+          {versionsQuery.data && versionsQuery.data.length > 0 && <div className="version-strip"><span>Útgáfur</span>{versionsQuery.data.map(version => <button key={version.id} className={version.id === activeVersion?.id ? "version-chip active" : "version-chip"} onClick={() => { setActiveVersionId(version.id); setRollbackMessage(""); setTab("Yfirlit"); }}>{version.version}</button>)}{activeVersion && activeVersion.version !== project.currentVersion && <button className="version-restore" onClick={() => rollbackVersion.mutate({ projectId: project.id, versionId: activeVersion.id })} disabled={rollbackVersion.isPending}>{rollbackVersion.isPending ? "Endurheimti…" : "Endurheimta valda útgáfu"}</button>}</div>}
+          {rollbackMessage && <div className="rollback-message"><Save size={13} /> {rollbackMessage}</div>}
           {bookingProject ? <BookingApp tab={tab} booked={booked} onBook={setBooked} projectName={project.name} /> : <GenericApp projectName={project.name} prompt={displayPrompt} />}
         </main>
       </div>

@@ -54,6 +54,8 @@ Workspace hefur nú „Samþykkja og byrja“ CTA sem opnar preview-ið. Preview
 
 `projects.createVersion` sannreynir user-bound suggestion token, krefst nægra credits, býr til næsta version og uppfærir project snapshot í einni Neon transaction. `ProjectPreview` sýnir version strip, opnar iterative prompt editor og notar sama AI suggestion flow áður en ný version er vistuð. Ný generated version kostar 6 credits; þetta er skýrt í editor UI.
 
+Rollback notar `projects.currentVersion` pointer. `projects.rollback` sannreynir eiganda og project/version tengingu, uppfærir current snapshot í atomic transaction og eyðir engum credits; fyrri `project_versions` eru aldrei eyddar eða yfirskrifaðar.
+
 ## Neon persistence — implementation og runtime staðfest
 
 Schema og query layer eru nú PostgreSQL-native: `projects` geymir prompt og Smiðsgreindartillögu og `credits_ledger` skráir 6 credit notkun við save. `Nota þessa tillögu` kallar protected `projects.createDraft` með undirrituðu server-token, idempotency key og atomic transaction.

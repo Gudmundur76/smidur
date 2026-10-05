@@ -4,7 +4,7 @@ import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { enforceAiRateLimit, generateBuildSuggestion, verifySuggestionToken } from "./ai";
-import { BUILD_COST, InsufficientCreditsError, createProjectDraft, createProjectVersion, ensureProjectVersion, getCreditBalance, getProjectById, listProjectVersions, listProjects } from "./db";
+import { BUILD_COST, InsufficientCreditsError, createProjectDraft, createProjectVersion, ensureProjectVersion, getCreditBalance, getProjectById, listProjectVersions, listProjects, rollbackProjectVersion } from "./db";
 import { z } from "zod";
 
 const promptInput = z.string().trim().min(10, "Lýstu hugmyndinni aðeins nánar.").max(2000, "Lýsingin má vera að hámarki 2.000 stafir.");
@@ -67,6 +67,16 @@ export const appRouter = router({
           if (error instanceof InsufficientCreditsError) throw new TRPCError({ code: "PRECONDITION_FAILED", message: error.message });
           console.error("[Projects] Failed to create version:", error);
           throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Ekki tókst að vista nýja útgáfu. Prófaðu aftur.", cause: error });
+        }
+      }),
+    rollback: protectedProcedure
+      .input(z.object({ projectId: z.coerce.number().int().positive(), versionId: z.coerce.number().int().positive() }))
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await rollbackProjectVersion(ctx.user.openId, input.projectId, input.versionId);
+        } catch (error) {
+          console.error("[Projects] Failed to rollback version:", error);
+          throw new TRPCError({ code: "NOT_FOUND", message: "Ekki tókst að endurheimta þessa útgáfu.", cause: error });
         }
       }),
     createDraft: protectedProcedure

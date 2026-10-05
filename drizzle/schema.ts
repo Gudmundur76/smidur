@@ -22,6 +22,7 @@ export const projects = pgTable("projects", {
   name: varchar("name", { length: 160 }).notNull(),
   prompt: text("prompt").notNull(),
   suggestion: text("suggestion"),
+  currentVersion: integer("currentVersion").default(1).notNull(),
   status: projectStatusEnum("status").default("draft").notNull(),
   createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull(),

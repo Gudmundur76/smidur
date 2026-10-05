@@ -32,6 +32,7 @@
 - [x] Protected `projects.versions` sía alltaf á authenticated owner og protected `projects.createVersion` sannreynir user-bound AI suggestion token.
 - [x] Ný version er atomic: credit balance er athugað, project snapshot uppfært, version skrifuð og 6 credits dregnar frá í sömu Neon transaction.
 - [x] Generated preview sýnir útgáfustiku, leyfir að velja fyrri version og opnar „Breyta með prompti“ editor með skýrri 6-credit tilkynningu.
+- [x] Rollback uppfærir aðeins `projects.currentVersion`, prompt og suggestion í atomic transaction; eldri `project_versions` eru immutable og engin inneign er notuð.
 - [ ] Framkvæma eitt fullkomið live version-2 save-próf eftir að notandi samþykkir að eyða 6 credits í runtime-prófið.
 
 ## Sannprófun
@@ -40,6 +41,7 @@
 - `pnpm build` — passed; CSS bundle 122 KB eftir restore
 - `pnpm test -- --run` — 10 tests passed
 - `pnpm db:migrate` — project_versions migration applied successfully with secure Neon runtime value
+- `pnpm db:migrate` — currentVersion rollback migration applied successfully with secure Neon runtime value
 - `GET /api/health` — 200 OK locally
 - Route manifest JSON — valid and includes `/projects/:id/preview`
 - Authenticated browser preview — passed; `/projects/1/preview` rendered booking app and editor opened
@@ -49,7 +51,7 @@
 
 - [x] PostgreSQL/Drizzle schema fyrir `users`, `projects`, `project_versions` og `credits_ledger` er tilbúið.
 - [x] Amplify Neon project er í Frankfurt með `amplify` database.
-- [x] `drizzle/0000_neon_baseline.sql`, `drizzle/0001_p0_hardening.sql` og `drizzle/0002_project_versions.sql` eru í repository.
+- [x] `drizzle/0000_neon_baseline.sql`, `drizzle/0001_p0_hardening.sql`, `drizzle/0002_project_versions.sql` og `drizzle/0003_current_version_rollback.sql` eru í repository.
 - [x] P0 migration history og schema-hardening hafa verið apply-uð í Neon.
 - [x] Gilt `DATABASE_URL` er vistað í secure Development/Preview runtime og lesið sem `amplify_owner` með raunverulegu Neon hosti.
 

@@ -209,3 +209,10 @@ a { color:inherit; text-decoration:none; }
 .version-chip { min-width:25px; height:24px; padding:0 7px; border:1px solid #dce3d4; border-radius:5px; background:#fff; color:#8a9583; font:10px var(--mono); cursor:pointer; }
 .version-chip:hover,.version-chip.active { border-color:#abc878; background:#eaf4d7; color:#567436; }
 @media (max-width:760px) { .version-strip { margin-bottom:14px; } }
+
+.version-restore { margin-left:6px; border:0; background:transparent; color:#7e9d4c; font:9px var(--sans); text-decoration:underline; cursor:pointer; }
+.version-restore:hover { color:#476829; }
+.version-restore:disabled { cursor:wait; opacity:.55; }
+.rollback-message { display:flex; align-items:center; gap:6px; max-width:1070px; margin:-9px auto 14px; color:#66813d; font:10px var(--sans); }
+.rollback-message svg { color:#88a950; }
+@media (max-width:760px) { .version-restore { margin-left:auto; } .rollback-message { margin-top:-3px; } }

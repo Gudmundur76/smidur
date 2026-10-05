@@ -1,0 +1,1 @@
+ALTER TABLE "projects" ADD COLUMN "currentVersion" integer DEFAULT 1 NOT NULL;
