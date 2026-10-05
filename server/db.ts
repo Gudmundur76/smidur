@@ -9,7 +9,7 @@ import { ENV } from "./_core/env";
 export const BUILD_COST = 6;
 export const STARTING_CREDITS = 72;
 export type GeneratedAppType = "booking" | "generic";
-export type AuditEventType = "project.created" | "project.version_created" | "project.rollback" | "project.invite_created" | "project.invite_accepted" | "project.member_role_changed" | "project.member_removed" | "entity.created" | "entity.updated" | "entity.deleted" | "entity.bulk_deleted" | "user.role_changed";
+export type AuditEventType = "project.created" | "project.version_created" | "project.rollback" | "project.invite_created" | "project.invite_accepted" | "project.invite_revoked" | "project.invite_resent" | "project.member_role_changed" | "project.member_removed" | "entity.created" | "entity.updated" | "entity.deleted" | "entity.bulk_deleted" | "user.role_changed";
 export type ProjectMemberRole = "owner" | "editor" | "viewer";
 const roleRank: Record<ProjectMemberRole, number> = { viewer: 1, editor: 2, owner: 3 };
 
@@ -148,6 +148,33 @@ export async function createProjectInvite(input: { actorOpenId: string; projectI
     const token = randomBytes(24).toString("base64url");
     const [invite] = await tx.insert(projectInvites).values({ projectId: input.projectId, email, role: input.role, tokenHash: hashInviteToken(token), invitedByOpenId: input.actorOpenId, status: "pending", expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) }).returning({ id: projectInvites.id, email: projectInvites.email, role: projectInvites.role, expiresAt: projectInvites.expiresAt });
     await writeAuditEvent(tx, { projectId: input.projectId, actorOpenId: input.actorOpenId, eventType: "project.invite_created", entityType: "project_invite", entityId: String(invite.id), metadata: { email, role: input.role } });
+    return { ...invite, token };
+  });
+}
+
+export async function revokeProjectInvite(input: { actorOpenId: string; projectId: number; inviteId: number }) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db.transaction(async tx => {
+    await requireProjectAccess(tx, input.actorOpenId, input.projectId, "owner");
+    const [invite] = await tx.update(projectInvites).set({ status: "revoked" }).where(and(eq(projectInvites.id, input.inviteId), eq(projectInvites.projectId, input.projectId), eq(projectInvites.status, "pending"))).returning({ id: projectInvites.id, email: projectInvites.email });
+    if (!invite) throw new Error("Boð fannst ekki eða er ekki lengur í bið.");
+    await writeAuditEvent(tx, { projectId: input.projectId, actorOpenId: input.actorOpenId, eventType: "project.invite_revoked", entityType: "project_invite", entityId: String(invite.id), metadata: { email: invite.email } });
+    return invite;
+  });
+}
+
+export async function resendProjectInvite(input: { actorOpenId: string; projectId: number; inviteId: number }) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db.transaction(async tx => {
+    await requireProjectAccess(tx, input.actorOpenId, input.projectId, "owner");
+    const [previous] = await tx.select({ id: projectInvites.id, email: projectInvites.email, role: projectInvites.role }).from(projectInvites).where(and(eq(projectInvites.id, input.inviteId), eq(projectInvites.projectId, input.projectId), eq(projectInvites.status, "pending"))).limit(1);
+    if (!previous) throw new Error("Boð fannst ekki eða er ekki lengur í bið.");
+    const token = randomBytes(24).toString("base64url");
+    await tx.update(projectInvites).set({ status: "revoked" }).where(eq(projectInvites.id, previous.id));
+    const [invite] = await tx.insert(projectInvites).values({ projectId: input.projectId, email: previous.email, role: previous.role, tokenHash: hashInviteToken(token), invitedByOpenId: input.actorOpenId, status: "pending", expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) }).returning({ id: projectInvites.id, email: projectInvites.email, role: projectInvites.role, expiresAt: projectInvites.expiresAt });
+    await writeAuditEvent(tx, { projectId: input.projectId, actorOpenId: input.actorOpenId, eventType: "project.invite_resent", entityType: "project_invite", entityId: String(invite.id), metadata: { email: invite.email, replacedInviteId: previous.id, role: invite.role } });
     return { ...invite, token };
   });
 }

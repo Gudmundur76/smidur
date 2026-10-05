@@ -4,7 +4,7 @@ import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { enforceAiRateLimit, generateBuildSuggestion, verifySuggestionToken } from "./ai";
-import { BUILD_COST, InsufficientCreditsError, acceptProjectInvite, bulkDeleteEntityRecords, createEntityRecord, createProjectDraft, createProjectInvite, createProjectVersion, deleteEntityRecord, ensureProjectVersion, getCreditBalance, getProjectById, listAuditEvents, listEntityRecords, listProjectInvites, listProjectMembers, listProjectVersions, listProjects, listUsers, removeProjectMember, rollbackProjectVersion, setUserRole, updateEntityRecord, updateProjectMemberRole } from "./db";
+import { BUILD_COST, InsufficientCreditsError, acceptProjectInvite, bulkDeleteEntityRecords, createEntityRecord, createProjectDraft, createProjectInvite, createProjectVersion, deleteEntityRecord, ensureProjectVersion, getCreditBalance, getProjectById, listAuditEvents, listEntityRecords, listProjectInvites, listProjectMembers, listProjectVersions, listProjects, listUsers, removeProjectMember, resendProjectInvite, revokeProjectInvite, rollbackProjectVersion, setUserRole, updateEntityRecord, updateProjectMemberRole } from "./db";
 import { z } from "zod";
 
 const promptInput = z.string().trim().min(10, "Lýstu hugmyndinni aðeins nánar.").max(2000, "Lýsingin má vera að hámarki 2.000 stafir.");
@@ -53,6 +53,14 @@ export const appRouter = router({
     createInvite: protectedProcedure.input(z.object({ projectId: z.coerce.number().int().positive(), email: z.string().trim().email().max(320), role: z.enum(["editor", "viewer"]) })).mutation(async ({ ctx, input }) => {
       try { return await createProjectInvite({ actorOpenId: ctx.user.openId, ...input }); }
       catch (error) { throw new TRPCError({ code: "BAD_REQUEST", message: error instanceof Error ? error.message : "Ekki tókst að búa til boð.", cause: error }); }
+    }),
+    revokeInvite: protectedProcedure.input(z.object({ projectId: z.coerce.number().int().positive(), inviteId: z.coerce.number().int().positive() })).mutation(async ({ ctx, input }) => {
+      try { return await revokeProjectInvite({ actorOpenId: ctx.user.openId, ...input }); }
+      catch (error) { throw new TRPCError({ code: "FORBIDDEN", message: error instanceof Error ? error.message : "Ekki tókst að afturkalla boðið.", cause: error }); }
+    }),
+    resendInvite: protectedProcedure.input(z.object({ projectId: z.coerce.number().int().positive(), inviteId: z.coerce.number().int().positive() })).mutation(async ({ ctx, input }) => {
+      try { return await resendProjectInvite({ actorOpenId: ctx.user.openId, ...input }); }
+      catch (error) { throw new TRPCError({ code: "BAD_REQUEST", message: error instanceof Error ? error.message : "Ekki tókst að senda boðið aftur.", cause: error }); }
     }),
     acceptInvite: protectedProcedure.input(z.object({ token: z.string().trim().min(32).max(128) })).mutation(async ({ ctx, input }) => {
       try { return await acceptProjectInvite({ actorOpenId: ctx.user.openId, actorEmail: ctx.user.email, ...input }); }

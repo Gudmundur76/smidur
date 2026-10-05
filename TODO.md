@@ -33,3 +33,12 @@
 - [x] Project list, Workspace, Activity, versions og entity CRUD nota project membership access; entity writes krefjast editor eða owner.
 - [x] Typecheck, 13 tests, production build, health/routes og authenticated browser-próf á owner membership/collaborators UI standast.
 - [ ] Næsti áfangi: invite revoke/resend og full email delivery integration.
+
+## Phase 7 — Invite lifecycle
+
+- [x] Owner getur afturkallað pending invite; aðgerðin er owner-scoped, atomic og audit-logguð.
+- [x] Owner getur sent pending invite aftur; gamla tokenið er revoked og nýtt hashed one-time token er búið til með nýjum 7 daga expiry.
+- [x] Workspace sýnir `Senda aftur` og `Afturkalla` controls fyrir pending invites og birtir nýja tokenið aðeins við resend response.
+- [x] Accept flow heldur hærra núverandi role; resend/revoke hefur engin áhrif á memberships.
+- [x] Typecheck, 13 tests, production build og authenticated Workspace smoke-próf standast.
+- [ ] Raunveruleg email sending bíður eftir provider/connector vali; enginn email provider er tengdur í session.

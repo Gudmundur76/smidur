@@ -321,5 +321,9 @@ a { color:inherit; text-decoration:none; }
 .invite-token strong { color:#587830; font-size:11px; }
 .invite-token code { overflow-wrap:anywhere; color:#53604e; font:600 10px ui-monospace, SFMono-Regular, Menlo, monospace; }
 .pending-invites > div { display:flex; justify-content:space-between; gap:8px; border-top:1px solid #eef0ea; padding:8px 0 0; margin-top:8px; color:#53604e; font-size:10px; }
+.pending-invite-row > div:first-child { display:flex; flex-direction:column; gap:3px; min-width:0; }
+.pending-invite-row small { color:#9ba397; }
+.pending-invite-actions { display:flex; gap:8px; flex:none; }
+.text-button.danger { color:#aa6045; }
 .pending-invites small { color:#9ba397; }
 @media (max-width:760px) { .member-row { align-items:flex-start; flex-direction:column; }.member-actions { width:100%; justify-content:flex-end; }.invite-fields { flex-wrap:wrap; }.invite-fields input { flex-basis:100%; } }
