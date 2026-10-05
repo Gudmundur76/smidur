@@ -98,7 +98,7 @@ export default function Workspace() {
           <aside className="workspace-card next-card">
             <div className="workspace-card-heading"><span className="card-icon lime"><WandSparkles size={16} /></span><div><span className="eyebrow">Næsta skref</span><h2>Gerðu hugmyndina raunverulega</h2></div></div>
             <p>Farðu yfir tillöguna, veldu fyrsta skjáinn og byrjaðu svo að byggja með Amplify.</p>
-            <button className="build-btn full-width" onClick={() => setNotice("Næsta byggingarskref verður virkt þegar þú samþykkir uppkastið.")}>Samþykkja og byrja <ArrowUpRight size={16} /></button>
+            <button className="build-btn full-width" onClick={() => setLocation(`/projects/${project.id}/preview`)}>Samþykkja og byrja <ArrowUpRight size={16} /></button>
           </aside>
         </section>
         <section className="workspace-detail-grid">
@@ -109,7 +109,7 @@ export default function Workspace() {
           </article>
           <article className="workspace-card steps-card">
             <div className="workspace-card-heading"><span className="card-icon"><Check size={16} /></span><div><span className="eyebrow">Byggingarplan</span><h2>Þrjú einföld skref</h2></div></div>
-            <ol className="build-steps"><li className="complete"><span>1</span><div><strong>Hugmynd vistuð</strong><small>Prompt og tillaga eru örugglega geymd.</small></div><Check size={15} /></li><li><span>2</span><div><strong>Velja fyrsta skjá</strong><small>Ákveddu hvaða hluti notandinn sér fyrst.</small></div></li><li><span>3</span><div><strong>Byggja preview</strong><small>Amplify setur upp fyrstu gagnvirku útgáfuna.</small></div></li></ol>
+            <ol className="build-steps"><li className="complete"><span>1</span><div><strong>Hugmynd vistuð</strong><small>Prompt og tillaga eru örugglega geymd.</small></div><Check size={15} /></li><li className="complete"><span>2</span><div><strong>Preview tilbúið</strong><small>Fyrsta gagnvirka útgáfan er komin upp.</small></div><Check size={15} /></li><li><span>3</span><div><strong>Fínstilla með prompti</strong><small>Segðu Amplify hvað á að breytast næst.</small></div></li></ol>
           </article>
         </section>
         {notice && <div className="workspace-notice"><Sparkles size={14} />{notice}</div>}

@@ -42,6 +42,12 @@ Byggja fyrstu Manus-stýrðu, sjónrænu frumgerðina af íslenskum AI app- og v
 
 `projects.list` og `projects.byId` eru protected tRPC queries sem sía alltaf á authenticated `ownerOpenId`. Dynamic route `/projects/:id` er skráð í `manus-routes.json`; workspace notar sama editorial dark motion kerfi og dashboardið og hefur responsive mobile navigation.
 
+## First Generated App Preview — implementation
+
+`client/src/pages/ProjectPreview.tsx` er protected route fyrir `/projects/:id/preview`. Hún les sama eigandabundna project úr Neon og býr til fyrstu keyranlegu client-side app-útgáfuna úr prompt/suggestion. Booking-ly关键词 eins og bókun, jóg, tímar og stúdíó sýna íslenskt bókunarapp með dashboard, stundatöflu, viðskiptavinum og virkum „Bóka“-hnöppum; önnur project fá generic generated app-skjá sem heldur áfram að sýna promptið og byggingarplan.
+
+Workspace hefur nú „Samþykkja og byrja“ CTA sem opnar preview-ið. Preview hefur eigin toolbar, mobile navigation, tabs, booking interaction og fallback fyrir næstu tegundir verkefna. Þetta er vísvitandi fyrsta preview-sneið án generated source persistence; næsti áfangi er að vista app-spec/version og styðja iterative prompt changes.
+
 ## Neon persistence — implementation og runtime staðfest
 
 Schema og query layer eru nú PostgreSQL-native: `projects` geymir prompt og Smiðsgreindartillögu og `credits_ledger` skráir 6 credit notkun við save. `Nota þessa tillögu` kallar protected `projects.createDraft` með undirrituðu server-token, idempotency key og atomic transaction.

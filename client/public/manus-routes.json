@@ -1,1 +1,1 @@
-{"routes":[{"path":"/","title":"Amplify — Yfirlit"},{"path":"/projects/:id","title":"Amplify — Workspace"}]}
+{"routes":[{"path":"/","title":"Amplify — Yfirlit"},{"path":"/projects/:id","title":"Amplify — Workspace"},{"path":"/projects/:id/preview","title":"Amplify — Generated Preview"}]}

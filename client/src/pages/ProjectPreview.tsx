@@ -1,0 +1,96 @@
+import { useMemo, useState } from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  CalendarDays,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  CircleHelp,
+  LayoutDashboard,
+  Menu,
+  Plus,
+  Search,
+  Sparkles,
+  Users,
+  X,
+  Zap,
+} from "lucide-react";
+import { useLocation, useParams } from "wouter";
+import { useAuth } from "@/_core/hooks/useAuth";
+import { trpc } from "@/lib/trpc";
+
+type PreviewTab = "Yfirlit" | "Tímar" | "Viðskiptavinir";
+
+const sessions = [
+  { time: "08:00", title: "Morgunjóga", teacher: "Anna Jónsdóttir", spots: "3 sæti laus" },
+  { time: "10:30", title: "Hatha flow", teacher: "Elín Guðmundsdóttir", spots: "Fullt" },
+  { time: "17:30", title: "Kvöldstreita", teacher: "Sigríður Magnús", spots: "7 sæti laus" },
+  { time: "19:00", title: "Mjúkt flæði", teacher: "Anna Jónsdóttir", spots: "5 sæti laus" },
+];
+
+function isBookingProject(project?: { prompt: string; suggestion: string | null }) {
+  const text = `${project?.prompt ?? ""} ${project?.suggestion ?? ""}`.toLowerCase();
+  return /bókun|boka|jóg|yoga|tíma|stúdíó|studio|booking/.test(text);
+}
+
+export default function ProjectPreview() {
+  const { id } = useParams<{ id: string }>();
+  const [, setLocation] = useLocation();
+  const auth = useAuth({ redirectOnUnauthenticated: true });
+  const projectId = Number(id);
+  const projectQuery = trpc.projects.byId.useQuery(
+    { id: projectId },
+    { enabled: Number.isInteger(projectId) && projectId > 0, retry: false },
+  );
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [tab, setTab] = useState<PreviewTab>("Yfirlit");
+  const [booked, setBooked] = useState<number | null>(null);
+  const bookingProject = useMemo(() => isBookingProject(projectQuery.data), [projectQuery.data]);
+
+  if (auth.loading || projectQuery.isLoading) {
+    return <div className="preview-loading"><div className="loading-orbit" /><span>Hleð generated preview…</span></div>;
+  }
+  if (!auth.user) return null;
+  if (!projectQuery.data || projectQuery.isError) {
+    return <div className="preview-error"><CircleHelp size={24} /><h1>Preview fannst ekki.</h1><button className="build-btn" onClick={() => setLocation("/")}>Til baka</button></div>;
+  }
+
+  const project = projectQuery.data;
+  return (
+    <div className="generated-preview-shell">
+      <header className="generated-toolbar">
+        <button className="preview-back" onClick={() => setLocation(`/projects/${project.id}`)}><ArrowLeft size={15} /> Til baka í Workspace</button>
+        <div className="preview-toolbar-center"><span className="preview-live-dot" /> Live preview <span>/</span> {project.name}</div>
+        <div className="preview-toolbar-actions"><span><Zap size={13} /> Generated af Amplify</span><button className="preview-exit" onClick={() => setLocation(`/projects/${project.id}`)}>Loka preview <X size={14} /></button></div>
+        <button className="preview-mobile-menu" onClick={() => setMobileOpen(!mobileOpen)} aria-label="Opna preview valmynd">{mobileOpen ? <X size={18} /> : <Menu size={18} />}</button>
+      </header>
+      <div className="generated-canvas">
+        <aside className={mobileOpen ? "generated-sidebar open" : "generated-sidebar"}>
+          <div className="generated-brand"><span className="generated-brand-mark">H</span><div><strong>{bookingProject ? "Hringurinn" : project.name}</strong><small>Generated app</small></div></div>
+          <nav aria-label="Generated app valmynd">
+            {(["Yfirlit", "Tímar", "Viðskiptavinir"] as PreviewTab[]).map(item => <button key={item} className={tab === item ? "generated-nav active" : "generated-nav"} onClick={() => { setTab(item); setMobileOpen(false); }}><span>{item === "Yfirlit" ? <LayoutDashboard size={15} /> : item === "Tímar" ? <CalendarDays size={15} /> : <Users size={15} />}</span>{item}</button>)}
+          </nav>
+          <div className="generated-sidebar-bottom"><div className="generated-ai-note"><Sparkles size={15} /><span>Byggt úr íslensku prompti</span></div><button className="generated-help"><CircleHelp size={14} /> Aðstoð</button></div>
+        </aside>
+        {mobileOpen && <button className="generated-scrim" aria-label="Loka valmynd" onClick={() => setMobileOpen(false)} />}
+        <main className="generated-main">
+          {bookingProject ? <BookingApp tab={tab} booked={booked} onBook={setBooked} projectName={project.name} /> : <GenericApp projectName={project.name} prompt={project.prompt} />}
+        </main>
+      </div>
+    </div>
+  );
+}
+
+function BookingApp({ tab, booked, onBook, projectName }: { tab: PreviewTab; booked: number | null; onBook: (index: number) => void; projectName: string }) {
+  return <div className="booking-app">
+    <div className="generated-page-heading"><div><span className="generated-eyebrow">{projectName}</span><h1>{tab === "Yfirlit" ? "Velkomin aftur, Eyberg." : tab}</h1><p>Haltu utan um daginn þinn með rólegu yfirliti.</p></div><button className="generated-primary"><Plus size={15} /> Nýr tími</button></div>
+    {tab === "Yfirlit" && <><section className="generated-stats"><div><span>Í dag</span><strong>4 tímar</strong><small>+2 frá í gær</small></div><div><span>Skráningar</span><strong>38</strong><small className="positive">+12% þessa viku</small></div><div><span>Laus sæti</span><strong>15</strong><small>af 52 samtals</small></div></section><section className="generated-content-grid"><article className="generated-panel schedule-panel"><div className="generated-panel-heading"><div><span className="generated-eyebrow">Mánudagur, 12. október</span><h2>Stundataflan þín</h2></div><div className="date-nav"><button aria-label="Fyrri dagur"><ChevronLeft size={15} /></button><button aria-label="Næsti dagur"><ChevronRight size={15} /></button></div></div><div className="schedule-list">{sessions.map((session, index) => <div className="schedule-row" key={session.time}><time>{session.time}</time><div className="schedule-card"><div><strong>{session.title}</strong><span>{session.teacher}</span></div><span className={session.spots === "Fullt" ? "spots full" : "spots"}>{session.spots}</span><button className={booked === index ? "booked-button" : "book-button"} onClick={() => onBook(index)}>{booked === index ? <><Check size={13} /> Bókað</> : session.spots === "Fullt" ? "Biðlisti" : "Bóka"}</button></div></div>)}</div></article><aside className="generated-panel insight-panel"><div className="insight-orb"><Sparkles size={20} /></div><span className="generated-eyebrow">Smiðsgreind innsýn</span><h2>Góð byrjun á vikunni.</h2><p>Þú ert með 12% fleiri skráningar en í síðustu viku. Kvöldtímar eru að fyllast hraðast.</p><button className="generated-text-button">Skoða greiningu <ArrowRight size={14} /></button></aside></section></>}
+    {tab === "Tímar" && <section className="generated-panel generated-empty-state"><CalendarDays size={28} /><h2>Allir tímar</h2><p>Stjórnaðu stundatöflunni, kennurum og lausum sætum hér.</p><button className="generated-primary"><Plus size={15} /> Stofna nýjan tíma</button></section>}
+    {tab === "Viðskiptavinir" && <section className="generated-panel customer-panel"><div className="generated-panel-heading"><div><span className="generated-eyebrow">Yfirlit</span><h2>Viðskiptavinir</h2></div><div className="generated-search"><Search size={14} /> Leita</div></div>{["Guðrún Jónsdóttir", "Haukur Pálsson", "María Einarsdóttir"].map((name, index) => <div className="customer-row" key={name}><span className="customer-avatar">{name.slice(0, 1)}</span><div><strong>{name}</strong><small>{index + 2} bókanir í þessum mánuði</small></div><ArrowRight size={14} /></div>)}</section>}
+  </div>;
+}
+
+function GenericApp({ projectName, prompt }: { projectName: string; prompt: string }) {
+  return <div className="booking-app generic-generated"><div className="generated-page-heading"><div><span className="generated-eyebrow">{projectName}</span><h1>Fyrsta útgáfan er tilbúin.</h1><p>Þetta er gagnvirkt preview byggt úr hugmyndinni þinni.</p></div><button className="generated-primary"><Sparkles size={15} /> Skoða tillögu</button></div><section className="generated-content-grid"><article className="generated-panel generic-hero-panel"><span className="generated-eyebrow">Hugmyndin þín</span><h2>{prompt}</h2><p>Amplify hefur sett upp fyrstu upplýsingaskipan, navigation og næstu aðgerðir. Næsta skref er að fínstilla útlit og virkni með nýju prompti.</p><div className="generic-lines"><i /><i /><i /></div></article><article className="generated-panel generated-empty-state"><LayoutDashboard size={28} /><h2>Byggingarplan</h2><p>Veldu fyrsta skjáinn og segðu Amplify hvað á að breytast.</p><button className="generated-text-button">Breyta prompti <ArrowRight size={14} /></button></article></section></div>;
+}
