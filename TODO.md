@@ -1,9 +1,11 @@
 
-## Phase 9 — Provider-agnostic authentication
+## Phase 10 — Neon Auth readiness og identity linking
 
-- [x] Sameiginlegt `AuthIdentity` contract skilgreinir `userId`, `subject`, `provider`, `email` og `name`.
-- [x] Núverandi Manus user er adapet-aður í canonical identity við server auth boundary með `provider: "manus"`.
-- [x] tRPC protected/admin procedures krefjast bæði user session og canonical identity.
-- [x] Engin breyting var gerð á núverandi Manus login, OAuth callback, permissions eða database ownership.
-- [x] Unit test, typecheck, 14 tests, production build og diff hygiene standast.
-- [ ] Næsti auth-áfangi: bæta Neon Auth adapter og identity-linking migration; ekki framkvæma fyrr en Neon Auth callback/cookie contract hefur verið valið.
+- [x] `auth_identities` table með `provider`, `providerSubject`, email, timestamps, provider/subject unique index og user/provider unique index.
+- [x] `auth_provider` enum styður `manus` og `neon` án þess að virkja Neon login.
+- [x] Migration `0008_auth_identities.sql` er apply-uð í Neon og backfill-ar eldri `users` sem Manus identities.
+- [x] `upsertUser` heldur Manus identity record uppfærðu í sömu database transaction og user/credits logic.
+- [x] Provider-neutral external identity mapper styður framtíðar Neon claims án þess að breyta authorization shape.
+- [x] Neon database verification: 1 user, 1 identity, 1 Manus identity; engin credential var birt.
+- [x] Typecheck, 15 tests, production build og diff hygiene standast.
+- [ ] Neon Auth login/callback adapter, cookie policy og explicit account-linking flow eru enn eftir; ekki auto-linka aðeins út frá email.

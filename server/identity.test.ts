@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { identityFromManusUser } from "./_core/identity";
+import { identityFromExternal, identityFromManusUser } from "./_core/identity";
 
 describe("provider-neutral auth identity", () => {
   it("maps the current Manus user into the canonical app identity", () => {
@@ -21,6 +21,21 @@ describe("provider-neutral auth identity", () => {
       provider: "manus",
       email: "anna@example.is",
       name: "Anna",
+    });
+  });
+
+  it("can normalize a future Neon identity without changing app authorization shape", () => {
+    expect(identityFromExternal(7, {
+      provider: "neon",
+      subject: "neon-user-7",
+      email: "notandi@example.is",
+      name: "Notandi",
+    })).toEqual({
+      userId: 7,
+      provider: "neon",
+      subject: "neon-user-7",
+      email: "notandi@example.is",
+      name: "Notandi",
     });
   });
 });

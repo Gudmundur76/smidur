@@ -1,6 +1,6 @@
 
-## Phase 9 — Provider-agnostic authentication
+## Phase 10 — Neon Auth readiness og identity linking
 
-Amplify heldur Manus OAuth óbreyttu í þessari lotu, en server auth boundary mappar núverandi user yfir í canonical `AuthIdentity` contract (`userId`, `subject`, `provider`, `email`, `name`). Protected og admin tRPC procedures krefjast bæði verified session og canonical identity. Þetta undirbýr Neon Auth án þess að breyta project ownership, memberships, invites, credits eða audit trail.
+Amplify er nú með `auth_identities` mapping table sem tengir canonical local user við provider subject. `auth_provider` styður Manus og Neon; migration `0008_auth_identities.sql` er apply-uð í Neon og backfill-ar eldri users sem Manus identities. `upsertUser` viðheldur Manus mapping í sömu transaction og núverandi user/credits logic. Provider-neutral external mapper er tilbúinn fyrir Neon claims.
 
-Næsta auth-lota þarf Neon Auth adapter og identity-linking migration. Hún skal ekki hefjast fyrr en callback URLs, cookie policy fyrir Manus Preview og production domain, ásamt account-linking reglum, hafa verið ákveðin.
+Neon login er ekki virkjað í þessari lotu. Við auto-linkum aldrei eingöngu á email; account linking þarf verified authenticated sessions frá báðum providers og explicit user action. Næsta lota þarf að staðfesta Neon Auth callback URLs, session/cookie contract í Manus Preview og production domain áður en Neon adapter er tengdur.

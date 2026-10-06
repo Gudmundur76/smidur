@@ -2,7 +2,7 @@ import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { createHash, randomBytes } from "node:crypto";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { auditEvents, creditsLedger, InsertUser, projectEntityRecords, projectInvites, projectMemberships, projectVersions, projects, users } from "../drizzle/schema";
+import { auditEvents, authIdentities, creditsLedger, InsertUser, projectEntityRecords, projectInvites, projectMemberships, projectVersions, projects, users } from "../drizzle/schema";
 import { appSpecSchema, createGeneratedAppSpec, validateEntityRecord } from "../shared/appSpec";
 import { ENV } from "./_core/env";
 
@@ -88,6 +88,18 @@ export async function upsertUser(user: InsertUser): Promise<void> {
   await db.transaction(async tx => {
     const inserted = await tx.insert(users).values(values).onConflictDoNothing({ target: users.openId }).returning({ id: users.id });
     await tx.update(users).set(updateSet).where(eq(users.openId, user.openId));
+    const [canonicalUser] = await tx.select({ id: users.id, email: users.email }).from(users).where(eq(users.openId, user.openId)).limit(1);
+    if (!canonicalUser) throw new Error("User identity could not be resolved");
+    await tx.insert(authIdentities).values({
+      userId: canonicalUser.id,
+      provider: "manus",
+      providerSubject: user.openId,
+      email: canonicalUser.email,
+      lastSeenAt: values.lastSignedIn,
+    }).onConflictDoUpdate({
+      target: [authIdentities.userId, authIdentities.provider],
+      set: { email: canonicalUser.email, lastSeenAt: values.lastSignedIn },
+    });
     if (inserted.length > 0) await tx.insert(creditsLedger).values({ ownerOpenId: user.openId, amount: STARTING_CREDITS, reason: "Initial Amplify credits" });
   });
 }

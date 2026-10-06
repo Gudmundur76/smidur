@@ -1,6 +1,7 @@
 import { index, integer, jsonb, pgEnum, pgTable, serial, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/pg-core";
 
 export const userRoleEnum = pgEnum("user_role", ["user", "admin"]);
+export const authProviderEnum = pgEnum("auth_provider", ["manus", "neon"]);
 export const projectStatusEnum = pgEnum("project_status", ["draft", "ready"]);
 export const projectMemberRoleEnum = pgEnum("project_member_role", ["owner", "editor", "viewer"]);
 export const projectInviteStatusEnum = pgEnum("project_invite_status", ["pending", "accepted", "revoked"]);
@@ -16,6 +17,20 @@ export const users = pgTable("users", {
   updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull(),
   lastSignedIn: timestamp("lastSignedIn", { withTimezone: true }).defaultNow().notNull(),
 });
+
+export const authIdentities = pgTable("auth_identities", {
+  id: serial("id").primaryKey(),
+  userId: integer("userId").notNull().references(() => users.id, { onDelete: "cascade" }),
+  provider: authProviderEnum("provider").notNull(),
+  providerSubject: varchar("providerSubject", { length: 255 }).notNull(),
+  email: varchar("email", { length: 320 }),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  lastSeenAt: timestamp("lastSeenAt", { withTimezone: true }).defaultNow().notNull(),
+}, table => ({
+  providerSubjectUnique: uniqueIndex("auth_identities_provider_subject_unique").on(table.provider, table.providerSubject),
+  userProviderUnique: uniqueIndex("auth_identities_user_provider_unique").on(table.userId, table.provider),
+  userIndex: index("auth_identities_user_idx").on(table.userId),
+}));
 
 export const projects = pgTable("projects", {
   id: serial("id").primaryKey(),
@@ -123,6 +138,7 @@ export const creditsLedger = pgTable("credits_ledger", {
 
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
+export type AuthIdentityRecord = typeof authIdentities.$inferSelect;
 export type Project = typeof projects.$inferSelect;
 export type InsertProject = typeof projects.$inferInsert;
 export type ProjectMembership = typeof projectMemberships.$inferSelect;

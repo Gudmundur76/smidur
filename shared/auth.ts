@@ -11,3 +11,10 @@ export type AuthIdentity = {
   email: string | null;
   name: string | null;
 };
+
+export type ExternalAuthIdentity = {
+  provider: AuthProvider;
+  subject: string;
+  email: string | null;
+  name: string | null;
+};
