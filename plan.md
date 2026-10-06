@@ -33,3 +33,9 @@ Amplify Visual Kit verður **Nordic editorial art-direction layer** ofan á Desi
 - `server/design.ts`: deterministic plan → visual kit injection.
 - `client/src/pages/Workspace.tsx`: Visual Kit overview and template selection preview.
 - `client/src/styles.css`: existing Workspace card language; new styles should reuse existing tokens.
+
+## Phase 15.1 — Server-side Visual Asset Generation
+
+Visual Kit generation keyrir aðeins í protected tRPC mutation. Serverinn les current project version úr Neon, sannreynir editor access, reserve-ar 8 credits atomically, sækir tiltækt image model úr Manus `ListModels`, kallar `GenerateImage`, upload-ar niðurstöðuna í managed storage og vistar stable `/manus-storage/...` slóðina í `project_versions.spec.visualKit.assets`. Ef ImageService eða storage bregst, er credit refund-að í sér transaction og browserinn sér íslenskt villuboð.
+
+`server/visualKit.ts` smíðar prompt úr project prompt, persisted theme palette, selected template og crop/text-safe contract. Inputið leyfir aðeins template IDs úr `shared/visualKit.ts`; notandi getur ekki sent eigin model enum eða storage path. `server/db.ts` heldur reserve/finalize/refund aðgerðum aðskildum svo external API kallinn gerist aldrei inni í langri database transaction.

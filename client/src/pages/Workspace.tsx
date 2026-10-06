@@ -73,6 +73,7 @@ export default function Workspace() {
   const acceptInvite = trpc.collaborators.acceptInvite.useMutation({ onSuccess: result => { setAcceptToken(""); setNotice("Boðið samþykkt — þú ert nú collaborator."); void members.refetch(); void activity.refetch(); setLocation(`/projects/${result.projectId}`); } });
   const updateMemberRole = trpc.collaborators.updateRole.useMutation({ onSuccess: () => { void members.refetch(); void activity.refetch(); } });
   const removeMember = trpc.collaborators.remove.useMutation({ onSuccess: () => { void members.refetch(); void activity.refetch(); } });
+  const generateVisual = trpc.visualAssets.generate.useMutation({ onSuccess: asset => { setNotice(`${asset.label} er tilbúið og vistað í storage.`); void versions.refetch(); void credits.refetch(); }, onError: error => setNotice(error.message) });
 
   const projectDate = useMemo(() => formatDate(project?.createdAt ?? null), [project?.createdAt]);
   const visualKit = useMemo(() => {
@@ -182,11 +183,12 @@ export default function Workspace() {
               <div className="visual-kit-direction-top"><span className="card-icon lime"><Image size={16} /></span><div><span className="eyebrow">Stefnan sem er virk</span><h3>{visualKit?.themeId === "amplify-editorial" ? "Editorial Ink" : visualKit?.themeId === "amplify-ember" ? "Warm Ember" : "Amplify Nordic"}</h3></div></div>
               <p>{visualKit?.direction ?? "Nordic editorial: rólegt ljós, skýr hierarchy og ein ríkjandi sjónræn áhersla."}</p>
               <div className="visual-palette" aria-label="Litaspjald Visual Kit">{(visualKit?.palette ?? ["#f4f6ef", "#273125", "#9fbe5c"]).map(color => <span key={color} style={{ backgroundColor: color }} title={color} />)}</div>
-              <div className="visual-kit-meta"><span><Image size={13} />{visualKit?.assets.length ?? 0} assets planuð</span><span>Íslenskt copy</span></div>
+              <div className="visual-kit-meta"><span><Image size={13} />{visualKit?.assets.length ?? 0} assets vistuð</span><span>8 inneignir / mynd</span></div>
+              {(visualKit?.assets.length ?? 0) > 0 && <div className="visual-asset-strip">{visualKit?.assets.slice(-3).map(asset => asset.src ? <img key={asset.id} src={asset.src} alt={asset.alt} /> : null)}</div>}
             </article>
             <div className="visual-template-rail" aria-label="Visual Kit sniðmát">{VISUAL_TEMPLATES.map(template => <button key={template.id} className={selectedTemplateId === template.id ? "visual-template selected" : "visual-template"} onClick={() => setSelectedTemplateId(template.id)}><span className="visual-template-index">0{VISUAL_TEMPLATES.indexOf(template) + 1}</span><span><strong>{template.label}</strong><small>{template.category}</small><em>{template.description}</em></span></button>)}</div>
           </div>
-          <div className="visual-kit-footer"><span><Sparkles size={14} />{selectedTemplate.label} · {selectedTemplate.crop.textSafe}</span><button className="text-button" onClick={() => setNotice(`${selectedTemplate.label} er valið sem næsta Visual Kit stefna. Myndagerð verður tengd í næsta undir-áfanga.`)}>Velja þessa stefnu <ArrowUpRight size={14} /></button></div>
+          <div className="visual-kit-footer"><span><Sparkles size={14} />{selectedTemplate.label} · {selectedTemplate.crop.textSafe}</span><button className="build-btn" onClick={() => generateVisual.mutate({ projectId, templateId: selectedTemplate.id })} disabled={generateVisual.isPending}>{generateVisual.isPending ? "Býr til mynd…" : "Búa til mynd · 8 inneignir"} <ArrowUpRight size={14} /></button></div>
         </section>
         <section className="workspace-ops-grid">
           <article className="workspace-card activity-card">

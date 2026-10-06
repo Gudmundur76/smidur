@@ -4,10 +4,12 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { auditEvents, authIdentities, creditsLedger, InsertUser, projectEntityRecords, projectInvites, projectMemberships, projectVersions, projects, users } from "../drizzle/schema";
 import { appSpecSchema, validateEntityRecord } from "../shared/appSpec";
+import { visualAssetSchema, type VisualAsset } from "../shared/visualKit";
 import { buildInjectedDesignSpec, injectDesignPlan, type DesignPlan } from "./design";
 import { ENV } from "./_core/env";
 
 export const BUILD_COST = 6;
+export const VISUAL_ASSET_COST = 8;
 export const STARTING_CREDITS = 72;
 export type GeneratedAppType = "booking" | "generic";
 export type AuditEventType = "project.created" | "project.version_created" | "project.rollback" | "project.published" | "project.unpublished" | "project.invite_created" | "project.invite_accepted" | "project.invite_revoked" | "project.invite_resent" | "project.member_role_changed" | "project.member_removed" | "entity.created" | "entity.updated" | "entity.deleted" | "entity.bulk_deleted" | "user.role_changed" | "user.identity_linked" | "user.identity_unlinked";
@@ -446,6 +448,47 @@ export async function createProjectVersion(input: { ownerOpenId: string; project
     await tx.insert(creditsLedger).values({ ownerOpenId: input.ownerOpenId, projectId: input.projectId, amount: -BUILD_COST, reason: `Generated preview v${versionNumber}` });
     await writeAuditEvent(tx, { projectId: input.projectId, actorOpenId: input.ownerOpenId, eventType: "project.version_created", entityType: "project_version", entityId: String(version.id), metadata: { version: versionNumber, appType } });
     return version;
+  });
+}
+
+export async function reserveVisualAssetGeneration(input: { ownerOpenId: string; projectId: number }) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db.transaction(async tx => {
+    const { project } = await requireProjectAccess(tx, input.ownerOpenId, input.projectId, "editor");
+    const [version] = await tx.select().from(projectVersions).where(and(eq(projectVersions.projectId, input.projectId), eq(projectVersions.version, project.currentVersion))).limit(1);
+    if (!version) throw new Error("Project spec not found");
+    const parsed = appSpecSchema.safeParse(version.spec);
+    if (!parsed.success) throw new Error("Project spec is invalid");
+    const [balanceRow] = await tx.select({ balance: sql<number>`coalesce(sum(${creditsLedger.amount}), 0)` }).from(creditsLedger).where(eq(creditsLedger.ownerOpenId, input.ownerOpenId));
+    if (Number(balanceRow?.balance ?? 0) < VISUAL_ASSET_COST) throw new InsufficientCreditsError();
+    await tx.insert(creditsLedger).values({ ownerOpenId: input.ownerOpenId, projectId: input.projectId, amount: -VISUAL_ASSET_COST, reason: "Visual Kit image generation" });
+    return { projectName: project.name, projectPrompt: project.prompt, versionId: version.id, spec: parsed.data };
+  });
+}
+
+export async function persistVisualAsset(input: { ownerOpenId: string; projectId: number; versionId: number; asset: VisualAsset }) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const asset = visualAssetSchema.parse(input.asset);
+  return db.transaction(async tx => {
+    const { project } = await requireProjectAccess(tx, input.ownerOpenId, input.projectId, "editor");
+    const [version] = await tx.select().from(projectVersions).where(and(eq(projectVersions.id, input.versionId), eq(projectVersions.projectId, input.projectId), eq(projectVersions.ownerOpenId, project.ownerOpenId))).limit(1);
+    if (!version) throw new Error("Project version not found");
+    const parsed = appSpecSchema.parse(version.spec);
+    const assets = [...parsed.visualKit.assets.filter(existing => existing.id !== asset.id), asset];
+    const nextSpec = appSpecSchema.parse({ ...parsed, visualKit: { ...parsed.visualKit, assets } });
+    const [updated] = await tx.update(projectVersions).set({ spec: nextSpec }).where(eq(projectVersions.id, input.versionId)).returning();
+    return updated ?? version;
+  });
+}
+
+export async function refundVisualAssetGeneration(input: { ownerOpenId: string; projectId: number; reason?: string }) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.transaction(async tx => {
+    await requireProjectAccess(tx, input.ownerOpenId, input.projectId, "editor");
+    await tx.insert(creditsLedger).values({ ownerOpenId: input.ownerOpenId, projectId: input.projectId, amount: VISUAL_ASSET_COST, reason: input.reason ?? "Visual Kit image generation refund" });
   });
 }
 

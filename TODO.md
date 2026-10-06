@@ -25,3 +25,12 @@
 - [x] Workspace sýnir íslenska Visual Kit yfirsýn með fyrstu sex template directions, asset roles og skýru „Koma fljótlega“ ástandi þar til generation endpoint er tilbúið.
 - [x] Engin gallery-mynd eða einkagögn eru notuð í production; næsta generation-skref verður server-side Manus Service API með storage, rate limit og credit gate.
 - [x] `pnpm check`, 22 tests, build og routes manifest staðfest.
+
+## Phase 15.1 — Server-side Visual Asset Generation
+
+- [x] Protected `visualAssets.generate` mutation sannreynir project access og leyfir aðeins allowlisted template IDs.
+- [x] Myndagerð keyrir server-side í gegnum Manus ImageService og notar current model catalog; browser fær aldrei Manus API key eða temporary URL.
+- [x] 8 credits eru reserve-uð atomically áður en external generation hefst; failed generation/storage fær refund og skýrt íslenskt villuboð.
+- [x] Generated image bytes eru vistuð í managed storage og stable `/manus-storage/...` slóð vistuð í current `project_versions.spec.visualKit.assets`.
+- [x] Workspace getur ræst generation fyrir valið template, sýnir pending/error state og birtir vistaðar thumbnails eftir success.
+- [x] Sérstakt Visual Kit rate limit leyfir að hámarki 3 generation köll á user á mínútu.

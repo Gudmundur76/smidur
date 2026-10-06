@@ -93,6 +93,8 @@ a { color:inherit; text-decoration:none; }
 .visual-kit-meta { display:flex; flex-wrap:wrap; gap:15px; padding-top:14px; color:#8d9788; font:9px var(--mono); }
 .visual-kit-meta span { display:flex; align-items:center; gap:6px; }
 .visual-kit-meta svg { color:var(--lime); }
+.visual-asset-strip { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:15px; }
+.visual-asset-strip img { width:100%; aspect-ratio:1.35; object-fit:cover; border:1px solid rgba(201,246,107,.28); border-radius:6px; background:#20251f; }
 .visual-template-rail { display:flex; flex-direction:column; gap:7px; }
 .visual-template { display:grid; grid-template-columns:30px 1fr; gap:12px; align-items:start; width:100%; padding:13px 15px; border:1px solid rgba(242,241,234,.1); border-radius:8px; color:#9aa395; background:rgba(255,255,255,.025); text-align:left; transition:.22s ease; }
 .visual-template:hover,.visual-template.selected { border-color:rgba(201,246,107,.5); background:rgba(201,246,107,.07); color:var(--ink); transform:translateX(3px); }

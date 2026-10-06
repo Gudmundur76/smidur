@@ -18,9 +18,6 @@
 import { storagePut } from "../storage";
 import { ENV } from "./env";
 
-// Default model for generated sites. "MODEL_GPT_IMAGE_2" is the forge images.v1
-// enum for GPT Image 2 (id: gpt-image-2). If omitted, forge falls back to Gemini 2.5 Flash.
-const DEFAULT_IMAGE_MODEL = "MODEL_GPT_IMAGE_2";
 const DEFAULT_IMAGE_QUALITY = "medium";
 
 export type GenerateImageOptions = {
@@ -59,9 +56,8 @@ export async function generateImage(
     baseUrl
   ).toString();
 
-  const model = options.model ?? DEFAULT_IMAGE_MODEL;
-  const quality =
-    options.quality ?? (model === DEFAULT_IMAGE_MODEL ? DEFAULT_IMAGE_QUALITY : undefined);
+  const model = options.model;
+  const quality = options.quality ?? (model?.includes("GPT_IMAGE_2") ? DEFAULT_IMAGE_QUALITY : undefined);
 
   const response = await fetch(fullUrl, {
     method: "POST",
@@ -74,7 +70,7 @@ export async function generateImage(
     body: JSON.stringify({
       prompt: options.prompt,
       originalImages: options.originalImages || [],
-      model,
+      ...(model ? { model } : {}),
       ...(quality ? { quality } : {}),
     }),
   });

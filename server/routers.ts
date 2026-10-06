@@ -5,8 +5,10 @@ import { verifyNeonRequest } from "./_core/neonAuth";
 import { systemRouter } from "./_core/systemRouter";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { enforceAiRateLimit, generateBuildSuggestion, verifySuggestionToken } from "./ai";
-import { BUILD_COST, InsufficientCreditsError, acceptProjectInvite, bulkDeleteEntityRecords, createEntityRecord, createProjectDraft, createProjectInvite, createProjectVersion, deleteEntityRecord, ensureProjectVersion, getAuthIdentityForUser, getCreditBalance, getProjectById, getPublishedProjectBySlug, linkNeonIdentity, listAuditEvents, listEntityRecords, listProjectInvites, listProjectMembers, listProjectVersions, listProjects, listUsers, publishProject, removeProjectMember, resendProjectInvite, revokeProjectInvite, rollbackProjectVersion, setUserRole, unlinkNeonIdentity, unpublishProject, updateEntityRecord, updateProjectMemberRole } from "./db";
+import { BUILD_COST, InsufficientCreditsError, acceptProjectInvite, bulkDeleteEntityRecords, createEntityRecord, createProjectDraft, createProjectInvite, createProjectVersion, deleteEntityRecord, ensureProjectVersion, getAuthIdentityForUser, getCreditBalance, getProjectById, getPublishedProjectBySlug, linkNeonIdentity, listAuditEvents, listEntityRecords, listProjectInvites, listProjectMembers, listProjectVersions, listProjects, listUsers, persistVisualAsset, publishProject, refundVisualAssetGeneration, removeProjectMember, resendProjectInvite, reserveVisualAssetGeneration, revokeProjectInvite, rollbackProjectVersion, setUserRole, unlinkNeonIdentity, unpublishProject, updateEntityRecord, updateProjectMemberRole } from "./db";
 import { designPlanSchema } from "./design";
+import { visualTemplateIdSchema } from "../shared/visualKit";
+import { enforceVisualAssetRateLimit, generateVisualAsset } from "./visualKit";
 import { z } from "zod";
 
 const promptInput = z.string().trim().min(10, "Lýstu hugmyndinni aðeins nánar.").max(2000, "Lýsingin má vera að hámarki 2.000 stafir.");
@@ -51,6 +53,27 @@ export const appRouter = router({
 
   credits: router({
     balance: protectedProcedure.query(({ ctx }) => getCreditBalance(ctx.user.openId)),
+  }),
+
+  visualAssets: router({
+    generate: protectedProcedure
+      .input(z.object({ projectId: z.coerce.number().int().positive(), templateId: visualTemplateIdSchema, brief: z.string().trim().max(1200).optional() }))
+      .mutation(async ({ ctx, input }) => {
+        let reservation: Awaited<ReturnType<typeof reserveVisualAssetGeneration>> | undefined;
+        try {
+          enforceVisualAssetRateLimit(ctx.user.openId);
+          reservation = await reserveVisualAssetGeneration({ ownerOpenId: ctx.user.openId, projectId: input.projectId });
+          const asset = await generateVisualAsset({ projectName: reservation.projectName, projectPrompt: reservation.projectPrompt, spec: reservation.spec, templateId: input.templateId, brief: input.brief });
+          await persistVisualAsset({ ownerOpenId: ctx.user.openId, projectId: input.projectId, versionId: reservation.versionId, asset });
+          return asset;
+        } catch (error) {
+          if (reservation) await refundVisualAssetGeneration({ ownerOpenId: ctx.user.openId, projectId: input.projectId }).catch(() => undefined);
+          if (error instanceof InsufficientCreditsError) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Þú þarft 8 inneignir til að búa til Visual Kit mynd." });
+          if (error instanceof Error && error.message.includes("hámarki")) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: error.message });
+          console.error("[VisualKit] Generation failed:", error);
+          throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Ekki tókst að búa til myndina. Inneignin var endurgreidd — prófaðu aftur.", cause: error });
+        }
+      }),
   }),
 
   audit: router({
