@@ -7,4 +7,5 @@
 - [x] Generated preview hefur theme switcher án þess að breyta persisted version eða Neon data.
 - [x] Legacy app-specs fá sjálfgefið `amplify-nordic` og íslenskt locale við parse.
 - [x] Component registry sýnir hvaða byggingareiningar generated app má nota.
-- [x] Typecheck, 19 tests, build, health/routes og browser preview staðfest eftir implementation; Warm Ember var valið í authenticated preview.
+- [x] UX Planner og Injector nota prompt-aware theme/component val við draft og version persistence.
+- [x] Typecheck, 21 tests, build, health/routes og browser preview staðfest eftir implementation; Warm Ember var valið í authenticated preview.

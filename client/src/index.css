@@ -380,3 +380,25 @@ a { color:inherit; text-decoration:none; }
 .design-engine-toolbar select { min-width:148px; padding:8px 25px 8px 9px; border:1px solid var(--design-border); border-radius:var(--design-radius); background:var(--design-surface); color:var(--design-text); font:600 10px var(--sans); cursor:pointer; }
 .design-engine-meta { display:flex; justify-content:space-between; gap:12px; margin:-10px 0 18px; color:var(--design-muted); font:9px var(--mono); letter-spacing:.02em; }
 @media (max-width:760px) { .dynamic-generated-app { padding:16px; } .design-engine-toolbar { width:100%; align-items:stretch; flex-direction:column; } .design-engine-toolbar .generated-primary { width:100%; } .design-engine-meta { flex-direction:column; margin-top:-7px; } }
+
+/* UX Planner summary */
+.planner-summary {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0 0;
+  padding: 11px 13px;
+  border: 1px solid rgba(159, 190, 92, .28);
+  border-radius: 10px;
+  background: rgba(233, 244, 212, .56);
+  color: #294028;
+  font-size: 12px;
+}
+.planner-summary strong { font-size: 13px; }
+.planner-summary > span:last-child { color: #6d7b68; }
+.planner-kicker { text-transform: uppercase; letter-spacing: .11em; font-size: 9px; font-weight: 800; }
+@media (max-width: 640px) {
+  .planner-summary { grid-template-columns: 1fr 1fr; }
+  .planner-summary > span:last-child { grid-column: 1 / -1; }
+}

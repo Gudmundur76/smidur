@@ -1,6 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { ENV } from "./_core/env";
+import { planDesign } from "./design";
 
 const REQUEST_TIMEOUT_MS = 45_000;
 const SUGGESTION_TOKEN_TTL_MS = 10 * 60 * 1000;
@@ -161,6 +162,7 @@ export async function generateBuildSuggestion(prompt: string, ownerOpenId: strin
     return {
       suggestion,
       suggestionToken: createSuggestionToken(ownerOpenId, prompt, suggestion),
+      designPlan: planDesign(prompt, suggestion),
     };
   } catch (error) {
     if (error instanceof TRPCError) throw error;

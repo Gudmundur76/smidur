@@ -3,7 +3,8 @@ import { createHash, randomBytes } from "node:crypto";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { auditEvents, authIdentities, creditsLedger, InsertUser, projectEntityRecords, projectInvites, projectMemberships, projectVersions, projects, users } from "../drizzle/schema";
-import { appSpecSchema, createGeneratedAppSpec, validateEntityRecord } from "../shared/appSpec";
+import { appSpecSchema, validateEntityRecord } from "../shared/appSpec";
+import { buildInjectedDesignSpec } from "./design";
 import { ENV } from "./_core/env";
 
 export const BUILD_COST = 6;
@@ -17,8 +18,8 @@ export function inferGeneratedAppType(prompt: string, suggestion: string | null 
   return /bókun|boka|jóg|yoga|tíma|stúdíó|studio|booking/i.test(`${prompt} ${suggestion ?? ""}`) ? "booking" : "generic";
 }
 
-function buildGeneratedSpec(appType: GeneratedAppType, name: string) {
-  return createGeneratedAppSpec(appType, name);
+function buildGeneratedSpec(prompt: string, suggestion: string | null, name: string) {
+  return buildInjectedDesignSpec(prompt, suggestion, name);
 }
 
 export class InsufficientCreditsError extends Error {
@@ -340,11 +341,11 @@ export async function ensureProjectVersion(ownerOpenId: string, projectId: numbe
       const parsed = appSpecSchema.safeParse(existing.spec);
       if (parsed.success) return existing;
       const appType = inferGeneratedAppType(existing.prompt, existing.suggestion);
-      const [upgraded] = await tx.update(projectVersions).set({ spec: buildGeneratedSpec(appType, project.name) }).where(eq(projectVersions.id, existing.id)).returning();
+      const [upgraded] = await tx.update(projectVersions).set({ spec: buildGeneratedSpec(existing.prompt, existing.suggestion, project.name) }).where(eq(projectVersions.id, existing.id)).returning();
       return upgraded ?? existing;
     }
     const appType = inferGeneratedAppType(project.prompt, project.suggestion);
-    const [version] = await tx.insert(projectVersions).values({ projectId: project.id, ownerOpenId: project.ownerOpenId, version: 1, prompt: project.prompt, suggestion: project.suggestion ?? "", appType, spec: buildGeneratedSpec(appType, project.name) }).returning();
+    const [version] = await tx.insert(projectVersions).values({ projectId: project.id, ownerOpenId: project.ownerOpenId, version: 1, prompt: project.prompt, suggestion: project.suggestion ?? "", appType, spec: buildGeneratedSpec(project.prompt, project.suggestion ?? "", project.name) }).returning();
     return version;
   });
 }
@@ -424,7 +425,7 @@ export async function createProjectDraft(input: { ownerOpenId: string; idempoten
     await tx.insert(projectMemberships).values({ projectId: inserted[0].id, userOpenId: input.ownerOpenId, role: "owner" });
     await tx.insert(creditsLedger).values({ ownerOpenId: input.ownerOpenId, projectId: inserted[0].id, amount: -BUILD_COST, reason: "AI project build" });
     const appType = inferGeneratedAppType(input.prompt, input.suggestion);
-    await tx.insert(projectVersions).values({ projectId: inserted[0].id, ownerOpenId: input.ownerOpenId, version: 1, prompt: input.prompt, suggestion: input.suggestion, appType, spec: buildGeneratedSpec(appType, input.name) });
+    await tx.insert(projectVersions).values({ projectId: inserted[0].id, ownerOpenId: input.ownerOpenId, version: 1, prompt: input.prompt, suggestion: input.suggestion, appType, spec: buildGeneratedSpec(input.prompt, input.suggestion, input.name) });
     await writeAuditEvent(tx, { projectId: inserted[0].id, actorOpenId: input.ownerOpenId, eventType: "project.created", entityType: "project", entityId: String(inserted[0].id), metadata: { name: input.name, appType } });
     return inserted[0];
   });
@@ -440,7 +441,7 @@ export async function createProjectVersion(input: { ownerOpenId: string; project
     const [next] = await tx.select({ version: sql<number>`coalesce(max(${projectVersions.version}), 0) + 1` }).from(projectVersions).where(eq(projectVersions.projectId, input.projectId));
     const versionNumber = Number(next?.version ?? 1);
     const appType = inferGeneratedAppType(input.prompt, input.suggestion);
-    const [version] = await tx.insert(projectVersions).values({ projectId: input.projectId, ownerOpenId: project.ownerOpenId, version: versionNumber, prompt: input.prompt, suggestion: input.suggestion, appType, spec: buildGeneratedSpec(appType, project.name) }).returning();
+    const [version] = await tx.insert(projectVersions).values({ projectId: input.projectId, ownerOpenId: project.ownerOpenId, version: versionNumber, prompt: input.prompt, suggestion: input.suggestion, appType, spec: buildGeneratedSpec(input.prompt, input.suggestion, project.name) }).returning();
     await tx.update(projects).set({ currentVersion: versionNumber, prompt: input.prompt, suggestion: input.suggestion, updatedAt: new Date() }).where(eq(projects.id, input.projectId));
     await tx.insert(creditsLedger).values({ ownerOpenId: input.ownerOpenId, projectId: input.projectId, amount: -BUILD_COST, reason: `Generated preview v${versionNumber}` });
     await writeAuditEvent(tx, { projectId: input.projectId, actorOpenId: input.ownerOpenId, eventType: "project.version_created", entityType: "project_version", entityId: String(version.id), metadata: { version: versionNumber, appType } });

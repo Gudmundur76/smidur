@@ -32,6 +32,8 @@ describe("Smiðsgreind client", () => {
     const result = await generateBuildSuggestion(prompt, "user-1");
 
     expect(result.suggestion).toContain("HUGMYND");
+    expect(result.designPlan.appType).toBe("booking");
+    expect(result.designPlan.themeId).toBe("amplify-ember");
     expect(verifySuggestionToken(result.suggestionToken, "user-1", prompt, result.suggestion)).toBe(true);
     expect(verifySuggestionToken(result.suggestionToken, "user-2", prompt, result.suggestion)).toBe(false);
     expect(globalThis.fetch).toHaveBeenCalledWith(
