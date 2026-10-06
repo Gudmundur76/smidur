@@ -12,4 +12,7 @@
 - [x] Optional Vite client notar `@neondatabase/neon-js` token API aðeins þegar `VITE_NEON_AUTH_URL` er stillt; Manus session hefur forgang.
 - [x] Explicit identity mapping er krafa: óþekkt Neon `sub` fær engan local user access og email eitt sér link-ar ekki account.
 - [x] Typecheck, 17 tests, production build, health/routes og diff hygiene standast.
-- [ ] Eftir er að setja raunverulegt Neon Auth Base URL/JWKS URL, búa til explicit account-linking UX og prófa Neon sign-in með test account.
+- [x] Managed Neon Auth er virkjað á Amplify `main` branch með `better_auth` provider.
+- [x] Development/Preview runtime hefur `NEON_AUTH_BASE_URL`, `NEON_AUTH_JWKS_URL` og `VITE_NEON_AUTH_URL` samstillt í secure config.
+- [x] JWKS endpoint skilar gildu JSON með signing key; local/public health og routes standast.
+- [ ] Eftir er að búa til explicit account-linking UX og prófa Neon sign-in með test account; email eitt og sér má áfram ekki link-a account.

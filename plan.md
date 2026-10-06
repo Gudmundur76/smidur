@@ -5,4 +5,6 @@ Opinber Neon contract er staðfest: React/Vite notar `@neondatabase/neon-js` og 
 
 Amplify er nú með optional adapter. Browser client sækir Neon token aðeins þegar `VITE_NEON_AUTH_URL` er stillt og heldur Manus session token í forgangi. Server context reynir Neon Bearer JWT fyrst þegar bæði server env-gildi eru til staðar, en fellur annars aftur á Manus OAuth. Neon JWT fær aðeins local access ef `providerSubject` er þegar explicit link-uð í `auth_identities`; email er aldrei notað eitt og sér til auto-linking.
 
-Raunveruleg Neon Auth virkjun er vísvitandi eftir: hún krefst branch Auth Base URL/JWKS URL, callback/cookie ákvörðunar fyrir Preview og production, explicit linking UX og test account. Þetta heldur núverandi Manus login stöðugu á meðan adapterinn er tilbúinn.
+Managed Neon Auth hefur nú verið virkjað á Amplify `main` branch með `better_auth`. Secure Development config er samstillt með branch Base URL, JWKS URL og public Vite Auth URL. JWKS endpoint skilar giltu JSON með signing key og local/public Preview health/routes standast. Manus login er enn óbreytt og fallback.
+
+Næsta lota er explicit account-linking UX og Neon test sign-in. Neon identity má aðeins tengjast eftir verified Neon session og explicit action frá notanda; email eitt og sér má aldrei auto-link-a local account. Production þarf síðan sérstaka cookie/domain ákvörðun áður en Neon verður primary provider.
