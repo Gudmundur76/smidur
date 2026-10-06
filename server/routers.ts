@@ -5,7 +5,7 @@ import { verifyNeonRequest } from "./_core/neonAuth";
 import { systemRouter } from "./_core/systemRouter";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { enforceAiRateLimit, generateBuildSuggestion, verifySuggestionToken } from "./ai";
-import { BUILD_COST, InsufficientCreditsError, acceptProjectInvite, bulkDeleteEntityRecords, createEntityRecord, createProjectDraft, createProjectInvite, createProjectVersion, deleteEntityRecord, ensureProjectVersion, getAuthIdentityForUser, getCreditBalance, getProjectById, getPublishedProjectBySlug, linkNeonIdentity, listAuditEvents, listEntityRecords, listProjectInvites, listProjectMembers, listProjectVersions, listProjects, listUsers, publishProject, removeProjectMember, resendProjectInvite, revokeProjectInvite, rollbackProjectVersion, setUserRole, unpublishProject, updateEntityRecord, updateProjectMemberRole } from "./db";
+import { BUILD_COST, InsufficientCreditsError, acceptProjectInvite, bulkDeleteEntityRecords, createEntityRecord, createProjectDraft, createProjectInvite, createProjectVersion, deleteEntityRecord, ensureProjectVersion, getAuthIdentityForUser, getCreditBalance, getProjectById, getPublishedProjectBySlug, linkNeonIdentity, listAuditEvents, listEntityRecords, listProjectInvites, listProjectMembers, listProjectVersions, listProjects, listUsers, publishProject, removeProjectMember, resendProjectInvite, revokeProjectInvite, rollbackProjectVersion, setUserRole, unlinkNeonIdentity, unpublishProject, updateEntityRecord, updateProjectMemberRole } from "./db";
 import { z } from "zod";
 
 const promptInput = z.string().trim().min(10, "Lýstu hugmyndinni aðeins nánar.").max(2000, "Lýsingin má vera að hámarki 2.000 stafir.");
@@ -16,6 +16,13 @@ export const appRouter = router({
   auth: router({
     me: publicProcedure.query(opts => opts.ctx.user),
     identity: protectedProcedure.query(({ ctx }) => getAuthIdentityForUser(ctx.user.openId, "neon")),
+    unlinkNeon: protectedProcedure.mutation(async ({ ctx }) => {
+      try {
+        return await unlinkNeonIdentity(ctx.user.openId);
+      } catch (error) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: error instanceof Error ? error.message : "Ekki tókst að aftengja Neon identity.", cause: error });
+      }
+    }),
     linkNeon: protectedProcedure.mutation(async ({ ctx }) => {
       const neonIdentity = await verifyNeonRequest(ctx.req);
       if (!neonIdentity) throw new TRPCError({ code: "BAD_REQUEST", message: "Skráðu þig fyrst inn í Neon Auth í sama browser session." });

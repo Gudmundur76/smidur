@@ -27,3 +27,12 @@
 - [x] Workspace sýnir live stöðu þegar identity er tengd, með linked email og síðasta `lastSeenAt`.
 - [x] Browser smoke check shows the linking card in authenticated Workspace; no Neon credentials were entered or stored.
 - [ ] Remaining: test with a real Neon Auth account and decide production cookie/domain settings before making Neon the primary provider.
+
+## Phase 12 — Neon identity lifecycle
+
+- [x] `auth.unlinkNeon` er protected og eyðir aðeins Neon mapping fyrir núverandi Manus user.
+- [x] Unlink er atomic og skrifar `user.identity_unlinked` audit event.
+- [x] Workspace sýnir explicit `Aftengja Neon identity` action með browser confirmation.
+- [x] Eftir unlink endurles Workspace identity status og sýnir aftur linking form.
+- [x] Typecheck, 18 tests, build, health og diff hygiene standast.
+- [ ] Ekki framkvæma unlink sjálfkrafa; raunverulegt Neon sign-in/link próf þarf notanda takeover eða notendainnslátt.

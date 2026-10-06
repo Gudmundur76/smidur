@@ -9,7 +9,7 @@ import { ENV } from "./_core/env";
 export const BUILD_COST = 6;
 export const STARTING_CREDITS = 72;
 export type GeneratedAppType = "booking" | "generic";
-export type AuditEventType = "project.created" | "project.version_created" | "project.rollback" | "project.published" | "project.unpublished" | "project.invite_created" | "project.invite_accepted" | "project.invite_revoked" | "project.invite_resent" | "project.member_role_changed" | "project.member_removed" | "entity.created" | "entity.updated" | "entity.deleted" | "entity.bulk_deleted" | "user.role_changed" | "user.identity_linked";
+export type AuditEventType = "project.created" | "project.version_created" | "project.rollback" | "project.published" | "project.unpublished" | "project.invite_created" | "project.invite_accepted" | "project.invite_revoked" | "project.invite_resent" | "project.member_role_changed" | "project.member_removed" | "entity.created" | "entity.updated" | "entity.deleted" | "entity.bulk_deleted" | "user.role_changed" | "user.identity_linked" | "user.identity_unlinked";
 export type ProjectMemberRole = "owner" | "editor" | "viewer";
 const roleRank: Record<ProjectMemberRole, number> = { viewer: 1, editor: 2, owner: 3 };
 
@@ -154,6 +154,19 @@ export async function linkNeonIdentity(input: { actorOpenId: string; providerSub
     await tx.update(authIdentities).set({ email: input.email ?? null, lastSeenAt: new Date() }).where(eq(authIdentities.id, identityId));
     await writeAuditEvent(tx, { actorOpenId: user.openId, eventType: "user.identity_linked", entityType: "auth_identity", entityId: String(identityId), metadata: { provider: "neon", email: input.email ?? null } });
     return { linked: true as const, provider: "neon" as const, email: input.email ?? null };
+  });
+}
+
+export async function unlinkNeonIdentity(actorOpenId: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db.transaction(async tx => {
+    const [user] = await tx.select({ id: users.id, openId: users.openId }).from(users).where(eq(users.openId, actorOpenId)).limit(1);
+    if (!user) throw new Error("Notandi fannst ekki.");
+    const [identity] = await tx.delete(authIdentities).where(and(eq(authIdentities.userId, user.id), eq(authIdentities.provider, "neon"))).returning({ id: authIdentities.id });
+    if (!identity) throw new Error("Engin Neon identity er tengd þessum account.");
+    await writeAuditEvent(tx, { actorOpenId: user.openId, eventType: "user.identity_unlinked", entityType: "auth_identity", entityId: String(identity.id), metadata: { provider: "neon" } });
+    return { unlinked: true as const, provider: "neon" as const };
   });
 }
 
