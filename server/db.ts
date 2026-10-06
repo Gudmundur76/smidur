@@ -9,7 +9,7 @@ import { ENV } from "./_core/env";
 export const BUILD_COST = 6;
 export const STARTING_CREDITS = 72;
 export type GeneratedAppType = "booking" | "generic";
-export type AuditEventType = "project.created" | "project.version_created" | "project.rollback" | "project.published" | "project.unpublished" | "project.invite_created" | "project.invite_accepted" | "project.invite_revoked" | "project.invite_resent" | "project.member_role_changed" | "project.member_removed" | "entity.created" | "entity.updated" | "entity.deleted" | "entity.bulk_deleted" | "user.role_changed";
+export type AuditEventType = "project.created" | "project.version_created" | "project.rollback" | "project.published" | "project.unpublished" | "project.invite_created" | "project.invite_accepted" | "project.invite_revoked" | "project.invite_resent" | "project.member_role_changed" | "project.member_removed" | "entity.created" | "entity.updated" | "entity.deleted" | "entity.bulk_deleted" | "user.role_changed" | "user.identity_linked";
 export type ProjectMemberRole = "owner" | "editor" | "viewer";
 const roleRank: Record<ProjectMemberRole, number> = { viewer: 1, editor: 2, owner: 3 };
 
@@ -121,6 +121,28 @@ export async function getUserByAuthIdentity(provider: "manus" | "neon", provider
     .where(and(eq(authIdentities.provider, provider), eq(authIdentities.providerSubject, providerSubject)))
     .limit(1);
   return result?.user;
+}
+
+export async function linkNeonIdentity(input: { actorOpenId: string; providerSubject: string; email?: string | null }) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db.transaction(async tx => {
+    const [user] = await tx.select({ id: users.id, openId: users.openId, email: users.email }).from(users).where(eq(users.openId, input.actorOpenId)).limit(1);
+    if (!user) throw new Error("Notandi fannst ekki.");
+
+    const [subjectMatch] = await tx.select({ id: authIdentities.id, userId: authIdentities.userId }).from(authIdentities).where(and(eq(authIdentities.provider, "neon"), eq(authIdentities.providerSubject, input.providerSubject))).limit(1);
+    if (subjectMatch && subjectMatch.userId !== user.id) throw new Error("Þessi Neon identity er þegar tengd öðrum Amplify notanda.");
+
+    const [existingNeon] = await tx.select({ id: authIdentities.id, providerSubject: authIdentities.providerSubject }).from(authIdentities).where(and(eq(authIdentities.userId, user.id), eq(authIdentities.provider, "neon"))).limit(1);
+    if (existingNeon && existingNeon.providerSubject !== input.providerSubject) throw new Error("Þessi Amplify notandi er þegar tengdur Neon identity.");
+
+    const [linked] = await tx.insert(authIdentities).values({ userId: user.id, provider: "neon", providerSubject: input.providerSubject, email: input.email ?? null }).onConflictDoNothing({ target: [authIdentities.provider, authIdentities.providerSubject] }).returning({ id: authIdentities.id });
+    const identityId = linked?.id ?? existingNeon?.id ?? subjectMatch?.id;
+    if (!identityId) throw new Error("Ekki tókst að tengja Neon identity.");
+    await tx.update(authIdentities).set({ email: input.email ?? null, lastSeenAt: new Date() }).where(eq(authIdentities.id, identityId));
+    await writeAuditEvent(tx, { actorOpenId: user.openId, eventType: "user.identity_linked", entityType: "auth_identity", entityId: String(identityId), metadata: { provider: "neon", email: input.email ?? null } });
+    return { linked: true as const, provider: "neon" as const, email: input.email ?? null };
+  });
 }
 
 export async function listAuditEvents(ownerOpenId: string, projectId: number, limit = 30) {

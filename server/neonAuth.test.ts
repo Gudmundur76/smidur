@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { authenticateNeonRequest, extractBearerToken } from "./_core/neonAuth";
+import { authenticateNeonRequest, extractBearerToken, verifyNeonRequest } from "./_core/neonAuth";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -14,5 +14,11 @@ describe("optional Neon Auth boundary", () => {
     vi.stubEnv("NEON_AUTH_BASE_URL", "");
     vi.stubEnv("NEON_AUTH_JWKS_URL", "");
     await expect(authenticateNeonRequest({ headers: { authorization: "Bearer token" } } as never)).resolves.toBeNull();
+  });
+
+  it("does not expose Neon claims unless the verifier is configured", async () => {
+    vi.stubEnv("NEON_AUTH_BASE_URL", "");
+    vi.stubEnv("NEON_AUTH_JWKS_URL", "");
+    await expect(verifyNeonRequest({ headers: { authorization: "Bearer token" } } as never)).resolves.toBeNull();
   });
 });

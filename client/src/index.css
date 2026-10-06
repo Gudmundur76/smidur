@@ -343,3 +343,11 @@ a { color:inherit; text-decoration:none; }
 .public-generated-app .generated-primary, .public-generated-app .dynamic-action { pointer-events:none; opacity:.6; }
 .public-data-placeholder { min-height:280px; display:grid; place-items:center; }
 @media (max-width:700px) { .published-header { padding:0 16px; } .published-badge { display:none; } .published-main { padding:18px 14px 40px; } .preview-publish { padding:7px 8px; } }
+
+.neon-link-card { grid-column: 1 / -1; }
+.neon-link-form { display:flex; flex-direction:column; gap:8px; margin-top:14px; max-width:520px; }
+.neon-link-form input { border:1px solid #dfe5d7; border-radius:5px; padding:9px 10px; background:#fbfcf8; color:#53604e; font:500 11px var(--sans); outline:none; }
+.neon-link-form input:focus { border-color:#a7cc67; box-shadow:0 0 0 3px #edf5df; }
+.neon-link-actions { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-top:3px; }
+.neon-notice { max-width:520px; }
+@media (max-width:760px) { .neon-link-card { grid-column:auto; } .neon-link-actions { align-items:flex-start; flex-direction:column; } }

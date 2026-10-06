@@ -1,10 +1,7 @@
 
-## Phase 11 — Optional Neon Auth adapter
 
-Opinber Neon contract er staðfest: React/Vite notar `@neondatabase/neon-js` og `VITE_NEON_AUTH_URL`; Managed Auth tokens eru stuttlíf Bearer JWT og serverinn sannreynir þau með `jose`, `NEON_AUTH_JWKS_URL` og issuer sem origin úr `NEON_AUTH_BASE_URL`.
+## Phase 11 — Explicit account linking
 
-Amplify er nú með optional adapter. Browser client sækir Neon token aðeins þegar `VITE_NEON_AUTH_URL` er stillt og heldur Manus session token í forgangi. Server context reynir Neon Bearer JWT fyrst þegar bæði server env-gildi eru til staðar, en fellur annars aftur á Manus OAuth. Neon JWT fær aðeins local access ef `providerSubject` er þegar explicit link-uð í `auth_identities`; email er aldrei notað eitt og sér til auto-linking.
+Account linking notar tvær óháðar sannanir í sömu request: virka Manus session cookie fyrir local account og verified Neon Bearer JWT fyrir external identity. Serverinn dregur `sub` og email úr undirrituðum claims; browserinn má aldrei senda subject sem truth. `auth.linkNeon` er protected mutation sem kallar atomic `linkNeonIdentity`, stoppar identity sem er þegar tengd öðrum user og stoppar annan Neon provider fyrir sama local user. Aðgerðin skrifar audit event og er idempotent fyrir sama pair.
 
-Managed Neon Auth hefur nú verið virkjað á Amplify `main` branch með `better_auth`. Secure Development config er samstillt með branch Base URL, JWKS URL og public Vite Auth URL. JWKS endpoint skilar giltu JSON með signing key og local/public Preview health/routes standast. Manus login er enn óbreytt og fallback.
-
-Næsta lota er explicit account-linking UX og Neon test sign-in. Neon identity má aðeins tengjast eftir verified Neon session og explicit action frá notanda; email eitt og sér má aldrei auto-link-a local account. Production þarf síðan sérstaka cookie/domain ákvörðun áður en Neon verður primary provider.
+Workspace sýnir sign-in/sign-up toggle með explicit `Skrá inn og tengja` action. Browser client sendir Neon token á dedicated tRPC client en heldur Manus cookie með `credentials: include`. Neon Auth credentials eru ekki vistuð af Amplify. Raunverulegt test account og production cookie/domain settings eru meðvitað eftir áður en Neon verður primary auth provider.

@@ -11,8 +11,18 @@
 - [x] Optional Neon JWT boundary notar Bearer parsing, JWKS verification og issuer check; Manus OAuth er fallback þegar Neon Auth env vantar.
 - [x] Optional Vite client notar `@neondatabase/neon-js` token API aðeins þegar `VITE_NEON_AUTH_URL` er stillt; Manus session hefur forgang.
 - [x] Explicit identity mapping er krafa: óþekkt Neon `sub` fær engan local user access og email eitt sér link-ar ekki account.
-- [x] Typecheck, 17 tests, production build, health/routes og diff hygiene standast.
+- [x] Typecheck, 18 tests, production build, health/routes og diff hygiene standast.
 - [x] Managed Neon Auth er virkjað á Amplify `main` branch með `better_auth` provider.
 - [x] Development/Preview runtime hefur `NEON_AUTH_BASE_URL`, `NEON_AUTH_JWKS_URL` og `VITE_NEON_AUTH_URL` samstillt í secure config.
 - [x] JWKS endpoint skilar gildu JSON með signing key; local/public health og routes standast.
 - [ ] Eftir er að búa til explicit account-linking UX og prófa Neon sign-in með test account; email eitt og sér má áfram ekki link-a account.
+
+## Phase 11 — Explicit Neon account linking
+
+- [x] Server verifier exposes verified Neon `sub`/email claims only after Bearer JWT, JWKS and issuer validation.
+- [x] `auth.linkNeon` requires the existing Manus session plus a valid Neon Bearer session; it never accepts a client-supplied subject.
+- [x] Linking is atomic, idempotent and protected against linking one Neon identity to another Amplify user or linking a second Neon identity to one user.
+- [x] Link action writes `user.identity_linked` to the audit trail.
+- [x] Workspace includes Neon Auth sign-in/sign-up toggle and explicit `Skrá inn og tengja` action.
+- [x] Browser smoke check shows the linking card in authenticated Workspace; no Neon credentials were entered or stored.
+- [ ] Remaining: test with a real Neon Auth account and decide production cookie/domain settings before making Neon the primary provider.

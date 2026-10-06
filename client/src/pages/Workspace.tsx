@@ -6,6 +6,7 @@ import {
   CircleHelp,
   Clock3,
   LayoutDashboard,
+  Link2,
   LogOut,
   Menu,
   MessageCircle,
@@ -18,6 +19,8 @@ import {
 } from "lucide-react";
 import { useLocation, useParams } from "wouter";
 import { useAuth } from "@/_core/hooks/useAuth";
+import { linkCurrentNeonIdentity } from "@/lib/neonLinking";
+import { neonAuthClient } from "@/lib/neonAuth";
 import { trpc } from "@/lib/trpc";
 
 function formatDate(value: Date | string | null) {
@@ -39,6 +42,11 @@ export default function Workspace() {
   const [inviteRole, setInviteRole] = useState<"editor" | "viewer">("viewer");
   const [inviteToken, setInviteToken] = useState("");
   const [acceptToken, setAcceptToken] = useState("");
+  const [neonEmail, setNeonEmail] = useState("");
+  const [neonPassword, setNeonPassword] = useState("");
+  const [neonMode, setNeonMode] = useState<"signin" | "signup">("signin");
+  const [neonBusy, setNeonBusy] = useState(false);
+  const [neonNotice, setNeonNotice] = useState("");
   const projectId = Number(id);
   const projectQuery = trpc.projects.byId.useQuery(
     { id: projectId },
@@ -60,6 +68,29 @@ export default function Workspace() {
   const removeMember = trpc.collaborators.remove.useMutation({ onSuccess: () => { void members.refetch(); void activity.refetch(); } });
 
   const projectDate = useMemo(() => formatDate(project?.createdAt ?? null), [project?.createdAt]);
+
+  const handleNeonLink = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!neonAuthClient) {
+      setNeonNotice("Neon Auth er ekki stillt í þessu runtime.");
+      return;
+    }
+    setNeonBusy(true);
+    setNeonNotice("");
+    try {
+      const result = neonMode === "signup"
+        ? await neonAuthClient.signUp.email({ name: neonEmail.split("@")[0] || "Amplify notandi", email: neonEmail, password: neonPassword })
+        : await neonAuthClient.signIn.email({ email: neonEmail, password: neonPassword });
+      if (result.error) throw new Error(result.error.message);
+      await linkCurrentNeonIdentity();
+      setNeonPassword("");
+      setNeonNotice("Neon identity tengd við þennan Amplify account.");
+    } catch (error) {
+      setNeonNotice(error instanceof Error ? error.message : "Ekki tókst að tengja Neon identity.");
+    } finally {
+      setNeonBusy(false);
+    }
+  };
 
   if (auth.loading || projectQuery.isLoading) {
     return <div className="workspace-loading"><div className="loading-orbit" /><span>Sæki verkefnið úr Neon…</span></div>;
@@ -151,6 +182,7 @@ export default function Workspace() {
             <form className="accept-invite-form" onSubmit={event => { event.preventDefault(); if (acceptToken.trim()) acceptInvite.mutate({ token: acceptToken.trim() }); }}><span className="eyebrow">Ertu með invite token?</span><div className="invite-fields"><input aria-label="Invite token" placeholder="Límdu token hér" value={acceptToken} onChange={event => setAcceptToken(event.target.value)} /><button className="text-button" type="submit" disabled={acceptInvite.isPending}>Samþykkja boð</button></div>{acceptInvite.error && <small className="form-error">{acceptInvite.error.message}</small>}</form>
           </article>
           {auth.user.role === "admin" && <article className="workspace-card roles-card"><div className="workspace-card-heading"><span className="card-icon"><ShieldCheck size={16} /></span><div><span className="eyebrow">Admin</span><h2>Aðgangsstýring</h2></div></div><p className="workspace-muted">Stjórnaðu hlutverki notenda án þess að breyta þínu eigin hlutverki.</p><div className="role-list">{adminUsers.data?.map(user => <div className="role-row" key={user.openId}><div><strong>{user.name || user.email || user.openId}</strong><small>{user.role === "admin" ? "Stjórnandi" : "Notandi"}</small></div>{user.openId === auth.user?.openId ? <span className="role-self">Þú</span> : <button className="role-toggle" onClick={() => setRole.mutate({ targetOpenId: user.openId, role: user.role === "admin" ? "user" : "admin" })} disabled={setRole.isPending}>{user.role === "admin" ? "Gera notanda" : "Gera stjórnanda"}</button>}</div>)}</div></article>}
+          <article className="workspace-card neon-link-card"><div className="workspace-card-heading"><span className="card-icon lime"><Link2 size={16} /></span><div><span className="eyebrow">Identity</span><h2>Tengja Neon Auth</h2></div></div><p className="workspace-muted">Skráðu þig inn í Neon Auth í sama browser session. Aðeins þá er Neon identity tengd við þennan Manus account.</p>{neonAuthClient ? <form className="neon-link-form" onSubmit={handleNeonLink}><input aria-label="Neon Auth netfang" type="email" placeholder="netfang@fyrirtaeki.is" value={neonEmail} onChange={event => setNeonEmail(event.target.value)} required /><input aria-label="Neon Auth password" type="password" placeholder="Neon Auth password" minLength={8} value={neonPassword} onChange={event => setNeonPassword(event.target.value)} required /><div className="neon-link-actions"><button className="build-btn" type="submit" disabled={neonBusy}>{neonBusy ? "Tengir…" : neonMode === "signin" ? "Skrá inn og tengja" : "Stofna og tengja"}</button><button className="text-button" type="button" onClick={() => setNeonMode(neonMode === "signin" ? "signup" : "signin")}>{neonMode === "signin" ? "Nýr Neon account" : "Er með account"}</button></div></form> : <span className="workspace-muted">VITE_NEON_AUTH_URL vantar í runtime.</span>}{neonNotice && <small className="form-error neon-notice">{neonNotice}</small>}</article>
         </section>
         {notice && <div className="workspace-notice"><Sparkles size={14} />{notice}</div>}
         <footer className="footer"><span>AMPLIFY / WORKSPACE</span><span>Byggt fyrir íslenskar hugmyndir</span><span><MessageCircle size={14} /> Fáðu aðstoð</span></footer>
