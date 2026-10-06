@@ -123,6 +123,18 @@ export async function getUserByAuthIdentity(provider: "manus" | "neon", provider
   return result?.user;
 }
 
+export async function getAuthIdentityForUser(openId: string, provider: "manus" | "neon") {
+  const db = await getDb();
+  if (!db) return undefined;
+  const [result] = await db
+    .select({ provider: authIdentities.provider, providerSubject: authIdentities.providerSubject, email: authIdentities.email, createdAt: authIdentities.createdAt, lastSeenAt: authIdentities.lastSeenAt })
+    .from(authIdentities)
+    .innerJoin(users, eq(users.id, authIdentities.userId))
+    .where(and(eq(users.openId, openId), eq(authIdentities.provider, provider)))
+    .limit(1);
+  return result;
+}
+
 export async function linkNeonIdentity(input: { actorOpenId: string; providerSubject: string; email?: string | null }) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");

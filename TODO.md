@@ -24,5 +24,6 @@
 - [x] Linking is atomic, idempotent and protected against linking one Neon identity to another Amplify user or linking a second Neon identity to one user.
 - [x] Link action writes `user.identity_linked` to the audit trail.
 - [x] Workspace includes Neon Auth sign-in/sign-up toggle and explicit `Skrá inn og tengja` action.
+- [x] Workspace sýnir live stöðu þegar identity er tengd, með linked email og síðasta `lastSeenAt`.
 - [x] Browser smoke check shows the linking card in authenticated Workspace; no Neon credentials were entered or stored.
 - [ ] Remaining: test with a real Neon Auth account and decide production cookie/domain settings before making Neon the primary provider.
