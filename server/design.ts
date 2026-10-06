@@ -3,14 +3,25 @@ import { appSpecSchema, createGeneratedAppSpec, type AppSpec } from "../shared/a
 import { componentIdSchema, designThemeIdSchema, getDesignTheme, type ComponentId, type DesignThemeId } from "../shared/designEngine";
 import { visualKitPalette, type VisualKit } from "../shared/visualKit";
 
-type GeneratedAppType = "booking" | "generic";
+type GeneratedAppType = "booking" | "generic" | "website";
 
-function inferGeneratedAppType(prompt: string, suggestion: string | null = null): GeneratedAppType {
-  return /bókun|boka|jóg|yoga|tíma|stúdíó|studio|booking/i.test(`${prompt} ${suggestion ?? ""}`) ? "booking" : "generic";
+const WEBSITE_PATTERN = /vefsíð|vefur\b|heimasíð|kynningarsíð|landing|portfolio|ferilmöpp|website|arkitekt|ljósmyndar|hönnunarstof|lögmannsstof|veitingastað/i;
+const BOOKING_PATTERN = /bókun|bóka|booking|tímapönt|jóga|yoga|stúdíó|studio/i;
+const DATA_APP_PATTERN = /crm|kerfi\b|stjórnborð|mælaborð|dashboard|birgða|verkbókhald|innra kerfi|innri kerfi/i;
+
+/** The user's own prompt decides first; the AI suggestion is only a tie-breaker. */
+export function inferGeneratedAppType(prompt: string, suggestion: string | null = null): GeneratedAppType {
+  if (BOOKING_PATTERN.test(prompt)) return "booking";
+  if (WEBSITE_PATTERN.test(prompt)) return "website";
+  if (DATA_APP_PATTERN.test(prompt)) return "generic";
+  const text = suggestion ?? "";
+  if (WEBSITE_PATTERN.test(text) && !DATA_APP_PATTERN.test(text)) return "website";
+  if (BOOKING_PATTERN.test(text)) return "booking";
+  return "generic";
 }
 
 export const designPlanSchema = z.object({
-  appType: z.enum(["booking", "generic"]),
+  appType: z.enum(["booking", "generic", "website"]),
   themeId: designThemeIdSchema,
   locale: z.enum(["is-IS", "en-US"]),
   components: z.array(componentIdSchema).min(3).max(12),

@@ -1,4 +1,5 @@
-import { COOKIE_NAME } from "@shared/const";
+import { COOKIE_NAME, DEFAULT_PROJECT_NAME } from "@shared/const";
+import { appSpecSchema, isPlaceholderSpec } from "@shared/appSpec";
 import { TRPCError } from "@trpc/server";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { verifyNeonRequest } from "./_core/neonAuth";
@@ -6,14 +7,21 @@ import { notifyOwner } from "./_core/notification";
 import { systemRouter } from "./_core/systemRouter";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { enforceAiRateLimit, generateBuildSuggestion, verifySuggestionToken } from "./ai";
-import { BUILD_COST, InsufficientCreditsError, acceptProjectInvite, archiveVisualAsset, bulkDeleteEntityRecords, createBetaFeedback, createEntityRecord, createProjectDraft, createProjectInvite, createProjectVersion, deleteEntityRecord, ensureProjectVersion, getAuthIdentityForUser, getCreditBalance, getProjectById, getPublishedProjectBySlug, linkNeonIdentity, listAuditEvents, listBetaFeedback, listEntityRecords, listProjectInvites, listProjectMembers, listProjectVersions, listProjects, listUsers, persistVisualAsset, publishProject, refundVisualAssetGeneration, removeProjectMember, resendProjectInvite, reserveVisualAssetGeneration, revokeProjectInvite, rollbackProjectVersion, setUserRole, unlinkNeonIdentity, unpublishProject, updateEntityRecord, updateProjectMemberRole } from "./db";
-import { designPlanSchema } from "./design";
+import { architectAppSpec } from "./architect";
+import { BUILD_COST, InsufficientCreditsError, acceptProjectInvite, archiveVisualAsset, bulkDeleteEntityRecords, createBetaFeedback, createEntityRecord, createProjectDraft, createProjectInvite, createProjectVersion, deleteEntityRecord, ensureProjectVersion, findProjectByIdempotencyKey, getProjectBuildSource, getAuthIdentityForUser, getCreditBalance, getProjectById, getPublishedProjectBySlug, linkNeonIdentity, listAuditEvents, listBetaFeedback, listEntityRecords, listProjectInvites, listProjectMembers, listProjectVersions, listProjects, listUsers, persistVisualAsset, publishProject, refundVisualAssetGeneration, removeProjectMember, resendProjectInvite, reserveVisualAssetGeneration, revokeProjectInvite, rollbackProjectVersion, setUserRole, unlinkNeonIdentity, unpublishProject, updateEntityRecord, updateProjectMemberRole } from "./db";
+import { designPlanSchema, planDesign } from "./design";
 import { FeedbackRateLimitError, buildFeedbackNotification, enforceFeedbackRateLimit, feedbackInputSchema } from "./feedback";
 import { visualTemplateIdSchema } from "../shared/visualKit";
 import { enforceVisualAssetRateLimit, generateVisualAsset } from "./visualKit";
 import { z } from "zod";
 
 const promptInput = z.string().trim().min(10, "Lýstu hugmyndinni aðeins nánar.").max(2000, "Lýsingin má vera að hámarki 2.000 stafir.");
+/** Cheap pre-check so the App Architect (an LLM call) never runs for a user who cannot pay. The transaction re-checks atomically. */
+async function assertCanAffordBuild(openId: string) {
+  if (await getCreditBalance(openId) < BUILD_COST) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: `Þú þarft ${BUILD_COST} inneignir til að byggja síðurnar.` });
+  }
+}
 const entityDataInput = z.record(z.string().max(64), z.union([z.string().max(2000), z.number().finite(), z.boolean(), z.null()])).refine(data => Object.keys(data).length <= 30, "Entity má hafa að hámarki 30 fields.");
 
 export const appRouter = router({
@@ -228,8 +236,20 @@ export const appRouter = router({
         if (!verifySuggestionToken(input.suggestionToken, ctx.user.openId, input.prompt, input.suggestion, Date.now(), JSON.stringify(input.designPlan ?? ""))) {
           throw new TRPCError({ code: "BAD_REQUEST", message: "Tillagan er útrunnin eða ekki gild. Keyrðu breytinguna aftur." });
         }
+        const project = await getProjectById(ctx.user.openId, input.projectId);
+        if (!project) throw new TRPCError({ code: "NOT_FOUND", message: "Verkefnið fannst ekki eða þú hefur ekki aðgang að því." });
+        await assertCanAffordBuild(ctx.user.openId);
+        enforceAiRateLimit(`build:${ctx.user.openId}`);
+        const built = await architectAppSpec({ prompt: input.prompt, suggestion: input.suggestion, name: project.name, designPlan: input.designPlan });
         try {
-          return await createProjectVersion({ ownerOpenId: ctx.user.openId, projectId: input.projectId, prompt: input.prompt, suggestion: input.suggestion, designPlan: input.designPlan });
+          return await createProjectVersion({
+            ownerOpenId: ctx.user.openId,
+            projectId: input.projectId,
+            prompt: input.prompt,
+            suggestion: input.suggestion,
+            spec: built.spec,
+            renameTo: project.name === DEFAULT_PROJECT_NAME ? built.spec.name : undefined,
+          });
         } catch (error) {
           if (error instanceof InsufficientCreditsError) throw new TRPCError({ code: "PRECONDITION_FAILED", message: error.message });
           console.error("[Projects] Failed to create version:", error);
@@ -254,6 +274,43 @@ export const appRouter = router({
           throw new TRPCError({ code: "NOT_FOUND", message: "Ekki tókst að endurheimta þessa útgáfu.", cause: error });
         }
       }),
+    /**
+     * Rebuilds pages from a stored version's prompt + suggestion (trusted server data, no client content).
+     * Free for placeholder versions saved before the App Architect existed; otherwise a normal build.
+     */
+    rebuild: protectedProcedure
+      .input(z.object({ projectId: z.coerce.number().int().positive(), versionId: z.coerce.number().int().positive().optional() }))
+      .mutation(async ({ ctx, input }) => {
+        let source: Awaited<ReturnType<typeof getProjectBuildSource>>;
+        try {
+          source = await getProjectBuildSource(ctx.user.openId, input.projectId, input.versionId);
+        } catch (error) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "Þú hefur ekki aðgang til að endurbyggja þetta verkefni.", cause: error });
+        }
+        const stored = appSpecSchema.safeParse(source.version.spec);
+        const free = !stored.success || isPlaceholderSpec(stored.data);
+        if (!free) await assertCanAffordBuild(ctx.user.openId);
+        enforceAiRateLimit(`build:${ctx.user.openId}`);
+        const plan = planDesign(source.version.prompt, source.version.suggestion);
+        const designPlan = stored.success ? { ...plan, themeId: stored.data.theme.themeId } : plan;
+        const built = await architectAppSpec({ prompt: source.version.prompt, suggestion: source.version.suggestion, name: source.project.name, designPlan });
+        try {
+          const version = await createProjectVersion({
+            ownerOpenId: ctx.user.openId,
+            projectId: input.projectId,
+            prompt: source.version.prompt,
+            suggestion: source.version.suggestion,
+            spec: built.spec,
+            chargeCredits: !free,
+            renameTo: source.project.name === DEFAULT_PROJECT_NAME ? built.spec.name : undefined,
+          });
+          return { version, charged: !free, source: built.source };
+        } catch (error) {
+          if (error instanceof InsufficientCreditsError) throw new TRPCError({ code: "PRECONDITION_FAILED", message: error.message });
+          console.error("[Projects] Failed to rebuild version:", error);
+          throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Ekki tókst að byggja síðurnar. Engar inneignir voru dregnar frá.", cause: error });
+        }
+      }),
     createDraft: protectedProcedure
       .input(z.object({
         prompt: promptInput,
@@ -271,14 +328,21 @@ export const appRouter = router({
           });
         }
 
+        // A retried save returns the stored draft without re-running the architect.
+        const existing = await findProjectByIdempotencyKey(ctx.user.openId, input.idempotencyKey);
+        if (existing) return existing;
+        await assertCanAffordBuild(ctx.user.openId);
+        enforceAiRateLimit(`build:${ctx.user.openId}`);
+        const built = await architectAppSpec({ prompt: input.prompt, suggestion: input.suggestion, name: input.name, designPlan: input.designPlan });
+
         try {
           return await createProjectDraft({
             ownerOpenId: ctx.user.openId,
             idempotencyKey: input.idempotencyKey,
-            name: input.name,
+            name: built.spec.name,
             prompt: input.prompt,
             suggestion: input.suggestion,
-            designPlan: input.designPlan,
+            spec: built.spec,
           });
         } catch (error) {
           if (error instanceof InsufficientCreditsError) {

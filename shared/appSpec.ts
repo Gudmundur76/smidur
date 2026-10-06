@@ -3,6 +3,9 @@ import { defaultDesignSystem, designSystemSchema, designThemeIdSchema } from "./
 import { defaultVisualKit, visualKitSchema } from "./visualKit";
 
 const identifier = z.string().regex(/^[a-z][a-z0-9-]{1,48}$/, "ID má aðeins innihalda lowercase stafi, tölur og bandstrik.");
+const copy = (max: number) => z.string().trim().min(1).max(max);
+
+export const appTypeSchema = z.enum(["booking", "generic", "website"]);
 
 export const appFieldSchema = z.object({
   id: identifier,
@@ -19,12 +22,70 @@ export const appEntitySchema = z.object({
   fields: z.array(appFieldSchema).min(1).max(30),
 });
 
+/** Content blocks for website-style pages. The renderer only draws these allowlisted types. */
+export const appSectionSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("hero"),
+    eyebrow: copy(60).optional(),
+    heading: copy(120),
+    body: copy(420),
+    ctaLabel: copy(40).optional(),
+    ctaPageId: identifier.optional(),
+  }),
+  z.object({
+    type: z.literal("features"),
+    heading: copy(120),
+    intro: copy(300).optional(),
+    items: z.array(z.object({ title: copy(80), body: copy(300) })).min(1).max(8),
+  }),
+  z.object({
+    type: z.literal("gallery"),
+    heading: copy(120),
+    intro: copy(300).optional(),
+    items: z.array(z.object({ title: copy(80), caption: copy(220), tag: copy(40).optional() })).min(1).max(12),
+  }),
+  z.object({
+    type: z.literal("team"),
+    heading: copy(120),
+    intro: copy(300).optional(),
+    members: z.array(z.object({ name: copy(80), role: copy(80), bio: copy(220).optional() })).min(1).max(8),
+  }),
+  z.object({
+    type: z.literal("stats"),
+    heading: copy(120).optional(),
+    items: z.array(z.object({ value: copy(20), label: copy(60) })).min(1).max(4),
+  }),
+  z.object({
+    type: z.literal("text"),
+    heading: copy(120),
+    body: copy(1200),
+  }),
+  z.object({
+    type: z.literal("cta"),
+    heading: copy(120),
+    body: copy(300),
+    ctaLabel: copy(40),
+    ctaPageId: identifier.optional(),
+  }),
+  z.object({
+    type: z.literal("contact"),
+    heading: copy(120),
+    body: copy(300),
+    entityId: identifier,
+    submitLabel: copy(40).optional(),
+    details: z.array(z.object({ label: copy(40), value: copy(120) })).max(4).optional(),
+  }),
+]);
+
+export const APP_SECTION_TYPES = ["hero", "features", "gallery", "team", "stats", "text", "cta", "contact"] as const;
+
 export const appPageSchema = z.object({
   id: identifier,
   title: z.string().min(1).max(80),
   path: z.string().regex(/^\/[a-z0-9-]*(\/[a-z0-9-]+)*$/),
-  layout: z.enum(["dashboard", "table", "form", "detail", "empty"]),
+  layout: z.enum(["dashboard", "table", "form", "detail", "empty", "landing"]),
   entityId: identifier.optional(),
+  sections: z.array(appSectionSchema).max(10).optional(),
 });
 
 export const appNavigationItemSchema = z.object({
@@ -55,7 +116,7 @@ export const appThemeSchema = z.object({
 
 export const appSpecSchema = z.object({
   schemaVersion: z.literal(1),
-  appType: z.enum(["booking", "generic"]),
+  appType: appTypeSchema,
   name: z.string().min(1).max(120),
   pages: z.array(appPageSchema).min(1).max(30),
   navigation: z.array(appNavigationItemSchema).max(20),
@@ -68,16 +129,23 @@ export const appSpecSchema = z.object({
 }).superRefine((spec, ctx) => {
   const pageIds = new Set(spec.pages.map(page => page.id));
   const entityIds = new Set(spec.entities.map(entity => entity.id));
+  if (pageIds.size !== spec.pages.length) ctx.addIssue({ code: "custom", path: ["pages"], message: "Síðu-ID verða að vera einstök." });
   for (const item of spec.navigation) {
     if (!pageIds.has(item.pageId)) ctx.addIssue({ code: "custom", path: ["navigation"], message: `Navigation vísar í óþekkta síðu: ${item.pageId}` });
   }
   for (const page of spec.pages) {
     if (page.entityId && !entityIds.has(page.entityId)) ctx.addIssue({ code: "custom", path: ["pages"], message: `Síða vísar í óþekkt entity: ${page.entityId}` });
+    for (const section of page.sections ?? []) {
+      if ("ctaPageId" in section && section.ctaPageId && !pageIds.has(section.ctaPageId)) ctx.addIssue({ code: "custom", path: ["pages"], message: `Kafli vísar í óþekkta síðu: ${section.ctaPageId}` });
+      if (section.type === "contact" && !entityIds.has(section.entityId)) ctx.addIssue({ code: "custom", path: ["pages"], message: `Samskiptaform vísar í óþekkt entity: ${section.entityId}` });
+    }
   }
 });
 
 export type AppSpec = z.infer<typeof appSpecSchema>;
+export type AppType = z.infer<typeof appTypeSchema>;
 export type AppPage = z.infer<typeof appPageSchema>;
+export type AppSection = z.infer<typeof appSectionSchema>;
 export type AppEntity = z.infer<typeof appEntitySchema>;
 export type AppField = z.infer<typeof appFieldSchema>;
 export type AppAction = z.infer<typeof appActionSchema>;
@@ -105,12 +173,40 @@ export function validateEntityRecord(spec: AppSpec, entityId: string, rawData: u
   return data;
 }
 
+/**
+ * True for specs saved before Amplify generated pages from the AI suggestion:
+ * one overview page, no content sections and no data entities.
+ */
+export function isPlaceholderSpec(spec: AppSpec): boolean {
+  return spec.entities.length === 0
+    && spec.pages.length === 1
+    && !spec.pages.some(page => (page.sections?.length ?? 0) > 0);
+}
+
+export const inquiryEntity: AppEntity = {
+  id: "inquiry",
+  label: "Fyrirspurn",
+  pluralLabel: "Fyrirspurnir",
+  fields: [
+    { id: "name", label: "Nafn", type: "text", required: true },
+    { id: "email", label: "Netfang", type: "email", required: true },
+    { id: "phone", label: "Sími", type: "phone", required: false },
+    { id: "message", label: "Skilaboð", type: "textarea", required: true },
+  ],
+};
+
 export function createGeneratedAppSpec(appType: AppSpec["appType"], name: string): AppSpec {
+  const shared = {
+    schemaVersion: 1 as const,
+    name,
+    theme: { themeId: "amplify-nordic" as const, accent: "#9fbe5c", surface: "light" as const, radius: "soft" as const },
+    designSystem: defaultDesignSystem,
+    visualKit: defaultVisualKit,
+  };
   if (appType === "booking") {
     return {
-      schemaVersion: 1,
+      ...shared,
       appType,
-      name,
       pages: [
         { id: "overview", title: "Yfirlit", path: "/", layout: "dashboard" },
         { id: "sessions", title: "Tímar", path: "/times", layout: "table", entityId: "booking" },
@@ -127,22 +223,40 @@ export function createGeneratedAppSpec(appType: AppSpec["appType"], name: string
       ],
       actions: [{ id: "create-booking", label: "Nýr tími", kind: "create", entityId: "booking" }, { id: "book", label: "Bóka", kind: "custom", entityId: "booking" }],
       permissions: { public: false, roles: ["owner", "member"] },
-      theme: { themeId: "amplify-nordic", accent: "#9fbe5c", surface: "light", radius: "soft" },
-      designSystem: defaultDesignSystem,
-      visualKit: defaultVisualKit,
+    };
+  }
+  if (appType === "website") {
+    return {
+      ...shared,
+      appType,
+      pages: [
+        {
+          id: "home", title: "Forsíða", path: "/", layout: "landing", sections: [
+            { type: "hero", eyebrow: name, heading: name, body: "Vefsíða byggð með Amplify.", ctaLabel: "Hafa samband", ctaPageId: "contact" },
+          ],
+        },
+        {
+          id: "contact", title: "Samband", path: "/contact", layout: "landing", sections: [
+            { type: "contact", heading: "Hafðu samband", body: "Sendu okkur línu og við svörum fljótt.", entityId: "inquiry", submitLabel: "Senda fyrirspurn" },
+          ],
+        },
+      ],
+      navigation: [
+        { label: "Forsíða", pageId: "home", icon: "home" },
+        { label: "Samband", pageId: "contact", icon: "mail" },
+      ],
+      entities: [inquiryEntity],
+      actions: [{ id: "open-contact", label: "Hafa samband", kind: "navigate", pageId: "contact" }],
+      permissions: { public: true, roles: ["owner"] },
     };
   }
   return {
-    schemaVersion: 1,
+    ...shared,
     appType,
-    name,
     pages: [{ id: "overview", title: "Yfirlit", path: "/", layout: "dashboard" }],
     navigation: [{ label: "Yfirlit", pageId: "overview", icon: "layout-dashboard" }],
     entities: [],
     actions: [{ id: "view-suggestion", label: "Skoða tillögu", kind: "custom", pageId: "overview" }],
     permissions: { public: false, roles: ["owner"] },
-    theme: { themeId: "amplify-nordic", accent: "#9fbe5c", surface: "light", radius: "soft" },
-    designSystem: defaultDesignSystem,
-    visualKit: defaultVisualKit,
   };
 }

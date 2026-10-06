@@ -73,7 +73,7 @@ export function PromptComposer({ prompt, onPromptChange, onPickIdea, onBuild, is
             </div>
           )}
           <button type="button" className="suggestion-cta" onClick={onSave} disabled={isSaving || isSaved}>
-            {isSaving ? "Vista…" : isSaved ? "Opna vinnusvæði…" : <>Nota þessa tillögu <ArrowUpRight size={15} /></>}
+            {isSaving ? "Byggi síðurnar…" : isSaved ? "Opna vinnusvæði…" : <>Nota þessa tillögu <ArrowUpRight size={15} /></>}
           </button>
         </div>
       )}

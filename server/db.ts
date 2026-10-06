@@ -3,9 +3,9 @@ import { createHash, randomBytes } from "node:crypto";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { auditEvents, authIdentities, betaFeedback, creditsLedger, InsertUser, projectEntityRecords, projectInvites, projectMemberships, projectVersions, projects, users } from "../drizzle/schema";
-import { appSpecSchema, validateEntityRecord } from "../shared/appSpec";
+import { appSpecSchema, validateEntityRecord, type AppSpec } from "../shared/appSpec";
 import { visualAssetSchema, type VisualAsset } from "../shared/visualKit";
-import { buildInjectedDesignSpec, injectDesignPlan, type DesignPlan } from "./design";
+import { buildInjectedDesignSpec, inferGeneratedAppType, injectDesignPlan, type DesignPlan } from "./design";
 import type { FeedbackCategory } from "./feedback";
 import { ENV } from "./_core/env";
 import { BUILD_COST_CREDITS, VISUAL_ASSET_COST_CREDITS } from "../shared/const";
@@ -13,14 +13,11 @@ import { BUILD_COST_CREDITS, VISUAL_ASSET_COST_CREDITS } from "../shared/const";
 export const BUILD_COST = BUILD_COST_CREDITS;
 export const VISUAL_ASSET_COST = VISUAL_ASSET_COST_CREDITS;
 export const STARTING_CREDITS = 72;
-export type GeneratedAppType = "booking" | "generic";
+export type GeneratedAppType = AppSpec["appType"];
+export { inferGeneratedAppType };
 export type AuditEventType = "project.created" | "project.version_created" | "project.rollback" | "project.published" | "project.unpublished" | "project.invite_created" | "project.invite_accepted" | "project.invite_revoked" | "project.invite_resent" | "project.member_role_changed" | "project.member_removed" | "entity.created" | "entity.updated" | "entity.deleted" | "entity.bulk_deleted" | "user.role_changed" | "user.identity_linked" | "user.identity_unlinked";
 export type ProjectMemberRole = "owner" | "editor" | "viewer";
 const roleRank: Record<ProjectMemberRole, number> = { viewer: 1, editor: 2, owner: 3 };
-
-export function inferGeneratedAppType(prompt: string, suggestion: string | null = null): GeneratedAppType {
-  return /bókun|boka|jóg|yoga|tíma|stúdíó|studio|booking/i.test(`${prompt} ${suggestion ?? ""}`) ? "booking" : "generic";
-}
 
 function buildGeneratedSpec(prompt: string, suggestion: string | null, name: string, designPlan?: DesignPlan) {
   return designPlan ? injectDesignPlan(designPlan, name) : buildInjectedDesignSpec(prompt, suggestion, name);
@@ -465,7 +462,7 @@ export async function getPublishedProjectBySlug(publicSlug: string) {
   return { project, version };
 }
 
-export async function createProjectDraft(input: { ownerOpenId: string; idempotencyKey: string; name: string; prompt: string; suggestion: string; designPlan?: DesignPlan }) {
+export async function createProjectDraft(input: { ownerOpenId: string; idempotencyKey: string; name: string; prompt: string; suggestion: string; designPlan?: DesignPlan; spec?: AppSpec }) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   return db.transaction(async tx => {
@@ -482,32 +479,65 @@ export async function createProjectDraft(input: { ownerOpenId: string; idempoten
     }
     await tx.insert(projectMemberships).values({ projectId: inserted[0].id, userOpenId: input.ownerOpenId, role: "owner" });
     await tx.insert(creditsLedger).values({ ownerOpenId: input.ownerOpenId, projectId: inserted[0].id, amount: -BUILD_COST, idempotencyKey: `build:${input.idempotencyKey}`, reason: "AI project build" });
-    const appType = inferGeneratedAppType(input.prompt, input.suggestion);
-    await tx.insert(projectVersions).values({ projectId: inserted[0].id, ownerOpenId: input.ownerOpenId, version: 1, prompt: input.prompt, suggestion: input.suggestion, appType, spec: buildGeneratedSpec(input.prompt, input.suggestion, input.name, input.designPlan) });
+    const spec = input.spec ? appSpecSchema.parse(input.spec) : buildGeneratedSpec(input.prompt, input.suggestion, input.name, input.designPlan);
+    const appType = spec.appType;
+    await tx.insert(projectVersions).values({ projectId: inserted[0].id, ownerOpenId: input.ownerOpenId, version: 1, prompt: input.prompt, suggestion: input.suggestion, appType, spec });
     await writeAuditEvent(tx, { projectId: inserted[0].id, actorOpenId: input.ownerOpenId, eventType: "project.created", entityType: "project", entityId: String(inserted[0].id), metadata: { name: input.name, appType } });
     return inserted[0];
   });
 }
 
-export async function createProjectVersion(input: { ownerOpenId: string; projectId: number; prompt: string; suggestion: string; designPlan?: DesignPlan }) {
+export async function createProjectVersion(input: { ownerOpenId: string; projectId: number; prompt: string; suggestion: string; designPlan?: DesignPlan; spec?: AppSpec; chargeCredits?: boolean; renameTo?: string }) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
+  const chargeCredits = input.chargeCredits ?? true;
   return db.transaction(async tx => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.ownerOpenId}))`);
     const { project } = await requireProjectAccess(tx, input.ownerOpenId, input.projectId, "editor");
-    const [balanceRow] = await tx.select({ balance: sql<number>`coalesce(sum(${creditsLedger.amount}), 0)` }).from(creditsLedger).where(eq(creditsLedger.ownerOpenId, input.ownerOpenId));
-    if (Number(balanceRow?.balance ?? 0) < BUILD_COST) throw new InsufficientCreditsError();
+    if (chargeCredits) {
+      const [balanceRow] = await tx.select({ balance: sql<number>`coalesce(sum(${creditsLedger.amount}), 0)` }).from(creditsLedger).where(eq(creditsLedger.ownerOpenId, input.ownerOpenId));
+      if (Number(balanceRow?.balance ?? 0) < BUILD_COST) throw new InsufficientCreditsError();
+    }
     const [next] = await tx.select({ version: sql<number>`coalesce(max(${projectVersions.version}), 0) + 1` }).from(projectVersions).where(eq(projectVersions.projectId, input.projectId));
     const versionNumber = Number(next?.version ?? 1);
-    const appType = inferGeneratedAppType(input.prompt, input.suggestion);
-    const [version] = await tx.insert(projectVersions).values({ projectId: input.projectId, ownerOpenId: project.ownerOpenId, version: versionNumber, prompt: input.prompt, suggestion: input.suggestion, appType, spec: buildGeneratedSpec(input.prompt, input.suggestion, project.name, input.designPlan) }).returning();
-    await tx.update(projects).set({ currentVersion: versionNumber, prompt: input.prompt, suggestion: input.suggestion, updatedAt: new Date() }).where(eq(projects.id, input.projectId));
-    await tx.insert(creditsLedger).values({ ownerOpenId: input.ownerOpenId, projectId: input.projectId, amount: -BUILD_COST, idempotencyKey: `version:${input.projectId}:${versionNumber}`, reason: `Generated preview v${versionNumber}` });
-    await writeAuditEvent(tx, { projectId: input.projectId, actorOpenId: input.ownerOpenId, eventType: "project.version_created", entityType: "project_version", entityId: String(version.id), metadata: { version: versionNumber, appType } });
+    const name = input.renameTo?.trim() || project.name;
+    const spec = input.spec ? appSpecSchema.parse(input.spec) : buildGeneratedSpec(input.prompt, input.suggestion, name, input.designPlan);
+    // Generated images were paid for; keep them when the pages are rebuilt.
+    const [previous] = await tx.select({ spec: projectVersions.spec }).from(projectVersions).where(eq(projectVersions.projectId, input.projectId)).orderBy(desc(projectVersions.version)).limit(1);
+    const previousSpec = previous ? appSpecSchema.safeParse(previous.spec) : null;
+    if (previousSpec?.success) {
+      const kept = previousSpec.data.visualKit.assets.filter(asset => asset.src && !asset.archived && !spec.visualKit.assets.some(item => item.id === asset.id));
+      spec.visualKit.assets = [...kept, ...spec.visualKit.assets].slice(0, 12);
+    }
+    const appType = spec.appType;
+    const [version] = await tx.insert(projectVersions).values({ projectId: input.projectId, ownerOpenId: project.ownerOpenId, version: versionNumber, prompt: input.prompt, suggestion: input.suggestion, appType, spec }).returning();
+    await tx.update(projects).set({ currentVersion: versionNumber, prompt: input.prompt, suggestion: input.suggestion, name, updatedAt: new Date() }).where(eq(projects.id, input.projectId));
+    if (chargeCredits) {
+      await tx.insert(creditsLedger).values({ ownerOpenId: input.ownerOpenId, projectId: input.projectId, amount: -BUILD_COST, idempotencyKey: `version:${input.projectId}:${versionNumber}`, reason: `Generated preview v${versionNumber}` });
+    }
+    await writeAuditEvent(tx, { projectId: input.projectId, actorOpenId: input.ownerOpenId, eventType: "project.version_created", entityType: "project_version", entityId: String(version.id), metadata: { version: versionNumber, appType, charged: chargeCredits } });
     return version;
   });
 }
-
+/** Returns an existing draft for a retried createDraft call, so the architect is not re-run. */
+export async function findProjectByIdempotencyKey(ownerOpenId: string, idempotencyKey: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const [existing] = await db.select().from(projects).where(and(eq(projects.ownerOpenId, ownerOpenId), eq(projects.idempotencyKey, idempotencyKey))).limit(1);
+  return existing ?? null;
+}
+/** Trusted prompt + suggestion for a rebuild: read from a stored version the editor can access. */
+export async function getProjectBuildSource(ownerOpenId: string, projectId: number, versionId?: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db.transaction(async tx => {
+    const { project } = await requireProjectAccess(tx, ownerOpenId, projectId, "editor");
+    const condition = versionId ? and(eq(projectVersions.projectId, projectId), eq(projectVersions.id, versionId)) : eq(projectVersions.projectId, projectId);
+    const [version] = await tx.select().from(projectVersions).where(condition).orderBy(desc(projectVersions.version)).limit(1);
+    if (!version) throw new Error("Útgáfan fannst ekki.");
+    return { project, version };
+  });
+}
 export async function reserveVisualAssetGeneration(input: { ownerOpenId: string; projectId: number }) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");

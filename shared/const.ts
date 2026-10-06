@@ -8,6 +8,9 @@ export const NOT_ADMIN_ERR_MSG = 'Þú hefur ekki heimild til þessarar aðgerð
 export const BUILD_COST_CREDITS = 6;
 export const VISUAL_ASSET_COST_CREDITS = 8;
 
+// Name used until the App Architect proposes a project-specific one.
+export const DEFAULT_PROJECT_NAME = "Nýtt verkefni";
+
 // One-time nonce cookie that binds an OAuth login to the browser that started
 // it. The `__Host-` prefix forces the cookie host-only (Secure, Path=/, no
 // Domain), so a sibling *.manus.space site cannot plant a matching value in a

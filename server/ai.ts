@@ -39,7 +39,7 @@ const designPlannerPrompt = `
 Þú ert UX Planner innan íslenska app-byggjarans Amplify.
 Greindu notendaprompt og textatillögu og skilaðu eingöngu JSON objecti með þessum lyklum:
 {
-  "appType": "booking" eða "generic",
+  "appType": "website" (kynningar- eða fyrirtækjavefur), "booking" (bókanir) eða "generic" (gagnaapp),
   "themeId": "amplify-nordic", "amplify-ember" eða "amplify-editorial",
   "locale": "is-IS",
   "components": array með 3–12 gildum úr: navbar, hero, card, button, form, table, detail, tabs, modal, alert, empty-state, footer,

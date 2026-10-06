@@ -112,3 +112,17 @@
 - **Orsök:** Kóðinn notaði `Intl.DateTimeFormat("is-IS")`, en vafrar án íslenskra ICU-gagna (t.d. sumir Chromium-buildar og Android WebView) falla hljóðlaust aftur í `en-US` (`supportedLocalesOf(["is-IS"])` skilaði `[]`).
 - [x] `shared/icelandicDate.ts`: föst íslensk snið (`6. október 2026`, `6. okt.`, `þriðjudagur, 6. október`, `6. okt. 2026, kl. 09:05`) óháð staðargögnum vafrans; 6 regression-próf í `server/icelandic-date.test.ts`.
 - [x] Öllum 6 `Intl.DateTimeFormat`-sniðum í client skipt út (Home, Workspace, ProjectPreview, GeneratedAppRenderer); `pnpm check`, 55/55 próf og `pnpm build` standast.
+
+## Phase 20 — Raunveruleg bygging: tillaga → síður, kaflar og gögn
+- **Greining (BUG-024):** „Vefsíða fyrir íslenska arkitektastofu“ (verkefni 7) vistaðist með `spec.appType: generic`, einni „Yfirlit“-síðu og `entities: []` (DB-dálkurinn `appType` sagði samt „booking“ því „tíma“ passaði við regex). `createGeneratedAppSpec` skilar föstu sniðmáti og les aldrei innihald AI-tillögunnar, svo engin síða var byggð. Notandi skrifaði „Ánægður með tillögu“ í prompt-ritilinn, sem bjó til útgáfu 2 um ótengt kerfi (vantar skýrt byggja-skref).
+- [x] AppSpec (afturvirkt): `appType` fær `website`; síða fær layout `landing` + valfrjálsa `sections` (hero, features, gallery, team, stats, text, cta, contact→entity); `designPlanSchema.appType` líka.
+- [x] `server/architect.ts`: LLM „App Architect“ (JSON, Zod-staðfest) breytir sannreyndu prompt + tillögu í síður/kafla/entities/navigation/actions + stutt verkefnisheiti; deterministic fallback byggir alvöru vefsíðu (Forsíða, Verkefni, Þjónusta, Um okkur, Samband) eða gagnaapp.
+- [x] Kallað server-side í `createDraft`/`createVersion` eftir token-staðfestingu og inneignar-forathugun, utan DB-færslu; DB notar tilbúið spec; „Nýtt verkefni“ víkur fyrir heiti frá arkitekt.
+- [x] `projects.rebuild`: endurbyggir úr vistuðu prompt + tillögu; gjaldfrjálst fyrir eldri spec án kafla (villan var okkar).
+- [x] Renderer: vefsíðu-skel (toppvalmynd, kaflar, fótur); contact-kafli vistar fyrirspurn sem entity record; „Byggja síðuna“ hnappur á eldri spec.
+- [x] Próf + check/test/build + production-prófun á verkefni 7.
+- [x] Evidence (Cloud Preview, verkefni 7): „Byggja síðurnar“ bjó til útgáfu 3 með 6 síðum (Forsíða, Verkefni, Þjónusta, Um okkur, Fréttir, Hafa samband), hero/þjónustu/verkefnasafn/tölfræði/CTA og fót; heiti varð „Arkitektastofan Íslands“; engin inneign dregin.
+- [x] Evidence: fyrirspurnarform á „Hafa samband“ vistaði færslu í `project_entity_records` (projectId 7, entity `inquiry`) og sýndi „Takk fyrir!“. Prófunarfærslan er merkt „Prófun frá Amplify“ og má eyða.
+- [x] Breytingabeiðnir í ritlinum eru settar saman við upprunalegu hugmyndina (`shared/changeRequest.ts`) svo stutt „já/samþykkt“ eyði ekki lýsingunni.
+- [x] Vefsíðu-renderer notar container queries (`.site-root`), svo valmynd og kaflar aðlagast breidd forskoðunarrammans en ekki skjásins; valmyndarhnappar brotna ekki.
+- [x] Validation: `pnpm check`, 14 prófaskrár / 67 próf, `pnpm build`, bundle án dev-plugins, `git diff --check`.

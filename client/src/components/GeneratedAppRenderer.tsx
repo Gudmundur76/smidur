@@ -5,6 +5,7 @@ import type { AppAction, AppEntity, AppField, AppPage, AppSpec } from "@shared/a
 import { resolveAppAction } from "@shared/appActions";
 import { DESIGN_THEMES, componentLabel, getDesignTheme, themeCssVars, type DesignThemeId } from "@shared/designEngine";
 import { trpc } from "@/lib/trpc";
+import WebsiteRenderer, { SiteSections } from "@/components/site/WebsiteRenderer";
 
 type Props = {
   spec: AppSpec;
@@ -55,6 +56,28 @@ export default function GeneratedAppRenderer({ spec, projectId, projectName, act
   };
 
   const entityCount = spec.entities.length;
+  const themeSelect = <label>
+    <span>Hönnunarþema</span>
+    <select value={themeId} onChange={event => setThemeId(event.target.value as DesignThemeId)} aria-label="Velja hönnunarþema">
+      {Object.values(DESIGN_THEMES).map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+    </select>
+  </label>;
+
+  if (spec.appType === "website") {
+    const landingCount = spec.pages.filter(item => item.layout === "landing").length;
+    return <div className={readOnly ? "dynamic-generated-app website-mode public-generated-app" : "dynamic-generated-app website-mode"} data-theme={theme.id} style={themeCssVars(theme) as CSSProperties}>
+      {!readOnly && <div className="site-builder-bar">
+        <div className="site-builder-meta"><span className="generated-eyebrow">Vefsíða</span><strong>{landingCount} {landingCount === 1 ? "síða" : "síður"} · {page.title}</strong></div>
+        <div className="design-engine-toolbar">
+          {themeSelect}
+          {onViewSuggestion && <button type="button" className="dynamic-action" onClick={onViewSuggestion}>Skoða tillögu <ArrowRight size={13} /></button>}
+          {canEdit && <button type="button" className="generated-primary" onClick={onRequestEdit}><Sparkles size={15} /> Fínstilla</button>}
+        </div>
+      </div>}
+      <WebsiteRenderer spec={spec} page={page} projectId={projectId} readOnly={readOnly} onPageChange={onPageChange} />
+    </div>;
+  }
+
   return <div className={readOnly ? "dynamic-generated-app public-generated-app" : "dynamic-generated-app"} data-theme={theme.id} style={themeCssVars(theme) as CSSProperties}>
     <div className="dynamic-app-heading">
       <div>
@@ -63,12 +86,7 @@ export default function GeneratedAppRenderer({ spec, projectId, projectName, act
         <p>Byggt úr forskrift appsins með {entityCount} {entityCount === 1 ? "gagnaflokki" : "gagnaflokkum"}.</p>
       </div>
       <div className="design-engine-toolbar">
-        <label>
-          <span>Hönnunarþema</span>
-          <select value={themeId} onChange={event => setThemeId(event.target.value as DesignThemeId)} aria-label="Velja hönnunarþema">
-            {Object.values(DESIGN_THEMES).map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
-          </select>
-        </label>
+        {themeSelect}
         {createAction
           ? <button type="button" className="generated-primary" onClick={() => runAction(createAction)}><Plus size={15} /> {createAction.label}</button>
           : canEdit && <button type="button" className="generated-primary" onClick={onRequestEdit}><Sparkles size={15} /> Bæta við virkni</button>}
@@ -90,20 +108,25 @@ export default function GeneratedAppRenderer({ spec, projectId, projectName, act
         {spec.navigation.map(item => <button type="button" key={item.pageId} className={item.pageId === page.id ? "dynamic-app-nav-item active" : "dynamic-app-nav-item"} onClick={() => onPageChange(item.pageId)}>{iconFor(item.icon)} {item.label}</button>)}
       </aside>
       <section className="dynamic-app-content">
-        <DynamicPage page={page} spec={spec} projectId={projectId} readOnly={readOnly} createRequest={createRequest} onAction={runAction} />
+        <DynamicPage page={page} spec={spec} projectId={projectId} readOnly={readOnly} createRequest={createRequest} onAction={runAction} onPageChange={onPageChange} />
       </section>
     </div>
   </div>;
 }
 
-function DynamicPage({ page, spec, projectId, readOnly, createRequest, onAction }: { page: AppPage; spec: AppSpec; projectId: number; readOnly: boolean; createRequest: CreateRequest | null; onAction: (action: AppAction) => void }) {
+function DynamicPage({ page, spec, projectId, readOnly, createRequest, onAction, onPageChange }: { page: AppPage; spec: AppSpec; projectId: number; readOnly: boolean; createRequest: CreateRequest | null; onAction: (action: AppAction) => void; onPageChange: (pageId: string) => void }) {
   const entity = page.entityId ? spec.entities.find(item => item.id === page.entityId) : undefined;
   if ((page.layout === "table" || page.layout === "form") && entity) {
     const createNonce = createRequest?.entityId === entity.id ? createRequest.nonce : 0;
     return <DynamicTable entity={entity} projectId={projectId} readOnly={readOnly} createNonce={createNonce} />;
   }
+  const sections = page.sections ?? [];
+  const sectionBlock = sections.length > 0
+    ? <div className="site-embedded"><SiteSections sections={sections} keyPrefix={page.id} spec={spec} projectId={projectId} readOnly={readOnly} go={pageId => { if (pageId) onPageChange(pageId); }} /></div>
+    : null;
+  if (page.layout === "landing") return sectionBlock ?? <div className="dynamic-empty"><Sparkles size={28} /><h2>{page.title}</h2><p>Þessi síða hefur ekkert efni enn.</p></div>;
   if (page.layout === "empty") return <div className="dynamic-empty"><Sparkles size={28} /><h2>{page.title}</h2><p>Þessi síða er tilbúin fyrir næsta byggingarskref.</p></div>;
-  return <DynamicDashboard page={page} spec={spec} onAction={onAction} />;
+  return <>{sectionBlock}<DynamicDashboard page={page} spec={spec} onAction={onAction} /></>;
 }
 
 function DynamicDashboard({ page, spec, onAction }: { page: AppPage; spec: AppSpec; onAction: (action: AppAction) => void }) {

@@ -12,6 +12,7 @@ import {
   Copy,
   Globe2,
   LayoutDashboard,
+  Loader2,
   Menu,
   Plus,
   Save,
@@ -27,7 +28,8 @@ import { trpc } from "@/lib/trpc";
 import GeneratedAppRenderer from "@/components/GeneratedAppRenderer";
 import { FeedbackDialog } from "@/components/FeedbackDialog";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { appSpecSchema } from "@shared/appSpec";
+import { appSpecSchema, isPlaceholderSpec } from "@shared/appSpec";
+import { composeChangePrompt, isApprovalOnly } from "@shared/changeRequest";
 import { BUILD_COST_CREDITS } from "@shared/const";
 
 type PreviewTab = "Yfirlit" | "Tímar" | "Viðskiptavinir";
@@ -68,6 +70,7 @@ export default function ProjectPreview() {
   const [booked, setBooked] = useState<number | null>(null);
   const [editing, setEditing] = useState(false);
   const [editPrompt, setEditPrompt] = useState("");
+  const [editNotice, setEditNotice] = useState("");
   const [suggestionOpen, setSuggestionOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
@@ -86,6 +89,14 @@ export default function ProjectPreview() {
       setEditing(false);
       setEditPrompt("");
       await versionsQuery.refetch();
+    },
+  });
+  const rebuildVersion = trpc.projects.rebuild.useMutation({
+    onSuccess: async result => {
+      setActiveVersionId(result.version.id);
+      setActivePageId(undefined);
+      setRollbackMessage(result.charged ? `Síðurnar eru byggðar í útgáfu ${result.version.version}.` : `Síðurnar eru byggðar í útgáfu ${result.version.version}. Engin inneign var notuð.`);
+      await Promise.all([projectQuery.refetch(), versionsQuery.refetch()]);
     },
   });
   const rollbackVersion = trpc.projects.rollback.useMutation({
@@ -121,15 +132,22 @@ export default function ProjectPreview() {
   const firstName = auth.user.name?.trim().split(/\s+/)[0] || "þú";
   const openEditor = () => {
     setSuggestionOpen(false);
-    setEditPrompt(displayPrompt);
+    setEditPrompt("");
+    setEditNotice("");
     setEditing(true);
   };
   const openSuggestion = displaySuggestion ? () => setSuggestionOpen(true) : undefined;
   const savePromptChange = async () => {
     if (!editPrompt.trim() || aiSuggestion.isPending || createVersion.isPending) return;
+    if (isApprovalOnly(editPrompt)) {
+      setEditNotice("Tillagan er þegar vistuð og þú þarft ekki að samþykkja hana. Lýstu því sem á að breytast, t.d. „bættu við verðskrá“ eða „notaðu dekkra þema“.");
+      return;
+    }
+    setEditNotice("");
+    const prompt = composeChangePrompt(displayPrompt, editPrompt);
     try {
-      const result = await aiSuggestion.mutateAsync({ prompt: editPrompt.trim() });
-      createVersion.mutate({ projectId: project.id, prompt: editPrompt.trim(), suggestion: result.suggestion, suggestionToken: result.suggestionToken, designPlan: result.designPlan });
+      const result = await aiSuggestion.mutateAsync({ prompt });
+      createVersion.mutate({ projectId: project.id, prompt, suggestion: result.suggestion, suggestionToken: result.suggestionToken, designPlan: result.designPlan });
     } catch {
       // The mutation error is rendered in the editor below.
     }
@@ -177,6 +195,16 @@ export default function ProjectPreview() {
           {versionsQuery.data && versionsQuery.data.length > 0 && <div className="version-strip"><span>Útgáfur</span>{versionsQuery.data.map(version => <button type="button" key={version.id} className={version.id === activeVersion?.id ? "version-chip active" : "version-chip"} onClick={() => { setActiveVersionId(version.id); setRollbackMessage(""); setTab("Yfirlit"); }}>{version.version}</button>)}{activeVersion && activeVersion.version !== project.currentVersion && <button type="button" className="version-restore" onClick={() => rollbackVersion.mutate({ projectId: project.id, versionId: activeVersion.id })} disabled={rollbackVersion.isPending}>{rollbackVersion.isPending ? "Endurheimti…" : "Endurheimta valda útgáfu"}</button>}</div>}
           {rollbackMessage && <div className="rollback-message"><Save size={13} /> {rollbackMessage}</div>}
           {publishMessage && <div className="publish-message"><Globe2 size={13} /> Opinber slóð: <button type="button" className="text-button" onClick={() => void copyPublicLink()}>{canonicalOrigin(window.location.href)}{publishMessage}</button><span aria-live="polite">{linkCopied ? <><Check size={12} /> Afritað</> : <Copy size={12} aria-hidden="true" />}</span></div>}
+          {activeVersion && (!dynamicSpec || isPlaceholderSpec(dynamicSpec)) && <div className="rebuild-banner" role="region" aria-label="Byggja síðurnar">
+            <div>
+              <strong>Þessi útgáfa er aðeins byggingaráætlun.</strong>
+              <p>Hún var vistuð áður en Amplify byggði síður sjálfkrafa. Láttu Amplify byggja síðurnar, kaflana og fyrirspurnarformið úr tillögunni. Það er gjaldfrjálst fyrir þessa útgáfu.</p>
+              {rebuildVersion.error && <p className="rebuild-error" role="alert">{rebuildVersion.error.message}</p>}
+            </div>
+            <button type="button" className="generated-primary" disabled={rebuildVersion.isPending} onClick={() => rebuildVersion.mutate({ projectId: project.id, versionId: activeVersion.id })}>
+              {rebuildVersion.isPending ? <><Loader2 size={15} className="spin" /> Byggi síðurnar… (um 30 sek.)</> : <><Sparkles size={15} /> Byggja síðurnar</>}
+            </button>
+          </div>}
           {dynamicSpec
             ? <GeneratedAppRenderer spec={dynamicSpec} projectId={project.id} projectName={project.name} activePageId={currentPageId} onPageChange={setActivePageId} onViewSuggestion={openSuggestion} onRequestEdit={openEditor} />
             : bookingProject
@@ -200,7 +228,7 @@ export default function ProjectPreview() {
 
       <FeedbackDialog open={helpOpen} onOpenChange={setHelpOpen} isAuthenticated={Boolean(auth.user)} projectId={project.id} />
 
-      {editing && <div className="prompt-editor-scrim"><section className="prompt-editor" role="dialog" aria-modal="true" aria-labelledby="prompt-editor-title"><button type="button" className="prompt-editor-close" onClick={() => setEditing(false)} aria-label="Loka ritli"><X size={17} /></button><span className="generated-eyebrow">Ný útgáfa</span><h2 id="prompt-editor-title">Hvað á að breytast?</h2><p>Segðu Amplify hvað þú vilt fínstilla. Ný AI-tillaga verður vistuð sem næsta útgáfa.</p><textarea value={editPrompt} onChange={event => setEditPrompt(event.target.value)} rows={5} aria-label="Breyta prompti" placeholder="Til dæmis: Bættu við greiðslu fyrir klippikort…" /><div className="prompt-editor-footer"><span><Zap size={13} /> {BUILD_COST_CREDITS} inneignir fyrir nýja útgáfu</span><button type="button" className="generated-primary" onClick={savePromptChange} disabled={!editPrompt.trim() || aiSuggestion.isPending || createVersion.isPending}>{aiSuggestion.isPending ? "Mótar…" : createVersion.isPending ? "Vista…" : <><Save size={14} /> Vista nýja útgáfu</>}</button></div>{(aiSuggestion.error || createVersion.error) && <div className="prompt-editor-error" role="alert">{createVersion.error?.message ?? "Ekki tókst að móta nýja tillögu. Prófaðu aftur."}</div>}</section></div>}
+      {editing && <div className="prompt-editor-scrim"><section className="prompt-editor" role="dialog" aria-modal="true" aria-labelledby="prompt-editor-title"><button type="button" className="prompt-editor-close" onClick={() => setEditing(false)} aria-label="Loka ritli"><X size={17} /></button><span className="generated-eyebrow">Ný útgáfa</span><h2 id="prompt-editor-title">Hvað á að breytast?</h2><p>Lýstu breytingunni. Amplify heldur núverandi hugmynd og byggir síðurnar upp á nýtt sem næstu útgáfu.</p>{displayPrompt && <div className="prompt-editor-context"><span>Núverandi hugmynd</span><p>{displayPrompt.length > 220 ? `${displayPrompt.slice(0, 220)}…` : displayPrompt}</p></div>}<textarea value={editPrompt} onChange={event => { setEditPrompt(event.target.value); if (editNotice) setEditNotice(""); }} rows={4} aria-label="Hvað á að breytast?" placeholder="Til dæmis: Bættu við verðskrá og síðu með umsögnum viðskiptavina…" />{editNotice && <div className="prompt-editor-notice" role="status">{editNotice}</div>}<div className="prompt-editor-footer"><span><Zap size={13} /> {BUILD_COST_CREDITS} inneignir fyrir nýja útgáfu</span><button type="button" className="generated-primary" onClick={savePromptChange} disabled={!editPrompt.trim() || aiSuggestion.isPending || createVersion.isPending}>{aiSuggestion.isPending ? "Mótar…" : createVersion.isPending ? "Byggi síðurnar…" : <><Save size={14} /> Vista nýja útgáfu</>}</button></div>{(aiSuggestion.error || createVersion.error) && <div className="prompt-editor-error" role="alert">{createVersion.error?.message ?? "Ekki tókst að móta nýja tillögu. Prófaðu aftur."}</div>}</section></div>}
     </div>
   );
 }
