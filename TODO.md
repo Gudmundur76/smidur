@@ -41,3 +41,10 @@
 - [x] Valda assetið sýnir desktop og mobile crop preview ásamt variation budget og text-safe contract.
 - [x] Protected archive mutation setur `archived: true` í persisted appSpec án þess að eyða storage object eða endurgreiða credits.
 - [x] Eldri Visual Kit specs parse-a áfram með `archived: false` default og archived assets eru ekki sýnd í virkri gallery.
+
+## Phase 16 — Production Build authentication fix
+
+- [x] Production Build-flæði greint: `ai.suggest` er protected og óinnskráðir notendur fengu almennt villuboð; production logs sýndu `Missing session cookie`.
+- [x] Global tRPC auth redirect styður bæði `UNAUTHORIZED` error code og eldri exact message.
+- [x] Home sýnir skýrt íslenskt skilaboð um að innskráning sé nauðsynleg þegar Build er ræst án session.
+- [x] `pnpm check`, `pnpm build` og `git diff --check` staðfest.

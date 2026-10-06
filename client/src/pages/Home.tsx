@@ -72,6 +72,10 @@ export default function Home() {
     },
     onError: (error) => {
       setBuilding(false);
+      if (error.data?.code === "UNAUTHORIZED") {
+        setNotice("Skráðu þig inn til að nota AI-byggjarann.");
+        return;
+      }
       setNotice(error.data?.code === "TOO_MANY_REQUESTS" ? error.message : "Ekki tókst að móta tillöguna. Prófaðu aftur.");
     },
   });
