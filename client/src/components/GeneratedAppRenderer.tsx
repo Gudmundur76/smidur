@@ -1,4 +1,5 @@
 import { useEffect, useState, type CSSProperties } from "react";
+import { formatIsDateTime } from "@shared/icelandicDate";
 import { ArrowRight, CalendarDays, Check, ChevronLeft, ChevronRight, CircleHelp, LayoutDashboard, Pencil, Plus, Search, Sparkles, Trash2, Users, X } from "lucide-react";
 import type { AppAction, AppEntity, AppField, AppPage, AppSpec } from "@shared/appSpec";
 import { resolveAppAction } from "@shared/appActions";
@@ -210,6 +211,6 @@ function normalizeRecord(entity: AppEntity, draft: RecordData): RecordData {
 function formatValue(field: AppField, value: unknown) {
   if (value === null || value === undefined || value === "") return "—";
   if (field.type === "boolean") return value ? "Já" : "Nei";
-  if (field.type === "datetime" && typeof value === "string") return new Intl.DateTimeFormat("is-IS", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+  if (field.type === "datetime" && typeof value === "string") return formatIsDateTime(value);
   return String(value);
 }

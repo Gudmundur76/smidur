@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { formatIsDateLong, formatIsDateTime } from "@shared/icelandicDate";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -33,7 +34,7 @@ import { FeedbackDialog } from "@/components/FeedbackDialog";
 
 function formatDate(value: Date | string | null) {
   if (!value) return "—";
-  return new Intl.DateTimeFormat("is-IS", { day: "numeric", month: "long", year: "numeric" }).format(new Date(value));
+  return formatIsDateLong(value);
 }
 
 function StatusPill({ children }: { children: React.ReactNode }) {
@@ -235,7 +236,7 @@ export default function Workspace() {
 }
 
 function formatDateTime(value: Date | string) {
-  return new Intl.DateTimeFormat("is-IS", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+  return formatIsDateTime(value);
 }
 
 function eventLabel(eventType: string) {

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { formatIsDayLong } from "@shared/icelandicDate";
 import { canonicalOrigin } from "@shared/canonicalHost";
 import {
   ArrowLeft,
@@ -39,7 +40,7 @@ const DEFAULT_SESSIONS: Session[] = [
   { time: "19:00", title: "Mjúkt flæði", teacher: "Anna Jónsdóttir", spots: "5 sæti laus" },
 ];
 
-const dayFormatter = new Intl.DateTimeFormat("is-IS", { weekday: "long", day: "numeric", month: "long" });
+const dayFormatter = { format: formatIsDayLong };
 
 function formatDay(offset: number) {
   const date = new Date();

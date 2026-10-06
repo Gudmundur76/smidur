@@ -106,3 +106,9 @@
 - [x] `client/src/main.tsx`: skiptir yfir á réttan host (`location.replace`) áður en appið teiknast, svo engin fyrirspurn eða innskráning hefst á röngum host.
 - [x] `startLogin`: skiptir fyrst um host ef þarf og notar alltaf `canonicalOrigin` í `redirect_uri`; opinberi hlekkurinn í ProjectPreview notar líka host án punkts.
 - [x] `pnpm check`, 49/49 próf og `pnpm build` standast.
+- [x] Staðfest í production: `https://smidur-ontgpr4b.manus.space./` flyst sjálfkrafa á `https://smidur-ontgpr4b.manus.space/` og núverandi session þekkist strax.
+
+## BUG-023 — Dagsetningar birtust á ensku („October 6, 2026“, „Oct 6“)
+- **Orsök:** Kóðinn notaði `Intl.DateTimeFormat("is-IS")`, en vafrar án íslenskra ICU-gagna (t.d. sumir Chromium-buildar og Android WebView) falla hljóðlaust aftur í `en-US` (`supportedLocalesOf(["is-IS"])` skilaði `[]`).
+- [x] `shared/icelandicDate.ts`: föst íslensk snið (`6. október 2026`, `6. okt.`, `þriðjudagur, 6. október`, `6. okt. 2026, kl. 09:05`) óháð staðargögnum vafrans; 6 regression-próf í `server/icelandic-date.test.ts`.
+- [x] Öllum 6 `Intl.DateTimeFormat`-sniðum í client skipt út (Home, Workspace, ProjectPreview, GeneratedAppRenderer); `pnpm check`, 55/55 próf og `pnpm build` standast.

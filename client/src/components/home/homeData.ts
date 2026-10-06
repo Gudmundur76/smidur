@@ -1,3 +1,5 @@
+import { formatIsDateLong, formatIsDateShort } from "@shared/icelandicDate";
+
 export type Template = {
   name: string;
   type: string;
@@ -28,11 +30,11 @@ export const DRAFT_PROMPT_STORAGE_KEY = "amplify:draft-prompt";
 
 export function formatProjectDate(value: Date | string | null) {
   if (!value) return "Nýtt";
-  return new Intl.DateTimeFormat("is-IS", { day: "numeric", month: "short" }).format(new Date(value));
+  return formatIsDateShort(value);
 }
 
 export function formatToday() {
-  return new Intl.DateTimeFormat("is-IS", { day: "numeric", month: "long", year: "numeric" }).format(new Date());
+  return formatIsDateLong(new Date());
 }
 
 export function themeLabel(themeId: string) {
