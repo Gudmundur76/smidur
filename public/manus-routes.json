@@ -1,1 +1,0 @@
-{"routes":[{"path":"/","title":"Yfirlit"},{"path":"/projects/:id","title":"Workspace"},{"path":"/projects/:id/preview","title":"Forskoðun"},{"path":"/share/:slug","title":"Opinbert app"},{"path":"/404","title":"Fannst ekki"}]}

@@ -1,1 +1,1 @@
-{"routes":[{"path":"/","title":"Amplify — Yfirlit"},{"path":"/projects/:id","title":"Amplify — Workspace"},{"path":"/projects/:id/preview","title":"Amplify — Generated Preview"},{"path":"/share/:slug","title":"Amplify — Public App"}]}
+{"routes":[{"path":"/","title":"Amplify — Yfirlit"},{"path":"/projects/:id","title":"Amplify — Workspace"},{"path":"/projects/:id/preview","title":"Amplify — Generated Preview"},{"path":"/share/:slug","title":"Amplify — Public App"},{"path":"/404","title":"Amplify — Fannst ekki"}]}
