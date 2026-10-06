@@ -168,7 +168,8 @@ function vitePluginPublicPlatformConfig(): Plugin {
   };
 }
 
-const plugins = [vitePluginPublicPlatformConfig(), react(), tailwindcss(), jsxLocPlugin(), vitePluginManusDebugCollector()];
+const jsxLoc = jsxLocPlugin();
+const plugins = [vitePluginPublicPlatformConfig(), react(), tailwindcss(), { ...jsxLoc, apply: "serve" as const }, vitePluginManusDebugCollector()];
 
 export default defineConfig({
   plugins,

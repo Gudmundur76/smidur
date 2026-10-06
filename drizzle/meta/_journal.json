@@ -64,6 +64,13 @@
       "when": 1791274513172,
       "tag": "0008_auth_identities",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1791305070816,
+      "tag": "0009_careful_king_bedlam",
+      "breakpoints": true
     }
   ]
 }

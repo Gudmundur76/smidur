@@ -32,18 +32,26 @@ export class InsufficientCreditsError extends Error {
 }
 
 let _db: ReturnType<typeof drizzle> | null = null;
+let _client: ReturnType<typeof postgres> | null = null;
 
 export async function getDb() {
   if (!_db && ENV.databaseUrl) {
     try {
-      const client = postgres(ENV.databaseUrl, { max: 2, prepare: false });
-      _db = drizzle(client);
+      _client = postgres(ENV.databaseUrl, { max: 2, prepare: false, ssl: "require" });
+      _db = drizzle(_client);
     } catch (error) {
       console.warn("[Database] Failed to connect:", error);
       _db = null;
     }
   }
   return _db;
+}
+
+export async function closeDb() {
+  if (!_client) return;
+  await _client.end({ timeout: 5 });
+  _client = null;
+  _db = null;
 }
 
 type DbWriteSource = Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "insert">;
@@ -414,6 +422,7 @@ export async function createProjectDraft(input: { ownerOpenId: string; idempoten
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   return db.transaction(async tx => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.ownerOpenId}))`);
     const existing = await tx.select().from(projects).where(and(eq(projects.ownerOpenId, input.ownerOpenId), eq(projects.idempotencyKey, input.idempotencyKey))).limit(1);
     if (existing[0]) return existing[0];
     const [balanceRow] = await tx.select({ balance: sql<number>`coalesce(sum(${creditsLedger.amount}), 0)` }).from(creditsLedger).where(eq(creditsLedger.ownerOpenId, input.ownerOpenId));
@@ -425,7 +434,7 @@ export async function createProjectDraft(input: { ownerOpenId: string; idempoten
       throw new Error("Ekki tókst að tryggja verkefnið");
     }
     await tx.insert(projectMemberships).values({ projectId: inserted[0].id, userOpenId: input.ownerOpenId, role: "owner" });
-    await tx.insert(creditsLedger).values({ ownerOpenId: input.ownerOpenId, projectId: inserted[0].id, amount: -BUILD_COST, reason: "AI project build" });
+    await tx.insert(creditsLedger).values({ ownerOpenId: input.ownerOpenId, projectId: inserted[0].id, amount: -BUILD_COST, idempotencyKey: `build:${input.idempotencyKey}`, reason: "AI project build" });
     const appType = inferGeneratedAppType(input.prompt, input.suggestion);
     await tx.insert(projectVersions).values({ projectId: inserted[0].id, ownerOpenId: input.ownerOpenId, version: 1, prompt: input.prompt, suggestion: input.suggestion, appType, spec: buildGeneratedSpec(input.prompt, input.suggestion, input.name, input.designPlan) });
     await writeAuditEvent(tx, { projectId: inserted[0].id, actorOpenId: input.ownerOpenId, eventType: "project.created", entityType: "project", entityId: String(inserted[0].id), metadata: { name: input.name, appType } });
@@ -437,6 +446,7 @@ export async function createProjectVersion(input: { ownerOpenId: string; project
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   return db.transaction(async tx => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.ownerOpenId}))`);
     const { project } = await requireProjectAccess(tx, input.ownerOpenId, input.projectId, "editor");
     const [balanceRow] = await tx.select({ balance: sql<number>`coalesce(sum(${creditsLedger.amount}), 0)` }).from(creditsLedger).where(eq(creditsLedger.ownerOpenId, input.ownerOpenId));
     if (Number(balanceRow?.balance ?? 0) < BUILD_COST) throw new InsufficientCreditsError();
@@ -445,7 +455,7 @@ export async function createProjectVersion(input: { ownerOpenId: string; project
     const appType = inferGeneratedAppType(input.prompt, input.suggestion);
     const [version] = await tx.insert(projectVersions).values({ projectId: input.projectId, ownerOpenId: project.ownerOpenId, version: versionNumber, prompt: input.prompt, suggestion: input.suggestion, appType, spec: buildGeneratedSpec(input.prompt, input.suggestion, project.name, input.designPlan) }).returning();
     await tx.update(projects).set({ currentVersion: versionNumber, prompt: input.prompt, suggestion: input.suggestion, updatedAt: new Date() }).where(eq(projects.id, input.projectId));
-    await tx.insert(creditsLedger).values({ ownerOpenId: input.ownerOpenId, projectId: input.projectId, amount: -BUILD_COST, reason: `Generated preview v${versionNumber}` });
+    await tx.insert(creditsLedger).values({ ownerOpenId: input.ownerOpenId, projectId: input.projectId, amount: -BUILD_COST, idempotencyKey: `version:${input.projectId}:${versionNumber}`, reason: `Generated preview v${versionNumber}` });
     await writeAuditEvent(tx, { projectId: input.projectId, actorOpenId: input.ownerOpenId, eventType: "project.version_created", entityType: "project_version", entityId: String(version.id), metadata: { version: versionNumber, appType } });
     return version;
   });

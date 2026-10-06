@@ -1,8 +1,14 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,400;1,400&display=swap');
+@import "@fontsource/fraunces/400.css";
+@import "@fontsource/fraunces/400-italic.css";
+@import "@fontsource/manrope/400.css";
+@import "@fontsource/manrope/500.css";
+@import "@fontsource/manrope/600.css";
+@import "@fontsource/manrope/700.css";
+@import "@fontsource/manrope/800.css";
 @import "tailwindcss";
 @import "tw-animate-css";
 
-:root { --bg:#090a09; --panel:#101210; --panel-2:#141614; --ink:#f2f1ea; --muted:#92968d; --line:rgba(242,241,234,.12); --lime:#c9f66b; --lime-dim:#728c42; --serif:'Playfair Display', Georgia, serif; --sans:'Manrope', Arial, sans-serif; --mono:'DM Mono', monospace; --sidebar:244px; }
+:root { --bg:#090a09; --panel:#101210; --panel-2:#141614; --ink:#f2f1ea; --muted:#aeb5a8; --line:rgba(242,241,234,.12); --lime:#c9f66b; --lime-dim:#728c42; --serif:'Fraunces', Georgia, serif; --sans:'Manrope', Arial, sans-serif; --mono:ui-monospace, SFMono-Regular, Menlo, monospace; --sidebar:244px; }
 * { box-sizing:border-box; }
 html { scroll-behavior:smooth; background:var(--bg); }
 body { margin:0; min-width:320px; color:var(--ink); background:var(--bg); font-family:var(--sans); -webkit-font-smoothing:antialiased; overflow-x:hidden; }

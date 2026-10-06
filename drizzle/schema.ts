@@ -1,4 +1,5 @@
-import { index, integer, jsonb, pgEnum, pgTable, serial, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { check, index, integer, jsonb, pgEnum, pgTable, serial, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/pg-core";
 
 export const userRoleEnum = pgEnum("user_role", ["user", "admin"]);
 export const authProviderEnum = pgEnum("auth_provider", ["manus", "neon"]);
@@ -129,11 +130,14 @@ export const creditsLedger = pgTable("credits_ledger", {
   ownerOpenId: varchar("ownerOpenId", { length: 64 }).notNull().references(() => users.openId, { onDelete: "cascade" }),
   projectId: integer("projectId").references(() => projects.id, { onDelete: "set null" }),
   amount: integer("amount").notNull(),
+  idempotencyKey: varchar("idempotencyKey", { length: 128 }),
   reason: varchar("reason", { length: 120 }).notNull(),
   createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
 }, table => ({
   ownerIndex: index("credits_owner_idx").on(table.ownerOpenId),
   projectIndex: index("credits_project_idx").on(table.projectId),
+  idempotencyUnique: uniqueIndex("credits_owner_idempotency_unique").on(table.ownerOpenId, table.idempotencyKey),
+  amountNonZero: check("credits_amount_nonzero", sql`${table.amount} <> 0`),
 }));
 
 export type User = typeof users.$inferSelect;

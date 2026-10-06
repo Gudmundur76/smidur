@@ -112,12 +112,18 @@ async function refineDesignPlan(prompt: string, suggestion: string, fallback: Re
       }),
       signal,
     });
-    if (!response.ok) return fallback;
-    const body = await response.json().catch(() => ({}));
-    const content = body?.choices?.[0]?.message?.content;
+    if (!response.ok) {
+      console.warn("[AI Planner] Provider returned non-success status", response.status);
+      return fallback;
+    }
+    const rawBody = await response.text();
+    let body: unknown = {};
+    try { body = JSON.parse(rawBody); } catch { return fallback; }
+    const content = (body as { choices?: Array<{ message?: { content?: unknown } }> })?.choices?.[0]?.message?.content;
     if (typeof content !== "string" || !content.trim()) return fallback;
     return designPlanSchema.parse(parseJsonObject(content));
-  } catch {
+  } catch (error) {
+    console.warn("[AI Planner] Refinement failed", error instanceof Error ? error.name : "unknown");
     return fallback;
   }
 }
@@ -185,6 +191,7 @@ export async function generateBuildSuggestion(prompt: string, ownerOpenId: strin
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
+        model: process.env.MANUS_LLM_MODEL ?? "gpt-5-mini",
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: `Hugmynd notanda:\n${prompt}` },
@@ -195,8 +202,15 @@ export async function generateBuildSuggestion(prompt: string, ownerOpenId: strin
       signal: controller.signal,
     });
 
-    const body = await response.json().catch(() => ({}));
+    const rawBody = await response.text();
+    let body: unknown = {};
+    try {
+      body = JSON.parse(rawBody);
+    } catch {
+      console.warn("[AI] Provider returned invalid JSON", response.status);
+    }
     if (!response.ok) {
+      console.warn("[AI] Provider request failed", response.status);
       throw new TRPCError({
         code: response.status === 429 ? "TOO_MANY_REQUESTS" : "INTERNAL_SERVER_ERROR",
         message: response.status === 429
@@ -205,7 +219,7 @@ export async function generateBuildSuggestion(prompt: string, ownerOpenId: strin
       });
     }
 
-    const content = body?.choices?.[0]?.message?.content;
+    const content = (body as { choices?: Array<{ message?: { content?: unknown } }> })?.choices?.[0]?.message?.content;
     if (typeof content !== "string" || !content.trim()) {
       throw new TRPCError({
         code: "INTERNAL_SERVER_ERROR",
@@ -223,9 +237,10 @@ export async function generateBuildSuggestion(prompt: string, ownerOpenId: strin
     };
   } catch (error) {
     if (error instanceof TRPCError) throw error;
-    if (error instanceof DOMException && error.name === "AbortError") {
+    if (error instanceof DOMException && error.name === "AbortError" || error instanceof Error && error.name === "AbortError") {
       throw new TRPCError({ code: "TIMEOUT", message: "Smiðsgreind tók of langan tíma. Prófaðu aftur." });
     }
+    console.error("[AI] Build suggestion failed", error instanceof Error ? error.name : "unknown");
     throw new TRPCError({
       code: "INTERNAL_SERVER_ERROR",
       message: "Ekki tókst að ná sambandi við Smiðsgreind. Prófaðu aftur.",

@@ -48,3 +48,15 @@
 - [x] Global tRPC auth redirect styður bæði `UNAUTHORIZED` error code og eldri exact message.
 - [x] Home sýnir skýrt íslenskt skilaboð um að innskráning sé nauðsynleg þegar Build er ræst án session.
 - [x] `pnpm check`, `pnpm build` og `git diff --check` staðfest.
+
+## Phase 17 — Kóðayfirferð: security, production og viðhald
+
+- [x] AI/provider-köll nota safe JSON parsing, model binding, timeout handling og server-side logs án provider error leakage.
+- [x] Credit ledger notar gagnagrunns-idempotency, non-zero CHECK constraint og owner-scoped PostgreSQL advisory lock í build/version transaction.
+- [x] `DATABASE_URL` er staðfest við startup; `db:generate` og `db:migrate` eru aðskilin og ledger migration er varðveitt sem `0009`.
+- [x] Express felur `x-powered-by`, takmarkar JSON body við 100 KB, setur MIME/referrer headers og hafnar óleyfilegum browser origins á state-changing tRPC requests án þess að brjóta Cloud Preview iframe.
+- [x] Production Docker image er multi-stage, non-root, production-only dependencies og healthcheck; Vite source-location plugin er serve-only.
+- [x] ErrorBoundary sýnir íslenskt notendaskilaboð og stack aðeins í development; Google Fonts voru fjarlægð fyrir self-hosted Fraunces/Manrope.
+- [x] Ónotaðar AWS/mysql2/template dependencies voru fjarlægðar, runtime dependencies uppfærðar og Node engine skilgreint.
+- [x] Home copy er íslenskari, málfræðivilla leiðrétt og gervi-forskoðun óvirk þar til raunveruleg preview-aðgerð er tilbúin.
+- [ ] Eftir er að klára fulla dependency-audit remediation fyrir transitive Better Auth/Recharts advisory warnings og endurskoða stórar JSX-skrár í séráfanga.

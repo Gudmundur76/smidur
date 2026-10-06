@@ -201,7 +201,7 @@ class SDKServer {
     cookieValue: string | undefined | null
   ): Promise<{ openId: string; appId: string; name: string } | null> {
     if (!cookieValue) {
-      console.warn("[Auth] Missing session cookie");
+      console.debug("[Auth] Missing session cookie");
       return null;
     }
 
@@ -317,10 +317,10 @@ class SDKServer {
       throw ForbiddenError("User not found");
     }
 
-    await db.upsertUser({
-      openId: user.openId,
-      lastSignedIn: signedInAt,
-    });
+    const lastSignedIn = user.lastSignedIn?.getTime() ?? 0;
+    if (signedInAt.getTime() - lastSignedIn >= 15 * 60 * 1000) {
+      await db.upsertUser({ openId: user.openId, lastSignedIn: signedInAt });
+    }
 
     return user;
   }

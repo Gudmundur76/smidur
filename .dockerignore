@@ -5,3 +5,8 @@ dist
 .env.*
 .manus-logs
 *.manus-starter-*
+.pnpm-store
+.agents
+skills-lock.json
+client/public/__manus__/debug-collector.js
+coverage

@@ -43,3 +43,14 @@ Visual Kit generation keyrir aðeins í protected tRPC mutation. Serverinn les c
 ## Phase 15.2 — Visual Asset Gallery
 
 Workspace sýnir virk generated assets í gallery með allowlisted role label, selected-asset detail og tveimur crop panels fyrir desktop/mobile. Archive er protected tRPC mutation sem setur `archived: true` í persisted appSpec; storage object er ekki eytt og credits eru ekki endurgreidd. Gallery síar archived assets, en `visualKitSchema` les eldri specs backward-compatibly með `archived: false` default.
+
+
+## Phase 17 — Kóðayfirferð og production hardening
+
+**Design movement:** Nordic editorial product UI heldur áfram, en production layer verður ósýnileg öryggisstoð: skýr íslensk copy, róleg error recovery og engin debug-leki.
+
+**Core principles:** kostnaður er atómískur og endurtekningaröruggur; serverinn treystir aldrei browser-sendi credit/spec gögnum; production bundle inniheldur ekki source-location/debug upplýsingar; notandi fær næga skýringu til að halda áfram án hrára stack traces.
+
+**Project structure:** `drizzle/` geymir additive schema migrations; `server/db.ts` á credit- og persistence invariants; `server/_core/index.ts` á request limits/security middleware; `server/_core/static.ts` á production serving án Vite; `server/ai.ts` á safe provider parsing; `client/src/components/ErrorBoundary.tsx` á localized recovery; `client/src/index.css` á self-hosted typography og accessibility tokens.
+
+**Delivery constraints:** migration er non-destructive og þarf að keyra í Neon áður en ný ledger-idempotency er notuð; Cloud Preview má ekki fá `X-Frame-Options` eða restrictive `frame-ancestors`; dependency warnings sem koma úr transitive Neon/Better Auth eru skráðar en ekki leystar með blindri major-upgrade.

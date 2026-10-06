@@ -5,16 +5,22 @@ import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./oauth";
 import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
+import { closeDb } from "../db";
 import { createContext } from "./context";
 import { validateRuntimeEnv } from "./env";
-import { serveStatic, setupVite } from "./vite";
+import { serveStatic } from "./static";
 
 async function startServer() {
   validateRuntimeEnv();
   const app = express();
   const server = createServer(app);
-  app.use(express.json({ limit: "1mb" }));
-  app.use(express.urlencoded({ limit: "1mb", extended: true }));
+  app.disable("x-powered-by");
+  app.use(express.json({ limit: "100kb" }));
+  app.use((req, res, next) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    next();
+  });
   app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
   app.get("/api/platform/config.js", (_req, res) => {
     res.set("Cache-Control", "no-store").type("application/javascript").send(publicPlatformScript());
@@ -23,13 +29,29 @@ async function startServer() {
   // tRPC API
   app.use(
     "/api/trpc",
+    (req, res, next) => {
+      if (req.method === "GET" || req.method === "HEAD") return next();
+      const origin = req.get("origin");
+      if (!origin) return next();
+      try {
+        const parsed = new URL(origin);
+        const host = req.get("host") ?? "";
+        const allowed = parsed.host === host || parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1" || parsed.hostname.endsWith(".manus.computer") || parsed.hostname.endsWith(".manus.space");
+        if (allowed) return next();
+      } catch { /* reject below */ }
+      return res.status(403).json({ error: "Ógildur uppruni beiðni." });
+    },
     createExpressMiddleware({
       router: appRouter,
       createContext,
+      onError: ({ path, error }) => {
+        console.error("[tRPC] Request failed", { path, code: error.code, message: error.message });
+      },
     })
   );
   // development mode uses Vite, production mode uses static files
   if (process.env.NODE_ENV === "development") {
+    const { setupVite } = await import("./vite");
     await setupVite(app, server);
   } else {
     serveStatic(app);
@@ -38,6 +60,15 @@ async function startServer() {
   const port = Number(process.env.PORT || "3000");
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid PORT");
   server.on("error", error => { console.error("Server failed:", error.message); process.exit(1); });
+  const shutdown = async (signal: string) => {
+    console.log(`[Server] ${signal} received; shutting down gracefully.`);
+    server.close(async () => {
+      await closeDb();
+      process.exit(0);
+    });
+  };
+  process.once("SIGTERM", () => void shutdown("SIGTERM"));
+  process.once("SIGINT", () => void shutdown("SIGINT"));
   server.listen(port, "0.0.0.0", () => console.log(`Server listening on port ${port}`));
 }
 
