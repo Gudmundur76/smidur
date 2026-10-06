@@ -103,7 +103,7 @@ export default function ProjectPreview() {
     if (!editPrompt.trim() || aiSuggestion.isPending || createVersion.isPending) return;
     try {
       const result = await aiSuggestion.mutateAsync({ prompt: editPrompt.trim() });
-      createVersion.mutate({ projectId: project.id, prompt: editPrompt.trim(), suggestion: result.suggestion, suggestionToken: result.suggestionToken });
+      createVersion.mutate({ projectId: project.id, prompt: editPrompt.trim(), suggestion: result.suggestion, suggestionToken: result.suggestionToken, designPlan: result.designPlan });
     } catch {
       // The mutation error is rendered in the editor below.
     }

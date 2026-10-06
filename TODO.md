@@ -9,3 +9,11 @@
 - [x] Component registry sýnir hvaða byggingareiningar generated app má nota.
 - [x] UX Planner og Injector nota prompt-aware theme/component val við draft og version persistence.
 - [x] Typecheck, 21 tests, build, health/routes og browser preview staðfest eftir implementation; Warm Ember var valið í authenticated preview.
+
+## Phase 14 — LLM-powered UX Planner og Design System Injector
+
+- [x] `ai.suggest` skilar deterministic plan strax og reynir síðan structured Manus LLM refinement með Zod validation, `gpt-5-mini` sjálfgefnu modeli og deterministic fallback ef planner svarar ekki.
+- [x] `designPlan` er bundið við signed suggestion token með prompt-, suggestion- og owner-hash; `createDraft` og `createVersion` hafna breyttu eða ósamræmdu planner payload.
+- [x] Home og ProjectPreview senda `designPlan` áfram í draft/version persistence.
+- [x] Server-side persistence notar sannreynt LLM plan þegar það er til og legacy flows nota áfram deterministic fallback.
+- [x] Full validation staðfest: `pnpm check`, 22 tests og `pnpm build`.

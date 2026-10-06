@@ -1,7 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { ENV } from "./_core/env";
-import { planDesign } from "./design";
+import { designPlanSchema, planDesign } from "./design";
 
 const REQUEST_TIMEOUT_MS = 45_000;
 const SUGGESTION_TOKEN_TTL_MS = 10 * 60 * 1000;
@@ -29,6 +29,19 @@ NÆSTA SKREF
 Ein skýr spurning eða ákvörðun sem þarf að taka áður en bygging hefst.
 
 Ekki skrifa kóða. Ekki lofa tengingum sem notandinn bað ekki um. Vertu skýr, hvetjandi og forðastu tæknilegt orðagjálfur.
+`;
+
+const designPlannerPrompt = `
+Þú ert UX Planner innan íslenska app-byggjarans Amplify.
+Greindu notendaprompt og textatillögu og skilaðu eingöngu JSON objecti með þessum lyklum:
+{
+  "appType": "booking" eða "generic",
+  "themeId": "amplify-nordic", "amplify-ember" eða "amplify-editorial",
+  "locale": "is-IS",
+  "components": array með 3–12 gildum úr: navbar, hero, card, button, form, table, detail, tabs, modal, alert, empty-state, footer,
+  "rationale": stutt skýring á íslensku, mest 400 stafir
+}
+Veldu aðeins gildi úr listunum. Ekki bæta við öðrum lyklum. Hafðu íslenskt locale alltaf.
 `;
 
 type RateLimitEntry = { windowStart: number; count: number };
@@ -70,19 +83,59 @@ function getSigningSecret() {
   return ENV.cookieSecret;
 }
 
-export function createSuggestionToken(ownerOpenId: string, prompt: string, suggestion: string, now = Date.now()) {
+function parseJsonObject(value: string) {
+  const unfenced = value.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+  const firstBrace = unfenced.indexOf("{");
+  const lastBrace = unfenced.lastIndexOf("}");
+  if (firstBrace < 0 || lastBrace <= firstBrace) throw new Error("Planner skilaði ekki JSON objecti.");
+  return JSON.parse(unfenced.slice(firstBrace, lastBrace + 1));
+}
+
+async function refineDesignPlan(prompt: string, suggestion: string, fallback: ReturnType<typeof planDesign>, signal: AbortSignal) {
+  const apiUrl = process.env.MANUS_API_URL;
+  const apiKey = process.env.MANUS_API_KEY;
+  if (!apiUrl || !apiKey) return fallback;
+
+  try {
+    const response = await fetch(`${apiUrl.replace(/\/$/, "")}/v1/chat/completions`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: process.env.MANUS_LLM_MODEL ?? "gpt-5-mini",
+        messages: [
+          { role: "system", content: designPlannerPrompt },
+          { role: "user", content: `PROMPT:\n${prompt}\n\nTILLAGA:\n${suggestion}` },
+        ],
+        temperature: 0.2,
+        max_tokens: 500,
+        response_format: { type: "json_object" },
+      }),
+      signal,
+    });
+    if (!response.ok) return fallback;
+    const body = await response.json().catch(() => ({}));
+    const content = body?.choices?.[0]?.message?.content;
+    if (typeof content !== "string" || !content.trim()) return fallback;
+    return designPlanSchema.parse(parseJsonObject(content));
+  } catch {
+    return fallback;
+  }
+}
+
+export function createSuggestionToken(ownerOpenId: string, prompt: string, suggestion: string, now = Date.now(), designPlanPayload = "") {
   const payload = {
     exp: now + SUGGESTION_TOKEN_TTL_MS,
     ownerHash: hashValue(ownerOpenId),
     promptHash: hashValue(prompt),
     suggestionHash: hashValue(suggestion),
+    designPlanHash: hashValue(designPlanPayload),
   };
   const encodedPayload = Buffer.from(JSON.stringify(payload)).toString("base64url");
   const signature = createHmac("sha256", getSigningSecret()).update(encodedPayload).digest("base64url");
   return `${encodedPayload}.${signature}`;
 }
 
-export function verifySuggestionToken(token: string, ownerOpenId: string, prompt: string, suggestion: string, now = Date.now()) {
+export function verifySuggestionToken(token: string, ownerOpenId: string, prompt: string, suggestion: string, now = Date.now(), designPlanPayload?: string) {
   try {
     const [encodedPayload, encodedSignature] = token.split(".");
     if (!encodedPayload || !encodedSignature) return false;
@@ -96,12 +149,14 @@ export function verifySuggestionToken(token: string, ownerOpenId: string, prompt
       ownerHash?: string;
       promptHash?: string;
       suggestionHash?: string;
+      designPlanHash?: string;
     };
     return Boolean(
       payload.exp && payload.exp > now &&
       payload.ownerHash === hashValue(ownerOpenId) &&
       payload.promptHash === hashValue(prompt) &&
-      payload.suggestionHash === hashValue(suggestion),
+      payload.suggestionHash === hashValue(suggestion) &&
+      (designPlanPayload === undefined || payload.designPlanHash === hashValue(designPlanPayload ?? "")),
     );
   } catch {
     return false;
@@ -159,10 +214,12 @@ export async function generateBuildSuggestion(prompt: string, ownerOpenId: strin
     }
 
     const suggestion = content.trim();
+    const deterministicPlan = planDesign(prompt, suggestion);
+    const designPlan = await refineDesignPlan(prompt, suggestion, deterministicPlan, controller.signal);
     return {
       suggestion,
-      suggestionToken: createSuggestionToken(ownerOpenId, prompt, suggestion),
-      designPlan: planDesign(prompt, suggestion),
+      suggestionToken: createSuggestionToken(ownerOpenId, prompt, suggestion, Date.now(), JSON.stringify(designPlan)),
+      designPlan,
     };
   } catch (error) {
     if (error instanceof TRPCError) throw error;

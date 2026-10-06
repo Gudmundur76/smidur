@@ -107,7 +107,7 @@ export default function Home() {
     const suggestion = aiSuggestion.data?.suggestion;
     const suggestionToken = aiSuggestion.data?.suggestionToken;
     if (!suggestion || !suggestionToken || createDraft.isPending || createDraft.isSuccess) return;
-    createDraft.mutate({ prompt: prompt.trim(), suggestion, suggestionToken, idempotencyKey: requestId });
+    createDraft.mutate({ prompt: prompt.trim(), suggestion, suggestionToken, idempotencyKey: requestId, designPlan: aiSuggestion.data?.designPlan });
   };
 
   return (

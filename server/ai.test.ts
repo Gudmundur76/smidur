@@ -45,6 +45,26 @@ describe("Smiðsgreind client", () => {
     );
   });
 
+  it("notar gilt structured planner svar þegar það fæst", async () => {
+    process.env.MANUS_API_URL = "https://manus.example";
+    process.env.MANUS_API_KEY = "server-only-key";
+    process.env.MANUS_JWT_SECRET = "test-secret";
+    let calls = 0;
+    globalThis.fetch = vi.fn(async () => {
+      calls += 1;
+      const payload = calls === 1
+        ? { choices: [{ message: { content: "HUGMYND\nEditorial app." } }] }
+        : { choices: [{ message: { content: JSON.stringify({ appType: "generic", themeId: "amplify-editorial", locale: "is-IS", components: ["navbar", "hero", "card", "button"], rationale: "Dökkt skapandi theme." }) } }] };
+      return new Response(JSON.stringify(payload), { status: 200, headers: { "Content-Type": "application/json" } });
+    });
+
+    const result = await generateBuildSuggestion("Dökkt editorial portfolio fyrir arkitekt", "user-structured");
+
+    expect(calls).toBe(2);
+    expect(result.designPlan.themeId).toBe("amplify-editorial");
+    expect(result.designPlan.components).toContain("hero");
+  });
+
   it("hafnar breyttri tillögu þó hún komi með gilt token fyrir annað svar", () => {
     process.env.MANUS_JWT_SECRET = "test-secret";
     const prompt = "Bókunarkerfi fyrir litla snyrtistofu";

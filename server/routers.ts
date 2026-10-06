@@ -6,6 +6,7 @@ import { systemRouter } from "./_core/systemRouter";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { enforceAiRateLimit, generateBuildSuggestion, verifySuggestionToken } from "./ai";
 import { BUILD_COST, InsufficientCreditsError, acceptProjectInvite, bulkDeleteEntityRecords, createEntityRecord, createProjectDraft, createProjectInvite, createProjectVersion, deleteEntityRecord, ensureProjectVersion, getAuthIdentityForUser, getCreditBalance, getProjectById, getPublishedProjectBySlug, linkNeonIdentity, listAuditEvents, listEntityRecords, listProjectInvites, listProjectMembers, listProjectVersions, listProjects, listUsers, publishProject, removeProjectMember, resendProjectInvite, revokeProjectInvite, rollbackProjectVersion, setUserRole, unlinkNeonIdentity, unpublishProject, updateEntityRecord, updateProjectMemberRole } from "./db";
+import { designPlanSchema } from "./design";
 import { z } from "zod";
 
 const promptInput = z.string().trim().min(10, "Lýstu hugmyndinni aðeins nánar.").max(2000, "Lýsingin má vera að hámarki 2.000 stafir.");
@@ -153,13 +154,14 @@ export const appRouter = router({
         prompt: promptInput,
         suggestion: z.string().trim().min(1, "Tillagan vantar.").max(12000),
         suggestionToken: z.string().min(32).max(4096),
+        designPlan: designPlanSchema.optional(),
       }))
       .mutation(async ({ ctx, input }) => {
-        if (!verifySuggestionToken(input.suggestionToken, ctx.user.openId, input.prompt, input.suggestion)) {
+        if (!verifySuggestionToken(input.suggestionToken, ctx.user.openId, input.prompt, input.suggestion, Date.now(), JSON.stringify(input.designPlan ?? ""))) {
           throw new TRPCError({ code: "BAD_REQUEST", message: "Tillagan er útrunnin eða ekki gild. Keyrðu breytinguna aftur." });
         }
         try {
-          return await createProjectVersion({ ownerOpenId: ctx.user.openId, projectId: input.projectId, prompt: input.prompt, suggestion: input.suggestion });
+          return await createProjectVersion({ ownerOpenId: ctx.user.openId, projectId: input.projectId, prompt: input.prompt, suggestion: input.suggestion, designPlan: input.designPlan });
         } catch (error) {
           if (error instanceof InsufficientCreditsError) throw new TRPCError({ code: "PRECONDITION_FAILED", message: error.message });
           console.error("[Projects] Failed to create version:", error);
@@ -191,9 +193,10 @@ export const appRouter = router({
         suggestionToken: z.string().min(32).max(4096),
         idempotencyKey: z.string().uuid(),
         name: z.string().trim().min(1).max(160).default("Nýtt verkefni"),
+        designPlan: designPlanSchema.optional(),
       }))
       .mutation(async ({ ctx, input }) => {
-        if (!verifySuggestionToken(input.suggestionToken, ctx.user.openId, input.prompt, input.suggestion)) {
+        if (!verifySuggestionToken(input.suggestionToken, ctx.user.openId, input.prompt, input.suggestion, Date.now(), JSON.stringify(input.designPlan ?? ""))) {
           throw new TRPCError({
             code: "BAD_REQUEST",
             message: "Tillagan er útrunnin eða ekki gild. Keyrðu bygginguna aftur.",
@@ -207,6 +210,7 @@ export const appRouter = router({
             name: input.name,
             prompt: input.prompt,
             suggestion: input.suggestion,
+            designPlan: input.designPlan,
           });
         } catch (error) {
           if (error instanceof InsufficientCreditsError) {
