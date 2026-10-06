@@ -82,4 +82,7 @@
 - [x] Credit-kostnaður kemur úr `shared/const` (`BUILD_COST_CREDITS`, `VISUAL_ASSET_COST_CREDITS`) í server, Home, Workspace og ProjectPreview.
 - [x] Vistun tillögu notar promptið sem tillagan var undirrituð með (ekki breyttan texta í reitnum), svo token-staðfesting bregst ekki eftir breytingu.
 - [x] Feedback regression-próf (validation, protocol-relative pagePath hafnað, rate limit, tilkynning, UNAUTHORIZED/FORBIDDEN mörk); `pnpm check`, 32/32 próf og `pnpm build` standast.
-- [ ] Production smoke test á login → Byggja → vista → Workspace → preview → ábending eftir birtingu.
+- [x] Production smoke test (innskráður eigandi á `smidur-ontgpr4b.manus.space`): Byggja → Smiðsgreind tillaga með UX skipuleggjara „Amplify Norðurljós“ → „Nota þessa tillögu“ → verkefni `/projects/5` vistað í Neon („Staðfest af þjóni“), inneignir 40 → 34 (6 dregnar einu sinni).
+- [x] Óháð lesyfirferð: innskráning úr FeedbackDialog varðveitir nú prompt (sama `login` og Home); `notifyOwner` fær 5 sek `AbortSignal.timeout` svo hangandi tilkynning stöðvar ekki feedback-svar (regression-próf `server/notification.test.ts`); síðasti harðkóðaði `{6}` í Workspace notar `BUILD_COST_CREDITS`.
+- [x] Workspace íslenskað (Vinnusvæði, Sniðmát, Uppkast, Atvikaskrá/Virkni, Teymi/Samstarfsfólk, hlutverk Eigandi/Ritstjóri/Lesandi, boðskóði, Auðkenni, Neon-aðgangur); `pnpm check`, 34/34 próf og `pnpm build` standast.
+- [ ] Sérsniðið lén `amplify.is` (krefst DNS-færslna hjá lénaskráningaraðila notanda).

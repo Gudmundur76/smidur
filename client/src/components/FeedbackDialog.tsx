@@ -21,9 +21,10 @@ type FeedbackDialogProps = {
   onOpenChange: (open: boolean) => void;
   isAuthenticated: boolean;
   projectId?: number;
+  onLogin?: () => void;
 };
 
-export function FeedbackDialog({ open, onOpenChange, isAuthenticated, projectId }: FeedbackDialogProps) {
+export function FeedbackDialog({ open, onOpenChange, isAuthenticated, projectId, onLogin }: FeedbackDialogProps) {
   const [category, setCategory] = useState<FeedbackCategory>("idea");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -71,7 +72,7 @@ export function FeedbackDialog({ open, onOpenChange, isAuthenticated, projectId 
         {!isAuthenticated ? (
           <div className="feedback-login">
             <p>Skráðu þig inn svo við getum svarað þér og tengt ábendinguna réttu verkefni.</p>
-            <button type="button" className="build-btn" onClick={() => startLogin()}>Skrá inn</button>
+            <button type="button" className="build-btn" onClick={() => (onLogin ? onLogin() : startLogin())}>Skrá inn</button>
           </div>
         ) : submit.isSuccess ? (
           <div className="feedback-success" role="status" aria-live="polite">

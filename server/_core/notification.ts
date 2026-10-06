@@ -8,6 +8,7 @@ export type NotificationPayload = {
 
 const TITLE_MAX_LENGTH = 1200;
 const CONTENT_MAX_LENGTH = 20000;
+const NOTIFICATION_TIMEOUT_MS = 5000;
 
 const trimValue = (value: string): string => value.trim();
 const isNonEmptyString = (value: unknown): value is string =>
@@ -64,7 +65,8 @@ const validatePayload = (input: NotificationPayload): NotificationPayload => {
  * bubble up as TRPC errors so callers can fix the payload.
  */
 export async function notifyOwner(
-  payload: NotificationPayload
+  payload: NotificationPayload,
+  options: { timeoutMs?: number } = {}
 ): Promise<boolean> {
   const { title, content } = validatePayload(payload);
 
@@ -83,6 +85,7 @@ export async function notifyOwner(
   }
 
   const endpoint = buildEndpointUrl(ENV.forgeApiUrl);
+  const timeoutMs = options.timeoutMs ?? NOTIFICATION_TIMEOUT_MS;
 
   try {
     const response = await fetch(endpoint, {
@@ -94,6 +97,7 @@ export async function notifyOwner(
         "connect-protocol-version": "1",
       },
       body: JSON.stringify({ title, content }),
+      signal: AbortSignal.timeout(timeoutMs),
     });
 
     if (!response.ok) {

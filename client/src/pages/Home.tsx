@@ -226,7 +226,7 @@ export default function Home() {
         </footer>
       </main>
 
-      <FeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} isAuthenticated={isAuthenticated} />
+      <FeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} isAuthenticated={isAuthenticated} onLogin={login} />
     </div>
   );
 }
