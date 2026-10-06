@@ -61,3 +61,11 @@
 - [x] Home copy er íslenskari, málfræðivilla leiðrétt og gervi-forskoðun óvirk þar til raunveruleg preview-aðgerð er tilbúin.
 - [x] Home notar raunverulegan dag, auth-notanda og credit query, prompt hámark, `aria-live`, `aria-busy`, `aria-pressed`, Escape fyrir mobile drawer og test-skrár eru nú með í TypeScript check.
 - [ ] Eftir er að klára fulla dependency-audit remediation fyrir transitive Better Auth/Recharts advisory warnings og endurskipuleggja Home í smærri component-skrár; það er skráð sem næsti viðhaldsáfangi vegna þess að það breytir ekki öryggiscontractinu.
+
+## Phase 18 — Production deployment recovery
+
+- [x] Production bundle var skoðað eftir container error og `@builder.io/vite-plugin-jsx-loc` fannst í dist vegna static-analyzable dev-only Vite import.
+- [x] Dev-only Vite import er nú variable dynamic import; production `dist/index.js` inniheldur hvorki plugin package né jsx-loc.
+- [x] Ónotaður JSX source-location pakki og direct `pnpm` dev dependency voru fjarlægð; Drizzle ORM uppfært í 0.45.3.
+- [x] `proxy-addr` critical advisory er pinned í 2.0.8 í `pnpm-workspace.yaml` án Express major upgrade.
+- [ ] Production `DATABASE_URL` þarf að vera samþykkt í secure secret-korti áður en serverinn getur ræst í deployment.
