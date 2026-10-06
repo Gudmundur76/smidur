@@ -59,4 +59,5 @@
 - [x] ErrorBoundary sýnir íslenskt notendaskilaboð og stack aðeins í development; Google Fonts voru fjarlægð fyrir self-hosted Fraunces/Manrope.
 - [x] Ónotaðar AWS/mysql2/template dependencies voru fjarlægðar, runtime dependencies uppfærðar og Node engine skilgreint.
 - [x] Home copy er íslenskari, málfræðivilla leiðrétt og gervi-forskoðun óvirk þar til raunveruleg preview-aðgerð er tilbúin.
-- [ ] Eftir er að klára fulla dependency-audit remediation fyrir transitive Better Auth/Recharts advisory warnings og endurskoða stórar JSX-skrár í séráfanga.
+- [x] Home notar raunverulegan dag, auth-notanda og credit query, prompt hámark, `aria-live`, `aria-busy`, `aria-pressed`, Escape fyrir mobile drawer og test-skrár eru nú með í TypeScript check.
+- [ ] Eftir er að klára fulla dependency-audit remediation fyrir transitive Better Auth/Recharts advisory warnings og endurskipuleggja Home í smærri component-skrár; það er skráð sem næsti viðhaldsáfangi vegna þess að það breytir ekki öryggiscontractinu.
