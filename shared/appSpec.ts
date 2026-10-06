@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { defaultDesignSystem, designSystemSchema, designThemeIdSchema } from "./designEngine";
 
 const identifier = z.string().regex(/^[a-z][a-z0-9-]{1,48}$/, "ID má aðeins innihalda lowercase stafi, tölur og bandstrik.");
 
@@ -45,6 +46,7 @@ export const appPermissionsSchema = z.object({
 });
 
 export const appThemeSchema = z.object({
+  themeId: designThemeIdSchema.default("amplify-nordic"),
   accent: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   surface: z.enum(["light", "dark"]),
   radius: z.enum(["sharp", "soft", "round"]),
@@ -60,6 +62,7 @@ export const appSpecSchema = z.object({
   actions: z.array(appActionSchema).max(50),
   permissions: appPermissionsSchema,
   theme: appThemeSchema,
+  designSystem: designSystemSchema.default(defaultDesignSystem),
 }).superRefine((spec, ctx) => {
   const pageIds = new Set(spec.pages.map(page => page.id));
   const entityIds = new Set(spec.entities.map(entity => entity.id));
@@ -121,7 +124,8 @@ export function createGeneratedAppSpec(appType: AppSpec["appType"], name: string
       ],
       actions: [{ id: "create-booking", label: "Nýr tími", kind: "create", entityId: "booking" }, { id: "book", label: "Bóka", kind: "custom", entityId: "booking" }],
       permissions: { public: false, roles: ["owner", "member"] },
-      theme: { accent: "#9fbe5c", surface: "light", radius: "soft" },
+      theme: { themeId: "amplify-nordic", accent: "#9fbe5c", surface: "light", radius: "soft" },
+      designSystem: defaultDesignSystem,
     };
   }
   return {
@@ -133,6 +137,7 @@ export function createGeneratedAppSpec(appType: AppSpec["appType"], name: string
     entities: [],
     actions: [{ id: "view-suggestion", label: "Skoða tillögu", kind: "custom", pageId: "overview" }],
     permissions: { public: false, roles: ["owner"] },
-    theme: { accent: "#9fbe5c", surface: "light", radius: "soft" },
+    theme: { themeId: "amplify-nordic", accent: "#9fbe5c", surface: "light", radius: "soft" },
+    designSystem: defaultDesignSystem,
   };
 }

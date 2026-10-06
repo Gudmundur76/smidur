@@ -7,6 +7,17 @@ describe("generated app-spec contract", () => {
     expect(appSpecSchema.safeParse(spec).success).toBe(true);
     expect(spec.pages).toHaveLength(3);
     expect(spec.entities.map(entity => entity.id)).toContain("booking");
+    expect(spec.theme.themeId).toBe("amplify-nordic");
+    expect(spec.designSystem.locale).toBe("is-IS");
+    expect(spec.designSystem.components).toContain("table");
+  });
+
+  it("backfills design engine defaults for legacy specs", () => {
+    const spec = createGeneratedAppSpec("generic", "Nýtt verkefni");
+    const legacy = { ...spec, theme: { accent: "#9fbe5c", surface: "light", radius: "soft" }, designSystem: undefined };
+    const parsed = appSpecSchema.parse(legacy);
+    expect(parsed.theme.themeId).toBe("amplify-nordic");
+    expect(parsed.designSystem.components).toContain("button");
   });
 
   it("rejects navigation and page references to unknown IDs", () => {

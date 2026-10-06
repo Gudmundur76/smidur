@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { ArrowRight, CalendarDays, Check, CircleHelp, ChevronLeft, ChevronRight, LayoutDashboard, Pencil, Plus, Search, Sparkles, Trash2, Users, X } from "lucide-react";
 import type { AppEntity, AppField, AppPage, AppSpec } from "@shared/appSpec";
+import { DESIGN_THEMES, componentLabel, getDesignTheme, themeCssVars, type DesignThemeId } from "@shared/designEngine";
 import { trpc } from "@/lib/trpc";
 
 type Props = { spec: AppSpec; projectId: number; projectName: string; activePageId?: string; onPageChange: (pageId: string) => void; readOnly?: boolean };
@@ -11,10 +12,13 @@ const PAGE_SIZE = 10;
 const iconFor = (icon: string) => icon.includes("calendar") ? <CalendarDays size={15} /> : icon.includes("users") ? <Users size={15} /> : icon.includes("help") ? <CircleHelp size={15} /> : <LayoutDashboard size={15} />;
 
 export default function GeneratedAppRenderer({ spec, projectId, projectName, activePageId, onPageChange, readOnly = false }: Props) {
+  const [themeId, setThemeId] = useState<DesignThemeId>(spec.theme.themeId);
+  const theme = getDesignTheme(themeId);
   const pageId = activePageId && spec.pages.some(page => page.id === activePageId) ? activePageId : spec.pages[0].id;
   const page = spec.pages.find(item => item.id === pageId) ?? spec.pages[0];
-  return <div className={readOnly ? "dynamic-generated-app public-generated-app" : "dynamic-generated-app"}>
-    <div className="dynamic-app-heading"><div><span className="generated-eyebrow">{projectName}</span><h1>{page.title}</h1><p>Byggt úr app-spec með {spec.entities.length} {spec.entities.length === 1 ? "entity" : "entities"}.</p></div><button className="generated-primary"><Plus size={15} /> {spec.actions.find(action => action.kind === "create")?.label ?? "Ný aðgerð"}</button></div>
+  return <div className={readOnly ? "dynamic-generated-app public-generated-app" : "dynamic-generated-app"} data-theme={theme.id} style={themeCssVars(theme) as CSSProperties}>
+    <div className="dynamic-app-heading"><div><span className="generated-eyebrow">{projectName}</span><h1>{page.title}</h1><p>Byggt úr app-spec með {spec.entities.length} {spec.entities.length === 1 ? "entity" : "entities"}.</p></div><div className="design-engine-toolbar"><label><span>Design Engine</span><select value={themeId} onChange={event => setThemeId(event.target.value as DesignThemeId)} aria-label="Velja hönnunarþema">{Object.values(DESIGN_THEMES).map(option => <option key={option.id} value={option.id}>{option.label}</option>)}</select></label><button className="generated-primary"><Plus size={15} /> {spec.actions.find(action => action.kind === "create")?.label ?? "Ný aðgerð"}</button></div></div>
+    <div className="design-engine-meta"><span>{theme.description}</span><span>Íhlutir: {spec.designSystem.components.slice(0, 4).map(componentLabel).join(" · ")}{spec.designSystem.components.length > 4 ? " · …" : ""}</span></div>
     <div className="dynamic-app-layout">
       <aside className="dynamic-app-nav"><span className="dynamic-app-nav-label">Navigation</span>{spec.navigation.map(item => <button key={item.pageId} className={item.pageId === page.id ? "dynamic-app-nav-item active" : "dynamic-app-nav-item"} onClick={() => onPageChange(item.pageId)}>{iconFor(item.icon)} {item.label}</button>)}</aside>
       <section className="dynamic-app-content"><DynamicPage page={page} spec={spec} projectId={projectId} readOnly={readOnly} /></section>
