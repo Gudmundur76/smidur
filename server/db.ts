@@ -2,14 +2,16 @@ import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { createHash, randomBytes } from "node:crypto";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { auditEvents, authIdentities, creditsLedger, InsertUser, projectEntityRecords, projectInvites, projectMemberships, projectVersions, projects, users } from "../drizzle/schema";
+import { auditEvents, authIdentities, betaFeedback, creditsLedger, InsertUser, projectEntityRecords, projectInvites, projectMemberships, projectVersions, projects, users } from "../drizzle/schema";
 import { appSpecSchema, validateEntityRecord } from "../shared/appSpec";
 import { visualAssetSchema, type VisualAsset } from "../shared/visualKit";
 import { buildInjectedDesignSpec, injectDesignPlan, type DesignPlan } from "./design";
+import type { FeedbackCategory } from "./feedback";
 import { ENV } from "./_core/env";
+import { BUILD_COST_CREDITS, VISUAL_ASSET_COST_CREDITS } from "../shared/const";
 
-export const BUILD_COST = 6;
-export const VISUAL_ASSET_COST = 8;
+export const BUILD_COST = BUILD_COST_CREDITS;
+export const VISUAL_ASSET_COST = VISUAL_ASSET_COST_CREDITS;
 export const STARTING_CREDITS = 72;
 export type GeneratedAppType = "booking" | "generic";
 export type AuditEventType = "project.created" | "project.version_created" | "project.rollback" | "project.published" | "project.unpublished" | "project.invite_created" | "project.invite_accepted" | "project.invite_revoked" | "project.invite_resent" | "project.member_role_changed" | "project.member_removed" | "entity.created" | "entity.updated" | "entity.deleted" | "entity.bulk_deleted" | "user.role_changed" | "user.identity_linked" | "user.identity_unlinked";
@@ -52,6 +54,51 @@ export async function closeDb() {
   await _client.end({ timeout: 5 });
   _client = null;
   _db = null;
+}
+
+export async function pingDatabase(timeoutMs = 3000) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not configured");
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      db.execute(sql`select 1`),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("Database ping timed out")), timeoutMs); }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+export async function createBetaFeedback(input: { userOpenId: string; category: FeedbackCategory; message: string; pagePath?: string | null; projectId?: number | null }) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  if (input.projectId) await requireProjectAccess(db, input.userOpenId, input.projectId, "viewer");
+  const [row] = await db.insert(betaFeedback).values({
+    userOpenId: input.userOpenId,
+    category: input.category,
+    message: input.message,
+    pagePath: input.pagePath ?? null,
+    projectId: input.projectId ?? null,
+  }).returning({ id: betaFeedback.id, createdAt: betaFeedback.createdAt });
+  if (!row) throw new Error("Feedback could not be stored");
+  return row;
+}
+
+export async function listBetaFeedback(limit = 50) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select({
+    id: betaFeedback.id,
+    category: betaFeedback.category,
+    message: betaFeedback.message,
+    pagePath: betaFeedback.pagePath,
+    projectId: betaFeedback.projectId,
+    status: betaFeedback.status,
+    createdAt: betaFeedback.createdAt,
+    userName: users.name,
+    userEmail: users.email,
+  }).from(betaFeedback).leftJoin(users, eq(users.openId, betaFeedback.userOpenId)).orderBy(desc(betaFeedback.createdAt)).limit(Math.min(Math.max(limit, 1), 100));
 }
 
 type DbWriteSource = Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "insert">;

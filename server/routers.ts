@@ -2,11 +2,13 @@ import { COOKIE_NAME } from "@shared/const";
 import { TRPCError } from "@trpc/server";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { verifyNeonRequest } from "./_core/neonAuth";
+import { notifyOwner } from "./_core/notification";
 import { systemRouter } from "./_core/systemRouter";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { enforceAiRateLimit, generateBuildSuggestion, verifySuggestionToken } from "./ai";
-import { BUILD_COST, InsufficientCreditsError, acceptProjectInvite, archiveVisualAsset, bulkDeleteEntityRecords, createEntityRecord, createProjectDraft, createProjectInvite, createProjectVersion, deleteEntityRecord, ensureProjectVersion, getAuthIdentityForUser, getCreditBalance, getProjectById, getPublishedProjectBySlug, linkNeonIdentity, listAuditEvents, listEntityRecords, listProjectInvites, listProjectMembers, listProjectVersions, listProjects, listUsers, persistVisualAsset, publishProject, refundVisualAssetGeneration, removeProjectMember, resendProjectInvite, reserveVisualAssetGeneration, revokeProjectInvite, rollbackProjectVersion, setUserRole, unlinkNeonIdentity, unpublishProject, updateEntityRecord, updateProjectMemberRole } from "./db";
+import { BUILD_COST, InsufficientCreditsError, acceptProjectInvite, archiveVisualAsset, bulkDeleteEntityRecords, createBetaFeedback, createEntityRecord, createProjectDraft, createProjectInvite, createProjectVersion, deleteEntityRecord, ensureProjectVersion, getAuthIdentityForUser, getCreditBalance, getProjectById, getPublishedProjectBySlug, linkNeonIdentity, listAuditEvents, listBetaFeedback, listEntityRecords, listProjectInvites, listProjectMembers, listProjectVersions, listProjects, listUsers, persistVisualAsset, publishProject, refundVisualAssetGeneration, removeProjectMember, resendProjectInvite, reserveVisualAssetGeneration, revokeProjectInvite, rollbackProjectVersion, setUserRole, unlinkNeonIdentity, unpublishProject, updateEntityRecord, updateProjectMemberRole } from "./db";
 import { designPlanSchema } from "./design";
+import { FeedbackRateLimitError, buildFeedbackNotification, enforceFeedbackRateLimit, feedbackInputSchema } from "./feedback";
 import { visualTemplateIdSchema } from "../shared/visualKit";
 import { enforceVisualAssetRateLimit, generateVisualAsset } from "./visualKit";
 import { z } from "zod";
@@ -53,6 +55,36 @@ export const appRouter = router({
 
   credits: router({
     balance: protectedProcedure.query(({ ctx }) => getCreditBalance(ctx.user.openId)),
+  }),
+
+  feedback: router({
+    submit: protectedProcedure
+      .input(feedbackInputSchema)
+      .mutation(async ({ ctx, input }) => {
+        try {
+          enforceFeedbackRateLimit(ctx.user.openId);
+        } catch (error) {
+          if (error instanceof FeedbackRateLimitError) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: error.message });
+          throw error;
+        }
+        let stored: Awaited<ReturnType<typeof createBetaFeedback>>;
+        try {
+          stored = await createBetaFeedback({ userOpenId: ctx.user.openId, ...input });
+        } catch (error) {
+          if (error instanceof Error && /access denied|not found/i.test(error.message)) {
+            throw new TRPCError({ code: "FORBIDDEN", message: "Þú hefur ekki aðgang að þessu verkefni." });
+          }
+          console.error("[Feedback] Failed to store feedback:", error);
+          throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Ekki tókst að vista ábendinguna. Prófaðu aftur.", cause: error });
+        }
+        let notified = false;
+        try {
+          notified = await notifyOwner(buildFeedbackNotification({ feedbackId: stored.id, ...input, userName: ctx.user.name, userEmail: ctx.user.email }));
+        } catch (error) {
+          console.warn("[Feedback] Owner notification failed:", error instanceof Error ? error.message : error);
+        }
+        return { id: stored.id, notified };
+      }),
   }),
 
   visualAssets: router({
@@ -130,6 +162,9 @@ export const appRouter = router({
 
   admin: router({
     users: adminProcedure.query(() => listUsers()),
+    feedback: adminProcedure
+      .input(z.object({ limit: z.coerce.number().int().min(1).max(100).default(50) }).optional())
+      .query(({ input }) => listBetaFeedback(input?.limit ?? 50)),
     setRole: adminProcedure.input(z.object({ targetOpenId: z.string().min(1).max(64), role: z.enum(["user", "admin"]) })).mutation(async ({ ctx, input }) => {
       try { return await setUserRole({ actorOpenId: ctx.user.openId, ...input }); }
       catch (error) { throw new TRPCError({ code: "BAD_REQUEST", message: error instanceof Error ? error.message : "Ekki tókst að uppfæra hlutverk.", cause: error }); }

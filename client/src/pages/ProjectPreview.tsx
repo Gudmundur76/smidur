@@ -23,6 +23,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import GeneratedAppRenderer from "@/components/GeneratedAppRenderer";
 import { appSpecSchema } from "@shared/appSpec";
+import { BUILD_COST_CREDITS } from "@shared/const";
 
 type PreviewTab = "Yfirlit" | "Tímar" | "Viðskiptavinir";
 
@@ -132,7 +133,7 @@ export default function ProjectPreview() {
           {dynamicSpec ? <GeneratedAppRenderer spec={dynamicSpec} projectId={project.id} projectName={project.name} activePageId={currentPageId} onPageChange={setActivePageId} /> : bookingProject ? <BookingApp tab={tab} booked={booked} onBook={setBooked} projectName={project.name} /> : <GenericApp projectName={project.name} prompt={displayPrompt} />}
         </main>
       </div>
-      {editing && <div className="prompt-editor-scrim"><section className="prompt-editor" role="dialog" aria-modal="true" aria-labelledby="prompt-editor-title"><button className="prompt-editor-close" onClick={() => setEditing(false)} aria-label="Loka editor"><X size={17} /></button><span className="generated-eyebrow">Iterative build</span><h2 id="prompt-editor-title">Hvað á að breytast?</h2><p>Segðu Amplify hvað þú vilt fínstilla. Ný AI-tillaga verður vistuð sem næsta útgáfa.</p><textarea value={editPrompt} onChange={event => setEditPrompt(event.target.value)} rows={5} aria-label="Breyta prompti" placeholder="Til dæmis: Bættu við greiðslu fyrir klippikort…" /><div className="prompt-editor-footer"><span><Zap size={13} /> 6 inneignir fyrir nýja útgáfu</span><button className="generated-primary" onClick={savePromptChange} disabled={!editPrompt.trim() || aiSuggestion.isPending || createVersion.isPending}>{aiSuggestion.isPending ? "Mótar…" : createVersion.isPending ? "Vista…" : <><Save size={14} /> Vista nýja útgáfu</>}</button></div>{(aiSuggestion.error || createVersion.error) && <div className="prompt-editor-error">{createVersion.error?.message ?? "Ekki tókst að móta nýja tillögu. Prófaðu aftur."}</div>}</section></div>}
+      {editing && <div className="prompt-editor-scrim"><section className="prompt-editor" role="dialog" aria-modal="true" aria-labelledby="prompt-editor-title"><button className="prompt-editor-close" onClick={() => setEditing(false)} aria-label="Loka editor"><X size={17} /></button><span className="generated-eyebrow">Iterative build</span><h2 id="prompt-editor-title">Hvað á að breytast?</h2><p>Segðu Amplify hvað þú vilt fínstilla. Ný AI-tillaga verður vistuð sem næsta útgáfa.</p><textarea value={editPrompt} onChange={event => setEditPrompt(event.target.value)} rows={5} aria-label="Breyta prompti" placeholder="Til dæmis: Bættu við greiðslu fyrir klippikort…" /><div className="prompt-editor-footer"><span><Zap size={13} /> {BUILD_COST_CREDITS} inneignir fyrir nýja útgáfu</span><button className="generated-primary" onClick={savePromptChange} disabled={!editPrompt.trim() || aiSuggestion.isPending || createVersion.isPending}>{aiSuggestion.isPending ? "Mótar…" : createVersion.isPending ? "Vista…" : <><Save size={14} /> Vista nýja útgáfu</>}</button></div>{(aiSuggestion.error || createVersion.error) && <div className="prompt-editor-error">{createVersion.error?.message ?? "Ekki tókst að móta nýja tillögu. Prófaðu aftur."}</div>}</section></div>}
     </div>
   );
 }

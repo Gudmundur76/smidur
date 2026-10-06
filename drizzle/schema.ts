@@ -6,6 +6,8 @@ export const authProviderEnum = pgEnum("auth_provider", ["manus", "neon"]);
 export const projectStatusEnum = pgEnum("project_status", ["draft", "ready"]);
 export const projectMemberRoleEnum = pgEnum("project_member_role", ["owner", "editor", "viewer"]);
 export const projectInviteStatusEnum = pgEnum("project_invite_status", ["pending", "accepted", "revoked"]);
+export const feedbackCategoryEnum = pgEnum("feedback_category", ["bug", "idea", "question", "other"]);
+export const feedbackStatusEnum = pgEnum("feedback_status", ["new", "reviewed"]);
 
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
@@ -140,6 +142,21 @@ export const creditsLedger = pgTable("credits_ledger", {
   amountNonZero: check("credits_amount_nonzero", sql`${table.amount} <> 0`),
 }));
 
+export const betaFeedback = pgTable("beta_feedback", {
+  id: serial("id").primaryKey(),
+  userOpenId: varchar("userOpenId", { length: 64 }).notNull().references(() => users.openId, { onDelete: "cascade" }),
+  projectId: integer("projectId").references(() => projects.id, { onDelete: "set null" }),
+  category: feedbackCategoryEnum("category").notNull(),
+  message: text("message").notNull(),
+  pagePath: varchar("pagePath", { length: 200 }),
+  status: feedbackStatusEnum("status").default("new").notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+}, table => ({
+  createdIndex: index("beta_feedback_created_idx").on(table.createdAt),
+  userIndex: index("beta_feedback_user_idx").on(table.userOpenId),
+  messageLength: check("beta_feedback_message_length", sql`char_length(${table.message}) between 5 and 2000`),
+}));
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type AuthIdentityRecord = typeof authIdentities.$inferSelect;
@@ -151,3 +168,4 @@ export type ProjectVersion = typeof projectVersions.$inferSelect;
 export type ProjectEntityRecord = typeof projectEntityRecords.$inferSelect;
 export type AuditEvent = typeof auditEvents.$inferSelect;
 export type CreditLedgerEntry = typeof creditsLedger.$inferSelect;
+export type BetaFeedback = typeof betaFeedback.$inferSelect;

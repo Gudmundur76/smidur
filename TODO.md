@@ -69,3 +69,17 @@
 - [x] Ónotaður JSX source-location pakki og direct `pnpm` dev dependency voru fjarlægð; Drizzle ORM uppfært í 0.45.3.
 - [x] `proxy-addr` critical advisory er pinned í 2.0.8 í `pnpm-workspace.yaml` án Express major upgrade.
 - [ ] Production `DATABASE_URL` þarf að vera samþykkt í secure secret-korti áður en serverinn getur ræst í deployment.
+
+## Phase 19 — Private Beta Readiness
+
+- [x] Production `DATABASE_URL` samþykkt í secure korti; deployment `cb36a54` birt og `/api/health` + `/` skila 200.
+- [x] Ónotaður template-kóði fjarlægður (ComponentShowcase, AIChatBox, Map, ManusDialog, DashboardLayout(+Skeleton), ui/chart) ásamt `streamdown`, `recharts`, `@types/google.maps`.
+- [x] Vitest 4.1.11, Vite 7.3.7, drizzle-kit 0.31.11; overrides `proxy-addr 2.0.8`, `mysql2 ^3.24.5`, `@esbuild-kit/core-utils>esbuild ^0.25.4`; `pnpm security:audit` skilar 0 veikleikum (áður 4 critical / 8 high / 38 moderate / 7 low).
+- [x] `/api/health/ready` staðfestir Neon tengingu með `select 1` og 3 sek timeout; skilar 503 án innri villuupplýsinga ef DB svarar ekki. (Staðfest: `{"status":"ready","database":"ok"}` application/json, no-store.)
+- [x] Beta-ábendingar: `beta_feedback` tafla (flokkur bug/idea/question/other, skilaboð 5–2000 stafir, pagePath, valfrjálst projectId með aðgangsathugun, status new/reviewed), protected `feedback.submit` með rate limit 5 á 10 mín, owner notification best-effort, `admin.feedback` listi.
+- [x] Home brotin í smærri componenta (`components/home/*`, `FeedbackDialog`); óinnskráðir gestir sjá landing með „Skrá inn“ í stað sjálfvirkrar redirect; gervihnappar (Innsýn, Stillingar, bjalla) fjarlægðir; feedback-dialog aðgengilegur úr Home og Workspace.
+- [x] Migration `0010_bored_salo` búin til með drizzle-kit og keyrð á Neon (11 migrations skráðar; FK, indexar og `beta_feedback_message_length` check staðfest).
+- [x] Credit-kostnaður kemur úr `shared/const` (`BUILD_COST_CREDITS`, `VISUAL_ASSET_COST_CREDITS`) í server, Home, Workspace og ProjectPreview.
+- [x] Vistun tillögu notar promptið sem tillagan var undirrituð með (ekki breyttan texta í reitnum), svo token-staðfesting bregst ekki eftir breytingu.
+- [x] Feedback regression-próf (validation, protocol-relative pagePath hafnað, rate limit, tilkynning, UNAUTHORIZED/FORBIDDEN mörk); `pnpm check`, 32/32 próf og `pnpm build` standast.
+- [ ] Production smoke test á login → Byggja → vista → Workspace → preview → ábending eftir birtingu.

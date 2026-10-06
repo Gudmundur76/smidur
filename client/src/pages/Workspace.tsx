@@ -28,6 +28,8 @@ import { neonAuthClient } from "@/lib/neonAuth";
 import { trpc } from "@/lib/trpc";
 import { appSpecSchema } from "@shared/appSpec";
 import { VISUAL_TEMPLATES, visualTemplate, type VisualTemplateId } from "@shared/visualKit";
+import { VISUAL_ASSET_COST_CREDITS } from "@shared/const";
+import { FeedbackDialog } from "@/components/FeedbackDialog";
 
 function formatDate(value: Date | string | null) {
   if (!value) return "—";
@@ -43,6 +45,7 @@ export default function Workspace() {
   const [, setLocation] = useLocation();
   const auth = useAuth({ redirectOnUnauthenticated: true });
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [notice, setNotice] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<"editor" | "viewer">("viewer");
@@ -155,7 +158,7 @@ export default function Workspace() {
       </aside>
       {mobileOpen && <button className="scrim" aria-label="Loka valmynd" onClick={() => setMobileOpen(false)} />}
       <main className="main-content workspace-main">
-        <header className="topbar"><button className="mobile-menu icon-button" onClick={() => setMobileOpen(true)} aria-label="Opna valmynd"><Menu size={21} /></button><div className="breadcrumb"><button className="back-link" onClick={() => setLocation("/")}><ArrowLeft size={14} />Yfirlit</button><span className="slash">/</span><strong>{project.name}</strong></div><div className="top-actions"><div className="credits-mini"><Zap size={14} />{credits.data ?? "—"} <span>inneignir</span></div></div></header>
+        <header className="topbar"><button className="mobile-menu icon-button" onClick={() => setMobileOpen(true)} aria-label="Opna valmynd"><Menu size={21} /></button><div className="breadcrumb"><button className="back-link" onClick={() => setLocation("/")}><ArrowLeft size={14} />Yfirlit</button><span className="slash">/</span><strong>{project.name}</strong></div><div className="top-actions"><button type="button" className="top-action" onClick={() => setFeedbackOpen(true)} aria-label="Senda ábendingu"><MessageCircle size={17} /></button><div className="credits-mini" aria-label={`${credits.data ?? "—"} inneignir`}><Zap size={14} />{credits.data ?? "—"} <span>inneignir</span></div></div></header>
         <section className="workspace-hero" aria-labelledby="workspace-title">
           <div className="hero-kicker"><StatusPill>Uppkast tilbúið</StatusPill><span className="kicker-line" /><span>Vistað {projectDate}</span></div>
           <div className="workspace-heading"><div><h1 id="workspace-title">{project.name}</h1><p>Frá hugmynd að skýru byggingarplani — eitt skref í einu.</p></div><span className="draft-badge"><i />Draft</span></div>
@@ -190,13 +193,13 @@ export default function Workspace() {
               <div className="visual-kit-direction-top"><span className="card-icon lime"><Image size={16} /></span><div><span className="eyebrow">Stefnan sem er virk</span><h3>{visualKit?.themeId === "amplify-editorial" ? "Editorial Ink" : visualKit?.themeId === "amplify-ember" ? "Warm Ember" : "Amplify Nordic"}</h3></div></div>
               <p>{visualKit?.direction ?? "Nordic editorial: rólegt ljós, skýr hierarchy og ein ríkjandi sjónræn áhersla."}</p>
               <div className="visual-palette" aria-label="Litaspjald Visual Kit">{(visualKit?.palette ?? ["#f4f6ef", "#273125", "#9fbe5c"]).map(color => <span key={color} style={{ backgroundColor: color }} title={color} />)}</div>
-              <div className="visual-kit-meta"><span><Image size={13} />{visualKit?.assets.length ?? 0} assets vistuð</span><span>8 inneignir / mynd</span></div>
+              <div className="visual-kit-meta"><span><Image size={13} />{visualKit?.assets.length ?? 0} assets vistuð</span><span>{VISUAL_ASSET_COST_CREDITS} inneignir / mynd</span></div>
               {(visualKit?.assets.length ?? 0) > 0 && <div className="visual-asset-strip">{visualKit?.assets.slice(-3).map(asset => asset.src ? <img key={asset.id} src={asset.src} alt={asset.alt} /> : null)}</div>}
             </article>
             <div className="visual-template-rail" aria-label="Visual Kit sniðmát">{VISUAL_TEMPLATES.map(template => <button key={template.id} className={selectedTemplateId === template.id ? "visual-template selected" : "visual-template"} onClick={() => setSelectedTemplateId(template.id)}><span className="visual-template-index">0{VISUAL_TEMPLATES.indexOf(template) + 1}</span><span><strong>{template.label}</strong><small>{template.category}</small><em>{template.description}</em></span></button>)}</div>
           </div>
           {visibleAssets.length > 0 && <div className="visual-gallery" aria-labelledby="visual-gallery-title"><div className="visual-gallery-heading"><div><span className="eyebrow">Asset gallery</span><h3 id="visual-gallery-title">Valin sjónræn kerfiseining</h3></div><span>{visibleAssets.length} virk {visibleAssets.length === 1 ? "mynd" : "myndir"}</span></div><div className="visual-gallery-grid">{visibleAssets.map(asset => <button key={asset.id} className={selectedAsset?.id === asset.id ? "visual-gallery-card selected" : "visual-gallery-card"} onClick={() => setSelectedAssetId(asset.id)}><img src={asset.src} alt={asset.alt} /><span><strong>{asset.label}</strong><small>{visualRoleLabel(asset.role)}</small></span></button>)}</div>{selectedAsset && <div className="visual-crop-panel"><div><span className="eyebrow">Crop contract</span><h4>{selectedAsset.label}</h4><p>{selectedAsset.variationBudget}</p></div><div className="crop-previews"><div><span><Monitor size={12} />Desktop</span><img src={selectedAsset.src} alt={`${selectedAsset.alt} desktop crop`} /></div><div><span><Smartphone size={12} />Mobile</span><img src={selectedAsset.src} alt={`${selectedAsset.alt} mobile crop`} /></div></div><button className="text-button danger" onClick={() => archiveVisual.mutate({ projectId, assetId: selectedAsset.id })} disabled={archiveVisual.isPending}><Archive size={14} /> Fela úr gallery</button></div>}</div>}
-          <div className="visual-kit-footer"><span><Sparkles size={14} />{selectedTemplate.label} · {selectedTemplate.crop.textSafe}</span><button className="build-btn" onClick={() => generateVisual.mutate({ projectId, templateId: selectedTemplate.id })} disabled={generateVisual.isPending}>{generateVisual.isPending ? "Býr til mynd…" : "Búa til mynd · 8 inneignir"} <ArrowUpRight size={14} /></button></div>
+          <div className="visual-kit-footer"><span><Sparkles size={14} />{selectedTemplate.label} · {selectedTemplate.crop.textSafe}</span><button className="build-btn" onClick={() => generateVisual.mutate({ projectId, templateId: selectedTemplate.id })} disabled={generateVisual.isPending}>{generateVisual.isPending ? "Býr til mynd…" : `Búa til mynd · ${VISUAL_ASSET_COST_CREDITS} inneignir`} <ArrowUpRight size={14} /></button></div>
         </section>
         <section className="workspace-ops-grid">
           <article className="workspace-card activity-card">
@@ -222,8 +225,9 @@ export default function Workspace() {
           <article className="workspace-card neon-link-card"><div className="workspace-card-heading"><span className="card-icon lime"><Link2 size={16} /></span><div><span className="eyebrow">Identity</span><h2>Tengja Neon Auth</h2></div></div>{neonIdentity.data ? <div className="neon-linked-status"><strong><Check size={14} /> Neon identity tengd</strong><span>{neonIdentity.data.email || "Email ekki gefið upp"} · síðast séð {formatDateTime(neonIdentity.data.lastSeenAt)}</span><button className="text-button danger" type="button" onClick={() => { if (window.confirm("Aftengja Neon identity frá þessum Amplify account?")) unlinkNeon.mutate(); }} disabled={unlinkNeon.isPending}>{unlinkNeon.isPending ? "Aftengir…" : "Aftengja Neon identity"}</button></div> : <p className="workspace-muted">Skráðu þig inn í Neon Auth í sama browser session. Aðeins þá er Neon identity tengd við þennan Manus account.</p>}{!neonIdentity.data && neonAuthClient ? <form className="neon-link-form" onSubmit={handleNeonLink}><input aria-label="Neon Auth netfang" type="email" placeholder="netfang@fyrirtaeki.is" value={neonEmail} onChange={event => setNeonEmail(event.target.value)} required /><input aria-label="Neon Auth password" type="password" placeholder="Neon Auth password" minLength={8} value={neonPassword} onChange={event => setNeonPassword(event.target.value)} required /><div className="neon-link-actions"><button className="build-btn" type="submit" disabled={neonBusy}>{neonBusy ? "Tengir…" : neonMode === "signin" ? "Skrá inn og tengja" : "Stofna og tengja"}</button><button className="text-button" type="button" onClick={() => setNeonMode(neonMode === "signin" ? "signup" : "signin")}>{neonMode === "signin" ? "Nýr Neon account" : "Er með account"}</button></div></form> : !neonIdentity.data && <span className="workspace-muted">VITE_NEON_AUTH_URL vantar í runtime.</span>}{neonNotice && <small className="form-error neon-notice">{neonNotice}</small>}</article>
         </section>
         {notice && <div className="workspace-notice"><Sparkles size={14} />{notice}</div>}
-        <footer className="footer"><span>AMPLIFY / WORKSPACE</span><span>Byggt fyrir íslenskar hugmyndir</span><span><MessageCircle size={14} /> Fáðu aðstoð</span></footer>
+        <footer className="footer"><span>AMPLIFY / WORKSPACE</span><span>Byggt fyrir íslenskar hugmyndir</span><button type="button" className="footer-link" onClick={() => setFeedbackOpen(true)}><MessageCircle size={14} /> Senda ábendingu</button></footer>
       </main>
+      <FeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} isAuthenticated={Boolean(auth.user)} projectId={project.id} />
     </div>
   );
 }

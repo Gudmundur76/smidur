@@ -4,6 +4,10 @@ export const AXIOS_TIMEOUT_MS = 30_000;
 export const UNAUTHED_ERR_MSG = 'Skráðu þig inn til að halda áfram. (10001)';
 export const NOT_ADMIN_ERR_MSG = 'Þú hefur ekki heimild til þessarar aðgerðar. (10002)';
 
+// Single source of truth for credit pricing shown in the UI and charged on the server.
+export const BUILD_COST_CREDITS = 6;
+export const VISUAL_ASSET_COST_CREDITS = 8;
+
 // One-time nonce cookie that binds an OAuth login to the browser that started
 // it. The `__Host-` prefix forces the cookie host-only (Secure, Path=/, no
 // Domain), so a sibling *.manus.space site cannot plant a matching value in a

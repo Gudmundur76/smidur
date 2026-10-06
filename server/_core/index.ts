@@ -5,7 +5,7 @@ import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./oauth";
 import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
-import { closeDb } from "../db";
+import { closeDb, pingDatabase } from "../db";
 import { createContext } from "./context";
 import { validateRuntimeEnv } from "./env";
 import { serveStatic } from "./static";
@@ -22,6 +22,17 @@ async function startServer() {
     next();
   });
   app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
+  app.get("/api/health/ready", async (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const startedAt = Date.now();
+    try {
+      await pingDatabase();
+      res.json({ status: "ready", database: "ok", latencyMs: Date.now() - startedAt });
+    } catch (error) {
+      console.error("[Health] Database readiness failed:", error instanceof Error ? error.message : error);
+      res.status(503).json({ status: "unavailable", database: "unreachable" });
+    }
+  });
   app.get("/api/platform/config.js", (_req, res) => {
     res.set("Cache-Control", "no-store").type("application/javascript").send(publicPlatformScript());
   });

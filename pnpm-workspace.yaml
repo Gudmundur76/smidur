@@ -5,6 +5,8 @@ patchedDependencies:
 overrides:
   tailwindcss>nanoid: 3.3.7
   proxy-addr: 2.0.8
+  mysql2: ^3.24.5
+  '@esbuild-kit/core-utils>esbuild': ^0.25.4
 onlyBuiltDependencies:
   - '@tailwindcss/oxide'
   - esbuild

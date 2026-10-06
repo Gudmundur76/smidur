@@ -71,6 +71,13 @@
       "when": 1791305070816,
       "tag": "0009_careful_king_bedlam",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1791315906406,
+      "tag": "0010_bored_salo",
+      "breakpoints": true
     }
   ]
 }
