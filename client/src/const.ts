@@ -1,4 +1,5 @@
 import { OAUTH_STATE_COOKIE, encodeOAuthState } from "@shared/const";
+import { canonicalOrigin, canonicalUrlFor } from "@shared/canonicalHost";
 
 export { COOKIE_NAME, ONE_YEAR_MS } from "@shared/const";
 
@@ -13,10 +14,17 @@ export { COOKIE_NAME, ONE_YEAR_MS } from "@shared/const";
 // with "invalid oauth state". It returns void by design, so there is no URL to
 // stash across renders.
 export const startLogin = () => {
+  // A trailing-dot host ("site.manus.space.") is rejected as redirect_uri and
+  // its cookies don't reach the canonical host, so switch hosts first.
+  const canonicalHref = canonicalUrlFor(window.location.href);
+  if (canonicalHref) {
+    window.location.replace(canonicalHref);
+    return;
+  }
   const oauthPortalUrl = window.__MANUS_CONFIG__?.oauthPortalUrl;
   const appId = window.__MANUS_CONFIG__?.projectId;
   if (!oauthPortalUrl || !appId) throw new Error("Manus login is not configured");
-  const redirectUri = `${window.location.origin}/api/oauth/callback`;
+  const redirectUri = `${canonicalOrigin(window.location.href)}/api/oauth/callback`;
 
   const nonce = crypto.randomUUID();
   document.cookie = `${OAUTH_STATE_COOKIE}=${nonce}; Path=/; Max-Age=600; SameSite=None; Secure`;

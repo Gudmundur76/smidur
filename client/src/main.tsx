@@ -7,6 +7,7 @@ import superjson from "superjson";
 import App from "./App";
 import { startLogin } from "./const";
 import { getNeonBearerToken } from "./lib/neonAuth";
+import { canonicalUrlFor } from "@shared/canonicalHost";
 import "./index.css";
 
 const queryClient = new QueryClient();
@@ -74,10 +75,17 @@ const trpcClient = trpc.createClient({
   ],
 });
 
-createRoot(document.getElementById("root")!).render(
-  <trpc.Provider client={trpcClient} queryClient={queryClient}>
-    <QueryClientProvider client={queryClient}>
-      <App />
-    </QueryClientProvider>
-  </trpc.Provider>
-);
+// "host.example." (trailing dot) is a different origin for cookies and OAuth,
+// so move to the canonical host before any query or login can start.
+const canonicalHref = canonicalUrlFor(window.location.href);
+if (canonicalHref) {
+  window.location.replace(canonicalHref);
+} else {
+  createRoot(document.getElementById("root")!).render(
+    <trpc.Provider client={trpcClient} queryClient={queryClient}>
+      <QueryClientProvider client={queryClient}>
+        <App />
+      </QueryClientProvider>
+    </trpc.Provider>
+  );
+}

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { canonicalOrigin } from "@shared/canonicalHost";
 import {
   ArrowLeft,
   ArrowRight,
@@ -134,7 +135,7 @@ export default function ProjectPreview() {
   };
   const copyPublicLink = async () => {
     try {
-      await navigator.clipboard?.writeText(`${window.location.origin}${publishMessage}`);
+      await navigator.clipboard?.writeText(`${canonicalOrigin(window.location.href)}${publishMessage}`);
       setLinkCopied(true);
       window.setTimeout(() => setLinkCopied(false), 2000);
     } catch {
@@ -174,7 +175,7 @@ export default function ProjectPreview() {
         <main className="generated-main">
           {versionsQuery.data && versionsQuery.data.length > 0 && <div className="version-strip"><span>Útgáfur</span>{versionsQuery.data.map(version => <button type="button" key={version.id} className={version.id === activeVersion?.id ? "version-chip active" : "version-chip"} onClick={() => { setActiveVersionId(version.id); setRollbackMessage(""); setTab("Yfirlit"); }}>{version.version}</button>)}{activeVersion && activeVersion.version !== project.currentVersion && <button type="button" className="version-restore" onClick={() => rollbackVersion.mutate({ projectId: project.id, versionId: activeVersion.id })} disabled={rollbackVersion.isPending}>{rollbackVersion.isPending ? "Endurheimti…" : "Endurheimta valda útgáfu"}</button>}</div>}
           {rollbackMessage && <div className="rollback-message"><Save size={13} /> {rollbackMessage}</div>}
-          {publishMessage && <div className="publish-message"><Globe2 size={13} /> Opinber slóð: <button type="button" className="text-button" onClick={() => void copyPublicLink()}>{window.location.origin}{publishMessage}</button><span aria-live="polite">{linkCopied ? <><Check size={12} /> Afritað</> : <Copy size={12} aria-hidden="true" />}</span></div>}
+          {publishMessage && <div className="publish-message"><Globe2 size={13} /> Opinber slóð: <button type="button" className="text-button" onClick={() => void copyPublicLink()}>{canonicalOrigin(window.location.href)}{publishMessage}</button><span aria-live="polite">{linkCopied ? <><Check size={12} /> Afritað</> : <Copy size={12} aria-hidden="true" />}</span></div>}
           {dynamicSpec
             ? <GeneratedAppRenderer spec={dynamicSpec} projectId={project.id} projectName={project.name} activePageId={currentPageId} onPageChange={setActivePageId} onViewSuggestion={openSuggestion} onRequestEdit={openEditor} />
             : bookingProject

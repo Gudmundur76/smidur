@@ -99,3 +99,10 @@
 - [x] ProjectPreview: tillögugluggi (Radix Dialog) sem sýnir alla AI-tillöguna með „Fínstilla með prompti“; „Aðstoð“ opnar FeedbackDialog; hnappar í bókunar-sýnidæminu (Nýr tími, dagaflakk, Skoða greiningu, Stofna nýjan tíma) virka.
 - [x] Sýnilegur enskur texti í forskoðun íslenskaður; fölsk „Færslur“-tala (fjöldi reita + 2) leyst af hólmi með raunverulegum fjölda síðna og aðgerða.
 - [x] Staðfest: engir `<button>` án `onClick` í ProjectPreview/GeneratedAppRenderer; `pnpm check`, 43/43 próf og `pnpm build` standast; Cloud Preview á verkefni 6 opnar tillöguna og prompt-ritilinn.
+
+## BUG-022 — Innskráning hafnað: „redirect_uri domain 'smidur-ontgpr4b.manus.space.' not allowed“
+- **Orsök:** Síðan var opnuð á host með punkti aftast (`manus.space.` — punkturinn fylgdi slóð í spjallskilaboðum). `startLogin` bjó til `redirect_uri` beint úr `window.location.origin`, svo OAuth hafnaði léninu. Slíkur host er líka sérstakur origin fyrir cookies.
+- [x] `shared/canonicalHost.ts`: `canonicalUrlFor` / `canonicalOrigin` fjarlægja punkt(a) aftast í hostname og halda slóð, query, hash og port; 6 regression-próf í `server/canonical-host.test.ts`.
+- [x] `client/src/main.tsx`: skiptir yfir á réttan host (`location.replace`) áður en appið teiknast, svo engin fyrirspurn eða innskráning hefst á röngum host.
+- [x] `startLogin`: skiptir fyrst um host ef þarf og notar alltaf `canonicalOrigin` í `redirect_uri`; opinberi hlekkurinn í ProjectPreview notar líka host án punkts.
+- [x] `pnpm check`, 49/49 próf og `pnpm build` standast.
