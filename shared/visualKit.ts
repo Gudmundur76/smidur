@@ -36,6 +36,7 @@ export const visualAssetSchema = z.object({
   crop: visualCropSchema,
   variationBudget: z.string().min(1).max(240),
   status: visualAssetStatusSchema.default("planned"),
+  archived: z.boolean().default(false),
   src: z.string().max(2048).optional(),
 });
 export type VisualAsset = z.infer<typeof visualAssetSchema>;

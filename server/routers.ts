@@ -5,7 +5,7 @@ import { verifyNeonRequest } from "./_core/neonAuth";
 import { systemRouter } from "./_core/systemRouter";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { enforceAiRateLimit, generateBuildSuggestion, verifySuggestionToken } from "./ai";
-import { BUILD_COST, InsufficientCreditsError, acceptProjectInvite, bulkDeleteEntityRecords, createEntityRecord, createProjectDraft, createProjectInvite, createProjectVersion, deleteEntityRecord, ensureProjectVersion, getAuthIdentityForUser, getCreditBalance, getProjectById, getPublishedProjectBySlug, linkNeonIdentity, listAuditEvents, listEntityRecords, listProjectInvites, listProjectMembers, listProjectVersions, listProjects, listUsers, persistVisualAsset, publishProject, refundVisualAssetGeneration, removeProjectMember, resendProjectInvite, reserveVisualAssetGeneration, revokeProjectInvite, rollbackProjectVersion, setUserRole, unlinkNeonIdentity, unpublishProject, updateEntityRecord, updateProjectMemberRole } from "./db";
+import { BUILD_COST, InsufficientCreditsError, acceptProjectInvite, archiveVisualAsset, bulkDeleteEntityRecords, createEntityRecord, createProjectDraft, createProjectInvite, createProjectVersion, deleteEntityRecord, ensureProjectVersion, getAuthIdentityForUser, getCreditBalance, getProjectById, getPublishedProjectBySlug, linkNeonIdentity, listAuditEvents, listEntityRecords, listProjectInvites, listProjectMembers, listProjectVersions, listProjects, listUsers, persistVisualAsset, publishProject, refundVisualAssetGeneration, removeProjectMember, resendProjectInvite, reserveVisualAssetGeneration, revokeProjectInvite, rollbackProjectVersion, setUserRole, unlinkNeonIdentity, unpublishProject, updateEntityRecord, updateProjectMemberRole } from "./db";
 import { designPlanSchema } from "./design";
 import { visualTemplateIdSchema } from "../shared/visualKit";
 import { enforceVisualAssetRateLimit, generateVisualAsset } from "./visualKit";
@@ -56,6 +56,16 @@ export const appRouter = router({
   }),
 
   visualAssets: router({
+    archive: protectedProcedure
+      .input(z.object({ projectId: z.coerce.number().int().positive(), assetId: z.string().regex(/^[a-z][a-z0-9-]{1,48}$/) }))
+      .mutation(async ({ ctx, input }) => {
+        try {
+          await archiveVisualAsset({ ownerOpenId: ctx.user.openId, ...input });
+          return { success: true as const };
+        } catch (error) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: error instanceof Error ? error.message : "Ekki tókst að fela asset.", cause: error });
+        }
+      }),
     generate: protectedProcedure
       .input(z.object({ projectId: z.coerce.number().int().positive(), templateId: visualTemplateIdSchema, brief: z.string().trim().max(1200).optional() }))
       .mutation(async ({ ctx, input }) => {

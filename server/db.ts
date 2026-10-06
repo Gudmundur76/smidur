@@ -483,6 +483,22 @@ export async function persistVisualAsset(input: { ownerOpenId: string; projectId
   });
 }
 
+export async function archiveVisualAsset(input: { ownerOpenId: string; projectId: number; assetId: string }) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db.transaction(async tx => {
+    const { project } = await requireProjectAccess(tx, input.ownerOpenId, input.projectId, "editor");
+    const [version] = await tx.select().from(projectVersions).where(and(eq(projectVersions.projectId, input.projectId), eq(projectVersions.version, project.currentVersion))).limit(1);
+    if (!version) throw new Error("Project version not found");
+    const parsed = appSpecSchema.parse(version.spec);
+    const asset = parsed.visualKit.assets.find(item => item.id === input.assetId);
+    if (!asset) throw new Error("Visual asset fannst ekki");
+    const nextSpec = appSpecSchema.parse({ ...parsed, visualKit: { ...parsed.visualKit, assets: parsed.visualKit.assets.map(item => item.id === input.assetId ? { ...item, archived: true } : item) } });
+    const [updated] = await tx.update(projectVersions).set({ spec: nextSpec }).where(eq(projectVersions.id, version.id)).returning();
+    return updated ?? version;
+  });
+}
+
 export async function refundVisualAssetGeneration(input: { ownerOpenId: string; projectId: number; reason?: string }) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");

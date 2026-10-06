@@ -34,3 +34,10 @@
 - [x] Generated image bytes eru vistuð í managed storage og stable `/manus-storage/...` slóð vistuð í current `project_versions.spec.visualKit.assets`.
 - [x] Workspace getur ræst generation fyrir valið template, sýnir pending/error state og birtir vistaðar thumbnails eftir success.
 - [x] Sérstakt Visual Kit rate limit leyfir að hámarki 3 generation köll á user á mínútu.
+
+## Phase 15.2 — Visual Asset Gallery
+
+- [x] Workspace sýnir virk generated assets í gallery með íslensku role label og valdi asset.
+- [x] Valda assetið sýnir desktop og mobile crop preview ásamt variation budget og text-safe contract.
+- [x] Protected archive mutation setur `archived: true` í persisted appSpec án þess að eyða storage object eða endurgreiða credits.
+- [x] Eldri Visual Kit specs parse-a áfram með `archived: false` default og archived assets eru ekki sýnd í virkri gallery.
