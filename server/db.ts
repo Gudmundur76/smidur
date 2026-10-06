@@ -111,6 +111,18 @@ export async function getUserByOpenId(openId: string) {
   return result.length > 0 ? result[0] : undefined;
 }
 
+export async function getUserByAuthIdentity(provider: "manus" | "neon", providerSubject: string) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const [result] = await db
+    .select({ user: users })
+    .from(authIdentities)
+    .innerJoin(users, eq(users.id, authIdentities.userId))
+    .where(and(eq(authIdentities.provider, provider), eq(authIdentities.providerSubject, providerSubject)))
+    .limit(1);
+  return result?.user;
+}
+
 export async function listAuditEvents(ownerOpenId: string, projectId: number, limit = 30) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");

@@ -3,6 +3,7 @@ import type { User } from "../../drizzle/schema";
 import type { AuthIdentity } from "../../shared/auth";
 import { sdk } from "./sdk";
 import { identityFromManusUser } from "./identity";
+import { authenticateNeonRequest } from "./neonAuth";
 
 export type TrpcContext = {
   req: CreateExpressContextOptions["req"];
@@ -16,11 +17,14 @@ export async function createContext(
 ): Promise<TrpcContext> {
   let user: User | null = null;
 
-  try {
-    user = await sdk.authenticateRequest(opts.req);
-  } catch (error) {
-    // Authentication is optional for public procedures.
-    user = null;
+  user = await authenticateNeonRequest(opts.req);
+  if (!user) {
+    try {
+      user = await sdk.authenticateRequest(opts.req);
+    } catch (error) {
+      // Authentication is optional for public procedures.
+      user = null;
+    }
   }
 
   return {

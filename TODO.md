@@ -8,4 +8,8 @@
 - [x] Provider-neutral external identity mapper styður framtíðar Neon claims án þess að breyta authorization shape.
 - [x] Neon database verification: 1 user, 1 identity, 1 Manus identity; engin credential var birt.
 - [x] Typecheck, 15 tests, production build og diff hygiene standast.
-- [ ] Neon Auth login/callback adapter, cookie policy og explicit account-linking flow eru enn eftir; ekki auto-linka aðeins út frá email.
+- [x] Optional Neon JWT boundary notar Bearer parsing, JWKS verification og issuer check; Manus OAuth er fallback þegar Neon Auth env vantar.
+- [x] Optional Vite client notar `@neondatabase/neon-js` token API aðeins þegar `VITE_NEON_AUTH_URL` er stillt; Manus session hefur forgang.
+- [x] Explicit identity mapping er krafa: óþekkt Neon `sub` fær engan local user access og email eitt sér link-ar ekki account.
+- [x] Typecheck, 17 tests, production build, health/routes og diff hygiene standast.
+- [ ] Eftir er að setja raunverulegt Neon Auth Base URL/JWKS URL, búa til explicit account-linking UX og prófa Neon sign-in með test account.

@@ -4,6 +4,8 @@ export const ENV = {
   get cookieSecret() { return process.env.MANUS_JWT_SECRET ?? ""; },
   get databaseUrl() { return process.env.DATABASE_URL ?? ""; },
   get oAuthServerUrl() { return process.env.MANUS_OAUTH_API_URL ?? ""; },
+  get neonAuthBaseUrl() { return process.env.NEON_AUTH_BASE_URL ?? ""; },
+  get neonAuthJwksUrl() { return process.env.NEON_AUTH_JWKS_URL ?? ""; },
   // Preserve the legacy hint when supplied; otherwise roles remain application data.
   get ownerOpenId() { return process.env.OWNER_OPEN_ID ?? ""; },
   get isProduction() { return process.env.NODE_ENV === "production"; },
