@@ -17,3 +17,11 @@
 - [x] Home og ProjectPreview senda `designPlan` áfram í draft/version persistence.
 - [x] Server-side persistence notar sannreynt LLM plan þegar það er til og legacy flows nota áfram deterministic fallback.
 - [x] Full validation staðfest: `pnpm check`, 22 tests og `pnpm build`.
+
+## Phase 15 — Amplify Visual Kit MVP
+
+- [x] `visualKit` er backward-compatible hluti af `appSpec` með allowlisted asset roles, template IDs, crop contract og default empty state.
+- [x] Design Engine injection býr til deterministic visual-kit plan úr sama `DesignPlan` og varðveitir íslenskt locale, theme og palette constraints.
+- [x] Workspace sýnir íslenska Visual Kit yfirsýn með fyrstu sex template directions, asset roles og skýru „Koma fljótlega“ ástandi þar til generation endpoint er tilbúið.
+- [x] Engin gallery-mynd eða einkagögn eru notuð í production; næsta generation-skref verður server-side Manus Service API með storage, rate limit og credit gate.
+- [x] `pnpm check`, 22 tests, build og routes manifest staðfest.

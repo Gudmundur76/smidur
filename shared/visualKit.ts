@@ -1,0 +1,86 @@
+import { z } from "zod";
+import { designThemeIdSchema, type DesignThemeId } from "./designEngine";
+
+const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Litur verður að vera hex-litur.");
+const visualId = z.string().regex(/^[a-z][a-z0-9-]{1,48}$/, "Visual ID er ógilt.");
+
+export const visualAssetRoleSchema = z.enum(["hero", "product", "brand", "social", "background", "icon"]);
+export type VisualAssetRole = z.infer<typeof visualAssetRoleSchema>;
+
+export const visualAssetStatusSchema = z.enum(["planned", "generated", "failed"]);
+export type VisualAssetStatus = z.infer<typeof visualAssetStatusSchema>;
+
+export const visualTemplateIdSchema = z.enum([
+  "ui-screenshot-system",
+  "product-commerce-visual",
+  "brand-identity-package",
+  "brand-touchpoint-board",
+  "architecture-space",
+  "realistic-photography",
+]);
+export type VisualTemplateId = z.infer<typeof visualTemplateIdSchema>;
+
+export const visualCropSchema = z.object({
+  desktop: z.string().min(1).max(120),
+  mobile: z.string().min(1).max(120),
+  textSafe: z.string().min(1).max(120),
+});
+
+export const visualAssetSchema = z.object({
+  id: visualId,
+  role: visualAssetRoleSchema,
+  templateId: visualTemplateIdSchema,
+  label: z.string().min(1).max(80),
+  prompt: z.string().min(1).max(1200),
+  alt: z.string().min(1).max(240),
+  crop: visualCropSchema,
+  variationBudget: z.string().min(1).max(240),
+  status: visualAssetStatusSchema.default("planned"),
+  src: z.string().max(2048).optional(),
+});
+export type VisualAsset = z.infer<typeof visualAssetSchema>;
+
+export const visualKitSchema = z.object({
+  locale: z.enum(["is-IS", "en-US"]).default("is-IS"),
+  themeId: designThemeIdSchema.default("amplify-nordic"),
+  direction: z.string().min(1).max(280),
+  palette: z.array(hexColor).min(1).max(5),
+  assets: z.array(visualAssetSchema).max(12).default([]),
+});
+export type VisualKit = z.infer<typeof visualKitSchema>;
+
+export const VISUAL_TEMPLATES: ReadonlyArray<{
+  id: VisualTemplateId;
+  role: VisualAssetRole;
+  label: string;
+  category: string;
+  description: string;
+  crop: VisualCrop;
+}> = [
+  { id: "ui-screenshot-system", role: "hero", label: "UI Screenshot System", category: "App og dashboard", description: "Sýnir appið sem skýra, trúverðuga vöru — ekki bara mockup.", crop: { desktop: "Aðalflötur í miðju 70%", mobile: "Miðlægur crop með 12% safe margin", textSafe: "Neðri 34% fyrir HTML-texta" } },
+  { id: "product-commerce-visual", role: "product", label: "Product Commerce Visual", category: "Vörur og netverslun", description: "Vörumynd með skýrri efniskennd, ljósi og söluáherslu.", crop: { desktop: "Vara í hægri 55%", mobile: "Vara miðjuð með þröngum crop", textSafe: "Vinstri 38% fyrir HTML-texta" } },
+  { id: "brand-identity-package", role: "brand", label: "Brand Identity Package", category: "Merki og vörumerki", description: "Fyrsta sjónræna stefnan: merki, letur, litir og notkun.", crop: { desktop: "Board í 2×2 kerfi", mobile: "Eitt identity panel í einu", textSafe: "Allur texti HTML nema final logo asset" } },
+  { id: "brand-touchpoint-board", role: "social", label: "Brand Touchpoint Board", category: "Herferðir og social", description: "Sama vörumerki yfir vef, færslur og auglýsingaflöt.", crop: { desktop: "3 touchpoints í láréttri röð", mobile: "Einn touchpoint í hverjum swipe", textSafe: "Efri 25% fyrir yfirskrift" } },
+  { id: "architecture-space", role: "background", label: "Architecture & Space", category: "Rými og arkitektúr", description: "Rými sem gefur þjónustu, stað eða appi sterkt samhengi.", crop: { desktop: "Focal point í hægri 55%", mobile: "Lóðrétt crop kringum focal point", textSafe: "Vinstri 40% lág-detail og dökk" } },
+  { id: "realistic-photography", role: "hero", label: "Realistic Photography", category: "Ljósmynd og realism", description: "Trúverðug, cinematic mynd með raunverulegu ljósi og áferð.", crop: { desktop: "Viðfang í hægri 55%", mobile: "Andlit eða vara innan miðju 70%", textSafe: "Vinstri 40% lág-detail" } },
+];
+
+type VisualCrop = z.infer<typeof visualCropSchema>;
+
+export const defaultVisualKit: VisualKit = {
+  locale: "is-IS",
+  themeId: "amplify-nordic",
+  direction: "Nordic editorial: rólegt ljós, skýr hierarchy og ein ríkjandi sjónræn áhersla.",
+  palette: ["#f4f6ef", "#273125", "#9fbe5c"],
+  assets: [],
+};
+
+export function visualTemplate(id: VisualTemplateId) {
+  return VISUAL_TEMPLATES.find(template => template.id === id) ?? VISUAL_TEMPLATES[0];
+}
+
+export function visualKitPalette(themeId: DesignThemeId): string[] {
+  if (themeId === "amplify-editorial") return ["#181a1b", "#f3f0e7", "#d7e76f"];
+  if (themeId === "amplify-ember") return ["#f8f1e9", "#3a2922", "#d8784b"];
+  return defaultVisualKit.palette;
+}

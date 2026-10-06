@@ -5,6 +5,7 @@ import {
   Check,
   CircleHelp,
   Clock3,
+  Image,
   LayoutDashboard,
   Link2,
   LogOut,
@@ -22,6 +23,8 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { linkCurrentNeonIdentity } from "@/lib/neonLinking";
 import { neonAuthClient } from "@/lib/neonAuth";
 import { trpc } from "@/lib/trpc";
+import { appSpecSchema } from "@shared/appSpec";
+import { VISUAL_TEMPLATES, visualTemplate, type VisualTemplateId } from "@shared/visualKit";
 
 function formatDate(value: Date | string | null) {
   if (!value) return "—";
@@ -47,6 +50,7 @@ export default function Workspace() {
   const [neonMode, setNeonMode] = useState<"signin" | "signup">("signin");
   const [neonBusy, setNeonBusy] = useState(false);
   const [neonNotice, setNeonNotice] = useState("");
+  const [selectedTemplateId, setSelectedTemplateId] = useState<VisualTemplateId>(VISUAL_TEMPLATES[0].id);
   const projectId = Number(id);
   const projectQuery = trpc.projects.byId.useQuery(
     { id: projectId },
@@ -58,6 +62,7 @@ export default function Workspace() {
   const neonIdentity = trpc.auth.identity.useQuery(undefined, { retry: false });
   const unlinkNeon = trpc.auth.unlinkNeon.useMutation({ onSuccess: () => { setNeonNotice("Neon identity hefur verið aftengd."); void neonIdentity.refetch(); } });
   const activity = trpc.audit.recent.useQuery({ projectId, limit: 8 }, { enabled: Number.isInteger(projectId) && projectId > 0, retry: false });
+  const versions = trpc.projects.versions.useQuery({ projectId }, { enabled: Number.isInteger(projectId) && projectId > 0, retry: false });
   const members = trpc.collaborators.members.useQuery({ projectId }, { enabled: Number.isInteger(projectId) && projectId > 0, retry: false });
   const invites = trpc.collaborators.invites.useQuery({ projectId }, { enabled: isOwner, retry: false });
   const adminUsers = trpc.admin.users.useQuery(undefined, { enabled: auth.user?.role === "admin", retry: false });
@@ -70,6 +75,12 @@ export default function Workspace() {
   const removeMember = trpc.collaborators.remove.useMutation({ onSuccess: () => { void members.refetch(); void activity.refetch(); } });
 
   const projectDate = useMemo(() => formatDate(project?.createdAt ?? null), [project?.createdAt]);
+  const visualKit = useMemo(() => {
+    const current = versions.data?.find(version => version.version === project?.currentVersion) ?? versions.data?.[0];
+    const parsed = current ? appSpecSchema.safeParse(current.spec) : null;
+    return parsed?.success ? parsed.data.visualKit : undefined;
+  }, [project?.currentVersion, versions.data]);
+  const selectedTemplate = visualTemplate(selectedTemplateId);
 
   const handleNeonLink = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -163,6 +174,19 @@ export default function Workspace() {
             <div className="workspace-card-heading"><span className="card-icon"><Check size={16} /></span><div><span className="eyebrow">Byggingarplan</span><h2>Þrjú einföld skref</h2></div></div>
             <ol className="build-steps"><li className="complete"><span>1</span><div><strong>Hugmynd vistuð</strong><small>Prompt og tillaga eru örugglega geymd.</small></div><Check size={15} /></li><li className="complete"><span>2</span><div><strong>Preview tilbúið</strong><small>Fyrsta gagnvirka útgáfan er komin upp.</small></div><Check size={15} /></li><li><span>3</span><div><strong>Fínstilla með prompti</strong><small>Segðu Amplify hvað á að breytast næst.</small></div></li></ol>
           </article>
+        </section>
+        <section className="visual-kit-section" aria-labelledby="visual-kit-title">
+          <div className="visual-kit-heading"><div><span className="eyebrow">Amplify Visual Kit</span><h2 id="visual-kit-title">Sami myndheimur fyrir appið þitt.</h2><p>Veldu sjónræna stefnu núna. Myndagerðin kemur næst — alltaf með sama theme, palette og crop contract.</p></div><span className="draft-badge"><i />MVP</span></div>
+          <div className="visual-kit-layout">
+            <article className="workspace-card visual-kit-direction">
+              <div className="visual-kit-direction-top"><span className="card-icon lime"><Image size={16} /></span><div><span className="eyebrow">Stefnan sem er virk</span><h3>{visualKit?.themeId === "amplify-editorial" ? "Editorial Ink" : visualKit?.themeId === "amplify-ember" ? "Warm Ember" : "Amplify Nordic"}</h3></div></div>
+              <p>{visualKit?.direction ?? "Nordic editorial: rólegt ljós, skýr hierarchy og ein ríkjandi sjónræn áhersla."}</p>
+              <div className="visual-palette" aria-label="Litaspjald Visual Kit">{(visualKit?.palette ?? ["#f4f6ef", "#273125", "#9fbe5c"]).map(color => <span key={color} style={{ backgroundColor: color }} title={color} />)}</div>
+              <div className="visual-kit-meta"><span><Image size={13} />{visualKit?.assets.length ?? 0} assets planuð</span><span>Íslenskt copy</span></div>
+            </article>
+            <div className="visual-template-rail" aria-label="Visual Kit sniðmát">{VISUAL_TEMPLATES.map(template => <button key={template.id} className={selectedTemplateId === template.id ? "visual-template selected" : "visual-template"} onClick={() => setSelectedTemplateId(template.id)}><span className="visual-template-index">0{VISUAL_TEMPLATES.indexOf(template) + 1}</span><span><strong>{template.label}</strong><small>{template.category}</small><em>{template.description}</em></span></button>)}</div>
+          </div>
+          <div className="visual-kit-footer"><span><Sparkles size={14} />{selectedTemplate.label} · {selectedTemplate.crop.textSafe}</span><button className="text-button" onClick={() => setNotice(`${selectedTemplate.label} er valið sem næsta Visual Kit stefna. Myndagerð verður tengd í næsta undir-áfanga.`)}>Velja þessa stefnu <ArrowUpRight size={14} /></button></div>
         </section>
         <section className="workspace-ops-grid">
           <article className="workspace-card activity-card">

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { defaultDesignSystem, designSystemSchema, designThemeIdSchema } from "./designEngine";
+import { defaultVisualKit, visualKitSchema } from "./visualKit";
 
 const identifier = z.string().regex(/^[a-z][a-z0-9-]{1,48}$/, "ID má aðeins innihalda lowercase stafi, tölur og bandstrik.");
 
@@ -63,6 +64,7 @@ export const appSpecSchema = z.object({
   permissions: appPermissionsSchema,
   theme: appThemeSchema,
   designSystem: designSystemSchema.default(defaultDesignSystem),
+  visualKit: visualKitSchema.default(defaultVisualKit),
 }).superRefine((spec, ctx) => {
   const pageIds = new Set(spec.pages.map(page => page.id));
   const entityIds = new Set(spec.entities.map(entity => entity.id));
@@ -126,6 +128,7 @@ export function createGeneratedAppSpec(appType: AppSpec["appType"], name: string
       permissions: { public: false, roles: ["owner", "member"] },
       theme: { themeId: "amplify-nordic", accent: "#9fbe5c", surface: "light", radius: "soft" },
       designSystem: defaultDesignSystem,
+      visualKit: defaultVisualKit,
     };
   }
   return {
@@ -139,5 +142,6 @@ export function createGeneratedAppSpec(appType: AppSpec["appType"], name: string
     permissions: { public: false, roles: ["owner"] },
     theme: { themeId: "amplify-nordic", accent: "#9fbe5c", surface: "light", radius: "soft" },
     designSystem: defaultDesignSystem,
+    visualKit: defaultVisualKit,
   };
 }

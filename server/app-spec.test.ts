@@ -11,6 +11,8 @@ describe("generated app-spec contract", () => {
     expect(spec.theme.themeId).toBe("amplify-nordic");
     expect(spec.designSystem.locale).toBe("is-IS");
     expect(spec.designSystem.components).toContain("table");
+    expect(spec.visualKit.locale).toBe("is-IS");
+    expect(spec.visualKit.assets).toHaveLength(0);
   });
 
   it("backfills design engine defaults for legacy specs", () => {
@@ -19,6 +21,7 @@ describe("generated app-spec contract", () => {
     const parsed = appSpecSchema.parse(legacy);
     expect(parsed.theme.themeId).toBe("amplify-nordic");
     expect(parsed.designSystem.components).toContain("button");
+    expect(parsed.visualKit.themeId).toBe("amplify-nordic");
   });
 
   it("rejects navigation and page references to unknown IDs", () => {
@@ -48,6 +51,8 @@ describe("generated app-spec contract", () => {
     expect(spec.theme.themeId).toBe("amplify-ember");
     expect(spec.theme.radius).toBe("round");
     expect(spec.designSystem.components).toEqual(plan.components);
+    expect(spec.visualKit.themeId).toBe("amplify-ember");
+    expect(spec.visualKit.palette).toEqual(["#f8f1e9", "#3a2922", "#d8784b"]);
     expect(appSpecSchema.safeParse(spec).success).toBe(true);
   });
 

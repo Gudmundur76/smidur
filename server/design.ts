@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { appSpecSchema, createGeneratedAppSpec, type AppSpec } from "../shared/appSpec";
 import { componentIdSchema, designThemeIdSchema, getDesignTheme, type ComponentId, type DesignThemeId } from "../shared/designEngine";
+import { visualKitPalette, type VisualKit } from "../shared/visualKit";
 
 type GeneratedAppType = "booking" | "generic";
 
@@ -17,6 +18,17 @@ export const designPlanSchema = z.object({
 });
 
 export type DesignPlan = z.infer<typeof designPlanSchema>;
+
+function buildVisualKit(plan: DesignPlan): VisualKit {
+  const palette = visualKitPalette(plan.themeId);
+  return {
+    locale: plan.locale,
+    themeId: plan.themeId,
+    direction: `${getDesignTheme(plan.themeId).label}: ein skýr focal point, mælanlegt crop og text-safe svæði fyrir íslenskt HTML-copy.`,
+    palette,
+    assets: [],
+  };
+}
 
 function containsAny(text: string, words: string[]) {
   return words.some(word => text.includes(word));
@@ -66,6 +78,7 @@ export function injectDesignPlan(plan: DesignPlan, name: string): AppSpec {
       locale: parsedPlan.locale,
       components: parsedPlan.components,
     },
+    visualKit: buildVisualKit(parsedPlan),
   });
 }
 

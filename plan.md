@@ -1,7 +1,35 @@
 
 
-## Phase 13 — Design Engine v1
+## Phase 15 — Amplify Visual Kit MVP
 
-Design movement er **Nordic editorial systems design**: rólegt, nákvæmt og með nægu whitespace, en með sterkri accent-línu sem gerir generated app auðþekkjanlegt. `shared/designEngine.ts` er single source of truth fyrir theme IDs, tokens og component registry. `shared/appSpec.ts` heldur backward compatibility með defaults fyrir eldri versions.
+Amplify Visual Kit verður **Nordic editorial art-direction layer** ofan á Design Engine: sama theme, accent-litur og typografíska ró fylgja appinu yfir í hero-myndir, product visuals og campaign assets. Fyrsti áfanginn er metadata-first og krefst ekki nýrrar gagnagrunnstöflu; `visualKit` verður backward-compatible hluti af `appSpec` sem vistast í núverandi `project_versions.spec` JSONB.
 
-Fyrstu themes eru Amplify Nordic (bjart, náttúrulegt og íslenskt), Warm Ember (hlýtt fyrir þjónustu og bókanir) og Editorial Ink (dökkt, ritstjórnarlegt og skapandi). Rendererinn notar CSS custom properties frá völdu themei; theme switcherinn er preview-only og breytir ekki persisted app version eða Neon records. Component registry takmarkar hvaða primitives AI/generated renderer má nota og gerir næsta UX Planner/Design System Injector áfanga deterministic.
+### MVP scope
+
+- `shared/visualKit.ts` skilgreinir örugg hlutverk, template IDs, palette constraints og default visual kit.
+- `shared/appSpec.ts` bætir optional/default `visualKit` við spec contractið svo eldri versions parse-ist áfram.
+- `server/design.ts` býr til visual-kit plan út frá sama `DesignPlan` og theme; LLM má síðar velja template en serverinn heldur allowlist og safe defaults.
+- Workspace sýnir íslenska Visual Kit yfirsýn með sex fyrstu template directions, planned asset roles og „Koma fljótlega“ state þar til myndagerð/storage endpoint er tilbúið.
+- Engin þriðja aðila gallery-mynd er notuð sem production asset. Raunveruleg generation verður næsta undiráfangi í gegnum Manus Service API og `/manus-storage/`, með credits og server-side rate limit.
+
+### Hönnun
+
+- **Design movement:** Nordic editorial systems design með cinematic visual direction.
+- **Principles:** ein skýr myndræn áhersla, mælanlegt crop/safe-area, HTML-texti yfir myndum og samræmd palette.
+- **Color philosophy:** djúpur ink-bakgrunnur, kalkhvít typography og moss/copper accents sem tengja visual assets við Amplify themes.
+- **Layout:** lóðrétt art-direction rail í Workspace fremur en ópersónulegt template grid; hvert template er stutt af hlutverki, notkun og crop guidance.
+- **Signature elements:** orbit-mark, editorial eyebrow labels og lifandi accent line.
+- **Interaction:** notandi velur asset role og direction; Remix breytir aðeins skilgreindum variation budget.
+- **Animation:** róleg opacity/translate-in, engin stöðug auto-motion; hover sýnir crop og output contract.
+- **Typography:** serif display fyrir direction og sans-serif UI fyrir controls.
+- **Brand essence:** „Fyrstu sjónrænu ákvarðanirnar fyrir íslenskar hugmyndir — áður en þú opnar myndvinnsluforrit.“
+- **Voice:** skýr, róleg og verkleg; „Veldu hlutverkið. Amplify sér um sjónræna stefnuna.“ / „Sama app. Samræmdari myndheimur.“
+- **Signature color:** Amplify moss `#9fbe5c`, notað sparlega sem action/accent.
+
+### Project structure
+
+- `shared/visualKit.ts`: Zod contract, template catalog og defaults.
+- `shared/appSpec.ts`: backward-compatible inclusion í persisted generated spec.
+- `server/design.ts`: deterministic plan → visual kit injection.
+- `client/src/pages/Workspace.tsx`: Visual Kit overview and template selection preview.
+- `client/src/styles.css`: existing Workspace card language; new styles should reuse existing tokens.
