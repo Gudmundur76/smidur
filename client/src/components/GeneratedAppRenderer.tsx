@@ -1,44 +1,131 @@
-import { useState, type CSSProperties } from "react";
-import { ArrowRight, CalendarDays, Check, CircleHelp, ChevronLeft, ChevronRight, LayoutDashboard, Pencil, Plus, Search, Sparkles, Trash2, Users, X } from "lucide-react";
-import type { AppEntity, AppField, AppPage, AppSpec } from "@shared/appSpec";
+import { useEffect, useState, type CSSProperties } from "react";
+import { ArrowRight, CalendarDays, Check, ChevronLeft, ChevronRight, CircleHelp, LayoutDashboard, Pencil, Plus, Search, Sparkles, Trash2, Users, X } from "lucide-react";
+import type { AppAction, AppEntity, AppField, AppPage, AppSpec } from "@shared/appSpec";
+import { resolveAppAction } from "@shared/appActions";
 import { DESIGN_THEMES, componentLabel, getDesignTheme, themeCssVars, type DesignThemeId } from "@shared/designEngine";
 import { trpc } from "@/lib/trpc";
 
-type Props = { spec: AppSpec; projectId: number; projectName: string; activePageId?: string; onPageChange: (pageId: string) => void; readOnly?: boolean };
+type Props = {
+  spec: AppSpec;
+  projectId: number;
+  projectName: string;
+  activePageId?: string;
+  onPageChange: (pageId: string) => void;
+  readOnly?: boolean;
+  /** Opens the AI suggestion behind this version. Omitted on public share pages. */
+  onViewSuggestion?: () => void;
+  /** Opens the iterative prompt editor. Omitted on public share pages. */
+  onRequestEdit?: () => void;
+};
 type RecordValue = string | number | boolean | null;
 type RecordData = Record<string, RecordValue>;
+type CreateRequest = { entityId: string; nonce: number };
 
 const PAGE_SIZE = 10;
 const iconFor = (icon: string) => icon.includes("calendar") ? <CalendarDays size={15} /> : icon.includes("users") ? <Users size={15} /> : icon.includes("help") ? <CircleHelp size={15} /> : <LayoutDashboard size={15} />;
 
-export default function GeneratedAppRenderer({ spec, projectId, projectName, activePageId, onPageChange, readOnly = false }: Props) {
+export default function GeneratedAppRenderer({ spec, projectId, projectName, activePageId, onPageChange, readOnly = false, onViewSuggestion, onRequestEdit }: Props) {
   const [themeId, setThemeId] = useState<DesignThemeId>(spec.theme.themeId);
+  const [createRequest, setCreateRequest] = useState<CreateRequest | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
   const theme = getDesignTheme(themeId);
   const pageId = activePageId && spec.pages.some(page => page.id === activePageId) ? activePageId : spec.pages[0].id;
   const page = spec.pages.find(item => item.id === pageId) ?? spec.pages[0];
+  const createAction = spec.actions.find(action => action.kind === "create");
+  const canEdit = !readOnly && Boolean(onRequestEdit);
+
+  const runAction = (action: AppAction) => {
+    const resolved = resolveAppAction(action, spec.pages, page.id, { canViewSuggestion: Boolean(onViewSuggestion), readOnly });
+    setActionNotice(null);
+    switch (resolved.type) {
+      case "navigate":
+        onPageChange(resolved.pageId);
+        return;
+      case "openCreate":
+        onPageChange(resolved.pageId);
+        setCreateRequest({ entityId: resolved.entityId, nonce: Date.now() });
+        return;
+      case "viewSuggestion":
+        onViewSuggestion?.();
+        return;
+      case "describe":
+        setActionNotice(resolved.label);
+    }
+  };
+
+  const entityCount = spec.entities.length;
   return <div className={readOnly ? "dynamic-generated-app public-generated-app" : "dynamic-generated-app"} data-theme={theme.id} style={themeCssVars(theme) as CSSProperties}>
-    <div className="dynamic-app-heading"><div><span className="generated-eyebrow">{projectName}</span><h1>{page.title}</h1><p>Byggt úr app-spec með {spec.entities.length} {spec.entities.length === 1 ? "entity" : "entities"}.</p></div><div className="design-engine-toolbar"><label><span>Design Engine</span><select value={themeId} onChange={event => setThemeId(event.target.value as DesignThemeId)} aria-label="Velja hönnunarþema">{Object.values(DESIGN_THEMES).map(option => <option key={option.id} value={option.id}>{option.label}</option>)}</select></label><button className="generated-primary"><Plus size={15} /> {spec.actions.find(action => action.kind === "create")?.label ?? "Ný aðgerð"}</button></div></div>
-    <div className="design-engine-meta"><span>{theme.description}</span><span>Íhlutir: {spec.designSystem.components.slice(0, 4).map(componentLabel).join(" · ")}{spec.designSystem.components.length > 4 ? " · …" : ""}</span></div>
+    <div className="dynamic-app-heading">
+      <div>
+        <span className="generated-eyebrow">{projectName}</span>
+        <h1>{page.title}</h1>
+        <p>Byggt úr forskrift appsins með {entityCount} {entityCount === 1 ? "gagnaflokki" : "gagnaflokkum"}.</p>
+      </div>
+      <div className="design-engine-toolbar">
+        <label>
+          <span>Hönnunarþema</span>
+          <select value={themeId} onChange={event => setThemeId(event.target.value as DesignThemeId)} aria-label="Velja hönnunarþema">
+            {Object.values(DESIGN_THEMES).map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+          </select>
+        </label>
+        {createAction
+          ? <button type="button" className="generated-primary" onClick={() => runAction(createAction)}><Plus size={15} /> {createAction.label}</button>
+          : canEdit && <button type="button" className="generated-primary" onClick={onRequestEdit}><Sparkles size={15} /> Bæta við virkni</button>}
+      </div>
+    </div>
+    <div className="design-engine-meta">
+      <span>{theme.description}</span>
+      <span>Íhlutir: {spec.designSystem.components.slice(0, 4).map(componentLabel).join(" · ")}{spec.designSystem.components.length > 4 ? " · …" : ""}</span>
+    </div>
+    {actionNotice && <div className="dynamic-action-notice" role="status">
+      <Sparkles size={14} />
+      <span>„{actionNotice}“ er ekki enn tengd gögnum eða síðu í þessari útgáfu.</span>
+      {canEdit && <button type="button" className="dynamic-action-notice-cta" onClick={onRequestEdit}>Lýsa aðgerðinni <ArrowRight size={13} /></button>}
+      <button type="button" className="dynamic-action-notice-close" onClick={() => setActionNotice(null)} aria-label="Loka tilkynningu"><X size={13} /></button>
+    </div>}
     <div className="dynamic-app-layout">
-      <aside className="dynamic-app-nav"><span className="dynamic-app-nav-label">Navigation</span>{spec.navigation.map(item => <button key={item.pageId} className={item.pageId === page.id ? "dynamic-app-nav-item active" : "dynamic-app-nav-item"} onClick={() => onPageChange(item.pageId)}>{iconFor(item.icon)} {item.label}</button>)}</aside>
-      <section className="dynamic-app-content"><DynamicPage page={page} spec={spec} projectId={projectId} readOnly={readOnly} /></section>
+      <aside className="dynamic-app-nav">
+        <span className="dynamic-app-nav-label">Valmynd</span>
+        {spec.navigation.map(item => <button type="button" key={item.pageId} className={item.pageId === page.id ? "dynamic-app-nav-item active" : "dynamic-app-nav-item"} onClick={() => onPageChange(item.pageId)}>{iconFor(item.icon)} {item.label}</button>)}
+      </aside>
+      <section className="dynamic-app-content">
+        <DynamicPage page={page} spec={spec} projectId={projectId} readOnly={readOnly} createRequest={createRequest} onAction={runAction} />
+      </section>
     </div>
   </div>;
 }
 
-function DynamicPage({ page, spec, projectId, readOnly }: { page: AppPage; spec: AppSpec; projectId: number; readOnly: boolean }) {
+function DynamicPage({ page, spec, projectId, readOnly, createRequest, onAction }: { page: AppPage; spec: AppSpec; projectId: number; readOnly: boolean; createRequest: CreateRequest | null; onAction: (action: AppAction) => void }) {
   const entity = page.entityId ? spec.entities.find(item => item.id === page.entityId) : undefined;
-  if (page.layout === "table" && entity) return <DynamicTable entity={entity} projectId={projectId} readOnly={readOnly} />;
-  if (page.layout === "form" && entity) return <DynamicForm entity={entity} projectId={projectId} readOnly={readOnly} />;
+  if ((page.layout === "table" || page.layout === "form") && entity) {
+    const createNonce = createRequest?.entityId === entity.id ? createRequest.nonce : 0;
+    return <DynamicTable entity={entity} projectId={projectId} readOnly={readOnly} createNonce={createNonce} />;
+  }
   if (page.layout === "empty") return <div className="dynamic-empty"><Sparkles size={28} /><h2>{page.title}</h2><p>Þessi síða er tilbúin fyrir næsta byggingarskref.</p></div>;
-  return <DynamicDashboard page={page} entity={entity} spec={spec} />;
+  return <DynamicDashboard page={page} spec={spec} onAction={onAction} />;
 }
 
-function DynamicDashboard({ page, entity, spec }: { page: AppPage; entity?: AppEntity; spec: AppSpec }) {
-  return <><div className="dynamic-stats"><div><span>Færslur</span><strong>{entity ? entity.fields.length + 2 : 0}</strong><small>Virkar færslur</small></div><div><span>Staða</span><strong>Tilbúið</strong><small className="positive">Spec staðfest</small></div><div><span>Aðgerðir</span><strong>{spec.actions.length}</strong><small>Skilgreindar aðgerðir</small></div></div><div className="dynamic-panel"><div className="dynamic-panel-heading"><div><span className="generated-eyebrow">Yfirlit</span><h2>{page.title}</h2></div><Sparkles size={19} /></div><p className="dynamic-muted">Þetta yfirlit er teiknað beint úr app-spec contractinu. Veldu entity-síðu í navigation til að skoða raunveruleg Neon-gögn.</p><div className="dynamic-action-row">{spec.actions.slice(0, 3).map(action => <button key={action.id} className="dynamic-action">{action.label} <ArrowRight size={13} /></button>)}</div></div></>;
+function DynamicDashboard({ page, spec, onAction }: { page: AppPage; spec: AppSpec; onAction: (action: AppAction) => void }) {
+  const hasData = spec.entities.length > 0;
+  return <>
+    <div className="dynamic-stats">
+      <div><span>Síður</span><strong>{spec.pages.length}</strong><small>Í valmynd appsins</small></div>
+      <div><span>Staða</span><strong>Tilbúið</strong><small className="positive">Forskrift staðfest</small></div>
+      <div><span>Aðgerðir</span><strong>{spec.actions.length}</strong><small>Skilgreindar aðgerðir</small></div>
+    </div>
+    <div className="dynamic-panel">
+      <div className="dynamic-panel-heading"><div><span className="generated-eyebrow">Yfirlit</span><h2>{page.title}</h2></div><Sparkles size={19} /></div>
+      <p className="dynamic-muted">{hasData
+        ? "Þetta yfirlit er teiknað beint úr forskrift appsins. Veldu gagnasíðu í valmyndinni til að skoða og skrá raunveruleg gögn."
+        : "Þetta yfirlit er teiknað beint úr forskrift appsins. Skoðaðu tillöguna eða lýstu næsta skrefi til að bæta við gagnasíðum."}</p>
+      <div className="dynamic-action-row">
+        {spec.actions.slice(0, 3).map(action => <button type="button" key={action.id} className="dynamic-action" onClick={() => onAction(action)}>{action.label} <ArrowRight size={13} /></button>)}
+      </div>
+    </div>
+  </>;
 }
 
-function DynamicTable({ entity, projectId, readOnly = false }: { entity: AppEntity; projectId: number; readOnly?: boolean }) {
+function DynamicTable({ entity, projectId, readOnly = false, createNonce = 0 }: { entity: AppEntity; projectId: number; readOnly?: boolean; createNonce?: number }) {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
@@ -51,6 +138,15 @@ function DynamicTable({ entity, projectId, readOnly = false }: { entity: AppEnti
   const updateMutation = trpc.entities.update.useMutation({ onSuccess: () => { void recordsQuery.refetch(); setEditingId(null); setFormOpen(false); setDraft({}); } });
   const deleteMutation = trpc.entities.delete.useMutation({ onSuccess: () => { setSelectedIds(new Set()); void recordsQuery.refetch(); } });
   const bulkDeleteMutation = trpc.entities.bulkDelete.useMutation({ onSuccess: () => { setSelectedIds(new Set()); void recordsQuery.refetch(); } });
+
+  // A spec action such as „Nýr tími“ or „Bóka“ asks this table to open a blank form.
+  useEffect(() => {
+    if (!createNonce || readOnly) return;
+    setDraft({});
+    setEditingId(null);
+    setFormOpen(true);
+  }, [createNonce, readOnly]);
+
   const records = recordsQuery.data?.records ?? [];
   const total = recordsQuery.data?.total ?? 0;
   const totalPages = recordsQuery.data?.totalPages ?? 1;
@@ -62,24 +158,44 @@ function DynamicTable({ entity, projectId, readOnly = false }: { entity: AppEnti
     if (editingId) updateMutation.mutate({ projectId, entityId: entity.id, recordId: editingId, data });
     else createMutation.mutate({ projectId, entityId: entity.id, data });
   };
+  const openNew = () => { setDraft({}); setEditingId(null); setFormOpen(true); };
   const toggleSelected = (recordId: number) => setSelectedIds(current => { const next = new Set(current); if (next.has(recordId)) next.delete(recordId); else next.add(recordId); return next; });
   const toggleAll = () => setSelectedIds(current => allSelected ? new Set([...current].filter(id => !records.some(record => record.id === id))) : new Set([...current, ...records.map(record => record.id)]));
   const changeSearch = (value: string) => { setSearch(value); setPage(1); setSelectedIds(new Set()); };
   const changePage = (nextPage: number) => { setPage(nextPage); setSelectedIds(new Set()); };
-  if (readOnly) return <div className="dynamic-panel public-data-placeholder"><div className="dynamic-empty"><Sparkles size={24} /><h2>{entity.pluralLabel}</h2><p>Þetta er public preview. Raunveruleg gögn birtast aðeins eftir innskráningu.</p></div></div>;
+
+  if (readOnly) return <div className="dynamic-panel public-data-placeholder"><div className="dynamic-empty"><Sparkles size={24} /><h2>{entity.pluralLabel}</h2><p>Þetta er opin forskoðun. Raunveruleg gögn birtast aðeins eftir innskráningu.</p></div></div>;
   return <div className="dynamic-panel">
-    <div className="dynamic-panel-heading"><div><span className="generated-eyebrow">Entity · Neon</span><h2>{entity.pluralLabel}</h2></div><button className="generated-primary" onClick={() => { setDraft({}); setEditingId(null); setFormOpen(true); }}><Plus size={14} /> Ný færsla</button></div>
-    <div className="dynamic-table-toolbar"><label className="dynamic-search"><Search size={14} /><input value={search} onChange={event => changeSearch(event.target.value)} placeholder={`Leita í ${entity.pluralLabel.toLowerCase()}…`} aria-label={`Leita í ${entity.pluralLabel}`} /></label><span className="dynamic-result-count">{total} {total === 1 ? "færsla" : "færslur"}</span>{selectedCount > 0 && <button className="dynamic-bulk-delete" onClick={() => bulkDeleteMutation.mutate({ projectId, entityId: entity.id, recordIds: [...selectedIds] })} disabled={bulkDeleteMutation.isPending}><Trash2 size={13} /> Eyða völdum ({selectedCount})</button>}</div>
+    <div className="dynamic-panel-heading"><div><span className="generated-eyebrow">Gögn · Neon</span><h2>{entity.pluralLabel}</h2></div><button type="button" className="generated-primary" onClick={openNew}><Plus size={14} /> Ný færsla</button></div>
+    <div className="dynamic-table-toolbar">
+      <label className="dynamic-search"><Search size={14} /><input value={search} onChange={event => changeSearch(event.target.value)} placeholder={`Leita í ${entity.pluralLabel.toLowerCase()}…`} aria-label={`Leita í ${entity.pluralLabel}`} /></label>
+      <span className="dynamic-result-count">{total} {total === 1 ? "færsla" : "færslur"}</span>
+      {selectedCount > 0 && <button type="button" className="dynamic-bulk-delete" onClick={() => bulkDeleteMutation.mutate({ projectId, entityId: entity.id, recordIds: [...selectedIds] })} disabled={bulkDeleteMutation.isPending}><Trash2 size={13} /> Eyða völdum ({selectedCount})</button>}
+    </div>
     {recordsQuery.isLoading && <p className="dynamic-muted">Sæki færslur…</p>}
     {recordsQuery.isError && <p className="dynamic-error">Ekki tókst að sækja færslur.</p>}
-    {!recordsQuery.isLoading && records.length === 0 && <div className="dynamic-empty dynamic-empty-inline"><Sparkles size={24} /><h2>{search ? "Engar niðurstöður" : "Engar færslur enn"}</h2><p>{search ? "Prófaðu annað leitarorð." : "Búðu til fyrstu færsluna í Neon."}</p>{!search && <button className="generated-primary" onClick={() => setFormOpen(true)}><Plus size={14} /> Bæta við</button>}</div>}
-    {records.length > 0 && <><div className="dynamic-table-wrap"><table className="dynamic-table"><thead><tr><th className="dynamic-select-cell"><input type="checkbox" checked={allSelected} onChange={toggleAll} aria-label="Velja allar sýndar færslur" /></th>{entity.fields.map(field => <th key={field.id}>{field.label}</th>)}<th>Aðgerðir</th></tr></thead><tbody>{records.map(record => <tr key={record.id} className={selectedIds.has(record.id) ? "selected" : ""} onClick={() => toggleSelected(record.id)}><td className="dynamic-select-cell"><input type="checkbox" checked={selectedIds.has(record.id)} onChange={() => toggleSelected(record.id)} onClick={event => event.stopPropagation()} aria-label={`Velja ${record.id}`} /></td>{entity.fields.map(field => <td key={field.id}>{formatValue(field, record.data[field.id])}</td>)}<td className="dynamic-row-actions"><button aria-label="Breyta færslu" onClick={event => { event.stopPropagation(); setEditingId(record.id); setDraft(record.data as RecordData); setFormOpen(true); }}><Pencil size={13} /></button><button aria-label="Eyða færslu" onClick={event => { event.stopPropagation(); deleteMutation.mutate({ projectId, entityId: entity.id, recordId: record.id }); }} disabled={deleteMutation.isPending}><Trash2 size={13} /></button></td></tr>)}</tbody></table></div><div className="dynamic-pagination"><span>Sýni síðu {page} af {totalPages}</span><div><button onClick={() => changePage(page - 1)} disabled={page <= 1}><ChevronLeft size={14} /> Fyrri</button><button onClick={() => changePage(page + 1)} disabled={page >= totalPages}>Næsta <ChevronRight size={14} /></button></div></div></>}
-    {formOpen && <div className="dynamic-form-wrap"><div className="dynamic-form-heading"><div><span className="generated-eyebrow">{editingId ? "Breyta færslu" : "Ný færsla"}</span><h3>{entity.label}</h3></div><button className="prompt-editor-close" onClick={() => setFormOpen(false)} aria-label="Loka formi"><X size={15} /></button></div>{entity.fields.map(field => <RecordField key={field.id} field={field} value={draft[field.id]} onChange={value => setDraft(current => ({ ...current, [field.id]: value }))} />)}<button className="generated-primary" onClick={submit} disabled={busy}><Check size={14} /> {busy ? "Vista…" : editingId ? "Uppfæra" : "Vista í Neon"}</button>{(createMutation.error || updateMutation.error || bulkDeleteMutation.error) && <p className="dynamic-error">{createMutation.error?.message ?? updateMutation.error?.message ?? bulkDeleteMutation.error?.message}</p>}</div>}
+    {!recordsQuery.isLoading && records.length === 0 && <div className="dynamic-empty dynamic-empty-inline"><Sparkles size={24} /><h2>{search ? "Engar niðurstöður" : "Engar færslur enn"}</h2><p>{search ? "Prófaðu annað leitarorð." : "Búðu til fyrstu færsluna."}</p>{!search && <button type="button" className="generated-primary" onClick={openNew}><Plus size={14} /> Bæta við</button>}</div>}
+    {records.length > 0 && <>
+      <div className="dynamic-table-wrap"><table className="dynamic-table">
+        <thead><tr><th className="dynamic-select-cell"><input type="checkbox" checked={allSelected} onChange={toggleAll} aria-label="Velja allar sýndar færslur" /></th>{entity.fields.map(field => <th key={field.id}>{field.label}</th>)}<th>Aðgerðir</th></tr></thead>
+        <tbody>{records.map(record => <tr key={record.id} className={selectedIds.has(record.id) ? "selected" : ""} onClick={() => toggleSelected(record.id)}>
+          <td className="dynamic-select-cell"><input type="checkbox" checked={selectedIds.has(record.id)} onChange={() => toggleSelected(record.id)} onClick={event => event.stopPropagation()} aria-label={`Velja færslu ${record.id}`} /></td>
+          {entity.fields.map(field => <td key={field.id}>{formatValue(field, record.data[field.id])}</td>)}
+          <td className="dynamic-row-actions">
+            <button type="button" aria-label="Breyta færslu" onClick={event => { event.stopPropagation(); setEditingId(record.id); setDraft(record.data as RecordData); setFormOpen(true); }}><Pencil size={13} /></button>
+            <button type="button" aria-label="Eyða færslu" onClick={event => { event.stopPropagation(); deleteMutation.mutate({ projectId, entityId: entity.id, recordId: record.id }); }} disabled={deleteMutation.isPending}><Trash2 size={13} /></button>
+          </td>
+        </tr>)}</tbody>
+      </table></div>
+      <div className="dynamic-pagination"><span>Sýni síðu {page} af {totalPages}</span><div><button type="button" onClick={() => changePage(page - 1)} disabled={page <= 1}><ChevronLeft size={14} /> Fyrri</button><button type="button" onClick={() => changePage(page + 1)} disabled={page >= totalPages}>Næsta <ChevronRight size={14} /></button></div></div>
+    </>}
+    {formOpen && <div className="dynamic-form-wrap">
+      <div className="dynamic-form-heading"><div><span className="generated-eyebrow">{editingId ? "Breyta færslu" : "Ný færsla"}</span><h3>{entity.label}</h3></div><button type="button" className="prompt-editor-close" onClick={() => setFormOpen(false)} aria-label="Loka formi"><X size={15} /></button></div>
+      {entity.fields.map(field => <RecordField key={field.id} field={field} value={draft[field.id]} onChange={value => setDraft(current => ({ ...current, [field.id]: value }))} />)}
+      <button type="button" className="generated-primary" onClick={submit} disabled={busy}><Check size={14} /> {busy ? "Vista…" : editingId ? "Uppfæra" : "Vista færslu"}</button>
+      {(createMutation.error || updateMutation.error || bulkDeleteMutation.error) && <p className="dynamic-error">{createMutation.error?.message ?? updateMutation.error?.message ?? bulkDeleteMutation.error?.message}</p>}
+    </div>}
   </div>;
-}
-
-function DynamicForm({ entity, projectId, readOnly = false }: { entity: AppEntity; projectId: number; readOnly?: boolean }) {
-  return <DynamicTable entity={entity} projectId={projectId} readOnly={readOnly} />;
 }
 
 function RecordField({ field, value, onChange }: { field: AppField; value: RecordValue | undefined; onChange: (value: RecordValue) => void }) {

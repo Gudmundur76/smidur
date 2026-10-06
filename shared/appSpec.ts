@@ -80,6 +80,7 @@ export type AppSpec = z.infer<typeof appSpecSchema>;
 export type AppPage = z.infer<typeof appPageSchema>;
 export type AppEntity = z.infer<typeof appEntitySchema>;
 export type AppField = z.infer<typeof appFieldSchema>;
+export type AppAction = z.infer<typeof appActionSchema>;
 
 export const entityRecordDataSchema = z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]));
 

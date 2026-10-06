@@ -91,3 +91,11 @@
 - [x] Greining: `gpt-5-mini` er reasoning-líkan; `max_tokens: 900` lét reasoning éta allt rýmið (live proxy: `finish_reason=length`, 896/896 reasoning tokens, 0 stafir). UX-skipuleggjarinn (`max_tokens: 500`) féll sama hátt hljóðlaust í deterministic fallback.
 - [x] Lagfæring: bæði köll nota `max_completion_tokens` (4000 / 2000) og `reasoning: { effort: "low" }`; `finish_reason` er skráð þegar svar er tómt.
 - [x] RED → GREEN: 2 ný regression-próf í `server/ai.test.ts` brugðust fyrir lagfæringu og standast eftir; 36/36 próf, typecheck og build standast; live `generateBuildSuggestion` skilaði 2121 og 1851 stöfum.
+
+## BUG-021 — „Skoða tillögu“ og fleiri hnappar í forskoðun gerðu ekkert
+- **Orsök:** Hnappar fyrir spec-aðgerðir í `GeneratedAppRenderer` (`dynamic-action` og haus-hnappur) voru teiknaðir án `onClick`. Sjálfgefna spec-ið (`server/design.ts`) gefur öllum verkefnum sem eru ekki bókunarkerfi aðgerðina `review` / „Skoða tillögu“, svo villan hitti flest verkefni. Sama gilti um „Aðstoð“, „Skoða tillögu“/„Breyta prompti“ í GenericApp og ýmsa hnappa í bókunar-sýnidæminu.
+- [x] `shared/appActions.ts`: hreinn resolver sem varpar spec-aðgerð á navigate / openCreate / viewSuggestion / describe, með 7 regression-prófum (`server/app-actions.test.ts`).
+- [x] Allar spec-aðgerðir í GeneratedAppRenderer keyrðar í gegnum resolverinn; „create“ opnar nýja-færslu-formið á réttri gagnasíðu; óþekktar aðgerðir sýna íslenska tilkynningu með „Lýsa aðgerðinni“ í stað þess að gera ekkert.
+- [x] ProjectPreview: tillögugluggi (Radix Dialog) sem sýnir alla AI-tillöguna með „Fínstilla með prompti“; „Aðstoð“ opnar FeedbackDialog; hnappar í bókunar-sýnidæminu (Nýr tími, dagaflakk, Skoða greiningu, Stofna nýjan tíma) virka.
+- [x] Sýnilegur enskur texti í forskoðun íslenskaður; fölsk „Færslur“-tala (fjöldi reita + 2) leyst af hólmi með raunverulegum fjölda síðna og aðgerða.
+- [x] Staðfest: engir `<button>` án `onClick` í ProjectPreview/GeneratedAppRenderer; `pnpm check`, 43/43 próf og `pnpm build` standast; Cloud Preview á verkefni 6 opnar tillöguna og prompt-ritilinn.
