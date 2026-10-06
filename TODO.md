@@ -86,3 +86,8 @@
 - [x] Óháð lesyfirferð: innskráning úr FeedbackDialog varðveitir nú prompt (sama `login` og Home); `notifyOwner` fær 5 sek `AbortSignal.timeout` svo hangandi tilkynning stöðvar ekki feedback-svar (regression-próf `server/notification.test.ts`); síðasti harðkóðaði `{6}` í Workspace notar `BUILD_COST_CREDITS`.
 - [x] Workspace íslenskað (Vinnusvæði, Sniðmát, Uppkast, Atvikaskrá/Virkni, Teymi/Samstarfsfólk, hlutverk Eigandi/Ritstjóri/Lesandi, boðskóði, Auðkenni, Neon-aðgangur); `pnpm check`, 34/34 próf og `pnpm build` standast.
 - [ ] Sérsniðið lén `amplify.is` (krefst DNS-færslna hjá lénaskráningaraðila notanda).
+
+## BUG-020 — `ai.suggest` mutation skilaði „Smiðsgreind skilaði engu svari“
+- [x] Greining: `gpt-5-mini` er reasoning-líkan; `max_tokens: 900` lét reasoning éta allt rýmið (live proxy: `finish_reason=length`, 896/896 reasoning tokens, 0 stafir). UX-skipuleggjarinn (`max_tokens: 500`) féll sama hátt hljóðlaust í deterministic fallback.
+- [x] Lagfæring: bæði köll nota `max_completion_tokens` (4000 / 2000) og `reasoning: { effort: "low" }`; `finish_reason` er skráð þegar svar er tómt.
+- [x] RED → GREEN: 2 ný regression-próf í `server/ai.test.ts` brugðust fyrir lagfæringu og standast eftir; 36/36 próf, typecheck og build standast; live `generateBuildSuggestion` skilaði 2121 og 1851 stöfum.

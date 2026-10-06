@@ -4,6 +4,10 @@ import { ENV } from "./_core/env";
 import { designPlanSchema, planDesign } from "./design";
 
 const REQUEST_TIMEOUT_MS = 45_000;
+// GPT-5 models reason before answering; max_tokens would let reasoning consume the whole budget.
+const SUGGESTION_COMPLETION_TOKENS = 4000;
+const PLANNER_COMPLETION_TOKENS = 2000;
+const LLM_REASONING = { effort: "low" } as const;
 const SUGGESTION_TOKEN_TTL_MS = 10 * 60 * 1000;
 const RATE_LIMIT_WINDOW_MS = 60 * 1000;
 const RATE_LIMIT_MAX_REQUESTS = 5;
@@ -106,8 +110,8 @@ async function refineDesignPlan(prompt: string, suggestion: string, fallback: Re
           { role: "system", content: designPlannerPrompt },
           { role: "user", content: `PROMPT:\n${prompt}\n\nTILLAGA:\n${suggestion}` },
         ],
-        temperature: 0.2,
-        max_tokens: 500,
+        max_completion_tokens: PLANNER_COMPLETION_TOKENS,
+        reasoning: LLM_REASONING,
         response_format: { type: "json_object" },
       }),
       signal,
@@ -119,8 +123,12 @@ async function refineDesignPlan(prompt: string, suggestion: string, fallback: Re
     const rawBody = await response.text();
     let body: unknown = {};
     try { body = JSON.parse(rawBody); } catch { return fallback; }
-    const content = (body as { choices?: Array<{ message?: { content?: unknown } }> })?.choices?.[0]?.message?.content;
-    if (typeof content !== "string" || !content.trim()) return fallback;
+    const plannerChoice = (body as { choices?: Array<{ finish_reason?: unknown; message?: { content?: unknown } }> })?.choices?.[0];
+    const content = plannerChoice?.message?.content;
+    if (typeof content !== "string" || !content.trim()) {
+      console.warn("[AI Planner] Provider returned empty content", { finishReason: plannerChoice?.finish_reason ?? null });
+      return fallback;
+    }
     return designPlanSchema.parse(parseJsonObject(content));
   } catch (error) {
     console.warn("[AI Planner] Refinement failed", error instanceof Error ? error.name : "unknown");
@@ -196,8 +204,8 @@ export async function generateBuildSuggestion(prompt: string, ownerOpenId: strin
           { role: "system", content: systemPrompt },
           { role: "user", content: `Hugmynd notanda:\n${prompt}` },
         ],
-        temperature: 0.35,
-        max_tokens: 900,
+        max_completion_tokens: SUGGESTION_COMPLETION_TOKENS,
+        reasoning: LLM_REASONING,
       }),
       signal: controller.signal,
     });
@@ -219,8 +227,10 @@ export async function generateBuildSuggestion(prompt: string, ownerOpenId: strin
       });
     }
 
-    const content = (body as { choices?: Array<{ message?: { content?: unknown } }> })?.choices?.[0]?.message?.content;
+    const choice = (body as { choices?: Array<{ finish_reason?: unknown; message?: { content?: unknown } }> })?.choices?.[0];
+    const content = choice?.message?.content;
     if (typeof content !== "string" || !content.trim()) {
+      console.warn("[AI] Provider returned empty content", { finishReason: choice?.finish_reason ?? null });
       throw new TRPCError({
         code: "INTERNAL_SERVER_ERROR",
         message: "Smiðsgreind skilaði engu svari. Prófaðu að orða hugmyndina aðeins öðruvísi.",

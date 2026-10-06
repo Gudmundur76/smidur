@@ -65,6 +65,42 @@ describe("Smiðsgreind client", () => {
     expect(result.designPlan.components).toContain("hero");
   });
 
+  it("lætur reasoning ekki éta svarið: bæði köll nota max_completion_tokens og lágt reasoning", async () => {
+    process.env.MANUS_API_URL = "https://manus.example";
+    process.env.MANUS_API_KEY = "server-only-key";
+    process.env.MANUS_JWT_SECRET = "test-secret";
+    const bodies: Array<Record<string, unknown>> = [];
+    globalThis.fetch = vi.fn(async (_url: unknown, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body ?? "{}")));
+      return new Response(JSON.stringify({ choices: [{ message: { content: "HUGMYND\nBókunarkerfi." } }] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+
+    await generateBuildSuggestion("Bókunarkerfi fyrir jógastúdíó", "user-budget");
+
+    expect(bodies).toHaveLength(2);
+    for (const body of bodies) {
+      expect(body).not.toHaveProperty("max_tokens");
+      expect(body.max_completion_tokens).toBeGreaterThanOrEqual(2000);
+      expect(body.reasoning).toEqual({ effort: "low" });
+    }
+  });
+
+  it("skráir finish_reason þegar líkanið skilar tómu svari", async () => {
+    process.env.MANUS_API_URL = "https://manus.example";
+    process.env.MANUS_API_KEY = "server-only-key";
+    process.env.MANUS_JWT_SECRET = "test-secret";
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({
+      choices: [{ finish_reason: "length", message: { content: "" } }],
+    }), { status: 200, headers: { "Content-Type": "application/json" } }));
+
+    await expect(generateBuildSuggestion("Bókunarkerfi fyrir jógastúdíó", "user-empty")).rejects.toThrow("skilaði engu svari");
+    expect(warn).toHaveBeenCalledWith("[AI] Provider returned empty content", expect.objectContaining({ finishReason: "length" }));
+  });
+
   it("hafnar breyttri tillögu þó hún komi með gilt token fyrir annað svar", () => {
     process.env.MANUS_JWT_SECRET = "test-secret";
     const prompt = "Bókunarkerfi fyrir litla snyrtistofu";
