@@ -8,6 +8,7 @@ import {
   CodegenModelError,
   OPENROUTER_DEFAULT_MODELS,
   providerOf,
+  readOpenRouterStream,
   resolveCodegenModels,
   UsageMeter,
 } from "./codegen/llm";
@@ -19,6 +20,16 @@ const reply = (content: string) => `<plan>Plan</plan>\n<file path="src/App.tsx">
 const ok = { ok: true as const, bundle: "bundle", css: "", warnings: [] };
 const spec = createGeneratedAppSpec("website", "Prófun");
 const OR_ENV = { OPENROUTER_API_KEY: "or-test-key", MANUS_API_URL: "https://manus.test", MANUS_API_KEY: "manus-test-key" } as NodeJS.ProcessEnv;
+
+function sseResponse(chunks: string[]) {
+  const encoder = new TextEncoder();
+  return new Response(new ReadableStream({
+    start(controller) {
+      for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+      controller.close();
+    },
+  }), { status: 200, headers: { "Content-Type": "text/event-stream" } });
+}
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -64,7 +75,7 @@ describe("OpenRouter client", () => {
     expect(url).toBe("https://openrouter.ai/api/v1/chat/completions");
     expect((init.headers as Record<string, string>).Authorization).toBe("Bearer or-test-key");
     expect(body.model).toBe("anthropic/claude-sonnet-5.5");
-    expect(body.provider).toEqual({ data_collection: "deny" });
+    expect(body.provider).toEqual({ data_collection: "deny", sort: "throughput" });
     expect(body.max_tokens).toBeGreaterThan(0);
     expect(result.usage).toEqual({ promptTokens: 8000, completionTokens: 14000, costUsd: 0.156 });
   });
@@ -72,7 +83,7 @@ describe("OpenRouter client", () => {
   it("can require zero-data-retention endpoints", async () => {
     const fetchImpl = vi.fn(async (_url: string, _init: RequestInit) => jsonResponse({ choices: [{ finish_reason: "stop", message: { content: "x" } }] }));
     await callCodegenModel({ model: "openrouter:a/b", system: "s", user: "u" }, fetchImpl as unknown as typeof fetch, { ...OR_ENV, OPENROUTER_ZDR: "true" });
-    expect(JSON.parse(String(fetchImpl.mock.calls[0][1].body)).provider).toEqual({ data_collection: "deny", zdr: true });
+    expect(JSON.parse(String(fetchImpl.mock.calls[0][1].body)).provider).toEqual({ data_collection: "deny", sort: "throughput", zdr: true });
   });
 
   it("never sends the OpenRouter key to the Manus proxy (and vice versa)", async () => {
@@ -151,6 +162,14 @@ describe("provider fallback in the pipeline", () => {
 });
 
 describe("UsageMeter", () => {
+  it("also meters billed calls that ended without a usable answer", async () => {
+    const meter = new UsageMeter();
+    const fetchImpl = vi.fn(async () => jsonResponse({ choices: [{ finish_reason: "length", message: { content: "<plan>" } }], usage: { prompt_tokens: 2500, completion_tokens: 32000, cost: 0.325 } }));
+    const call = meter.wrap((input, _fetch, env) => callCodegenModel(input, fetchImpl as unknown as typeof fetch, env ?? OR_ENV));
+    await expect(call({ model: "openrouter:a/b", system: "s", user: "u" }, undefined, OR_ENV)).rejects.toThrow("úttak of langt");
+    expect(meter).toMatchObject({ calls: 1, completionTokens: 32000, costUsd: 0.325, unpricedCalls: 0 });
+  });
+
   it("sums tokens and reported cost, and counts calls without a price", async () => {
     const meter = new UsageMeter();
     const call = meter.wrap(vi.fn()
@@ -159,5 +178,61 @@ describe("UsageMeter", () => {
     await call({ model: "openrouter:a/b", system: "s", user: "u" });
     await call({ model: CODEGEN_PRIMARY_MODEL, system: "s", user: "u" });
     expect(meter).toMatchObject({ calls: 2, promptTokens: 300, completionTokens: 30, costUsd: 0.25, unpricedCalls: 1 });
+  });
+});
+
+describe("OpenRouter streaming", () => {
+  it("assembles content across split chunks, ignores keep-alive comments and reads usage from the last chunk", async () => {
+    const delta = (content: string) => `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`;
+    const full = delta("<plan>P</plan>") + ": OPENROUTER PROCESSING\n\n" + delta("<file path=\"src/App.tsx\">x</file>")
+      + `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 2479, completion_tokens: 29673, cost: 0.1131 } })}\n\n`
+      + "data: [DONE]\n\n";
+    // Split at awkward places, including inside a JSON line.
+    const chunks = [full.slice(0, 17), full.slice(17, 90), full.slice(90, 91), full.slice(91)];
+    const fetchImpl = vi.fn(async () => sseResponse(chunks));
+    const result = await callCodegenModel({ model: "openrouter:anthropic/claude-sonnet-5.5", system: "s", user: "u" }, fetchImpl as unknown as typeof fetch, OR_ENV);
+    expect(result.text).toBe("<plan>P</plan><file path=\"src/App.tsx\">x</file>");
+    expect(result.finishReason).toBe("stop");
+    expect(result.usage).toEqual({ promptTokens: 2479, completionTokens: 29673, costUsd: 0.1131 });
+  });
+
+  it("requests a stream from OpenRouter", async () => {
+    const fetchImpl = vi.fn(async (_url: string, _init: RequestInit) => sseResponse([`data: ${JSON.stringify({ choices: [{ delta: { content: "x" }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`]));
+    await callCodegenModel({ model: "openrouter:a/b", system: "s", user: "u" }, fetchImpl as unknown as typeof fetch, OR_ENV);
+    expect(JSON.parse(String(fetchImpl.mock.calls[0][1].body)).stream).toBe(true);
+  });
+
+  it("stops after the idle limit instead of hanging", async () => {
+    const silent = new Response(new ReadableStream({ start() { /* never sends */ } }), { headers: { "Content-Type": "text/event-stream" } });
+    const error = await readOpenRouterStream(silent, "m", { idleMs: 20, totalMs: 1000 }).catch(e => e);
+    expect(error.name).toBe("TimeoutError");
+  });
+
+  it("enforces the total cap even when keep-alive comments keep arriving", async () => {
+    const encoder = new TextEncoder();
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const chatty = new Response(new ReadableStream({
+      start(controller) { timer = setInterval(() => controller.enqueue(encoder.encode(": OPENROUTER PROCESSING\n\n")), 5); },
+      cancel() { clearInterval(timer); },
+    }), { headers: { "Content-Type": "text/event-stream" } });
+    const error = await readOpenRouterStream(chatty, "m", { idleMs: 1000, totalMs: 60 }).catch(e => e);
+    clearInterval(timer);
+    expect(error.name).toBe("TimeoutError");
+  });
+
+  it("turns a mid-stream provider error into a model error without leaking details", async () => {
+    const fetchImpl = vi.fn(async () => sseResponse([`data: ${JSON.stringify({ error: { message: "upstream secret" } })}\n\n`]));
+    const error = await callCodegenModel({ model: "openrouter:a/b", system: "s", user: "u" }, fetchImpl as unknown as typeof fetch, OR_ENV).catch(e => e);
+    expect(error).toBeInstanceOf(CodegenModelError);
+    expect(error.message).not.toContain("upstream secret");
+  });
+
+  it("reports a body-read timeout as a timeout, not as an empty answer", async () => {
+    const aborted = new Response(new ReadableStream({
+      start(controller) { controller.error(Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" })); },
+    }), { headers: { "Content-Type": "application/json" } });
+    const fetchImpl = vi.fn(async () => aborted);
+    const error = await callCodegenModel({ model: CODEGEN_PRIMARY_MODEL, system: "s", user: "u" }, fetchImpl as unknown as typeof fetch, OR_ENV).catch(e => e);
+    expect(error.message).toContain("tímamarka");
   });
 });

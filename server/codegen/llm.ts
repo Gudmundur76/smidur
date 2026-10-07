@@ -15,13 +15,25 @@ export const CODEGEN_PRIMARY_MODEL = "claude-sonnet-4-6";
 export const CODEGEN_FALLBACK_MODEL = "gemini-3-flash-preview";
 /** Manus-only chain (used when OpenRouter is not configured). */
 export const CODEGEN_MODELS = [CODEGEN_PRIMARY_MODEL, CODEGEN_FALLBACK_MODEL] as const;
-/** Default OpenRouter models tried before the Manus chain when OPENROUTER_API_KEY is configured. */
-export const OPENROUTER_DEFAULT_MODELS = ["openrouter:anthropic/claude-sonnet-5.5", "openrouter:google/gemini-3.8-flash"] as const;
+/**
+ * Default OpenRouter models tried before the Manus chain when OPENROUTER_API_KEY is configured.
+ * Benchmarked 7 Oct 2026 on the same architecture-office build: Gemini 3.8 Flash had the strongest
+ * design (183 s, $0.11); DeepSeek V4.1 Flash was fastest and cheapest (81 s, $0.03). Claude Sonnet 5.5
+ * exceeded the 32k output cap and Qwen 3.8 Max exceeded the time cap.
+ */
+export const OPENROUTER_DEFAULT_MODELS = ["openrouter:google/gemini-3.8-flash", "openrouter:deepseek/deepseek-v4.1-flash"] as const;
 
 const OPENROUTER_PREFIX = "openrouter:";
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 const MAX_OUTPUT_TOKENS = 32_000;
+/** Headroom for verbose OpenRouter models; the size budget in the prompt targets ~18k tokens. */
+const OPENROUTER_MAX_OUTPUT_TOKENS = 40_000;
 const TIMEOUT_MS = 200_000;
+/**
+ * OpenRouter is streamed: long generations (30k tokens can take 3–5 minutes) are bounded by an
+ * idle limit between chunks plus a total cap that stays below BUILD_STALE_MS (10 min).
+ */
+export const OPENROUTER_STREAM_LIMITS = { idleMs: 90_000, totalMs: 360_000 };
 const MAX_CHAIN_LENGTH = 4;
 const MODEL_ID_PATTERN = /^[a-z0-9][a-z0-9._/-]{1,100}(?::[a-z]+)?$/i;
 
@@ -32,6 +44,9 @@ export class CodegenModelError extends Error {
    * retryable=false stops the whole build (e.g. the shared Manus quota is exhausted).
    * providerDown=true skips every remaining model of the same provider (bad key, no credits, quota).
    */
+  /** Usage of a call that reached the provider but produced no usable answer (still billed). */
+  usage?: ModelUsage;
+
   constructor(message: string, readonly retryable = true, readonly providerDown = false) {
     super(message);
     this.name = "CodegenModelError";
@@ -45,6 +60,16 @@ type ChatResponse = {
   choices?: Array<{ finish_reason?: string | null; message?: { content?: unknown } }>;
   usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number };
 };
+
+type RawUsage = ChatResponse["usage"];
+type ParsedReply = { text: string; finishReason: string | null; usage: RawUsage };
+
+class StreamTimeoutError extends Error {
+  constructor() {
+    super("stream timeout");
+    this.name = "TimeoutError";
+  }
+}
 
 export function providerOf(model: string): CodegenProvider {
   return model.startsWith(OPENROUTER_PREFIX) ? "openrouter" : "manus";
@@ -110,10 +135,12 @@ function buildProviderRequest(input: { model: string; system: string; user: stri
       },
       body: {
         model: modelLabel(input.model),
-        max_tokens: MAX_OUTPUT_TOKENS,
+        max_tokens: OPENROUTER_MAX_OUTPUT_TOKENS,
         messages,
+        stream: true,
         // Customer prompts may contain personal data: only route to providers that do not store or train on it.
-        provider: { data_collection: "deny", ...(env.OPENROUTER_ZDR === "true" ? { zdr: true } : {}) },
+        // Builds are interactive, so prefer the fastest endpoint among those allowed.
+        provider: { data_collection: "deny", sort: "throughput", ...(env.OPENROUTER_ZDR === "true" ? { zdr: true } : {}) },
       },
     };
   }
@@ -145,12 +172,89 @@ function providerFailure(model: string, status: number, detail: string): Codegen
   return new CodegenModelError(`${label} skilaði villu (${status}).`);
 }
 
+async function readChunk(reader: ReadableStreamDefaultReader<Uint8Array>, timeoutMs: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      reader.read(),
+      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new StreamTimeoutError()), timeoutMs); }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+/**
+ * Reads an OpenRouter SSE stream: `data: {chunk}` lines, `: OPENROUTER PROCESSING` keep-alive comments
+ * and a final `data: [DONE]`. Usage (tokens + cost) arrives in the last chunk.
+ */
+export async function readOpenRouterStream(
+  response: Response,
+  label: string,
+  limits: { idleMs: number; totalMs: number } = OPENROUTER_STREAM_LIMITS,
+): Promise<ParsedReply> {
+  const reader = response.body?.getReader();
+  if (!reader) throw new CodegenModelError(`${label} skilaði tómu svari.`);
+  const decoder = new TextDecoder();
+  const deadline = Date.now() + limits.totalMs;
+  let buffer = "";
+  let text = "";
+  let finishReason: string | null = null;
+  let usage: RawUsage;
+  let done = false;
+  try {
+    while (!done) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) throw new StreamTimeoutError();
+      const chunk = await readChunk(reader, Math.min(limits.idleMs, remaining));
+      if (chunk.done) break;
+      buffer += decoder.decode(chunk.value, { stream: true });
+      let newline: number;
+      while ((newline = buffer.indexOf("\n")) >= 0) {
+        const line = buffer.slice(0, newline).trim();
+        buffer = buffer.slice(newline + 1);
+        if (!line.startsWith("data:")) continue;
+        const data = line.slice(5).trim();
+        if (data === "[DONE]") {
+          done = true;
+          break;
+        }
+        let event: { error?: unknown; usage?: RawUsage; choices?: Array<{ delta?: { content?: unknown }; finish_reason?: string | null }> };
+        try {
+          event = JSON.parse(data);
+        } catch {
+          continue;
+        }
+        if (event.error) throw new CodegenModelError(`${label} rofnaði í miðju svari.`);
+        const choice = event.choices?.[0];
+        if (typeof choice?.delta?.content === "string") text += choice.delta.content;
+        if (choice?.finish_reason) finishReason = choice.finish_reason;
+        if (event.usage) usage = event.usage;
+      }
+    }
+  } finally {
+    if (!done) await reader.cancel().catch(() => undefined);
+  }
+  return { text, finishReason, usage };
+}
+
+async function readJsonReply(response: Response): Promise<ParsedReply> {
+  const payload = (await response.json()) as ChatResponse | null;
+  const choice = payload?.choices?.[0];
+  return { text: readContent(choice?.message?.content), finishReason: choice?.finish_reason ?? null, usage: payload?.usage };
+}
+
+function isTimeout(error: unknown) {
+  return error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+}
+
 export async function callCodegenModel(
   input: { model: string; system: string; user: string },
   fetchImpl: typeof fetch = fetch,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<ModelReply> {
   const label = modelLabel(input.model);
+  const streamed = providerOf(input.model) === "openrouter";
   const request = buildProviderRequest(input, env);
 
   let response: Response;
@@ -159,28 +263,39 @@ export async function callCodegenModel(
       method: "POST",
       headers: request.headers,
       body: JSON.stringify(request.body),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(streamed ? OPENROUTER_STREAM_LIMITS.totalMs + 5_000 : TIMEOUT_MS),
     });
   } catch (error) {
-    const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
-    throw new CodegenModelError(timedOut ? `${label} svaraði ekki innan tímamarka.` : `${label}: tenging mistókst.`);
+    throw new CodegenModelError(isTimeout(error) ? `${label} svaraði ekki innan tímamarka.` : `${label}: tenging mistókst.`);
   }
   if (!response.ok) {
     const detail = (await response.text().catch(() => "")).slice(0, 200);
     console.warn(`[Codegen] ${input.model} HTTP ${response.status}: ${detail}`);
     throw providerFailure(input.model, response.status, detail);
   }
-  const payload = (await response.json().catch(() => null)) as ChatResponse | null;
-  const choice = payload?.choices?.[0];
-  const text = readContent(choice?.message?.content).trim();
-  const finishReason = choice?.finish_reason ?? null;
+  let parsed: ParsedReply;
+  try {
+    const isEventStream = (response.headers.get("content-type") ?? "").includes("text/event-stream");
+    parsed = streamed && isEventStream ? await readOpenRouterStream(response, label) : await readJsonReply(response);
+  } catch (error) {
+    if (error instanceof CodegenModelError) throw error;
+    // Reading the body can outlast the deadline; that is a timeout, not an empty answer.
+    throw new CodegenModelError(isTimeout(error) ? `${label} svaraði ekki innan tímamarka.` : `${label} skilaði ólæsilegu svari.`);
+  }
+  const text = parsed.text.trim();
+  const finishReason = parsed.finishReason;
   const usage: ModelUsage = {
-    promptTokens: finiteOrNull(payload?.usage?.prompt_tokens),
-    completionTokens: finiteOrNull(payload?.usage?.completion_tokens),
-    costUsd: providerOf(input.model) === "openrouter" ? finiteOrNull(payload?.usage?.cost) : null,
+    promptTokens: finiteOrNull(parsed.usage?.prompt_tokens),
+    completionTokens: finiteOrNull(parsed.usage?.completion_tokens),
+    costUsd: streamed ? finiteOrNull(parsed.usage?.cost) : null,
   };
-  if (finishReason === "length") throw new CodegenModelError(`${label} kláraði ekki kóðann (úttak of langt).`);
-  if (!text) throw new CodegenModelError(`${label} skilaði tómu svari.`);
+  const unusable = finishReason === "length"
+    ? new CodegenModelError(`${label} kláraði ekki kóðann (úttak of langt).`)
+    : !text ? new CodegenModelError(`${label} skilaði tómu svari.`) : null;
+  if (unusable) {
+    unusable.usage = usage;
+    throw unusable;
+  }
   return { text, model: input.model, finishReason, outputTokens: usage.completionTokens, usage };
 }
 
@@ -204,9 +319,15 @@ export class UsageMeter {
   /** Wraps a model caller so every successful reply is metered. */
   wrap(call: typeof callCodegenModel): typeof callCodegenModel {
     return async (...args) => {
-      const reply = await call(...args);
-      this.add(reply.usage);
-      return reply;
+      try {
+        const reply = await call(...args);
+        this.add(reply.usage);
+        return reply;
+      } catch (error) {
+        // Truncated/empty answers are still billed by the provider.
+        if (error instanceof CodegenModelError && error.usage) this.add(error.usage);
+        throw error;
+      }
     };
   }
 }

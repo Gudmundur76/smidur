@@ -145,10 +145,22 @@ ISK: Stripe tekur `unit_amount` í aurum (krónur × 100) og krefst deilanleika 
 
 - `server/codegen/llm.ts` styður tvo OpenAI-samhæfða þjónustuaðila. Manus-líkön eru án forskeytis (`claude-sonnet-4-6`); OpenRouter-líkön eru með forskeytinu `openrouter:` (`openrouter:anthropic/claude-sonnet-5.5`).
 - **Líkanakeðja:** `resolveCodegenModels()` ræður röðinni fyrir hverja smíði.
-  - Sjálfgefið, þegar `OPENROUTER_API_KEY` er til: `openrouter:anthropic/claude-sonnet-5.5` → `openrouter:google/gemini-3.8-flash` → Manus `claude-sonnet-4-6` (hámark 4).
+  - Sjálfgefið, þegar `OPENROUTER_API_KEY` er til: `openrouter:google/gemini-3.8-flash` → `openrouter:deepseek/deepseek-v4.1-flash` → Manus `claude-sonnet-4-6` → Manus `gemini-3-flash-preview` (hámark 4).
   - `CODEGEN_MODELS` (kommuaðskilið) yfirskrifar röðina; ógild auðkenni og OpenRouter-færslur án lykils eru hunsuð.
 - **Villuflokkun:** 401/402/403 frá OpenRouter (rangur lykill, engin inneign, lokað) merkir þjónustuaðilann niðri, og keðjan sleppir öðrum OpenRouter-líkönum og fer á Manus. Manus-kvóti fer á sama hátt yfir á OpenRouter ef það er síðar í röðinni; annars birtist villan. Upplýsingar frá þjónustuaðila fara aldrei til notanda.
 - **Persónuvernd:** öll OpenRouter-köll senda `provider.data_collection = "deny"`; `OPENROUTER_ZDR=true` krefst að auki zero-data-retention endapunkta. Lyklar þjónustuaðilanna fara aldrei á rangan endapunkt (prófað).
 - **Raunkostnaður:** OpenRouter skilar `usage.cost` í hverju svari. `UsageMeter` safnar tokens og kostnaði yfir öll köll smíðarinnar, og worker vistar þau í `project_builds` (`llmCalls`, `promptTokens`, `completionTokens`, `costMicroUsd`, `unpricedCalls`), líka fyrir smíðar sem mistakast. Manus-köll eru talin í `unpricedCalls` því verð á hvert kall er ekki gefið upp. Migration `0013` (aðeins viðbætur).
 - **Verð** (OpenRouter `/api/v1/models`, 7. okt. 2026, USD á 1M tokens inn/út): claude-sonnet-5.5 $2/$10, gemini-3.8-flash $0,75/$3,75, deepseek-v4.1-flash $0,05/$1,20, qwen3.8-flash $0,15/$0,47, mistral-large-4 $0,68/$2,09. Til samanburðar Manus claude-sonnet-4-6 $3/$15.
 - **Gjöld OpenRouter:** engin álagning á líkanaverð; 5,5% gjald (lágmark $0,80) við kaup á inneign.
+- **Streymi:** OpenRouter-köll nota SSE (`stream: true`). Takmörk eru 90 s þögn milli pakka og 6 mín. heildarþak (undir 10 mín. `BUILD_STALE_MS`). Keep-alive athugasemdir (`: OPENROUTER PROCESSING`) eru hunsaðar og kostnaður lesinn úr síðasta pakka. Tímarof við lestur flokkast nú sem tímarof en ekki „tómt svar“. Kall sem endar án nothæfs svars (t.d. úttak of langt) er samt talið í kostnaðarmælingu.
+- **Stærðarmörk:** gæðakrafa (≤14 skrár, ~1.600 línur) og strangt mark aftast í verkbeiðni (<60 KB, hnitmiðaðar undirsíður, endurtekið efni í `src/data.ts`). Viðmið í system-prompti einu dugði ekki (Gemini 90 KB/337 s, DeepSeek skorið við 32k). Með markinu í verkbeiðni, 40k úttaksþaki fyrir OpenRouter og `provider.sort = "throughput"`: Gemini 176 s/77 KB/26,3k tokens/$0,10 og DeepSeek 109 s/63 KB/29,5k/$0,035, bæði þýdd í fyrstu tilraun með heila síðu.
+
+### Samanburður líkana (7. okt. 2026, sama smíði: verkefni 7, arkitektastofa)
+
+| Líkan | Niðurstaða | Tími | Úttakstokens | Kostnaður | Mat |
+| --- | --- | --- | --- | --- | --- |
+| Gemini 3.8 Flash (OpenRouter) | Þýddist í fyrstu tilraun, 13 skrár | 183 s | 29.673 | $0,113 | Sterkasta hönnunin: eigin SVG-teikningar, tölfræði, umsögn |
+| DeepSeek V4.1 Flash (OpenRouter) | Þýddist í fyrstu tilraun, 17 skrár | 81 s | 24.549 | $0,030 | Traust og heil síða, hraðast og ódýrast |
+| Claude Sonnet 5.5 (OpenRouter) | Fór yfir 32k úttaksþak | 210 s | >32.000 | ≈$0,33 | Of orðmargt fyrir núverandi þak |
+| Qwen 3.8 Max (OpenRouter) | Fór yfir 6 mín. heildarþak | 364 s | — | — | Of hægt |
+| Claude Sonnet 4.6 (Manus, núverandi v4) | 10 skrár, 43 KB | — | ≈14.000 | ≈$0,22 (listaverð) | Einfaldasta hönnunin |

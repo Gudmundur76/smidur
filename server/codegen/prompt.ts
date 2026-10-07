@@ -45,6 +45,7 @@ GÆÐAKRÖFUR:
 - Responsive frá 360px upp í 1440px (mobile-first; valmynd sem virkar á síma).
 - Aðgengi: merkingarbær HTML-element (header, nav, main, section, footer), label á öllum formreitum, sýnilegt focus, nægur litamunur.
 - Skiptu kóðanum í hæfilega componenta (src/components/*.tsx, src/pages/*.tsx). Haltu hverri skrá undir 300 línum.
+- Hnitmiðaður kóði: í mesta lagi 14 skrár og um 1.600 línur samtals. Notaðu gagnafylki og .map() í stað endurtekinna JSX-búta og endurnýttu componenta.
 - Kóðinn verður að þýðast án villna í TypeScript/esbuild: engar ónotaðar breytur sem vísa í ekki-til, engin import á óleyfða pakka, rétt JSX.
 `;
 
@@ -100,6 +101,7 @@ export function buildCreatePrompt(input: {
     `GAGNALÍKAN (fyrir submit):\n${describeEntities(input.entities)}`,
     input.assets.length ? `MYNDIR:\n${input.assets.map(asset => `- ${asset.url} — ${asset.label}`).join("\n")}` : "MYNDIR: engar — notaðu CSS/SVG myndefni.",
     "Byggðu að minnsta kosti forsíðu og þær undirsíður sem tillagan nefnir, með virkri valmynd og formi ef gagnalíkan er til.",
+    "STÆRÐARMÖRK (ströng): allt úttakið undir 60 KB, um 1.500 línur og í mesta lagi 14 skrár. Forsíðan má vera ítarleg; undirsíður eru hnitmiðaðar (2–3 hlutar hver). Settu endurtekið efni í eina src/data.ts og birtu með .map(). Of langt úttak er skorið af og smíðin mistekst.",
   ].join("\n\n");
 }
 

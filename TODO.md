@@ -168,4 +168,6 @@
 - [x] Villuflokkun: OpenRouter 401/402/403 og Manus-kvóti sleppa þjónustuaðilanum og halda áfram á næsta; engar upplýsingar frá þjónustuaðila til notanda.
 - [x] Persónuvernd: `data_collection: deny` á öllum OpenRouter-köllum, valfrjálst `OPENROUTER_ZDR=true`.
 - [x] Raunkostnaður á hverja smíði vistaður í `project_builds` (migration 0013 keyrð á Neon og dálkar staðfestir); 17 ný próf, alls 125 próf standast.
-- [ ] Setja `OPENROUTER_API_KEY` (öruggt kort) og bera saman líkön á raunverulegri smíði (gæði, tími, kostnaður) áður en sjálfgefin röð er fest.
+- [x] `OPENROUTER_API_KEY` vistaður fyrir öll umhverfi; lykill staðfestur ($20 hámark á lyklinum) og Preview endurræstur með honum.
+- [x] Samanburður á fjórum líkönum á sömu smíði (verkefni 7), með skjámyndum: Gemini 3.8 Flash og DeepSeek V4.1 Flash þýddust í fyrstu tilraun með heila síðu; Sonnet 5.5 og Qwen 3.8 Max féllu á þaki. Sjálfgefin röð: Gemini 3.8 Flash → DeepSeek V4.1 Flash → Manus.
+- [x] Streymi (SSE) fyrir OpenRouter með þagnar- og heildarmörkum; tímarof flokkast rétt; kostnaður misheppnaðra kalla talinn; stærðarviðmið í prompti.

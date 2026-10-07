@@ -8,6 +8,12 @@ import { buildRuntimeFixRequest, generateNewApp } from "./codegen/generate";
 import { CODEGEN_FALLBACK_MODEL, CODEGEN_PRIMARY_MODEL, CodegenModelError } from "./codegen/llm";
 import { enforcePublicSubmitRateLimit, PublicSubmitRateLimitError, publicSubmitInputSchema } from "./publicSubmit";
 
+// The default model chain depends on the environment (OpenRouter key); pin every test to the Manus-only chain.
+beforeEach(() => {
+  vi.stubEnv("OPENROUTER_API_KEY", "");
+  vi.stubEnv("CODEGEN_MODELS", "");
+});
+afterEach(() => { vi.unstubAllEnvs(); });
 const APP = `import { useState } from "react";
 import { Sparkles } from "lucide-react";
 import { submit } from "@amplify/sdk";
@@ -98,12 +104,6 @@ describe("sandboxed code frame document", () => {
 });
 
 describe("codegen pipeline", () => {
-  // The default model chain depends on the environment; pin it to the Manus-only chain here.
-  beforeEach(() => {
-    vi.stubEnv("OPENROUTER_API_KEY", "");
-    vi.stubEnv("CODEGEN_MODELS", "");
-  });
-  afterEach(() => { vi.unstubAllEnvs(); });
   const spec = createGeneratedAppSpec("website", "Arkitektastofa");
   const ok = { ok: true as const, bundle: "bundle", css: "", warnings: [] };
 
