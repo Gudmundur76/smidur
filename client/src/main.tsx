@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { httpBatchLink, TRPCClientError } from "@trpc/client";
 import { createRoot } from "react-dom/client";
 import superjson from "superjson";
+import { toast } from "sonner";
 import App from "./App";
 import { startLogin } from "./const";
 import { getNeonBearerToken } from "./lib/neonAuth";
@@ -20,7 +21,20 @@ const redirectToLoginIfUnauthorized = (error: unknown) => {
 
   if (!isUnauthorized) return;
 
-  startLogin();
+  startLogin(`${window.location.pathname}${window.location.search}`);
+};
+
+// Any paid action (build, version, visual) that fails for lack of credits
+// offers a direct path to buy more, without each screen wiring its own link.
+const offerCreditPurchaseIfShort = (error: unknown) => {
+  if (!(error instanceof TRPCClientError)) return;
+  if (typeof window === "undefined" || window.location.pathname === "/inneign") return;
+  if (error.data?.code !== "PRECONDITION_FAILED" || !/inneign/i.test(error.message)) return;
+  toast("Inneignin dugar ekki", {
+    id: "credit-shortfall",
+    description: error.message,
+    action: { label: "Kaupa inneign", onClick: () => window.location.assign("/inneign") },
+  });
 };
 
 queryClient.getQueryCache().subscribe(event => {
@@ -35,6 +49,7 @@ queryClient.getMutationCache().subscribe(event => {
   if (event.type === "updated" && event.action.type === "error") {
     const error = event.mutation.state.error;
     redirectToLoginIfUnauthorized(error);
+    offerCreditPurchaseIfShort(error);
     console.error("[API Mutation Error]", error);
   }
 });

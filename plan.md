@@ -106,3 +106,35 @@ Staðfest í vafra: srcdoc-rammi með `sandbox="allow-scripts allow-forms"` + me
 - **LLM:** `claude-sonnet-4-6` (max_tokens 32000, 240 s timeout) → varalíkan `gemini-3-flash-preview` ef kall bregst eða úttak þáttast ekki.
 - **Gögn til client:** `projects.versions` skilar ekki `files`/`bundle`/`css` (of þungt); `projects.codeBundle` skilar bundle+css núverandi útgáfu; `projects.codeSource` skilar skrám; `projects.shared` skilar bundle+css en aldrei `files`.
 - **Opinber form:** `projects.sharedSubmit` (public, rate limit á IP+slug) staðfestir entity og reiti gegn útgefnu spec — lagar líka form á eldri útgefnum vefsíðum sem kölluðu protected `entities.create`.
+
+## Phase 22 — Inneignakaup með Stripe Checkout (pay-as-you-go)
+
+**Af hverju núna:** Inneignir verða í dag aðeins til við nýskráningu (`STARTING_CREDITS`, db.ts:158). Án kaupa skilar pay-as-you-go líkanið engum tekjum. Áfanginn er óháður gervigreindarkvótanum (enn 412 þann 2026-10-07 08:03).
+
+**Verð (úr fyrri framlegðargreiningu, stillanlegt í `shared/creditPacks.ts`):**
+| Pakki | Inneignir | Verð | ≈ byggingar (6 inneignir) |
+|---|---:|---:|---:|
+| Grunnur | 100 | 4.900 kr. | 16 |
+| Vöxtur | 500 | 14.900 kr. | 83 |
+| Stofa | 1.500 | 34.900 kr. | 250 |
+ISK: Stripe tekur `unit_amount` í aurum (krónur × 100) og krefst deilanleika með 100 — staðfest í test-sessioni áður en treyst er. Áskriftir (7.900 / 19.900 / 49.900 kr./mán.) koma í síðari áfanga.
+
+**Greiðslusamningur platformsins (references/payments.md):**
+- Virkja: `webdev.config` POST `integrations/stripe/enable` (tómur body) → platform býr til `STRIPE_SECRET_KEY`, `VITE_STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET`. Aldrei biðja notanda um þá, aldrei handbæta.
+- Föst webhook-slóð `POST /api/stripe/webhook`; atburðir: payment_intent.succeeded/payment_failed, customer.subscription.created/updated/deleted, checkout.session.completed. Undirskrift staðfest með **hráum bytes** (express.raw á undan JSON-parser). Óþekktir atburðir fá 200.
+- Cloud Preview: `POST integrations/stripe/webhook` `{}` tengir test-webhook við núverandi Preview; `GET config` → `stripe.sandbox_webhook_url`, `matches_current_preview`.
+- Checkout Session á þjóni: `customer_email`, `client_reference_id`, `metadata.user_id`, `metadata.customer_email`, `allow_promotion_codes: true`; success/cancel URL úr raunverulegum vafra-origin; opnast í nýjum flipa + toast.
+- Inneign aðeins úthlutað úr vistuðu fulfillment-ástandi (webhook), aldrei úr redirect-breytum; idempotent með vistuðum event-ID.
+- Lágmarksgögn: kaupfærsla (notandi, pakki, inneignir, upphæð, checkout session ID, payment intent ID, staða, tímar) + unnin event-ID. Ekki raw payload né kortagögn.
+- Kaupsaga: dagsetning, upphæð, staða, pakki; „í vinnslu“ aðskilið frá „hætt við“.
+- Prófkort `4242 4242 4242 4242`. Eigandi claimar Stripe sandbox (Settings › Integrations); live-lyklar settir í Dashboard eftir birtingu + endurbirting.
+
+**Útfærsla:**
+- `shared/creditPacks.ts` — eina uppspretta pakka.
+- `drizzle/schema.ts` — `credit_purchases` (unique `checkoutSessionId`, status `pending|paid|failed|expired`) og `stripe_events` (PK `eventId`).
+- `server/billing.ts` — Stripe biðlari, `createCreditCheckout`, `handleStripeWebhook` (checkout.session.completed með `payment_status=paid` → ein færsla: merkja paid + ledger `+credits`, idempotencyKey `stripe:<sessionId>`).
+- `server/_core/index.ts` — webhook-route með `express.raw` **á undan** `express.json`, undanþegin CSRF-origin vörninni.
+- tRPC `billing.packs` (public), `billing.checkout` (protected + rate limit), `billing.purchases` (protected).
+- Client: `/inneign` síða (pakkar + kaupsaga + staða eftir skil), „Kaupa inneign“ í hliðarstiku og þegar inneign dugar ekki.
+
+**Skilauppruni (success/cancel URL).** Production samþykkir aðeins nákvæman lista: `https://amplify.is`, `https://www.amplify.is`, `https://smidur-ontgpr4b.manus.space` og valfrjálsa `APP_PUBLIC_ORIGINS` (kommuaðskilið). Viðskeytis-samsvörun (`*.manus.space`/`*.manus.computer`) er ekki notuð því hún hleypir ótengdum síðum á sömu hýsingu að. Utan production er líka leyfður localhost og Cloud Preview-hýsill á forminu `<port>-<sandbox>-<suffix>.<svæði>.manus.computer`, en aðeins ef hann er sá sami og `Origin` beiðninnar (prófunarlyklar eingöngu).

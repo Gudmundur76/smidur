@@ -148,3 +148,15 @@
 - [x] Staðbundin sannprófun (`.tmp/run-build.mts`, sandbox-LLM í stað Service API, sömu DB-föll/prompt/þáttari/þýðandi): build #2 → **v4 kóðaútgáfa**, 10 skrár, þýddist í fyrstu umferð, 112 s. Teiknast í einangraða rammanum með Tailwind; leiðsögn „Hefja samtal“ → Hafa samband virkar.
 - [ ] Production kóðagerð bíður þess að gervigreindarkvóti Manus-reikningsins verði endurnýjaður (reikningsmál — help.manus.im).
 - [x] BUG-023: SPA fallback skilaði `index.html` með 200 fyrir týndar skrár (t.d. `/runtime/vendor.js`), svo ramminn hefði keyrt HTML sem JS. `isSpaRoute` sendir nú 404 fyrir slóðir með skráarendingu, `/api`, `/assets`, `/runtime`; `/assets` fær immutable cache. Próf: `server/static.test.ts`.
+
+## Phase 22 — Inneignakaup með Stripe Checkout
+- [x] Stripe sandbox virkjað (`integrations/stripe/enable`, revision 20); test-webhook = `<preview>/api/stripe/webhook`, `matches_current_preview: true`. Lyklar hlaðast í nýjar skeljar (Preview þarf endurræsingu).
+- [x] `stripe@23.0.0` (API `2026-09-30.endive`) sem production dependency.
+- [x] `shared/creditPacks.ts`: Grunnur 100/4.900 kr., Vöxtur 500/14.900 kr., Stofa 1.500/34.900 kr.; ISK sent sem krónur × 100.
+- [x] Migration `0012_stiff_apocalypse`: `credit_purchases` (unique checkoutSessionId, status pending|paid|failed|expired) + `stripe_events` (PK eventId).
+- [x] `server/billing.ts`: Checkout Session, webhook með hráum bytes, idempotent fulfillment (event-ID + ledger `stripe:<sessionId>`), server-side reconcile af eigin kaupum. Geymsla á bak við `BillingStore` (Drizzle í keyrslu, minni í prófum); `markPaid` = `UPDATE … WHERE status <> 'paid' RETURNING` í sömu færslu og ledger-innsetning.
+- [x] tRPC `billing.packs/checkout/confirm/purchases`; webhook-route á undan `express.json`. Preview: ógild/engin undirritun → 400, óinnskráð checkout → 401, `packs.configured: true`.
+- [x] `/inneign` síða: pakkar, staða eftir skil, kaupsaga; tenglar úr hliðarstiku og við ónóga inneign (miðlægur toast „Kaupa inneign“ á `PRECONDITION_FAILED` + inneign). Innskráning skilar notanda aftur á upphaflega slóð (`returnPath`, aðeins innri slóðir).
+- [x] Próf + raunveruleg test-greiðsla með 4242-korti í Preview. `server/billing.test.ts` (17) + `return-path.test.ts` (2); alls 106 próf. E2E 2026-10-07: sérstakur prófnotandi, Grunnur 4.900 kr. → Stripe webhook → kaup `paid`, inneign nákvæmlega 100, ein ledger-færsla; endursending sama undirritaða atburðar → 200, inneign óbreytt. Prófgögn fjarlægð á eftir.
+- [x] Óháð öryggisrýni: einn galli fannst (skilauppruni samþykkti alla `*.manus.space`/`*.manus.computer`) og var lagaður með nákvæmum upprunalista + prófum (19 billing-próf).
+- [ ] Live-greiðslur: eigandi gerir tilkall til Stripe sandbox (claim) og setur inn live-lykla í Dashboard → Settings → Payment; KYC hjá Stripe.

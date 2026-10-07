@@ -16,6 +16,8 @@ import { enforceVisualAssetRateLimit, generateVisualAsset } from "./visualKit";
 import { buildRuntimeFixRequest } from "./codegen/generate";
 import { enqueueCodeBuild } from "./codegen/worker";
 import { PublicSubmitRateLimitError, enforcePublicSubmitRateLimit, publicSubmitInputSchema, visitorKey } from "./publicSubmit";
+import { BillingUnavailableError, CheckoutRateLimitError, InvalidReturnOriginError, PurchaseNotFoundError, UnknownPackError, confirmCheckoutForUser, createCreditCheckout, enforceCheckoutRateLimit, isBillingConfigured, listCreditPurchases } from "./billing";
+import { CREDIT_PACKS, CREDIT_PACK_IDS } from "../shared/creditPacks";
 import { z } from "zod";
 
 const promptInput = z.string().trim().min(10, "Lýstu hugmyndinni aðeins nánar.").max(2000, "Lýsingin má vera að hámarki 2.000 stafir.");
@@ -43,6 +45,16 @@ function toAccessError(error: unknown): TRPCError {
   }
   console.error("[Codegen] Query failed:", error);
   return new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Ekki tókst að sækja kóðann.", cause: error });
+}
+/** Maps billing failures to buyer-facing Icelandic tRPC errors; Stripe internals never leak. */
+function toBillingError(error: unknown): TRPCError {
+  if (error instanceof TRPCError) return error;
+  if (error instanceof CheckoutRateLimitError) return new TRPCError({ code: "TOO_MANY_REQUESTS", message: error.message });
+  if (error instanceof UnknownPackError || error instanceof InvalidReturnOriginError) return new TRPCError({ code: "BAD_REQUEST", message: error.message });
+  if (error instanceof PurchaseNotFoundError) return new TRPCError({ code: "NOT_FOUND", message: error.message });
+  if (error instanceof BillingUnavailableError) return new TRPCError({ code: "PRECONDITION_FAILED", message: error.message });
+  console.error("[Billing] Request failed:", error instanceof Error ? error.message : error);
+  return new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Ekki tókst að opna greiðslusíðuna. Engin upphæð var gjaldfærð — reyndu aftur.", cause: error });
 }
 const projectIdInput = z.coerce.number().int().positive();
 const entityDataInput = z.record(z.string().max(64), z.union([z.string().max(2000), z.number().finite(), z.boolean(), z.null()])).refine(data => Object.keys(data).length <= 30, "Entity má hafa að hámarki 30 fields.");
@@ -86,6 +98,35 @@ export const appRouter = router({
 
   credits: router({
     balance: protectedProcedure.query(({ ctx }) => getCreditBalance(ctx.user.openId)),
+  }),
+  billing: router({
+    packs: publicProcedure.query(() => ({ configured: isBillingConfigured(), packs: CREDIT_PACKS })),
+    checkout: protectedProcedure
+      .input(z.object({ packId: z.enum(CREDIT_PACK_IDS), returnOrigin: z.string().trim().url().max(300) }))
+      .mutation(async ({ ctx, input }) => {
+        try {
+          enforceCheckoutRateLimit(ctx.user.openId);
+          return await createCreditCheckout({ user: { openId: ctx.user.openId, email: ctx.user.email, name: ctx.user.name }, packId: input.packId, returnOrigin: input.returnOrigin, originContext: { requestOrigin: ctx.req.headers.origin ?? null } });
+        } catch (error) {
+          throw toBillingError(error);
+        }
+      }),
+    confirm: protectedProcedure
+      .input(z.object({ sessionId: z.string().trim().regex(/^cs_[A-Za-z0-9_]{8,250}$/, "Ógilt auðkenni greiðslu.") }))
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await confirmCheckoutForUser(ctx.user.openId, input.sessionId);
+        } catch (error) {
+          throw toBillingError(error);
+        }
+      }),
+    purchases: protectedProcedure.query(async ({ ctx }) => {
+      try {
+        return await listCreditPurchases(ctx.user.openId);
+      } catch (error) {
+        throw toBillingError(error);
+      }
+    }),
   }),
 
   feedback: router({

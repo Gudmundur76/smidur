@@ -1,5 +1,6 @@
 import { OAUTH_STATE_COOKIE, encodeOAuthState } from "@shared/const";
 import { canonicalOrigin, canonicalUrlFor } from "@shared/canonicalHost";
+import { rememberReturnPath } from "./lib/returnPath";
 
 export { COOKIE_NAME, ONE_YEAR_MS } from "@shared/const";
 
@@ -13,7 +14,8 @@ export { COOKIE_NAME, ONE_YEAR_MS } from "@shared/const";
 // call would desync it from an in-flight login and the callback would reject it
 // with "invalid oauth state". It returns void by design, so there is no URL to
 // stash across renders.
-export const startLogin = () => {
+export const startLogin = (returnTo?: string) => {
+  if (returnTo) rememberReturnPath(returnTo);
   // A trailing-dot host ("site.manus.space.") is rejected as redirect_uri and
   // its cookies don't reach the canonical host, so switch hosts first.
   const canonicalHref = canonicalUrlFor(window.location.href);

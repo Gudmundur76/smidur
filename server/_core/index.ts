@@ -9,12 +9,30 @@ import { closeDb, pingDatabase } from "../db";
 import { createContext } from "./context";
 import { validateRuntimeEnv } from "./env";
 import { serveStatic } from "./static";
+import { BillingUnavailableError, WebhookSignatureError, handleStripeWebhook } from "../billing";
 
 async function startServer() {
   validateRuntimeEnv();
   const app = express();
   const server = createServer(app);
   app.disable("x-powered-by");
+  // Stripe signs the exact bytes it sends, so this route must receive the raw
+  // body and be registered before the JSON parser. It is server-to-server and
+  // authenticated by signature, so it sits outside the browser CSRF check.
+  app.post("/api/stripe/webhook", express.raw({ type: "application/json", limit: "1mb" }), async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      const result = await handleStripeWebhook(req.body as Buffer, req.get("stripe-signature") ?? undefined);
+      console.log("[Stripe] Webhook processed", { eventId: result.eventId, type: result.type, duplicate: result.duplicate, outcome: result.outcome });
+      res.json({ received: true });
+    } catch (error) {
+      if (error instanceof WebhookSignatureError) return res.status(400).json({ error: "Invalid signature" });
+      if (error instanceof BillingUnavailableError) return res.status(503).json({ error: "Billing not configured" });
+      console.error("[Stripe] Webhook processing failed:", error instanceof Error ? error.message : error);
+      // 500 makes Stripe retry; fulfilment is idempotent so a retry is safe.
+      res.status(500).json({ error: "Webhook processing failed" });
+    }
+  });
   app.use(express.json({ limit: "100kb" }));
   app.use((req, res, next) => {
     res.setHeader("X-Content-Type-Options", "nosniff");

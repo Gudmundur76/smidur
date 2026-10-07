@@ -1,13 +1,29 @@
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/NotFound";
-import { Route, Switch } from "wouter";
+import { useEffect } from "react";
+import { Route, Switch, useLocation } from "wouter";
+import { useAuth } from "./_core/hooks/useAuth";
+import { takeReturnPath } from "./lib/returnPath";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import Home from "./pages/Home";
 import ProjectPreview from "./pages/ProjectPreview";
 import Workspace from "./pages/Workspace";
 import PublishedPreview from "./pages/PublishedPreview";
+import Credits from "./pages/Credits";
+
+// OAuth always returns to "/"; continue to the page the visitor was heading to.
+function ReturnAfterLogin() {
+  const { isAuthenticated } = useAuth();
+  const [, setLocation] = useLocation();
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const path = takeReturnPath();
+    if (path) setLocation(path);
+  }, [isAuthenticated, setLocation]);
+  return null;
+}
 
 function Router() {
   // make sure to consider if you need authentication for certain routes
@@ -17,6 +33,7 @@ function Router() {
       <Route path={"/projects/:id"} component={Workspace} />
       <Route path={"/projects/:id/preview"} component={ProjectPreview} />
       <Route path={"/share/:slug"} component={PublishedPreview} />
+      <Route path={"/inneign"} component={Credits} />
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route */}
       <Route component={NotFound} />
@@ -38,6 +55,7 @@ function App() {
       >
         <TooltipProvider>
           <Toaster />
+          <ReturnAfterLogin />
           <Router />
         </TooltipProvider>
       </ThemeProvider>

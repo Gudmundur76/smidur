@@ -1,0 +1,480 @@
+import Stripe from "stripe";
+import { and, desc, eq, ne } from "drizzle-orm";
+import { creditPurchases, creditsLedger, stripeEvents, type CreditPurchase } from "../drizzle/schema";
+import { formatIsk, getCreditPack, toStripeIskAmount } from "../shared/creditPacks";
+import { getDb } from "./db";
+import { notifyOwner } from "./_core/notification";
+
+// ---------------------------------------------------------------------------
+// Errors (Icelandic messages are safe to show to the buyer)
+// ---------------------------------------------------------------------------
+export class BillingUnavailableError extends Error {
+  constructor() {
+    super("Greiðslur eru ekki virkar enn. Reyndu aftur síðar.");
+    this.name = "BillingUnavailableError";
+  }
+}
+export class UnknownPackError extends Error {
+  constructor() {
+    super("Þessi inneignapakki er ekki til.");
+    this.name = "UnknownPackError";
+  }
+}
+export class InvalidReturnOriginError extends Error {
+  constructor() {
+    super("Ógild vefslóð fyrir greiðsluskil.");
+    this.name = "InvalidReturnOriginError";
+  }
+}
+export class CheckoutRateLimitError extends Error {
+  constructor() {
+    super("Of margar greiðslutilraunir á stuttum tíma. Bíddu í nokkrar mínútur og reyndu aftur.");
+    this.name = "CheckoutRateLimitError";
+  }
+}
+export class PurchaseNotFoundError extends Error {
+  constructor() {
+    super("Þessi kaup fundust ekki á þínum aðgangi.");
+    this.name = "PurchaseNotFoundError";
+  }
+}
+export class WebhookSignatureError extends Error {
+  constructor() {
+    super("Invalid Stripe signature");
+    this.name = "WebhookSignatureError";
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Persistence boundary. Production uses Drizzle/Neon; tests use memory.
+// ---------------------------------------------------------------------------
+export type NewCreditPurchase = Pick<CreditPurchase, "userOpenId" | "packId" | "credits" | "amountIsk" | "checkoutSessionId">;
+
+export interface BillingTx {
+  /** Records a processed Stripe event id. Returns false when it was already recorded. */
+  recordEvent(eventId: string, type: string): Promise<boolean>;
+  findPurchaseBySession(sessionId: string): Promise<CreditPurchase | undefined>;
+  markExpired(purchaseId: number): Promise<void>;
+  markFailed(purchaseId: number): Promise<void>;
+  /** Moves a non-paid purchase to paid. Returns undefined when another writer already did. */
+  markPaid(purchaseId: number, paymentIntentId: string | null, paidAt: Date): Promise<CreditPurchase | undefined>;
+  /** Idempotent ledger credit keyed by (owner, idempotencyKey). */
+  grantCredits(entry: { ownerOpenId: string; amount: number; idempotencyKey: string; reason: string }): Promise<void>;
+}
+
+export interface BillingStore {
+  insertPurchase(row: NewCreditPurchase): Promise<void>;
+  hasEvent(eventId: string): Promise<boolean>;
+  findPurchaseForUser(sessionId: string, userOpenId: string): Promise<CreditPurchase | undefined>;
+  listPurchases(userOpenId: string, limit: number): Promise<CreditPurchase[]>;
+  transaction<T>(work: (tx: BillingTx) => Promise<T>): Promise<T>;
+}
+
+type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
+type DrizzleTx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+async function requireDb(): Promise<Db> {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db;
+}
+
+function drizzleTx(tx: DrizzleTx): BillingTx {
+  return {
+    async recordEvent(eventId, type) {
+      const rows = await tx
+        .insert(stripeEvents)
+        .values({ eventId, type: type.slice(0, 80) })
+        .onConflictDoNothing()
+        .returning({ eventId: stripeEvents.eventId });
+      return rows.length > 0;
+    },
+    async findPurchaseBySession(sessionId) {
+      const [row] = await tx.select().from(creditPurchases).where(eq(creditPurchases.checkoutSessionId, sessionId)).limit(1);
+      return row;
+    },
+    async markExpired(purchaseId) {
+      await tx.update(creditPurchases).set({ status: "expired" }).where(and(eq(creditPurchases.id, purchaseId), eq(creditPurchases.status, "pending")));
+    },
+    async markFailed(purchaseId) {
+      await tx.update(creditPurchases).set({ status: "failed" }).where(and(eq(creditPurchases.id, purchaseId), ne(creditPurchases.status, "paid")));
+    },
+    async markPaid(purchaseId, paymentIntentId, paidAt) {
+      // Row lock + status predicate: a concurrent webhook/reconcile updates 0 rows.
+      const [row] = await tx
+        .update(creditPurchases)
+        .set({ status: "paid", paidAt, paymentIntentId })
+        .where(and(eq(creditPurchases.id, purchaseId), ne(creditPurchases.status, "paid")))
+        .returning();
+      return row;
+    },
+    async grantCredits(entry) {
+      await tx.insert(creditsLedger).values(entry).onConflictDoNothing();
+    },
+  };
+}
+
+const drizzleStore: BillingStore = {
+  async insertPurchase(row) {
+    await (await requireDb()).insert(creditPurchases).values(row);
+  },
+  async hasEvent(eventId) {
+    const [row] = await (await requireDb()).select({ eventId: stripeEvents.eventId }).from(stripeEvents).where(eq(stripeEvents.eventId, eventId)).limit(1);
+    return Boolean(row);
+  },
+  async findPurchaseForUser(sessionId, userOpenId) {
+    const [row] = await (await requireDb())
+      .select()
+      .from(creditPurchases)
+      .where(and(eq(creditPurchases.checkoutSessionId, sessionId), eq(creditPurchases.userOpenId, userOpenId)))
+      .limit(1);
+    return row;
+  },
+  async listPurchases(userOpenId, limit) {
+    return (await requireDb()).select().from(creditPurchases).where(eq(creditPurchases.userOpenId, userOpenId)).orderBy(desc(creditPurchases.createdAt)).limit(limit);
+  },
+  async transaction(work) {
+    return (await requireDb()).transaction(tx => work(drizzleTx(tx)));
+  },
+};
+
+let storeOverride: BillingStore | null = null;
+export function setBillingStoreForTests(store: BillingStore | null) {
+  storeOverride = store;
+}
+function store(): BillingStore {
+  return storeOverride ?? drizzleStore;
+}
+
+// ---------------------------------------------------------------------------
+// Stripe client (server-only secret; tests may inject a client)
+// ---------------------------------------------------------------------------
+let stripeClient: Stripe | null = null;
+let stripeOverride: Stripe | null = null;
+
+export function setStripeClientForTests(client: Stripe | null) {
+  stripeOverride = client;
+}
+
+export function isBillingConfigured() {
+  return Boolean(stripeOverride || process.env.STRIPE_SECRET_KEY);
+}
+
+function stripe(): Stripe {
+  if (stripeOverride) return stripeOverride;
+  const key = process.env.STRIPE_SECRET_KEY;
+  if (!key) throw new BillingUnavailableError();
+  if (!stripeClient) {
+    stripeClient = new Stripe(key, { maxNetworkRetries: 2, timeout: 20_000, appInfo: { name: "Amplify" } });
+  }
+  return stripeClient;
+}
+
+// ---------------------------------------------------------------------------
+// Guards
+// ---------------------------------------------------------------------------
+const CHECKOUT_WINDOW_MS = 10 * 60_000;
+export const CHECKOUT_MAX_PER_WINDOW = 8;
+const checkoutAttempts = new Map<string, { windowStart: number; count: number }>();
+
+export function enforceCheckoutRateLimit(identity: string, now = Date.now()) {
+  const current = checkoutAttempts.get(identity);
+  if (!current || now - current.windowStart >= CHECKOUT_WINDOW_MS) {
+    checkoutAttempts.set(identity, { windowStart: now, count: 1 });
+    if (checkoutAttempts.size > 10_000) {
+      for (const [key, entry] of checkoutAttempts) {
+        if (now - entry.windowStart >= CHECKOUT_WINDOW_MS) checkoutAttempts.delete(key);
+      }
+    }
+    return;
+  }
+  if (current.count >= CHECKOUT_MAX_PER_WINDOW) throw new CheckoutRateLimitError();
+  current.count += 1;
+}
+
+export function resetCheckoutRateLimitForTests() {
+  checkoutAttempts.clear();
+}
+
+// Exact origins Amplify is served from. Suffix matching (*.manus.space) would
+// also accept unrelated sites on the same shared hosting, so it is not used.
+const PRODUCTION_ORIGINS = ["https://amplify.is", "https://www.amplify.is", "https://smidur-ontgpr4b.manus.space"];
+// Cloud Preview host shape: <port>-<sandbox>-<suffix>.<region>.manus.computer
+const PREVIEW_HOST = /^\d{4,5}-[a-z0-9]+-[a-z0-9]+\.[a-z0-9-]+\.manus\.computer$/;
+
+function normalizeOrigin(candidate: string): { origin: string; host: string; url: URL } {
+  let url: URL;
+  try {
+    url = new URL(candidate);
+  } catch {
+    throw new InvalidReturnOriginError();
+  }
+  if ((url.protocol !== "https:" && url.protocol !== "http:") || url.username || url.password) throw new InvalidReturnOriginError();
+  const host = url.hostname.replace(/\.$/, "").toLowerCase();
+  return { origin: `${url.protocol}//${host}${url.port ? `:${url.port}` : ""}`, host, url };
+}
+
+function configuredOrigins(): Set<string> {
+  const extra = (process.env.APP_PUBLIC_ORIGINS ?? "")
+    .split(",")
+    .map(value => value.trim())
+    .filter(Boolean)
+    .flatMap(value => {
+      try {
+        return [normalizeOrigin(value).origin];
+      } catch {
+        return [];
+      }
+    });
+  return new Set([...PRODUCTION_ORIGINS, ...extra]);
+}
+
+export type ReturnOriginContext = {
+  /** Browser-sent Origin header of the checkout request. */
+  requestOrigin?: string | null;
+  /** Defaults to NODE_ENV === "production". */
+  production?: boolean;
+};
+
+/**
+ * Stripe redirects the buyer back to this origin, so it must be an origin the
+ * app is actually served from — never an arbitrary value from the browser.
+ * Production accepts only the exact configured origins. Development also
+ * accepts localhost and the Cloud Preview origin the request came from.
+ */
+export function resolveReturnOrigin(candidate: string, context: ReturnOriginContext = {}): string {
+  const { origin, host, url } = normalizeOrigin(candidate);
+  if (configuredOrigins().has(origin)) return origin;
+  const production = context.production ?? process.env.NODE_ENV === "production";
+  if (!production) {
+    const isLocal = host === "localhost" || host === "127.0.0.1";
+    if (isLocal) return origin;
+    const sameAsRequest = (() => {
+      try {
+        return Boolean(context.requestOrigin) && normalizeOrigin(context.requestOrigin!).origin === origin;
+      } catch {
+        return false;
+      }
+    })();
+    if (url.protocol === "https:" && !url.port && PREVIEW_HOST.test(host) && sameAsRequest) return origin;
+  }
+  throw new InvalidReturnOriginError();
+}
+
+// ---------------------------------------------------------------------------
+// Checkout
+// ---------------------------------------------------------------------------
+export type CheckoutUser = { openId: string; email?: string | null; name?: string | null };
+
+export async function createCreditCheckout(input: { user: CheckoutUser; packId: string; returnOrigin: string; originContext?: ReturnOriginContext; now?: number }) {
+  const pack = getCreditPack(input.packId);
+  if (!pack) throw new UnknownPackError();
+  const origin = resolveReturnOrigin(input.returnOrigin, input.originContext);
+
+  const email = input.user.email?.trim() || undefined;
+  const nowSeconds = Math.floor((input.now ?? Date.now()) / 1000);
+  const session = await stripe().checkout.sessions.create({
+    mode: "payment",
+    line_items: [
+      {
+        quantity: 1,
+        price_data: {
+          currency: "isk",
+          unit_amount: toStripeIskAmount(pack.priceIsk),
+          product_data: {
+            name: `Amplify inneign — ${pack.name}`,
+            description: `${pack.credits} inneignir fyrir Amplify`,
+          },
+        },
+      },
+    ],
+    customer_email: email,
+    client_reference_id: input.user.openId,
+    metadata: {
+      user_id: input.user.openId,
+      pack_id: pack.id,
+      credits: String(pack.credits),
+      customer_email: email ?? "",
+      customer_name: (input.user.name ?? "").slice(0, 200),
+    },
+    payment_intent_data: { metadata: { user_id: input.user.openId, pack_id: pack.id } },
+    allow_promotion_codes: true,
+    // Stripe's minimum is 30 minutes; a short window keeps "pending" honest.
+    expires_at: nowSeconds + 31 * 60,
+    success_url: `${origin}/inneign?kaup={CHECKOUT_SESSION_ID}`,
+    cancel_url: `${origin}/inneign?stada=haett`,
+  });
+  if (!session.url) throw new Error("Stripe returned a session without a URL");
+
+  await store().insertPurchase({
+    userOpenId: input.user.openId,
+    packId: pack.id,
+    credits: pack.credits,
+    amountIsk: pack.priceIsk,
+    checkoutSessionId: session.id,
+  });
+  return { url: session.url, sessionId: session.id };
+}
+
+// ---------------------------------------------------------------------------
+// Fulfilment — the only place credits are granted for a purchase.
+// Called from the signed webhook and from server-side reconciliation that
+// retrieves the session from Stripe; never from redirect parameters.
+// ---------------------------------------------------------------------------
+export type SessionFacts = Pick<
+  Stripe.Checkout.Session,
+  "id" | "mode" | "status" | "payment_status" | "amount_subtotal" | "currency" | "client_reference_id" | "payment_intent"
+>;
+export type FulfilOutcome = "fulfilled" | "already_paid" | "pending" | "expired" | "rejected" | "unknown_session";
+
+export function checkSessionMatchesPurchase(session: SessionFacts, purchase: Pick<CreditPurchase, "packId" | "amountIsk" | "userOpenId">) {
+  if (!getCreditPack(purchase.packId)) return false;
+  if ((session.currency ?? "").toLowerCase() !== "isk") return false;
+  // Subtotal is before promotion codes, so discounts do not break the match.
+  if (session.amount_subtotal !== toStripeIskAmount(purchase.amountIsk)) return false;
+  if (session.client_reference_id && session.client_reference_id !== purchase.userOpenId) return false;
+  return true;
+}
+
+async function applySession(tx: BillingTx, session: SessionFacts, now: Date): Promise<{ outcome: FulfilOutcome; purchase?: CreditPurchase }> {
+  const purchase = await tx.findPurchaseBySession(session.id);
+  if (!purchase) {
+    console.warn("[Billing] Checkout session without a stored purchase", { sessionId: session.id });
+    return { outcome: "unknown_session" };
+  }
+  if (purchase.status === "paid") return { outcome: "already_paid", purchase };
+  if (session.status === "expired") {
+    if (purchase.status === "pending") await tx.markExpired(purchase.id);
+    return { outcome: "expired", purchase };
+  }
+  if (session.mode !== "payment" || session.payment_status !== "paid") return { outcome: "pending", purchase };
+  if (!checkSessionMatchesPurchase(session, purchase)) {
+    console.error("[Billing] Paid session does not match stored purchase", { sessionId: session.id, purchaseId: purchase.id });
+    await tx.markFailed(purchase.id);
+    return { outcome: "rejected", purchase };
+  }
+  const paymentIntentId = typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id ?? null;
+  const updated = await tx.markPaid(purchase.id, paymentIntentId, now);
+  if (!updated) return { outcome: "already_paid", purchase };
+  const packName = getCreditPack(purchase.packId)?.name ?? purchase.packId;
+  await tx.grantCredits({
+    ownerOpenId: purchase.userOpenId,
+    amount: purchase.credits,
+    idempotencyKey: `stripe:${session.id}`.slice(0, 128),
+    reason: `Inneignakaup: ${packName}`.slice(0, 120),
+  });
+  return { outcome: "fulfilled", purchase: updated };
+}
+
+function notifyPurchase(purchase: CreditPurchase) {
+  const packName = getCreditPack(purchase.packId)?.name ?? purchase.packId;
+  void notifyOwner({
+    title: "Ný inneignakaup í Amplify",
+    content: `${purchase.credits} inneignir (${packName}, ${formatIsk(purchase.amountIsk)}) voru greiddar.`,
+  }).catch(() => undefined);
+}
+
+// The platform webhook subscription delivers checkout.session.completed and
+// payment_intent.* events; the other session events are handled if sent.
+const SESSION_EVENTS = new Set(["checkout.session.completed", "checkout.session.async_payment_succeeded", "checkout.session.expired"]);
+
+/** Resolves the Checkout Session an event refers to, or null when it is not an Amplify credit purchase. */
+async function resolveSessionForEvent(event: Pick<Stripe.Event, "type" | "data">): Promise<SessionFacts | null> {
+  if (SESSION_EVENTS.has(event.type)) return event.data.object as Stripe.Checkout.Session;
+  if (event.type === "payment_intent.succeeded") {
+    const intent = event.data.object as Stripe.PaymentIntent;
+    if (!intent.metadata?.pack_id) return null;
+    const sessions = await stripe().checkout.sessions.list({ payment_intent: intent.id, limit: 1 });
+    return sessions.data[0] ?? null;
+  }
+  return null;
+}
+
+export async function processStripeEvent(event: Pick<Stripe.Event, "id" | "type" | "data">, now = new Date()) {
+  const billing = store();
+  if (await billing.hasEvent(event.id)) return { duplicate: true, outcome: null as FulfilOutcome | null };
+  // Stripe lookups happen before the transaction so no row lock is held across the network.
+  const session = await resolveSessionForEvent(event);
+  const result = await billing.transaction(async tx => {
+    if (!(await tx.recordEvent(event.id, event.type))) return { duplicate: true, outcome: null, purchase: undefined };
+    if (!session) return { duplicate: false, outcome: null, purchase: undefined };
+    const applied = await applySession(tx, session, now);
+    return { duplicate: false, outcome: applied.outcome, purchase: applied.purchase };
+  });
+  if (result.outcome === "fulfilled" && result.purchase) notifyPurchase(result.purchase);
+  return { duplicate: result.duplicate, outcome: result.outcome as FulfilOutcome | null };
+}
+
+export async function handleStripeWebhook(rawBody: Buffer, signature: string | undefined) {
+  const secret = process.env.STRIPE_WEBHOOK_SECRET;
+  if (!secret) throw new BillingUnavailableError();
+  if (!signature || !Buffer.isBuffer(rawBody)) throw new WebhookSignatureError();
+  let event: Stripe.Event;
+  try {
+    event = stripe().webhooks.constructEvent(rawBody, signature, secret);
+  } catch {
+    throw new WebhookSignatureError();
+  }
+  return { eventId: event.id, type: event.type, ...(await processStripeEvent(event)) };
+}
+
+// ---------------------------------------------------------------------------
+// Buyer-facing reads
+// ---------------------------------------------------------------------------
+async function reconcileWithStripe(sessionId: string) {
+  const session = await stripe().checkout.sessions.retrieve(sessionId);
+  const applied = await store().transaction(tx => applySession(tx, session, new Date()));
+  if (applied.outcome === "fulfilled" && applied.purchase) notifyPurchase(applied.purchase);
+  return applied.outcome;
+}
+
+export async function confirmCheckoutForUser(userOpenId: string, sessionId: string) {
+  const billing = store();
+  const purchase = await billing.findPurchaseForUser(sessionId, userOpenId);
+  if (!purchase) throw new PurchaseNotFoundError();
+  if (purchase.status === "pending" && isBillingConfigured()) {
+    try {
+      await reconcileWithStripe(sessionId);
+    } catch (error) {
+      console.error("[Billing] Reconcile failed", { sessionId, message: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  const fresh = (await billing.findPurchaseForUser(sessionId, userOpenId)) ?? purchase;
+  return toPurchaseView(fresh);
+}
+
+const STALE_PENDING_MS = 32 * 60_000;
+const HISTORY_LIMIT = 50;
+
+export async function listCreditPurchases(userOpenId: string, now = Date.now()) {
+  const billing = store();
+  let rows = await billing.listPurchases(userOpenId, HISTORY_LIMIT);
+  // The platform webhook does not deliver checkout.session.expired, so stale
+  // pending rows are reconciled against Stripe here (a few per request).
+  const stale = rows.filter(row => row.status === "pending" && now - row.createdAt.getTime() > STALE_PENDING_MS).slice(0, 3);
+  if (stale.length > 0 && isBillingConfigured()) {
+    for (const row of stale) {
+      try {
+        await reconcileWithStripe(row.checkoutSessionId);
+      } catch (error) {
+        console.error("[Billing] Stale reconcile failed", { purchaseId: row.id, message: error instanceof Error ? error.message : String(error) });
+      }
+    }
+    rows = await billing.listPurchases(userOpenId, HISTORY_LIMIT);
+  }
+  return rows.map(toPurchaseView);
+}
+
+function toPurchaseView(row: CreditPurchase) {
+  return {
+    id: row.id,
+    sessionId: row.checkoutSessionId,
+    packId: row.packId,
+    packName: getCreditPack(row.packId)?.name ?? row.packId,
+    credits: row.credits,
+    amountIsk: row.amountIsk,
+    status: row.status,
+    createdAt: row.createdAt,
+    paidAt: row.paidAt,
+  };
+}

@@ -199,3 +199,38 @@ export type AuditEvent = typeof auditEvents.$inferSelect;
 export type CreditLedgerEntry = typeof creditsLedger.$inferSelect;
 export type BetaFeedback = typeof betaFeedback.$inferSelect;
 export type ProjectBuild = typeof projectBuilds.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// Phase 22 — credit purchases through Stripe Checkout.
+// Stripe owns the money; these rows store only what the buyer is entitled to
+// and the identifiers needed for fulfilment and deduplication.
+// ---------------------------------------------------------------------------
+export const creditPurchaseStatusEnum = pgEnum("credit_purchase_status", ["pending", "paid", "failed", "expired"]);
+export const creditPurchases = pgTable("credit_purchases", {
+  id: serial("id").primaryKey(),
+  userOpenId: varchar("userOpenId", { length: 64 }).notNull().references(() => users.openId, { onDelete: "cascade" }),
+  packId: varchar("packId", { length: 40 }).notNull(),
+  credits: integer("credits").notNull(),
+  // Cached list price in whole krónur so the purchase history needs no Stripe
+  // round-trip per row. Stripe remains the source of truth for the charge.
+  amountIsk: integer("amountIsk").notNull(),
+  status: creditPurchaseStatusEnum("status").default("pending").notNull(),
+  checkoutSessionId: varchar("checkoutSessionId", { length: 255 }).notNull(),
+  paymentIntentId: varchar("paymentIntentId", { length: 255 }),
+  paidAt: timestamp("paidAt", { withTimezone: true }),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
+}, table => ({
+  sessionUnique: uniqueIndex("credit_purchases_session_unique").on(table.checkoutSessionId),
+  userCreatedIndex: index("credit_purchases_user_created_idx").on(table.userOpenId, table.createdAt),
+  creditsPositive: check("credit_purchases_credits_positive", sql`${table.credits} > 0`),
+  amountPositive: check("credit_purchases_amount_positive", sql`${table.amountIsk} > 0`),
+}));
+export type CreditPurchase = typeof creditPurchases.$inferSelect;
+
+// Processed Stripe webhook event ids, so a redelivered event is a no-op.
+export const stripeEvents = pgTable("stripe_events", {
+  eventId: varchar("eventId", { length: 255 }).primaryKey(),
+  type: varchar("type", { length: 80 }).notNull(),
+  processedAt: timestamp("processedAt", { withTimezone: true }).defaultNow().notNull(),
+});

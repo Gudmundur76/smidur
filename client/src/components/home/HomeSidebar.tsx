@@ -1,4 +1,5 @@
 import { ArrowUpRight, Box, Command, CreditCard, LayoutTemplate, LogIn, MessageCircle, X } from "lucide-react";
+import { Link } from "wouter";
 import { initials } from "./homeData";
 
 type HomeSidebarProps = {
@@ -32,9 +33,9 @@ export function HomeSidebar({ open, onClose, isAuthenticated, userName, projectC
         <a className="nav-link" href="#verkefni" onClick={onClose}><Box size={16} />Verkefni<span className="nav-count">{isAuthenticated ? projectCount ?? "—" : "—"}</span></a>
         <a className="nav-link" href="#templates" onClick={onClose}><LayoutTemplate size={16} />Sniðmát</a>
         <span className="nav-label lower">Vettvangur</span>
-        <div className="nav-link static" aria-label={isAuthenticated ? `Inneignir: ${creditBalance ?? "hleð"}` : "Inneignir sjást eftir innskráningu"}>
+        <Link className="nav-link" href="/inneign" onClick={onClose} aria-label={isAuthenticated ? `Inneignir: ${creditBalance ?? "hleð"} — kaupa meira` : "Inneignir og verð"}>
           <CreditCard size={16} />Inneignir<span className="nav-count">{isAuthenticated ? creditBalance ?? "—" : "—"}</span>
-        </div>
+        </Link>
         <button type="button" className="nav-link nav-button" onClick={() => { onClose(); onFeedback(); }}><MessageCircle size={16} />Senda ábendingu</button>
       </nav>
 
