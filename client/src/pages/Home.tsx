@@ -164,6 +164,7 @@ export default function Home() {
         userName={currentUser.data?.name}
         projectCount={projects.data?.length}
         creditBalance={credits.data}
+        isAdmin={currentUser.data?.role === "admin"}
         onLogin={login}
         onFeedback={() => setFeedbackOpen(true)}
       />

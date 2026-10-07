@@ -1,1 +1,32 @@
-{"routes":[{"path":"/","title":"Amplify — Yfirlit"},{"path":"/inneign","title":"Amplify — Inneign"},{"path":"/projects/:id","title":"Amplify — Vinnusvæði"},{"path":"/projects/:id/preview","title":"Amplify — Forskoðun"},{"path":"/share/:slug","title":"Amplify — Birt síða"},{"path":"/404","title":"Amplify — Fannst ekki"}]}
+{
+  "routes": [
+    {
+      "path": "/",
+      "title": "Amplify — Yfirlit"
+    },
+    {
+      "path": "/inneign",
+      "title": "Amplify — Inneign"
+    },
+    {
+      "path": "/kostnadur",
+      "title": "Kostnaður og framlegð"
+    },
+    {
+      "path": "/projects/:id",
+      "title": "Amplify — Vinnusvæði"
+    },
+    {
+      "path": "/projects/:id/preview",
+      "title": "Amplify — Forskoðun"
+    },
+    {
+      "path": "/share/:slug",
+      "title": "Amplify — Birt síða"
+    },
+    {
+      "path": "/404",
+      "title": "Amplify — Fannst ekki"
+    }
+  ]
+}

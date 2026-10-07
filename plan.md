@@ -164,3 +164,13 @@ ISK: Stripe tekur `unit_amount` í aurum (krónur × 100) og krefst deilanleika 
 | Claude Sonnet 5.5 (OpenRouter) | Fór yfir 32k úttaksþak | 210 s | >32.000 | ≈$0,33 | Of orðmargt fyrir núverandi þak |
 | Qwen 3.8 Max (OpenRouter) | Fór yfir 6 mín. heildarþak | 364 s | — | — | Of hægt |
 | Claude Sonnet 4.6 (Manus, núverandi v4) | 10 skrár, 43 KB | — | ≈14.000 | ≈$0,22 (listaverð) | Einfaldasta hönnunin |
+
+## Phase 24 — Kostnaður og framlegð (stjórnborð)
+
+Markmið: eigandinn sér raunkostnað gervigreindar á hverja kóðasmíð og framlegðina af inneignunum sem hún skilar.
+
+- **Slóð og aðgangur:** `/kostnadur` (Wouter), gögn úr `admin.economics({ days: 7 | 30 | 90 })` sem notar `adminProcedure` (innskráning + `role = admin`). Hlekkur „Kostnaður og framlegð“ birtist aðeins stjórnendum í hliðarvalmynd. Eigandaaðgangurinn (notandi 1) fékk `admin` beint í Neon, því `OWNER_OPEN_ID` passar ekki við Neon Auth-auðkenni. Innskráning varðveitir hlutverkið.
+- **Útreikningar (`shared/economics.ts`, hrein föll):** kostnaður = OpenRouter-uppgefinn kostnaður × (1 + 5,5% gjald); köll án uppgefins kostnaðar (Manus) eru áætluð út frá listaverði (`claude-sonnet-4-6` $3/$15, `gemini-3-flash-preview` $0,5/$3 á milljón tokens; óþekkt líkan fær dýrasta verðið) og merkt „áætlað“. Tekjur = inneignir heppnaðra smíða × virði inneignar (meðalverð greiddra kaupa án 24% vsk; annars listaverð Grunns, 39,5 kr.). Misheppnaðar smíðar eru endurgreiddar og skila engum tekjum. Smíðar frá því fyrir mælingu (`llmCalls = 0`) eru taldar en ekki með í kostnaði/tekjum.
+- **Þjónn (`server/economics.ts`):** sækir allt að 5.000 smíðar á tímabilinu (með nafni verkefnis), greidd kaup (allt og á tímabilinu) og stöðu OpenRouter-lykils (`/api/v1/key`, 60 s skyndiminni, 8 s tímamörk, `null` við villu, lykillinn aldrei sendur í vafra). Gengi USD→ISK: `USD_ISK_RATE` (50–500) eða 122.
+- **Viðmót:** fimm lykiltölur (tekjur, kostnaður, framlegð, smíðar, meðalkostnaður/-tími), tafla eftir líkani, nýjustu 50 smíðar með tokens/kostnaði/tekjum/framlegð, og hliðarspjöld fyrir OpenRouter-stöðu, greidd kaup og forsendur. Stripe-gjöld eru ekki dregin frá.
+- **Afmörkun:** mælir kóðasmíðar (stærsti kostnaðarliðurinn). AI-tillögur, arkitekt og Visual Kit-myndir eru ekki enn mældar.

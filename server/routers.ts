@@ -6,6 +6,7 @@ import { verifyNeonRequest } from "./_core/neonAuth";
 import { notifyOwner } from "./_core/notification";
 import { systemRouter } from "./_core/systemRouter";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
+import { loadEconomicsReport } from "./economics";
 import { enforceAiRateLimit, generateBuildSuggestion, verifySuggestionToken } from "./ai";
 import { architectAppSpec } from "./architect";
 import { BUILD_COST, BuildInProgressError, BuildLimitError, InsufficientCreditsError, createPublicEntityRecord, getLatestProjectBuild, getProjectCodeFiles, getProjectCodeVersion, startProjectBuild, acceptProjectInvite, archiveVisualAsset, bulkDeleteEntityRecords, createBetaFeedback, createEntityRecord, createProjectDraft, createProjectInvite, createProjectVersion, deleteEntityRecord, ensureProjectVersion, findProjectByIdempotencyKey, getProjectBuildSource, getAuthIdentityForUser, getCreditBalance, getProjectById, getPublishedProjectBySlug, linkNeonIdentity, listAuditEvents, listBetaFeedback, listEntityRecords, listProjectInvites, listProjectMembers, listProjectVersions, listProjects, listUsers, persistVisualAsset, publishProject, refundVisualAssetGeneration, removeProjectMember, resendProjectInvite, reserveVisualAssetGeneration, revokeProjectInvite, rollbackProjectVersion, setUserRole, unlinkNeonIdentity, unpublishProject, updateEntityRecord, updateProjectMemberRole } from "./db";
@@ -234,6 +235,12 @@ export const appRouter = router({
 
   admin: router({
     users: adminProcedure.query(() => listUsers()),
+    economics: adminProcedure
+      .input(z.object({ days: z.union([z.literal(7), z.literal(30), z.literal(90)]).default(30) }).optional())
+      .query(async ({ input }) => {
+        try { return await loadEconomicsReport({ days: input?.days ?? 30 }); }
+        catch (error) { throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Ekki tókst að sækja kostnaðaryfirlit.", cause: error }); }
+      }),
     feedback: adminProcedure
       .input(z.object({ limit: z.coerce.number().int().min(1).max(100).default(50) }).optional())
       .query(({ input }) => listBetaFeedback(input?.limit ?? 50)),

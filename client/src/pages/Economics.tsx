@@ -1,0 +1,318 @@
+import { useState, type ReactNode } from "react";
+import { Link } from "wouter";
+import { AlertTriangle, ArrowLeft, Info, Loader2, LogIn, ShieldAlert } from "lucide-react";
+import {
+  ECONOMICS_PERIODS,
+  formatIskAmount,
+  formatPercent,
+  formatSeconds,
+  formatTokens,
+  formatUsd,
+  modelLabel,
+  modelProvider,
+  type EconomicsPeriod,
+} from "@shared/economics";
+import { formatCount, formatIsk } from "@shared/creditPacks";
+import { formatIsDateTime } from "@shared/icelandicDate";
+import { useAuth } from "@/_core/hooks/useAuth";
+import { startLogin } from "@/const";
+import { trpc } from "@/lib/trpc";
+
+const KIND_LABEL: Record<string, string> = { create: "Ný smíð", edit: "Breyting", fix: "Lagfæring" };
+const STATUS_LABEL: Record<string, string> = { succeeded: "Tókst", failed: "Mistókst", running: "Í gangi" };
+
+function marginTone(margin: number | null) {
+  if (margin === null) return "";
+  if (margin >= 0.8) return "is-good";
+  if (margin >= 0.5) return "is-warn";
+  return "is-bad";
+}
+
+function Shell({ children }: { children: ReactNode }) {
+  return (
+    <div className="credits-page econ-page">
+      <header className="credits-top">
+        <Link href="/" className="credits-back">
+          <ArrowLeft size={15} aria-hidden="true" />
+          Til baka
+        </Link>
+        <span className="credits-brand">Amplify · Stjórnborð</span>
+      </header>
+      <main className="credits-main">{children}</main>
+    </div>
+  );
+}
+
+export default function Economics() {
+  const { user, isAuthenticated, loading } = useAuth();
+  const isAdmin = user?.role === "admin";
+  const [days, setDays] = useState<EconomicsPeriod>(30);
+  const report = trpc.admin.economics.useQuery({ days }, { enabled: isAdmin, retry: false, refetchOnWindowFocus: false });
+
+  if (loading) {
+    return (
+      <Shell>
+        <p className="credits-empty" role="status">
+          <Loader2 size={16} className="spin" aria-hidden="true" /> Sæki aðgang…
+        </p>
+      </Shell>
+    );
+  }
+  if (!isAuthenticated) {
+    return (
+      <Shell>
+        <div className="econ-gate">
+          <LogIn size={20} aria-hidden="true" />
+          <h1>Skráðu þig inn</h1>
+          <p>Kostnaðar- og framlegðaryfirlitið er aðeins fyrir stjórnendur Amplify.</p>
+          <button type="button" className="credits-buy" onClick={() => startLogin("/kostnadur")}>
+            Skrá inn
+          </button>
+        </div>
+      </Shell>
+    );
+  }
+  if (!isAdmin) {
+    return (
+      <Shell>
+        <div className="econ-gate">
+          <ShieldAlert size={20} aria-hidden="true" />
+          <h1>Aðeins fyrir stjórnendur</h1>
+          <p>Þessi síða sýnir rekstrartölur Amplify og er ekki aðgengileg venjulegum notendum.</p>
+          <Link href="/" className="credits-buy">
+            Aftur á forsíðu
+          </Link>
+        </div>
+      </Shell>
+    );
+  }
+
+  const data = report.data;
+  const totals = data?.totals;
+
+  return (
+    <Shell>
+      <section className="credits-hero econ-hero" aria-labelledby="econ-title">
+        <div>
+          <span className="eyebrow">Stjórnborð · aðeins stjórnendur</span>
+          <h1 id="econ-title">
+            Kostnaður og
+            <br />
+            <em>framlegð smíða.</em>
+          </h1>
+          <p>Raunkostnaður gervigreindar á hverja kóðasmíð borinn saman við inneignirnar sem hún skilar. Misheppnaðar smíðar eru endurgreiddar og skila því engum tekjum.</p>
+        </div>
+        <div className="econ-period" role="group" aria-label="Tímabil">
+          {ECONOMICS_PERIODS.map(period => (
+            <button key={period} type="button" className={period === days ? "is-active" : ""} aria-pressed={period === days} onClick={() => setDays(period)}>
+              {period} dagar
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {report.isLoading && (
+        <p className="credits-empty" role="status">
+          <Loader2 size={16} className="spin" aria-hidden="true" /> Reikna yfirlit…
+        </p>
+      )}
+      {report.error && (
+        <div className="credits-notice is-error" role="alert">
+          <AlertTriangle size={16} aria-hidden="true" />
+          {report.error.message}
+        </div>
+      )}
+
+      {data && totals && (
+        <>
+          <section className="econ-kpis" aria-label="Lykiltölur">
+            <article className="econ-kpi">
+              <span>Tekjur af smíðum</span>
+              <strong>{formatIskAmount(totals.revenueIsk)}</strong>
+              <small>{formatCount(totals.creditsEarned)} inneignir · án vsk</small>
+            </article>
+            <article className="econ-kpi">
+              <span>Kostnaður gervigreindar</span>
+              <strong>{formatIskAmount(totals.costIsk)}</strong>
+              <small>{formatUsd(totals.costUsd)}{totals.estimated > 0 ? " · að hluta áætlað" : ""}</small>
+            </article>
+            <article className={`econ-kpi is-feature ${marginTone(totals.margin)}`}>
+              <span>Framlegð</span>
+              <strong>{formatPercent(totals.margin)}</strong>
+              <small>{formatIskAmount(totals.profitIsk)} eftir kostnað</small>
+            </article>
+            <article className="econ-kpi">
+              <span>Smíðar</span>
+              <strong>
+                {formatCount(totals.succeeded)}
+                <em> / {formatCount(totals.builds)}</em>
+              </strong>
+              <small>
+                tókust · {formatCount(totals.failed)} mistókust{totals.running ? ` · ${totals.running} í gangi` : ""}
+              </small>
+            </article>
+            <article className="econ-kpi">
+              <span>Meðalkostnaður á smíð</span>
+              <strong>{totals.avgCostIsk === null ? "—" : formatIskAmount(totals.avgCostIsk)}</strong>
+              <small>meðaltími {formatSeconds(totals.avgSeconds)}</small>
+            </article>
+          </section>
+
+          {(totals.unmeasured > 0 || totals.estimated > 0 || data.truncated) && (
+            <div className="credits-notice" role="note">
+              <Info size={16} aria-hidden="true" />
+              <span>
+                {totals.unmeasured > 0 && <>{formatCount(totals.unmeasured)} smíðar eru frá því fyrir kostnaðarmælingu og eru ekki taldar með. </>}
+                {totals.estimated > 0 && <>Kostnaður {formatCount(totals.estimated)} smíða með Manus-líkönum er áætlaður út frá listaverði; álagning Manus er ekki þekkt. </>}
+                {data.truncated && <>Aðeins nýjustu 5.000 smíðarnar eru taldar.</>}
+              </span>
+            </div>
+          )}
+
+          <div className="econ-grid">
+            <section className="credits-history econ-section" aria-labelledby="econ-models-title">
+              <h2 id="econ-models-title">Eftir líkani</h2>
+              {data.byModel.length === 0 ? (
+                <p className="credits-empty">Engar mældar smíðar á tímabilinu.</p>
+              ) : (
+                <div className="credits-table-wrap">
+                  <table className="credits-table econ-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Líkan</th>
+                        <th scope="col">Smíðar</th>
+                        <th scope="col">Tókust</th>
+                        <th scope="col">Meðaltími</th>
+                        <th scope="col">Meðalkostn.</th>
+                        <th scope="col">Alls</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.byModel.map(row => (
+                        <tr key={row.model ?? "unknown"}>
+                          <td>
+                            <span className="econ-model">{modelLabel(row.model)}</span>
+                            <span className="econ-provider">
+                              {modelProvider(row.model)}
+                              {row.estimated ? " · áætlað" : ""}
+                            </span>
+                          </td>
+                          <td>{formatCount(row.builds)}</td>
+                          <td>{formatPercent(row.builds ? row.succeeded / row.builds : null)}</td>
+                          <td>{formatSeconds(row.avgSeconds)}</td>
+                          <td>{formatIskAmount(row.avgCostIsk)}</td>
+                          <td>{formatIskAmount(row.costIsk)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+
+            <aside className="econ-side" aria-label="Forsendur og staða">
+              <section className="econ-card">
+                <h2>OpenRouter</h2>
+                {data.openRouter ? (
+                  <>
+                    <p className="econ-card-figure">{data.openRouter.remainingUsd === null ? "Ótakmarkað" : formatUsd(data.openRouter.remainingUsd)}</p>
+                    <p className="econ-card-note">
+                      eftir á lyklinum{data.openRouter.limitUsd !== null ? ` af ${formatUsd(data.openRouter.limitUsd)}` : ""} · notað alls {formatUsd(data.openRouter.usageUsd)}
+                    </p>
+                    {data.openRouter.remainingUsd !== null && data.openRouter.remainingUsd < 5 && (
+                      <p className="econ-card-warn">Lítið eftir: smíðar falla þá yfir á Manus-líkönin.</p>
+                    )}
+                  </>
+                ) : (
+                  <p className="econ-card-note">Lykill ekki stilltur eða staða ekki tiltæk. Smíðar nota Manus-líkönin.</p>
+                )}
+              </section>
+              <section className="econ-card">
+                <h2>Greidd kaup á tímabilinu</h2>
+                <p className="econ-card-figure">{formatIsk(data.purchases.amountIsk)}</p>
+                <p className="econ-card-note">
+                  {formatCount(data.purchases.count)} kaup · {formatCount(data.purchases.credits)} inneignir · {formatIskAmount(data.purchases.amountExVatIsk)} án vsk
+                </p>
+              </section>
+              <section className="econ-card">
+                <h2>Forsendur</h2>
+                <dl className="econ-assumptions">
+                  <div>
+                    <dt>Virði inneignar</dt>
+                    <dd>
+                      {formatIskAmount(data.assumptions.creditValueIsk)} án vsk
+                      <small>{data.assumptions.creditValueSource === "purchases" ? "meðalverð greiddra kaupa" : "listaverð Grunns"}</small>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Gengi USD</dt>
+                    <dd>
+                      {formatIskAmount(data.assumptions.usdIsk)}
+                      <small>{data.assumptions.usdIskSource === "env" ? "úr stillingu USD_ISK_RATE" : "sjálfgefið gengi"}</small>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Gjöld</dt>
+                    <dd>
+                      OpenRouter 5,5% · vsk {formatPercent(data.assumptions.vatRate)}
+                      <small>Stripe-gjöld eru ekki dregin frá</small>
+                    </dd>
+                  </div>
+                </dl>
+              </section>
+            </aside>
+          </div>
+
+          <section className="credits-history econ-section" aria-labelledby="econ-recent-title">
+            <h2 id="econ-recent-title">Nýjustu smíðar</h2>
+            {data.recent.length === 0 ? (
+              <p className="credits-empty">Engar smíðar á tímabilinu.</p>
+            ) : (
+              <div className="credits-table-wrap">
+                <table className="credits-table econ-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Dagsetning</th>
+                      <th scope="col">Verkefni</th>
+                      <th scope="col">Tegund</th>
+                      <th scope="col">Staða</th>
+                      <th scope="col">Líkan</th>
+                      <th scope="col">Tími</th>
+                      <th scope="col">Tokens inn / út</th>
+                      <th scope="col">Kostnaður</th>
+                      <th scope="col">Tekjur</th>
+                      <th scope="col">Framlegð</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.recent.map(row => (
+                      <tr key={row.id}>
+                        <td>{formatIsDateTime(row.createdAt)}</td>
+                        <td>
+                          <Link href={`/projects/${row.projectId}`} className="econ-project">
+                            {row.projectName}
+                          </Link>
+                        </td>
+                        <td>{KIND_LABEL[row.kind] ?? row.kind}</td>
+                        <td>
+                          <span className={`credits-status is-${row.status === "succeeded" ? "paid" : row.status === "failed" ? "failed" : "pending"}`}>{STATUS_LABEL[row.status] ?? row.status}</span>
+                        </td>
+                        <td>{row.model ? modelLabel(row.model) : "—"}</td>
+                        <td>{formatSeconds(row.seconds)}</td>
+                        <td>{row.measured ? `${formatTokens(row.promptTokens)} / ${formatTokens(row.completionTokens)}` : "ekki mælt"}</td>
+                        <td>{row.measured ? `${formatIskAmount(row.costIsk)}${row.estimated ? "*" : ""}` : "—"}</td>
+                        <td>{row.revenueIsk > 0 ? formatIskAmount(row.revenueIsk) : "—"}</td>
+                        <td className={marginTone(row.margin)}>{row.measured ? (row.revenueIsk > 0 ? formatPercent(row.margin) : "tap") : "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {data.recent.some(row => row.estimated) && <p className="econ-footnote">* Áætlað út frá listaverði Manus-líkans.</p>}
+          </section>
+        </>
+      )}
+    </Shell>
+  );
+}

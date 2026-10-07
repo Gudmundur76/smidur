@@ -12,6 +12,7 @@ import ProjectPreview from "./pages/ProjectPreview";
 import Workspace from "./pages/Workspace";
 import PublishedPreview from "./pages/PublishedPreview";
 import Credits from "./pages/Credits";
+import Economics from "./pages/Economics";
 
 // OAuth always returns to "/"; continue to the page the visitor was heading to.
 function ReturnAfterLogin() {
@@ -34,6 +35,7 @@ function Router() {
       <Route path={"/projects/:id/preview"} component={ProjectPreview} />
       <Route path={"/share/:slug"} component={PublishedPreview} />
       <Route path={"/inneign"} component={Credits} />
+      <Route path={"/kostnadur"} component={Economics} />
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route */}
       <Route component={NotFound} />

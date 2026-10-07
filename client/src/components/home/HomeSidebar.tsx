@@ -1,4 +1,4 @@
-import { ArrowUpRight, Box, Command, CreditCard, LayoutTemplate, LogIn, MessageCircle, X } from "lucide-react";
+import { ArrowUpRight, BarChart3, Box, Command, CreditCard, LayoutTemplate, LogIn, MessageCircle, X } from "lucide-react";
 import { Link } from "wouter";
 import { initials } from "./homeData";
 
@@ -9,11 +9,12 @@ type HomeSidebarProps = {
   userName?: string | null;
   projectCount?: number;
   creditBalance?: number;
+  isAdmin?: boolean;
   onLogin: () => void;
   onFeedback: () => void;
 };
 
-export function HomeSidebar({ open, onClose, isAuthenticated, userName, projectCount, creditBalance, onLogin, onFeedback }: HomeSidebarProps) {
+export function HomeSidebar({ open, onClose, isAuthenticated, userName, projectCount, creditBalance, isAdmin = false, onLogin, onFeedback }: HomeSidebarProps) {
   return (
     <aside className={open ? "sidebar open" : "sidebar"} aria-label="Hliðarvalmynd">
       <div className="brand-row">
@@ -36,6 +37,9 @@ export function HomeSidebar({ open, onClose, isAuthenticated, userName, projectC
         <Link className="nav-link" href="/inneign" onClick={onClose} aria-label={isAuthenticated ? `Inneignir: ${creditBalance ?? "hleð"} — kaupa meira` : "Inneignir og verð"}>
           <CreditCard size={16} />Inneignir<span className="nav-count">{isAuthenticated ? creditBalance ?? "—" : "—"}</span>
         </Link>
+        {isAdmin && (
+          <Link className="nav-link" href="/kostnadur" onClick={onClose}><BarChart3 size={16} />Kostnaður og framlegð</Link>
+        )}
         <button type="button" className="nav-link nav-button" onClick={() => { onClose(); onFeedback(); }}><MessageCircle size={16} />Senda ábendingu</button>
       </nav>
 

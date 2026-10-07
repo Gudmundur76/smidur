@@ -797,3 +797,66 @@ a { color:inherit; text-decoration:none; }
 }
 .credits-inline-login { margin-left:auto; padding:6px 14px; border:1px solid var(--lime); border-radius:999px; background:transparent; color:var(--lime); font:600 12px var(--sans); cursor:pointer; }
 .credits-inline-login:hover, .credits-inline-login:focus-visible { background:var(--lime); color:#0b0c0a; outline:none; }
+
+/* Phase 24 — Kostnaður og framlegð (admin) */
+.econ-page .credits-top, .econ-page .credits-main { max-width:1280px; }
+.econ-hero h1 { font-size:clamp(36px,5.2vw,60px); }
+.econ-period { display:inline-flex; padding:4px; border:1px solid var(--line); border-radius:999px; background:var(--panel); }
+.econ-period button { min-height:36px; padding:0 16px; border:0; border-radius:999px; background:transparent; color:var(--muted); font:500 12px var(--mono); letter-spacing:.04em; cursor:pointer; transition:background .2s ease, color .2s ease; }
+.econ-period button:hover { color:var(--ink); }
+.econ-period button.is-active { background:var(--lime); color:#0b0c0a; }
+.econ-period button:focus-visible { outline:2px solid var(--lime); outline-offset:2px; }
+.econ-kpis { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:14px; }
+.econ-kpi { display:flex; flex-direction:column; gap:8px; min-width:0; padding:20px 20px 18px; border:1px solid var(--line); border-radius:18px; background:var(--panel); animation:credits-rise .6s cubic-bezier(.2,.7,.2,1) both; }
+.econ-kpi:nth-child(2) { animation-delay:.05s; }
+.econ-kpi:nth-child(3) { animation-delay:.1s; }
+.econ-kpi:nth-child(4) { animation-delay:.15s; }
+.econ-kpi:nth-child(5) { animation-delay:.2s; }
+.econ-kpi span { color:#8e9389; font:10px var(--mono); letter-spacing:.14em; text-transform:uppercase; }
+.econ-kpi strong { font:400 clamp(28px,2.6vw,36px)/1.05 var(--serif); letter-spacing:-.02em; color:var(--ink); overflow-wrap:anywhere; }
+.econ-kpi strong em { color:var(--muted); font-style:italic; font-size:.6em; }
+.econ-kpi small { color:var(--muted); font-size:12px; line-height:1.45; }
+.econ-kpi.is-feature { border-color:rgba(201,246,107,.32); background:linear-gradient(160deg, rgba(201,246,107,.08), transparent 70%), var(--panel); }
+.econ-kpi.is-good strong, td.is-good { color:var(--lime); }
+.econ-kpi.is-warn strong, td.is-warn { color:#e8d48a; }
+.econ-kpi.is-bad strong, td.is-bad { color:#ffb4a6; }
+.econ-page .credits-notice span { line-height:1.55; }
+.econ-grid { display:grid; grid-template-columns:minmax(0,1fr) 320px; gap:16px; align-items:start; }
+.econ-section { min-width:0; }
+.econ-model { display:block; color:var(--ink); font-family:var(--mono); font-size:12px; }
+.econ-provider { display:block; margin-top:3px; color:#8e9389; font-size:11px; }
+.econ-table td { vertical-align:top; }
+.econ-project { color:var(--ink); text-decoration:none; border-bottom:1px solid rgba(242,241,234,.2); }
+.econ-project:hover, .econ-project:focus-visible { color:var(--lime); border-color:var(--lime); outline:none; }
+.econ-side { display:flex; flex-direction:column; gap:14px; }
+.econ-card { padding:20px 20px 18px; border:1px solid var(--line); border-radius:18px; background:var(--panel); }
+.econ-card h2 { margin:0 0 12px; color:#8e9389; font:500 10px var(--mono); letter-spacing:.14em; text-transform:uppercase; }
+.econ-card-figure { margin:0; font:400 32px/1.05 var(--serif); letter-spacing:-.02em; }
+.econ-card-note { margin:8px 0 0; color:var(--muted); font-size:12px; line-height:1.55; }
+.econ-card-warn { margin:10px 0 0; color:#e8d48a; font-size:12px; line-height:1.5; }
+.econ-assumptions { display:flex; flex-direction:column; gap:12px; margin:0; }
+.econ-assumptions div { display:flex; flex-direction:column; gap:3px; }
+.econ-assumptions dt { color:var(--muted); font-size:12px; }
+.econ-assumptions dd { margin:0; color:var(--ink); font-size:14px; }
+.econ-assumptions dd small { display:block; margin-top:2px; color:#8e9389; font-size:11px; }
+.econ-footnote { margin:12px 0 0; color:#8e9389; font-size:11px; }
+.econ-gate { display:flex; flex-direction:column; align-items:flex-start; gap:12px; max-width:480px; padding:32px 28px; border:1px solid var(--line); border-radius:22px; background:var(--panel); }
+.econ-gate svg { color:var(--lime); }
+.econ-gate h1 { margin:0; font:400 34px/1.1 var(--serif); letter-spacing:-.02em; }
+.econ-gate p { margin:0 0 6px; color:var(--muted); font-size:14px; line-height:1.6; }
+.econ-gate .credits-buy { width:auto; text-decoration:none; }
+.econ-page .credits-empty { display:flex; align-items:center; gap:8px; }
+@media (max-width: 1100px) {
+  .econ-kpis { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .econ-grid { grid-template-columns:1fr; }
+  .econ-side { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+@media (max-width: 760px) {
+  .econ-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .econ-kpi.is-feature { grid-column:1 / -1; }
+  .econ-side { grid-template-columns:1fr; }
+  .econ-period { align-self:flex-start; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .econ-kpi { animation:none; }
+}

@@ -171,3 +171,13 @@
 - [x] `OPENROUTER_API_KEY` vistaður fyrir öll umhverfi; lykill staðfestur ($20 hámark á lyklinum) og Preview endurræstur með honum.
 - [x] Samanburður á fjórum líkönum á sömu smíði (verkefni 7), með skjámyndum: Gemini 3.8 Flash og DeepSeek V4.1 Flash þýddust í fyrstu tilraun með heila síðu; Sonnet 5.5 og Qwen 3.8 Max féllu á þaki. Sjálfgefin röð: Gemini 3.8 Flash → DeepSeek V4.1 Flash → Manus.
 - [x] Streymi (SSE) fyrir OpenRouter með þagnar- og heildarmörkum; tímarof flokkast rétt; kostnaður misheppnaðra kalla talinn; stærðarviðmið í prompti.
+
+## Phase 24 — Kostnaður og framlegð (stjórnborð)
+- [x] `/kostnadur` aðeins fyrir stjórnendur; `admin.economics` (7/30/90 dagar) hafnar nafnlausum og venjulegum notendum með FORBIDDEN (prófað + 403 í Preview).
+- [x] Kostnaður á smíð: OpenRouter-kostnaður + 5,5% gjald; Manus-köll áætluð af listaverði og merkt; ómældar eldri smíðar taldar sér.
+- [x] Tekjur aðeins af heppnuðum, gjaldfærðum smíðum; virði inneignar = meðalverð greiddra kaupa án vsk (annars listaverð Grunns).
+- [x] Lykiltölur, tafla eftir líkani, nýjustu 50 smíðar, OpenRouter-staða (lykill aldrei sendur í vafra), greidd kaup og forsendur; ákveðið íslenskt talnasnið.
+- [x] Stjórnendahlekkur í hliðarvalmynd; `/kostnadur` í manus-routes.json.
+- [x] Eigandaaðgangur (notandi 1) fékk `admin` í Neon; staðfest að innskráning yfirskrifar ekki hlutverk.
+- [x] 18 ný próf (útreikningar, snið, gengi, OpenRouter-staða/skyndiminni, aðgangur); 150/150 próf, typecheck og build standast; skýrslan keyrð á raunverulegum gögnum í Neon.
+- [ ] Mæla einnig kostnað AI-tillagna, arkitekts og Visual Kit-mynda.
