@@ -147,3 +147,4 @@
 - [x] `server/aiQuota.ts`: 412/"usage exhausted" → skýr íslensk skilaboð (`AI_QUOTA_MESSAGE`), kóðagerð reynir ekki varalíkan, Smiðsgreind skilar `PRECONDITION_FAILED`, eigandi látinn vita mest 1×/klst. Próf: codegen.test (+2), ai.test (+1).
 - [x] Staðbundin sannprófun (`.tmp/run-build.mts`, sandbox-LLM í stað Service API, sömu DB-föll/prompt/þáttari/þýðandi): build #2 → **v4 kóðaútgáfa**, 10 skrár, þýddist í fyrstu umferð, 112 s. Teiknast í einangraða rammanum með Tailwind; leiðsögn „Hefja samtal“ → Hafa samband virkar.
 - [ ] Production kóðagerð bíður þess að gervigreindarkvóti Manus-reikningsins verði endurnýjaður (reikningsmál — help.manus.im).
+- [x] BUG-023: SPA fallback skilaði `index.html` með 200 fyrir týndar skrár (t.d. `/runtime/vendor.js`), svo ramminn hefði keyrt HTML sem JS. `isSpaRoute` sendir nú 404 fyrir slóðir með skráarendingu, `/api`, `/assets`, `/runtime`; `/assets` fær immutable cache. Próf: `server/static.test.ts`.
