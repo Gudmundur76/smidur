@@ -1,6 +1,8 @@
-import { BUILD_COST_CREDITS } from "@shared/const";
+import { getModelChoice } from "@shared/aiModels";
 import { AlertTriangle, Code2, Loader2, RotateCcw, Wrench } from "lucide-react";
 import { useEffect, useState } from "react";
+import { ModelPicker } from "@/components/ModelPicker";
+import { useModelChoice } from "@/lib/modelChoice";
 
 export type CodeBuildSummary = {
   id: number;
@@ -8,6 +10,7 @@ export type CodeBuildSummary = {
   status: string;
   stage: string;
   creditsCharged: number;
+  modelChoice?: string | null;
   error: string | null;
   createdAt: Date | string;
   resultVersion: number | null;
@@ -48,13 +51,14 @@ type BuildProgressProps = { build: CodeBuildSummary };
 
 export function CodeBuildProgress({ build }: BuildProgressProps) {
   const elapsed = useElapsedSeconds(build.createdAt, true);
+  const model = build.modelChoice ? getModelChoice(build.modelChoice) : null;
   return (
     <div className="code-build-banner running" role="status" aria-live="polite">
       <Loader2 size={18} className="spin" aria-hidden="true" />
       <div>
         <strong>{KIND_LABELS[build.kind] ?? "Amplify byggir appið"}</strong>
         <p>
-          {STAGE_LABELS[build.stage] ?? "Vinnur"} · {formatElapsed(elapsed)} — tekur yfirleitt 1–3 mínútur og þú getur haldið áfram að skoða á meðan.
+          {STAGE_LABELS[build.stage] ?? "Vinnur"}{model ? ` með ${model.label}` : ""} · {formatElapsed(elapsed)} — tekur yfirleitt {model?.speed ?? "1–3 mín."} og þú getur haldið áfram að skoða á meðan.
         </p>
       </div>
       <ol className="code-build-steps" aria-label="Stig byggingar">
@@ -96,6 +100,7 @@ export function CodeBuildFailed({ build, onRetry, retryPending, onDismiss }: Bui
 type BuildCtaProps = { onBuild: () => void; pending: boolean; error?: string };
 
 export function CodeBuildCta({ onBuild, pending, error }: BuildCtaProps) {
+  const { credits } = useModelChoice();
   return (
     <div className="code-build-banner cta" role="region" aria-label="Byggja sem kóða">
       <Code2 size={18} aria-hidden="true" />
@@ -104,9 +109,12 @@ export function CodeBuildCta({ onBuild, pending, error }: BuildCtaProps) {
         <p>Láttu Amplify skrifa raunverulegan React-kóða úr henni — app sem þú getur breytt með prompti, skoðað frumkóðann og birt.</p>
         {error && <p className="code-build-error" role="alert">{error}</p>}
       </div>
-      <button type="button" className="generated-primary" onClick={onBuild} disabled={pending}>
-        {pending ? <><Loader2 size={14} className="spin" /> Ræsi…</> : <><Code2 size={14} /> Byggja sem kóða · {BUILD_COST_CREDITS} inneignir</>}
-      </button>
+      <div className="code-build-cta-actions">
+        <ModelPicker disabled={pending} />
+        <button type="button" className="generated-primary" onClick={onBuild} disabled={pending}>
+          {pending ? <><Loader2 size={14} className="spin" /> Ræsi…</> : <><Code2 size={14} /> Byggja sem kóða · {credits} inneignir</>}
+        </button>
+      </div>
     </div>
   );
 }

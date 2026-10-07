@@ -4,7 +4,8 @@ import type { AppRouter } from "../../../server/routers";
 import { getNeonBearerToken } from "./neonAuth";
 
 export async function linkCurrentNeonIdentity() {
-  const token = await getNeonBearerToken();
+  // Always ask Neon for the token of the session that was just created.
+  const token = await getNeonBearerToken({ fresh: true });
   if (!token) throw new Error("Skráðu þig fyrst inn í Neon Auth.");
 
   const client = createTRPCProxyClient<AppRouter>({

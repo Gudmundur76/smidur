@@ -36,6 +36,8 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { appSpecSchema, isPlaceholderSpec } from "@shared/appSpec";
 import { composeChangePrompt, isApprovalOnly } from "@shared/changeRequest";
 import { BUILD_COST_CREDITS } from "@shared/const";
+import { ModelPicker } from "@/components/ModelPicker";
+import { useModelChoice } from "@/lib/modelChoice";
 
 type PreviewTab = "Yfirlit" | "Tímar" | "Viðskiptavinir";
 type Session = { time: string; title: string; teacher: string; spots: string };
@@ -147,6 +149,7 @@ export default function ProjectPreview() {
     setRollbackMessage("");
     await buildStatusQuery.refetch();
   };
+  const { choice: modelChoice, credits: modelCredits } = useModelChoice();
   const codeBuild = trpc.projects.codeBuild.useMutation({ onSuccess: afterBuildStart });
   const codeEdit = trpc.projects.codeEdit.useMutation({
     onSuccess: async (_result, variables) => {
@@ -206,7 +209,7 @@ export default function ProjectPreview() {
         setEditNotice("Bygging er þegar í gangi. Bíddu þar til hún klárast og reyndu svo aftur.");
         return;
       }
-      codeEdit.mutate({ projectId: project.id, mode: "edit", request: editPrompt.trim() });
+      codeEdit.mutate({ projectId: project.id, mode: "edit", request: editPrompt.trim(), modelChoice });
       return;
     }
     const prompt = composeChangePrompt(displayPrompt, editPrompt);
@@ -272,9 +275,9 @@ export default function ProjectPreview() {
           {rollbackMessage && <div className="rollback-message"><Save size={13} /> {rollbackMessage}</div>}
           {publishMessage && <div className="publish-message"><Globe2 size={13} /> Opinber slóð: <button type="button" className="text-button" onClick={() => void copyPublicLink()}>{canonicalOrigin(window.location.href)}{publishMessage}</button><span aria-live="polite">{linkCopied ? <><Check size={12} /> Afritað</> : <Copy size={12} aria-hidden="true" />}</span></div>}
           {latestBuild && buildRunning && <CodeBuildProgress build={latestBuild} />}
-          {latestBuild && latestBuild.status === "failed" && dismissedBuildId !== latestBuild.id && <CodeBuildFailed build={latestBuild} onDismiss={() => setDismissedBuildId(latestBuild.id)} retryPending={codeBuild.isPending} onRetry={() => (latestBuild.kind === "create" ? codeBuild.mutate({ projectId: project.id }) : (setDismissedBuildId(latestBuild.id), openEditor()))} />}
+          {latestBuild && latestBuild.status === "failed" && dismissedBuildId !== latestBuild.id && <CodeBuildFailed build={latestBuild} onDismiss={() => setDismissedBuildId(latestBuild.id)} retryPending={codeBuild.isPending} onRetry={() => (latestBuild.kind === "create" ? codeBuild.mutate({ projectId: project.id, modelChoice }) : (setDismissedBuildId(latestBuild.id), openEditor()))} />}
           {isCodeVersion && runtimeError && !buildRunning && <CodeRuntimeError message={runtimeError.message} pending={codeEdit.isPending} error={codeEdit.error?.message} onFix={() => codeEdit.mutate({ projectId: project.id, mode: "fix", request: runtimeError.message, stack: runtimeError.stack })} />}
-          {!buildRunning && !currentIsCode && !isCodeVersion && activeVersion?.version === project.currentVersion && dynamicSpec && !isPlaceholderSpec(dynamicSpec) && <CodeBuildCta onBuild={() => codeBuild.mutate({ projectId: project.id })} pending={codeBuild.isPending} error={codeBuild.error?.message} />}
+          {!buildRunning && !currentIsCode && !isCodeVersion && activeVersion?.version === project.currentVersion && dynamicSpec && !isPlaceholderSpec(dynamicSpec) && <CodeBuildCta onBuild={() => codeBuild.mutate({ projectId: project.id, modelChoice })} pending={codeBuild.isPending} error={codeBuild.error?.message} />}
           {activeVersion && !isCodeVersion && (!dynamicSpec || isPlaceholderSpec(dynamicSpec)) && <div className="rebuild-banner" role="region" aria-label="Byggja síðurnar">
             <div>
               <strong>Þessi útgáfa er aðeins byggingaráætlun.</strong>
@@ -314,7 +317,7 @@ export default function ProjectPreview() {
 
       <FeedbackDialog open={helpOpen} onOpenChange={setHelpOpen} isAuthenticated={Boolean(auth.user)} projectId={project.id} />
 
-      {editing && <div className="prompt-editor-scrim"><section className="prompt-editor" role="dialog" aria-modal="true" aria-labelledby="prompt-editor-title"><button type="button" className="prompt-editor-close" onClick={() => setEditing(false)} aria-label="Loka ritli"><X size={17} /></button><span className="generated-eyebrow">Ný útgáfa</span><h2 id="prompt-editor-title">Hvað á að breytast?</h2><p>Lýstu breytingunni. {currentIsCode ? "Amplify breytir kóðanum og vistar hann sem næstu útgáfu. Það tekur yfirleitt 1–3 mínútur." : "Amplify heldur núverandi hugmynd og byggir síðurnar upp á nýtt sem næstu útgáfu."}</p>{displayPrompt && <div className="prompt-editor-context"><span>Núverandi hugmynd</span><p>{displayPrompt.length > 220 ? `${displayPrompt.slice(0, 220)}…` : displayPrompt}</p></div>}<textarea value={editPrompt} onChange={event => { setEditPrompt(event.target.value); if (editNotice) setEditNotice(""); }} rows={4} aria-label="Hvað á að breytast?" placeholder="Til dæmis: Bættu við verðskrá og síðu með umsögnum viðskiptavina…" />{editNotice && <div className="prompt-editor-notice" role="status">{editNotice}</div>}<div className="prompt-editor-footer"><span><Zap size={13} /> {BUILD_COST_CREDITS} inneignir fyrir nýja útgáfu</span><button type="button" className="generated-primary" onClick={savePromptChange} disabled={!editPrompt.trim() || aiSuggestion.isPending || createVersion.isPending || codeEdit.isPending}>{codeEdit.isPending ? "Ræsi breytingu…" : aiSuggestion.isPending ? "Mótar…" : createVersion.isPending ? "Byggi síðurnar…" : <><Save size={14} /> Vista nýja útgáfu</>}</button></div>{(aiSuggestion.error || createVersion.error || codeEdit.error) && <div className="prompt-editor-error" role="alert">{codeEdit.error?.message ?? createVersion.error?.message ?? "Ekki tókst að móta nýja tillögu. Prófaðu aftur."}</div>}</section></div>}
+      {editing && <div className="prompt-editor-scrim"><section className="prompt-editor" role="dialog" aria-modal="true" aria-labelledby="prompt-editor-title"><button type="button" className="prompt-editor-close" onClick={() => setEditing(false)} aria-label="Loka ritli"><X size={17} /></button><span className="generated-eyebrow">Ný útgáfa</span><h2 id="prompt-editor-title">Hvað á að breytast?</h2><p>Lýstu breytingunni. {currentIsCode ? "Amplify breytir kóðanum og vistar hann sem næstu útgáfu. Það tekur yfirleitt 1–3 mínútur." : "Amplify heldur núverandi hugmynd og byggir síðurnar upp á nýtt sem næstu útgáfu."}</p>{displayPrompt && <div className="prompt-editor-context"><span>Núverandi hugmynd</span><p>{displayPrompt.length > 220 ? `${displayPrompt.slice(0, 220)}…` : displayPrompt}</p></div>}<textarea value={editPrompt} onChange={event => { setEditPrompt(event.target.value); if (editNotice) setEditNotice(""); }} rows={4} aria-label="Hvað á að breytast?" placeholder="Til dæmis: Bættu við verðskrá og síðu með umsögnum viðskiptavina…" />{editNotice && <div className="prompt-editor-notice" role="status">{editNotice}</div>}<div className="prompt-editor-footer"><span><Zap size={13} /> {currentIsCode ? modelCredits : BUILD_COST_CREDITS} inneignir fyrir nýja útgáfu</span>{currentIsCode && <ModelPicker align="start" disabled={codeEdit.isPending} />}<button type="button" className="generated-primary" onClick={savePromptChange} disabled={!editPrompt.trim() || aiSuggestion.isPending || createVersion.isPending || codeEdit.isPending}>{codeEdit.isPending ? "Ræsi breytingu…" : aiSuggestion.isPending ? "Mótar…" : createVersion.isPending ? "Byggi síðurnar…" : <><Save size={14} /> Vista nýja útgáfu</>}</button></div>{(aiSuggestion.error || createVersion.error || codeEdit.error) && <div className="prompt-editor-error" role="alert">{codeEdit.error?.message ?? createVersion.error?.message ?? "Ekki tókst að móta nýja tillögu. Prófaðu aftur."}</div>}</section></div>}
     </div>
   );
 }

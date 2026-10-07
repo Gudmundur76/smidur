@@ -9,6 +9,7 @@ import { TemplatesSection } from "@/components/home/TemplatesSection";
 import { DRAFT_PROMPT_STORAGE_KEY, formatToday, type Template } from "@/components/home/homeData";
 import { startLogin } from "@/const";
 import { trpc } from "@/lib/trpc";
+import { useModelChoice } from "@/lib/modelChoice";
 
 const MIN_PROMPT_LENGTH = 10;
 
@@ -123,6 +124,7 @@ export default function Home() {
     aiSuggestion.mutate({ prompt: trimmed });
   };
 
+  const { choice: modelChoice } = useModelChoice();
   const saveSuggestion = () => {
     const data = aiSuggestion.data;
     const suggestedPrompt = aiSuggestion.variables?.prompt;
@@ -133,6 +135,7 @@ export default function Home() {
       suggestionToken: data.suggestionToken,
       idempotencyKey: requestId,
       designPlan: data.designPlan,
+      modelChoice,
     });
   };
 

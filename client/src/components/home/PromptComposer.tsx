@@ -1,5 +1,6 @@
 import { ArrowUpRight, Sparkles, WandSparkles, Zap } from "lucide-react";
-import { BUILD_COST_CREDITS } from "@shared/const";
+import { ModelPicker } from "@/components/ModelPicker";
+import { useModelChoice } from "@/lib/modelChoice";
 import { PROMPT_IDEAS, themeLabel } from "./homeData";
 
 export type NoticeTone = "info" | "warning";
@@ -23,12 +24,13 @@ type PromptComposerProps = {
 };
 
 export function PromptComposer({ prompt, onPromptChange, onPickIdea, onBuild, isBuilding, isAuthenticated, notice, suggestion, designPlan, onSave, isSaving, isSaved }: PromptComposerProps) {
+  const { credits } = useModelChoice();
   return (
     <div className="composer-wrap">
       <div className={isBuilding ? "composer building" : "composer"} aria-busy={isBuilding}>
         <div className="composer-top">
           <span className="composer-label"><WandSparkles size={15} />Segðu Amplify hvað þú vilt byggja</span>
-          <span className="model-badge">Smiðsgreind <span>β</span></span>
+          <ModelPicker disabled={isSaving || isSaved} />
         </div>
         <textarea
           id="amplify-prompt"
@@ -44,7 +46,7 @@ export function PromptComposer({ prompt, onPromptChange, onPickIdea, onBuild, is
             {PROMPT_IDEAS.map(item => <button type="button" key={item} onClick={() => onPickIdea(item)}>{item}</button>)}
           </div>
           <div className="composer-actions">
-            <span className="credit-estimate"><Zap size={13} />{BUILD_COST_CREDITS} inneignir við vistun</span>
+            <span className="credit-estimate"><Zap size={13} />{credits} inneignir við vistun</span>
             <button type="button" className="build-btn" onClick={onBuild} disabled={isBuilding}>
               {isBuilding ? "Mótar…" : isAuthenticated ? <>Byggja <ArrowUpRight size={16} /></> : <>Skrá inn og byggja <ArrowUpRight size={16} /></>}
             </button>

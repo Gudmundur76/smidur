@@ -3,6 +3,7 @@ import { completeProjectBuild, failProjectBuild, getProjectBuildWork, recordProj
 import { compileProject } from "./compile";
 import { CodeOutputError } from "./files";
 import { generateAppEdit, generateNewApp } from "./generate";
+import { resolveModelsForChoice } from "./modelChoice";
 import { callCodegenModel, CodegenModelError, UsageMeter } from "./llm";
 
 /** Code generation is slow (minutes) and memory-hungry (esbuild); keep a small, fixed concurrency per instance. */
@@ -34,12 +35,14 @@ export async function runCodeBuild(buildId: number) {
   await acquireSlot();
   const startedAt = Date.now();
   const meter = new UsageMeter();
-  const deps = { callModel: meter.wrap(callCodegenModel), compile: compileProject };
+  const baseDeps = { callModel: meter.wrap(callCodegenModel), compile: compileProject };
   try {
     const work = await getProjectBuildWork(buildId);
     if (!work || work.build.status !== "running") return;
     const spec = appSpecSchema.parse(work.base.spec);
     const onStage = (stage: string) => setProjectBuildStage(buildId, stage);
+    // Free runtime fixes always use the automatic chain; create/edit honor the user's model choice.
+    const deps = { ...baseDeps, models: resolveModelsForChoice(work.build.kind === "fix" ? null : work.build.modelChoice) };
 
     const result = work.build.kind === "create"
       ? await generateNewApp({ prompt: work.base.prompt, suggestion: work.base.suggestion ?? "", name: work.project.name, spec }, onStage, deps)

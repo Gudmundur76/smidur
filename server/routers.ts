@@ -19,19 +19,33 @@ import { enqueueCodeBuild } from "./codegen/worker";
 import { PublicSubmitRateLimitError, enforcePublicSubmitRateLimit, publicSubmitInputSchema, visitorKey } from "./publicSubmit";
 import { BillingUnavailableError, CheckoutRateLimitError, InvalidReturnOriginError, PurchaseNotFoundError, UnknownPackError, confirmCheckoutForUser, createCreditCheckout, enforceCheckoutRateLimit, isBillingConfigured, listCreditPurchases } from "./billing";
 import { CREDIT_PACKS, CREDIT_PACK_IDS } from "../shared/creditPacks";
+import { MODEL_CHOICE_IDS, PREMIUM_SURCHARGE_CREDITS, creditsForChoice, isPremiumChoice, type ModelChoiceId } from "../shared/aiModels";
+import { ModelChoiceUnavailableError, assertModelChoiceAvailable, listModelChoices } from "./codegen/modelChoice";
 import { z } from "zod";
 
 const promptInput = z.string().trim().min(10, "Lýstu hugmyndinni aðeins nánar.").max(2000, "Lýsingin má vera að hámarki 2.000 stafir.");
 /** Cheap pre-check so the App Architect (an LLM call) never runs for a user who cannot pay. The transaction re-checks atomically. */
-async function assertCanAffordBuild(openId: string) {
-  if (await getCreditBalance(openId) < BUILD_COST) {
-    throw new TRPCError({ code: "PRECONDITION_FAILED", message: `Þú þarft ${BUILD_COST} inneignir til að byggja síðurnar.` });
+async function assertCanAffordBuild(openId: string, credits: number = BUILD_COST) {
+  if (await getCreditBalance(openId) < credits) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: `Þú þarft ${credits} inneignir til að byggja síðurnar.` });
   }
 }
+const modelChoiceInput = z.enum(MODEL_CHOICE_IDS).optional();
+/** Validates that the chosen model can run right now (OpenRouter models need the server key). */
+function requireModelChoice(choice: ModelChoiceId | undefined): ModelChoiceId {
+  const id = choice ?? "auto";
+  try {
+    assertModelChoiceAvailable(id);
+  } catch (error) {
+    if (error instanceof ModelChoiceUnavailableError) throw new TRPCError({ code: "BAD_REQUEST", message: error.message });
+    throw error;
+  }
+  return id;
+}
 /** Maps build-start failures to user-facing tRPC errors (no internal details leak). */
-function toBuildError(error: unknown): TRPCError {
+function toBuildError(error: unknown, credits: number = BUILD_COST): TRPCError {
   if (error instanceof TRPCError) return error;
-  if (error instanceof InsufficientCreditsError) return new TRPCError({ code: "PRECONDITION_FAILED", message: `Þú þarft ${BUILD_COST} inneignir til að byggja kóðann.` });
+  if (error instanceof InsufficientCreditsError) return new TRPCError({ code: "PRECONDITION_FAILED", message: `Þú þarft ${credits} inneignir til að byggja kóðann.` });
   if (error instanceof BuildInProgressError) return new TRPCError({ code: "CONFLICT", message: error.message });
   if (error instanceof BuildLimitError) return new TRPCError({ code: "PRECONDITION_FAILED", message: error.message });
   if (error instanceof Error && (error.message === "Project not found" || error.message === "Project access denied")) {
@@ -64,7 +78,8 @@ export const appRouter = router({
   system: systemRouter,
   auth: router({
     me: publicProcedure.query(opts => opts.ctx.user),
-    identity: protectedProcedure.query(({ ctx }) => getAuthIdentityForUser(ctx.user.openId, "neon")),
+    // React Query rejects `undefined`: a user without a linked Neon identity gets `null`.
+    identity: protectedProcedure.query(async ({ ctx }) => (await getAuthIdentityForUser(ctx.user.openId, "neon")) ?? null),
     unlinkNeon: protectedProcedure.mutation(async ({ ctx }) => {
       try {
         return await unlinkNeonIdentity(ctx.user.openId);
@@ -89,6 +104,8 @@ export const appRouter = router({
   }),
 
   ai: router({
+    /** Code generation models the user can pick, with price in credits and current availability. */
+    modelChoices: publicProcedure.query(() => listModelChoices()),
     suggest: protectedProcedure
       .input(z.object({ prompt: promptInput }))
       .mutation(({ ctx, input }) => {
@@ -412,13 +429,15 @@ export const appRouter = router({
         catch (error) { throw toAccessError(error); }
       }),
     /** Generates real React code from the current (spec) version. Costs BUILD_COST; refunded if the build fails. */
-    codeBuild: protectedProcedure.input(z.object({ projectId: projectIdInput })).mutation(async ({ ctx, input }) => {
+    codeBuild: protectedProcedure.input(z.object({ projectId: projectIdInput, modelChoice: modelChoiceInput })).mutation(async ({ ctx, input }) => {
+      const modelChoice = requireModelChoice(input.modelChoice);
+      const credits = creditsForChoice(modelChoice);
       enforceAiRateLimit(`build:${ctx.user.openId}`);
       try {
-        const build = await startProjectBuild({ actorOpenId: ctx.user.openId, projectId: input.projectId, kind: "create", request: "Byggja kóða úr núverandi útgáfu.", charge: true, requireCodeBase: false });
+        const build = await startProjectBuild({ actorOpenId: ctx.user.openId, projectId: input.projectId, kind: "create", request: "Byggja kóða úr núverandi útgáfu.", charge: true, credits, modelChoice, requireCodeBase: false });
         enqueueCodeBuild(build.id);
         return { buildId: build.id, charged: build.creditsCharged };
-      } catch (error) { throw toBuildError(error); }
+      } catch (error) { throw toBuildError(error, credits); }
     }),
     /** Changes the current code version with a prompt (charged) or fixes a runtime error (free, max 3 per version). */
     codeEdit: protectedProcedure
@@ -427,10 +446,14 @@ export const appRouter = router({
         mode: z.enum(["edit", "fix"]).default("edit"),
         request: z.string().trim().min(3, "Lýstu breytingunni aðeins nánar.").max(4000, "Lýsingin má vera að hámarki 4.000 stafir."),
         stack: z.string().max(4000).optional(),
+        modelChoice: modelChoiceInput,
       }))
       .mutation(async ({ ctx, input }) => {
-        enforceAiRateLimit(`build:${ctx.user.openId}`);
         const fix = input.mode === "fix";
+        // Free runtime fixes always use the automatic chain; the choice only applies to paid edits.
+        const modelChoice = fix ? "auto" : requireModelChoice(input.modelChoice);
+        const credits = creditsForChoice(modelChoice);
+        enforceAiRateLimit(`build:${ctx.user.openId}`);
         try {
           const build = await startProjectBuild({
             actorOpenId: ctx.user.openId,
@@ -438,11 +461,13 @@ export const appRouter = router({
             kind: fix ? "fix" : "edit",
             request: fix ? buildRuntimeFixRequest(input.request, input.stack) : input.request,
             charge: !fix,
+            credits,
+            modelChoice,
             requireCodeBase: true,
           });
           enqueueCodeBuild(build.id);
           return { buildId: build.id, charged: build.creditsCharged };
-        } catch (error) { throw toBuildError(error); }
+        } catch (error) { throw toBuildError(error, credits); }
       }),
     /** Form submission from a published app (no login); validated against the published spec and rate limited. */
     sharedSubmit: publicProcedure.input(publicSubmitInputSchema).mutation(async ({ ctx, input }) => {
@@ -464,6 +489,7 @@ export const appRouter = router({
         idempotencyKey: z.string().uuid(),
         name: z.string().trim().min(1).max(160).default("Nýtt verkefni"),
         designPlan: designPlanSchema.optional(),
+        modelChoice: modelChoiceInput,
       }))
       .mutation(async ({ ctx, input }) => {
         if (!verifySuggestionToken(input.suggestionToken, ctx.user.openId, input.prompt, input.suggestion, Date.now(), JSON.stringify(input.designPlan ?? ""))) {
@@ -476,7 +502,8 @@ export const appRouter = router({
         // A retried save returns the stored draft without re-running the architect.
         const existing = await findProjectByIdempotencyKey(ctx.user.openId, input.idempotencyKey);
         if (existing) return existing;
-        await assertCanAffordBuild(ctx.user.openId);
+        const modelChoice = requireModelChoice(input.modelChoice);
+        await assertCanAffordBuild(ctx.user.openId, creditsForChoice(modelChoice));
         enforceAiRateLimit(`build:${ctx.user.openId}`);
         const built = await architectAppSpec({ prompt: input.prompt, suggestion: input.suggestion, name: input.name, designPlan: input.designPlan });
 
@@ -501,12 +528,25 @@ export const appRouter = router({
             cause: error,
           });
         }
-        // The draft's build cost covers the first code generation; the spec preview shows until it finishes.
+        // The draft's build cost covers the first standard code generation; a premium model adds its
+        // surcharge here. The spec preview shows until the build finishes.
+        const surcharge = isPremiumChoice(modelChoice) ? PREMIUM_SURCHARGE_CREDITS : 0;
+        const firstBuild = { actorOpenId: ctx.user.openId, projectId: project.id, kind: "create" as const, request: input.prompt, requireCodeBase: false };
         try {
-          const build = await startProjectBuild({ actorOpenId: ctx.user.openId, projectId: project.id, kind: "create", request: input.prompt, charge: false, requireCodeBase: false });
+          const build = await startProjectBuild({ ...firstBuild, charge: surcharge > 0, credits: surcharge, modelChoice });
           enqueueCodeBuild(build.id);
         } catch (error) {
-          console.error("[Codegen] Could not start the first code build:", error);
+          if (error instanceof InsufficientCreditsError && surcharge > 0) {
+            // The balance changed since the pre-check: build with the automatic chain instead of failing.
+            try {
+              const build = await startProjectBuild({ ...firstBuild, charge: false, modelChoice: "auto" });
+              enqueueCodeBuild(build.id);
+            } catch (fallbackError) {
+              console.error("[Codegen] Could not start the first code build:", fallbackError);
+            }
+          } else {
+            console.error("[Codegen] Could not start the first code build:", error);
+          }
         }
         return project;
       }),

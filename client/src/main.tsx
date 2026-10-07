@@ -7,7 +7,7 @@ import superjson from "superjson";
 import { toast } from "sonner";
 import App from "./App";
 import { startLogin } from "./const";
-import { getNeonBearerToken } from "./lib/neonAuth";
+import { getNeonBearerToken, neonWaitBudgetMs } from "./lib/neonAuth";
 import { canonicalUrlFor } from "@shared/canonicalHost";
 import "./index.css";
 
@@ -77,7 +77,8 @@ const trpcClient = trpc.createClient({
         } catch {
           // sessionStorage unavailable
         }
-        const neonToken = await getNeonBearerToken();
+        // Neon Auth is a secondary identity: never let a slow Neon answer hold back the request.
+        const neonToken = await getNeonBearerToken({ maxWaitMs: neonWaitBudgetMs() });
         return neonToken ? { Authorization: `Bearer ${neonToken}` } : {};
       },
       fetch(input, init) {

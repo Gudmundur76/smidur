@@ -176,6 +176,8 @@ export const projectBuilds = pgTable("project_builds", {
   resultVersion: integer("resultVersion"),
   creditsCharged: integer("creditsCharged").default(0).notNull(),
   model: varchar("model", { length: 128 }),
+  /** Model the user picked (shared/aiModels MODEL_CHOICE_IDS); null = automatic chain. */
+  modelChoice: varchar("modelChoice", { length: 24 }),
   summary: text("summary"),
   error: text("error"),
   /** LLM usage over every model call of the build (including failed attempts that returned a reply). */

@@ -25,7 +25,7 @@ import {
 import { useLocation, useParams } from "wouter";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { linkCurrentNeonIdentity } from "@/lib/neonLinking";
-import { neonAuthClient } from "@/lib/neonAuth";
+import { invalidateNeonToken, neonAuthClient } from "@/lib/neonAuth";
 import { trpc } from "@/lib/trpc";
 import { appSpecSchema } from "@shared/appSpec";
 import { VISUAL_TEMPLATES, visualTemplate, type VisualTemplateId } from "@shared/visualKit";
@@ -108,6 +108,7 @@ export default function Workspace() {
       const result = neonMode === "signup"
         ? await neonAuthClient.signUp.email({ name: neonEmail.split("@")[0] || "Amplify notandi", email: neonEmail, password: neonPassword })
         : await neonAuthClient.signIn.email({ email: neonEmail, password: neonPassword });
+      invalidateNeonToken();
       if (result.error) throw new Error(result.error.message);
       await linkCurrentNeonIdentity();
       setNeonPassword("");

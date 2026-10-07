@@ -9,6 +9,7 @@ import { buildInjectedDesignSpec, inferGeneratedAppType, injectDesignPlan, type 
 import type { FeedbackCategory } from "./feedback";
 import { ENV } from "./_core/env";
 import { BUILD_COST_CREDITS, VISUAL_ASSET_COST_CREDITS } from "../shared/const";
+import { premiumSurchargeRefund, type ModelChoiceId } from "../shared/aiModels";
 
 export const BUILD_COST = BUILD_COST_CREDITS;
 export const VISUAL_ASSET_COST = VISUAL_ASSET_COST_CREDITS;
@@ -726,8 +727,12 @@ async function failBuildInTx(tx: DbTx, buildId: number, message: string) {
   return failed;
 }
 
-/** Creates a running build for the current version; charges BUILD_COST in the same transaction when requested. */
-export async function startProjectBuild(input: { actorOpenId: string; projectId: number; kind: ProjectBuildKind; request: string; charge: boolean; requireCodeBase: boolean }) {
+/**
+ * Creates a running build for the current version; charges `credits` (default BUILD_COST) in the
+ * same transaction when requested. `modelChoice` is stored so the worker can honor the user's model.
+ */
+export async function startProjectBuild(input: { actorOpenId: string; projectId: number; kind: ProjectBuildKind; request: string; charge: boolean; requireCodeBase: boolean; credits?: number; modelChoice?: ModelChoiceId | null }) {
+  const cost = input.charge ? Math.max(0, Math.trunc(input.credits ?? BUILD_COST)) : 0;
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   try {
@@ -759,9 +764,9 @@ export async function startProjectBuild(input: { actorOpenId: string; projectId:
           throw new BuildLimitError(`Ókeypis lagfæringar eftir síðustu smíði eru fullnýttar (${MAX_FIXES_PER_VERSION}). Lýstu breytingunni með prompti í staðinn.`);
         }
       }
-      if (input.charge) {
+      if (cost > 0) {
         const [balanceRow] = await tx.select({ balance: sql<number>`coalesce(sum(${creditsLedger.amount}), 0)` }).from(creditsLedger).where(eq(creditsLedger.ownerOpenId, input.actorOpenId));
-        if (Number(balanceRow?.balance ?? 0) < BUILD_COST) throw new InsufficientCreditsError();
+        if (Number(balanceRow?.balance ?? 0) < cost) throw new InsufficientCreditsError();
       }
       const [build] = await tx.insert(projectBuilds).values({
         projectId: input.projectId,
@@ -770,10 +775,11 @@ export async function startProjectBuild(input: { actorOpenId: string; projectId:
         kind: input.kind,
         request: input.request.slice(0, 12000),
         baseVersion: base.version,
-        creditsCharged: input.charge ? BUILD_COST : 0,
+        creditsCharged: cost,
+        modelChoice: input.modelChoice && input.modelChoice !== "auto" ? input.modelChoice : null,
       }).returning();
-      if (input.charge) {
-        await tx.insert(creditsLedger).values({ ownerOpenId: input.actorOpenId, projectId: input.projectId, amount: -BUILD_COST, idempotencyKey: `codebuild:${build.id}`, reason: `Code build #${build.id} (${input.kind})` });
+      if (cost > 0) {
+        await tx.insert(creditsLedger).values({ ownerOpenId: input.actorOpenId, projectId: input.projectId, amount: -cost, idempotencyKey: `codebuild:${build.id}`, reason: `Code build #${build.id} (${input.kind})` });
       }
       await writeAuditEvent(tx, { projectId: input.projectId, actorOpenId: input.actorOpenId, eventType: "project.build_started", entityType: "project_build", entityId: String(build.id), metadata: { kind: input.kind, baseVersion: base.version, charged: build.creditsCharged } });
       return build;
@@ -828,7 +834,21 @@ export async function completeProjectBuild(input: { buildId: number; files: Arra
       css: input.css,
     }).returning({ id: projectVersions.id, version: projectVersions.version });
     await tx.update(projects).set({ currentVersion: versionNumber, updatedAt: new Date() }).where(eq(projects.id, build.projectId));
-    await tx.update(projectBuilds).set({ status: "succeeded", stage: "done", resultVersion: versionNumber, summary: input.summary.slice(0, 600), model: input.model, finishedAt: new Date(), updatedAt: new Date() }).where(eq(projectBuilds.id, build.id));
+    // A premium model was chosen but a fallback model finished the build: return the surcharge.
+    const surchargeRefund = premiumSurchargeRefund(build.modelChoice, build.creditsCharged, input.model);
+    if (surchargeRefund > 0) {
+      await tx.insert(creditsLedger).values({ ownerOpenId: build.requestedBy, projectId: build.projectId, amount: surchargeRefund, idempotencyKey: `codebuild-tier-refund:${build.id}`, reason: `Premium surcharge refund for build #${build.id} (fallback model)` }).onConflictDoNothing();
+    }
+    await tx.update(projectBuilds).set({
+      status: "succeeded",
+      stage: "done",
+      resultVersion: versionNumber,
+      summary: input.summary.slice(0, 600),
+      model: input.model,
+      ...(surchargeRefund > 0 ? { creditsCharged: build.creditsCharged - surchargeRefund } : {}),
+      finishedAt: new Date(),
+      updatedAt: new Date(),
+    }).where(eq(projectBuilds.id, build.id));
     await writeAuditEvent(tx, { projectId: build.projectId, actorOpenId: build.requestedBy, eventType: "project.build_succeeded", entityType: "project_version", entityId: String(version.id), metadata: { buildId: build.id, version: versionNumber, model: input.model, files: input.files.length } });
     return version;
   });
@@ -853,7 +873,7 @@ export async function failProjectBuild(buildId: number, message: string) {
   return db.transaction(tx => failBuildInTx(tx, buildId, message));
 }
 
-export type ProjectBuildStatus = Pick<ProjectBuild, "id" | "kind" | "status" | "stage" | "baseVersion" | "resultVersion" | "creditsCharged" | "summary" | "error" | "createdAt" | "updatedAt" | "finishedAt">;
+export type ProjectBuildStatus = Pick<ProjectBuild, "id" | "kind" | "status" | "stage" | "baseVersion" | "resultVersion" | "creditsCharged" | "modelChoice" | "summary" | "error" | "createdAt" | "updatedAt" | "finishedAt">;
 
 /** Latest build for a project; a running build that stopped sending heartbeats is failed and refunded here. */
 export async function getLatestProjectBuild(actorOpenId: string, projectId: number): Promise<ProjectBuildStatus | null> {
@@ -862,7 +882,7 @@ export async function getLatestProjectBuild(actorOpenId: string, projectId: numb
   await requireProjectAccess(db, actorOpenId, projectId);
   const select = () => db.select({
     id: projectBuilds.id, kind: projectBuilds.kind, status: projectBuilds.status, stage: projectBuilds.stage,
-    baseVersion: projectBuilds.baseVersion, resultVersion: projectBuilds.resultVersion, creditsCharged: projectBuilds.creditsCharged,
+    baseVersion: projectBuilds.baseVersion, resultVersion: projectBuilds.resultVersion, creditsCharged: projectBuilds.creditsCharged, modelChoice: projectBuilds.modelChoice,
     summary: projectBuilds.summary, error: projectBuilds.error, createdAt: projectBuilds.createdAt, updatedAt: projectBuilds.updatedAt, finishedAt: projectBuilds.finishedAt,
   }).from(projectBuilds).where(eq(projectBuilds.projectId, projectId)).orderBy(desc(projectBuilds.createdAt)).limit(1);
   const [latest] = await select();

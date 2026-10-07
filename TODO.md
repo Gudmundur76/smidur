@@ -190,3 +190,16 @@
 - [x] VILLA löguð: `history.replaceState` í srcdoc-ramma kastaði SecurityError (ógagnsær uppruni) svo upphafsslóð var alltaf „/“; upphafsslóð er nú sett sem gögn (`__AMPLIFY_INITIAL_ROUTE__`, `<` táknað) og lesin í runtime.
 - [x] Tvöfaldur punktur í smíðaborða („3 sek.. Tekur“) lagaður.
 - [x] 12 ný próf (samningsathugun, repair-flæði, fallback, vörpun merkinga, upphafsslóð); 172/172 próf, typecheck og build standast. Skönnun á vistuðum kóða: verkefni 7 án frávika.
+## Phase 26 — Val notanda á gervigreindarlíkani
+- [x] Notandi velur líkan fyrir kóðasmíð: Sjálfvirkt (mælt með), Gemini 3.8 Flash, GPT-5.6 Terra, DeepSeek V4.1 Flash og Claude Sonnet 5.5 (vandað); val sést á forsíðu, í „Byggja sem kóða“ og í prompt-ritlinum, og er munað í vafranum.
+- [x] Verð fylgir vali: staðlað 6 inneignir, vandað 12; þjónninn reiknar verðið (aldrei vafrinn) og hafnar óþekktu eða óaðgengilegu líkani með íslenskri villu áður en rukkað er.
+- [x] Valið líkan fer fyrst í keðjuna og sjálfgefna keðjan (með Manus) er varaleið; ef varaleið klárar vandaða smíð er 6 inneigna álaginu skilað einu sinni; ókeypis lagfæringar nota alltaf sjálfvirka keðju.
+- [x] Migration 0014 (`project_builds.model_choice`) keyrð á Neon; smíðaborði sýnir líkanið.
+- [x] 13 ný einingapróf (verð, katalógur, endurgreiðsla, aðgengi, keðja, router-staðfesting); 185/185 próf, typecheck og build standast.
+- [x] Bókhaldspróf á raunverulegum Neon (tímabundinn notandi, eytt á eftir): 10/10 — vandað 12, endurgreiðsla 6 við varaleið, engin tvöföld endurgreiðsla, full endurgreiðsla við villu, 8 inneignir duga ekki fyrir 12.
+- [x] E2E í Preview (Playwright, einangraður context, tímabundinn prófnotandi, eytt á eftir): 5 líkön í valglugga, Sjálfvirkt valið sjálfgefið, Claude merkt „Vandað“ á 12; verð 6→12→6 við val; val munað eftir endurhleðslu; raunveruleg smíð með DeepSeek V4.1 Flash (83 s, 72→66 inneignir, borði „Skrifar kóðann með DeepSeek V4.1 Flash“); prompt-ritill sýnir val og 6/12 inneignir.
+- [x] VILLA fundin í E2E og löguð: valglugginn klipptist efst þegar hann opnaðist upp á við; hæðin fylgir nú lausu plássi (`--radix-popover-content-available-height`).
+- [x] VILLA fundin í E2E og löguð: hver tRPC-beiðni beið eftir Neon Auth `/auth/token`, sem svarar notanda án Neon-lotu með 401 eftir ~5,3 s, svo innskráður notandi sá „Skrá inn“ í ~6 s. Token er nú í skyndiminni (fram að `exp` − 30 s, hámark 5 mín.; „engin lota“ 30 s; samtímaköll sameinuð; ógilt við Neon-innskráningu), bið er takmörkuð (1,5 s óþekkt, 0 s ef síðast engin lota, 4 s ef lota) og svarið klárast í bakgrunni. Mælt: fyrsta hleðsla 6,3 s → 2,5 s, næstu 0,6 s.
+- [x] VILLA löguð: `auth.identity` skilaði `undefined` án tengds Neon-auðkennis (React Query villa á vinnusvæði); skilar nú `null`.
+- [x] VILLA löguð: tilraunatímamark skipulagskalla notaði `AbortSignal.timeout()` inni í `AbortSignal.any()`, sem heldur uppsprettum veikt, svo tímamarkið gat horfið við ruslasöfnun og hægur aðili étið allan tímann (óstöðugt próf). Nú `AbortController` sem tímamælir heldur lifandi.
+- [x] 10 ný próf fyrir Neon-token skyndiminnið; 195/195 próf, typecheck og build standast.

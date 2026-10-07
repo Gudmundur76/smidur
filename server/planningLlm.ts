@@ -135,6 +135,18 @@ function failureFromStatus(model: string, status: number, detail: string): Plann
   return "provider";
 }
 
+/**
+ * Per-attempt deadline. `AbortSignal.any()` holds its sources weakly, so an inline
+ * `AbortSignal.timeout()` could be garbage-collected before it fired and a hanging provider would
+ * then use the caller's whole budget. The timer keeps this controller alive until it fires.
+ */
+function attemptTimeoutSignal(ms: number): AbortSignal {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new DOMException("Planning attempt timed out", "TimeoutError")), ms);
+  timer.unref?.();
+  return controller.signal;
+}
+
 /** Runs the planning chain and returns the first answer that `parse` accepts. */
 export async function planningChat<T>(input: PlanningRequest<T>, deps: PlanningDeps = {}): Promise<PlanningReply<T>> {
   const env = deps.env ?? process.env;
@@ -149,7 +161,7 @@ export async function planningChat<T>(input: PlanningRequest<T>, deps: PlanningD
     if (callerSignal.aborted) break;
     const last = index === models.length - 1;
     const signal = !last && input.attemptTimeoutMs
-      ? AbortSignal.any([callerSignal, AbortSignal.timeout(input.attemptTimeoutMs)])
+      ? AbortSignal.any([callerSignal, attemptTimeoutSignal(input.attemptTimeoutMs)])
       : callerSignal;
     const request = buildRequest(model, input as PlanningRequest<unknown>, env);
     const started = now();

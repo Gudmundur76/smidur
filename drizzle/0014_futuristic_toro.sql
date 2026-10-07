@@ -1,0 +1,1 @@
+ALTER TABLE "project_builds" ADD COLUMN "modelChoice" varchar(24);
