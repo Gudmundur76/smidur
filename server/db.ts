@@ -1,4 +1,4 @@
-import { and, count, desc, eq, getTableColumns, inArray, sql } from "drizzle-orm";
+import { and, count, desc, eq, getTableColumns, gt, inArray, ne, sql } from "drizzle-orm";
 import { createHash, randomBytes } from "node:crypto";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
@@ -685,6 +685,7 @@ export async function bulkDeleteEntityRecords(input: { ownerOpenId: string; proj
 // Code builds (Phase 21): generated React code, compiled server-side.
 // ---------------------------------------------------------------------------
 export const BUILD_STALE_MS = 10 * 60_000;
+/** Free runtime fixes allowed after each successful paid build (create/edit). */
 export const MAX_FIXES_PER_VERSION = 3;
 export type ProjectBuildKind = "create" | "edit" | "fix";
 
@@ -742,8 +743,21 @@ export async function startProjectBuild(input: { actorOpenId: string; projectId:
         else throw new BuildInProgressError();
       }
       if (input.kind === "fix") {
-        const [fixes] = await tx.select({ total: count() }).from(projectBuilds).where(and(eq(projectBuilds.projectId, input.projectId), eq(projectBuilds.kind, "fix"), eq(projectBuilds.baseVersion, base.version)));
-        if (Number(fixes?.total ?? 0) >= MAX_FIXES_PER_VERSION) throw new BuildLimitError(`Sjálfvirkar lagfæringar á þessari útgáfu eru fullnýttar (${MAX_FIXES_PER_VERSION}). Lýstu breytingunni með prompti í staðinn.`);
+        // Every successful fix creates a new version, so counting per version
+        // would let fixes chain forever for free. Count all fix attempts since
+        // the latest successful non-fix build (create/edit) of the project.
+        const [anchor] = await tx
+          .select({ createdAt: projectBuilds.createdAt })
+          .from(projectBuilds)
+          .where(and(eq(projectBuilds.projectId, input.projectId), ne(projectBuilds.kind, "fix"), eq(projectBuilds.status, "succeeded")))
+          .orderBy(desc(projectBuilds.createdAt))
+          .limit(1);
+        const fixConditions = [eq(projectBuilds.projectId, input.projectId), eq(projectBuilds.kind, "fix")];
+        if (anchor) fixConditions.push(gt(projectBuilds.createdAt, anchor.createdAt));
+        const [fixes] = await tx.select({ total: count() }).from(projectBuilds).where(and(...fixConditions));
+        if (Number(fixes?.total ?? 0) >= MAX_FIXES_PER_VERSION) {
+          throw new BuildLimitError(`Ókeypis lagfæringar eftir síðustu smíði eru fullnýttar (${MAX_FIXES_PER_VERSION}). Lýstu breytingunni með prompti í staðinn.`);
+        }
       }
       if (input.charge) {
         const [balanceRow] = await tx.select({ balance: sql<number>`coalesce(sum(${creditsLedger.amount}), 0)` }).from(creditsLedger).where(eq(creditsLedger.ownerOpenId, input.actorOpenId));
