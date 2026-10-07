@@ -4,8 +4,8 @@
   "type": "module",
   "license": "MIT",
   "scripts": {
-    "dev": "NODE_ENV=development tsx watch server/_core/index.ts",
-    "build": "vite build && esbuild server/_core/index.ts --platform=node --packages=external --bundle --format=esm --outdir=dist",
+    "dev": "node scripts/build-runtime.mjs && NODE_ENV=development tsx watch server/_core/index.ts",
+    "build": "node scripts/build-runtime.mjs && vite build && esbuild server/_core/index.ts --platform=node --packages=external --bundle --format=esm --outdir=dist",
     "start": "NODE_ENV=production node dist/index.js",
     "check": "tsc --noEmit",
     "format": "prettier --write .",
@@ -14,7 +14,8 @@
     "dev:static": "vite --host 0.0.0.0 --port ${PORT:-3000} --strictPort",
     "build:static": "vite build",
     "db:generate": "drizzle-kit generate",
-    "security:audit": "pnpm audit --prod --audit-level=moderate"
+    "security:audit": "pnpm audit --prod --audit-level=moderate",
+    "build:runtime": "node scripts/build-runtime.mjs"
   },
   "dependencies": {
     "@fontsource/fraunces": "^5.3.0",
@@ -60,6 +61,7 @@
     "dotenv": "^17.2.2",
     "drizzle-orm": "^0.45.3",
     "embla-carousel-react": "^8.6.0",
+    "esbuild": "^0.25.10",
     "express": "^4.22.3",
     "input-otp": "^1.4.2",
     "jose": "6.1.0",
@@ -80,6 +82,7 @@
     "zod": "^4.1.12"
   },
   "devDependencies": {
+    "@tailwindcss/browser": "4.1.14",
     "@tailwindcss/typography": "^0.5.15",
     "@tailwindcss/vite": "^4.1.3",
     "@types/express": "4.17.21",
@@ -88,7 +91,6 @@
     "@types/react-dom": "^19.2.1",
     "@vitejs/plugin-react": "^5.0.4",
     "drizzle-kit": "^0.31.11",
-    "esbuild": "^0.25.0",
     "prettier": "^3.6.2",
     "tailwindcss": "^4.1.14",
     "tsx": "^4.19.1",

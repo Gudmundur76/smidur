@@ -8,11 +8,14 @@ import { systemRouter } from "./_core/systemRouter";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { enforceAiRateLimit, generateBuildSuggestion, verifySuggestionToken } from "./ai";
 import { architectAppSpec } from "./architect";
-import { BUILD_COST, InsufficientCreditsError, acceptProjectInvite, archiveVisualAsset, bulkDeleteEntityRecords, createBetaFeedback, createEntityRecord, createProjectDraft, createProjectInvite, createProjectVersion, deleteEntityRecord, ensureProjectVersion, findProjectByIdempotencyKey, getProjectBuildSource, getAuthIdentityForUser, getCreditBalance, getProjectById, getPublishedProjectBySlug, linkNeonIdentity, listAuditEvents, listBetaFeedback, listEntityRecords, listProjectInvites, listProjectMembers, listProjectVersions, listProjects, listUsers, persistVisualAsset, publishProject, refundVisualAssetGeneration, removeProjectMember, resendProjectInvite, reserveVisualAssetGeneration, revokeProjectInvite, rollbackProjectVersion, setUserRole, unlinkNeonIdentity, unpublishProject, updateEntityRecord, updateProjectMemberRole } from "./db";
+import { BUILD_COST, BuildInProgressError, BuildLimitError, InsufficientCreditsError, createPublicEntityRecord, getLatestProjectBuild, getProjectCodeFiles, getProjectCodeVersion, startProjectBuild, acceptProjectInvite, archiveVisualAsset, bulkDeleteEntityRecords, createBetaFeedback, createEntityRecord, createProjectDraft, createProjectInvite, createProjectVersion, deleteEntityRecord, ensureProjectVersion, findProjectByIdempotencyKey, getProjectBuildSource, getAuthIdentityForUser, getCreditBalance, getProjectById, getPublishedProjectBySlug, linkNeonIdentity, listAuditEvents, listBetaFeedback, listEntityRecords, listProjectInvites, listProjectMembers, listProjectVersions, listProjects, listUsers, persistVisualAsset, publishProject, refundVisualAssetGeneration, removeProjectMember, resendProjectInvite, reserveVisualAssetGeneration, revokeProjectInvite, rollbackProjectVersion, setUserRole, unlinkNeonIdentity, unpublishProject, updateEntityRecord, updateProjectMemberRole } from "./db";
 import { designPlanSchema, planDesign } from "./design";
 import { FeedbackRateLimitError, buildFeedbackNotification, enforceFeedbackRateLimit, feedbackInputSchema } from "./feedback";
 import { visualTemplateIdSchema } from "../shared/visualKit";
 import { enforceVisualAssetRateLimit, generateVisualAsset } from "./visualKit";
+import { buildRuntimeFixRequest } from "./codegen/generate";
+import { enqueueCodeBuild } from "./codegen/worker";
+import { PublicSubmitRateLimitError, enforcePublicSubmitRateLimit, publicSubmitInputSchema, visitorKey } from "./publicSubmit";
 import { z } from "zod";
 
 const promptInput = z.string().trim().min(10, "Lýstu hugmyndinni aðeins nánar.").max(2000, "Lýsingin má vera að hámarki 2.000 stafir.");
@@ -22,6 +25,26 @@ async function assertCanAffordBuild(openId: string) {
     throw new TRPCError({ code: "PRECONDITION_FAILED", message: `Þú þarft ${BUILD_COST} inneignir til að byggja síðurnar.` });
   }
 }
+/** Maps build-start failures to user-facing tRPC errors (no internal details leak). */
+function toBuildError(error: unknown): TRPCError {
+  if (error instanceof TRPCError) return error;
+  if (error instanceof InsufficientCreditsError) return new TRPCError({ code: "PRECONDITION_FAILED", message: `Þú þarft ${BUILD_COST} inneignir til að byggja kóðann.` });
+  if (error instanceof BuildInProgressError) return new TRPCError({ code: "CONFLICT", message: error.message });
+  if (error instanceof BuildLimitError) return new TRPCError({ code: "PRECONDITION_FAILED", message: error.message });
+  if (error instanceof Error && (error.message === "Project not found" || error.message === "Project access denied")) {
+    return new TRPCError({ code: "FORBIDDEN", message: "Þú hefur ekki aðgang til að byggja þetta verkefni." });
+  }
+  console.error("[Codegen] Failed to start build:", error);
+  return new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Ekki tókst að hefja byggingu. Engar inneignir voru dregnar frá.", cause: error });
+}
+function toAccessError(error: unknown): TRPCError {
+  if (error instanceof Error && (error.message === "Project not found" || error.message === "Project access denied")) {
+    return new TRPCError({ code: "NOT_FOUND", message: "Verkefnið fannst ekki eða þú hefur ekki aðgang að því." });
+  }
+  console.error("[Codegen] Query failed:", error);
+  return new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Ekki tókst að sækja kóðann.", cause: error });
+}
+const projectIdInput = z.coerce.number().int().positive();
 const entityDataInput = z.record(z.string().max(64), z.union([z.string().max(2000), z.number().finite(), z.boolean(), z.null()])).refine(data => Object.keys(data).length <= 30, "Entity má hafa að hámarki 30 fields.");
 
 export const appRouter = router({
@@ -206,8 +229,18 @@ export const appRouter = router({
     list: protectedProcedure.query(({ ctx }) => listProjects(ctx.user.openId)),
     shared: publicProcedure.input(z.object({ slug: z.string().regex(/^[a-z0-9-]{3,80}$/) })).query(async ({ input }) => {
       const result = await getPublishedProjectBySlug(input.slug);
-      if (!result) throw new TRPCError({ code: "NOT_FOUND", message: "Þetta published app fannst ekki." });
-      return result;
+      if (!result) throw new TRPCError({ code: "NOT_FOUND", message: "Þetta birta app fannst ekki." });
+      // Public visitors only receive what is needed to render the app: no owner identity, prompt or source files.
+      return {
+        project: { name: result.project.name, publicSlug: result.project.publicSlug },
+        version: {
+          version: result.version.version,
+          kind: result.version.kind,
+          spec: result.version.spec,
+          bundle: result.version.kind === "code" ? result.version.bundle : null,
+          css: result.version.kind === "code" ? result.version.css : null,
+        },
+      };
     }),
     byId: protectedProcedure
       .input(z.object({ id: z.coerce.number().int().positive() }))
@@ -311,6 +344,70 @@ export const appRouter = router({
           throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Ekki tókst að byggja síðurnar. Engar inneignir voru dregnar frá.", cause: error });
         }
       }),
+    /** Latest code build (status/stage) for polling while a build runs. */
+    buildStatus: protectedProcedure.input(z.object({ projectId: projectIdInput })).query(async ({ ctx, input }) => {
+      try { return await getLatestProjectBuild(ctx.user.openId, input.projectId); }
+      catch (error) { throw toAccessError(error); }
+    }),
+    /** Compiled bundle + CSS of a version (current by default) for the sandboxed preview frame. */
+    codeBundle: protectedProcedure
+      .input(z.object({ projectId: projectIdInput, version: z.coerce.number().int().positive().optional() }))
+      .query(async ({ ctx, input }) => {
+        try { return await getProjectCodeVersion(ctx.user.openId, input.projectId, input.version); }
+        catch (error) { throw toAccessError(error); }
+      }),
+    /** Generated source files (editors only). */
+    codeSource: protectedProcedure
+      .input(z.object({ projectId: projectIdInput, version: z.coerce.number().int().positive().optional() }))
+      .query(async ({ ctx, input }) => {
+        try { return await getProjectCodeFiles(ctx.user.openId, input.projectId, input.version); }
+        catch (error) { throw toAccessError(error); }
+      }),
+    /** Generates real React code from the current (spec) version. Costs BUILD_COST; refunded if the build fails. */
+    codeBuild: protectedProcedure.input(z.object({ projectId: projectIdInput })).mutation(async ({ ctx, input }) => {
+      enforceAiRateLimit(`build:${ctx.user.openId}`);
+      try {
+        const build = await startProjectBuild({ actorOpenId: ctx.user.openId, projectId: input.projectId, kind: "create", request: "Byggja kóða úr núverandi útgáfu.", charge: true, requireCodeBase: false });
+        enqueueCodeBuild(build.id);
+        return { buildId: build.id, charged: build.creditsCharged };
+      } catch (error) { throw toBuildError(error); }
+    }),
+    /** Changes the current code version with a prompt (charged) or fixes a runtime error (free, max 3 per version). */
+    codeEdit: protectedProcedure
+      .input(z.object({
+        projectId: projectIdInput,
+        mode: z.enum(["edit", "fix"]).default("edit"),
+        request: z.string().trim().min(3, "Lýstu breytingunni aðeins nánar.").max(4000, "Lýsingin má vera að hámarki 4.000 stafir."),
+        stack: z.string().max(4000).optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        enforceAiRateLimit(`build:${ctx.user.openId}`);
+        const fix = input.mode === "fix";
+        try {
+          const build = await startProjectBuild({
+            actorOpenId: ctx.user.openId,
+            projectId: input.projectId,
+            kind: fix ? "fix" : "edit",
+            request: fix ? buildRuntimeFixRequest(input.request, input.stack) : input.request,
+            charge: !fix,
+            requireCodeBase: true,
+          });
+          enqueueCodeBuild(build.id);
+          return { buildId: build.id, charged: build.creditsCharged };
+        } catch (error) { throw toBuildError(error); }
+      }),
+    /** Form submission from a published app (no login); validated against the published spec and rate limited. */
+    sharedSubmit: publicProcedure.input(publicSubmitInputSchema).mutation(async ({ ctx, input }) => {
+      try {
+        enforcePublicSubmitRateLimit(visitorKey(ctx.req), input.slug);
+        const record = await createPublicEntityRecord({ publicSlug: input.slug, entityId: input.entityId, data: input.data });
+        return { ok: true as const, id: record.id };
+      } catch (error) {
+        if (error instanceof PublicSubmitRateLimitError) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: error.message });
+        if (error instanceof Error && error.message === "Útgefna appið fannst ekki.") throw new TRPCError({ code: "NOT_FOUND", message: error.message });
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Ekki tókst að senda formið. Athugaðu reitina og reyndu aftur.", cause: error });
+      }
+    }),
     createDraft: protectedProcedure
       .input(z.object({
         prompt: promptInput,
@@ -335,8 +432,9 @@ export const appRouter = router({
         enforceAiRateLimit(`build:${ctx.user.openId}`);
         const built = await architectAppSpec({ prompt: input.prompt, suggestion: input.suggestion, name: input.name, designPlan: input.designPlan });
 
+        let project: Awaited<ReturnType<typeof createProjectDraft>>;
         try {
-          return await createProjectDraft({
+          project = await createProjectDraft({
             ownerOpenId: ctx.user.openId,
             idempotencyKey: input.idempotencyKey,
             name: built.spec.name,
@@ -355,6 +453,14 @@ export const appRouter = router({
             cause: error,
           });
         }
+        // The draft's build cost covers the first code generation; the spec preview shows until it finishes.
+        try {
+          const build = await startProjectBuild({ actorOpenId: ctx.user.openId, projectId: project.id, kind: "create", request: input.prompt, charge: false, requireCodeBase: false });
+          enqueueCodeBuild(build.id);
+        } catch (error) {
+          console.error("[Codegen] Could not start the first code build:", error);
+        }
+        return project;
       }),
   }),
 });

@@ -54,3 +54,55 @@ Workspace sýnir virk generated assets í gallery með allowlisted role label, s
 **Project structure:** `drizzle/` geymir additive schema migrations; `server/db.ts` á credit- og persistence invariants; `server/_core/index.ts` á request limits/security middleware; `server/_core/static.ts` á production serving án Vite; `server/ai.ts` á safe provider parsing; `client/src/components/ErrorBoundary.tsx` á localized recovery; `client/src/index.css` á self-hosted typography og accessibility tokens.
 
 **Delivery constraints:** migration er non-destructive og þarf að keyra í Neon áður en ný ledger-idempotency er notuð; Cloud Preview má ekki fá `X-Frame-Options` eða restrictive `frame-ancestors`; dependency warnings sem koma úr transitive Neon/Better Auth eru skráðar en ekki leystar með blindri major-upgrade.
+
+
+## Phase 21 — Kóðagerð (ákvörðun notanda 2026-10-06: „færa okkur í kóðagerð“)
+
+### Markmið
+Amplify færist úr stýrðri forskrift (AppSpec + okkar renderer) yfir í **raunverulega kóðagerð** eins og Lovable/Base44: gervigreindin skrifar React + TypeScript + Tailwind skrár, við þýðum þær á þjóni og keyrum í einangruðum ramma. Eldri spec-verkefni halda áfram að virka óbreytt.
+
+### Staðreyndir úr núverandi kerfi (staðfest 2026-10-06)
+- `project_versions`: id, projectId, ownerOpenId, version, prompt, suggestion, appType, spec (jsonb notNull), createdAt; unique (projectId, version).
+- `projects`: name, prompt, suggestion, currentVersion (default 1), publicSlug, publishedVersion, status.
+- `credits_ledger`: amount (≠0), reason, idempotencyKey (unique per owner), projectId.
+- Router: `createDraft`/`createVersion` staðfesta suggestion-token → `assertCanAffordBuild` → `enforceAiRateLimit("build:"+openId)` → `architectAppSpec` → DB-færsla. `projects.shared` (public) skilar útgefinni útgáfu; `PublishedPreview` teiknar spec.
+- `ensureProjectVersion` býr sjálfkrafa til útgáfu 1 ef engin er til — verður að sleppa þessu fyrir kóðaverkefni í byggingu.
+- Þjónninn sendir ekki CSP-haus (aðeins nosniff, Referrer-Policy), svo srcdoc-iframe getur haft eigin meta-CSP.
+- `esbuild` ^0.25 er í devDependencies → verður að færa í dependencies því þjónninn þýðir kóða í keyrslu.
+- LLM-kall: `${MANUS_API_URL}/v1/chat/completions` með `MANUS_API_KEY`.
+
+### Líkön (úr builtin-llm-models skill, snapshot 2026-06-29; staðfesta með /v1/models)
+- `claude-sonnet-4-6` ($3/$15) — sterkur í kóða; nota `max_tokens`.
+- `gpt-5` ($1.25/$10) — nota `max_completion_tokens` + `reasoning.effort`.
+- `gemini-3-flash-preview` ($0.5/$3) — hraður; nota `max_tokens`, ALDREI `max_completion_tokens`.
+- Ekkert streaming á proxy.
+
+### Arkitektúr
+1. **Gögn:** `project_versions` fær `kind` ('spec'|'code', default 'spec'), `files` jsonb (`[{path, content}]`), `bundle` text (þýddur JS). Kóðaútgáfur geyma líka gilt lágmarks-spec (deterministic fallback) svo Workspace (entities/fyrirspurnir) virki.
+   Ný tafla `project_builds`: projectId, ownerOpenId, kind ('create'|'edit'), status ('running'|'succeeded'|'failed'), stage, request, baseVersion, resultVersion, error, creditsCharged, model, createdAt/updatedAt/finishedAt.
+2. **Ósamstillt bygging:** kóðagerð tekur 1–4 mín, of langt fyrir HTTP-beiðni. createDraft/edit býr til build-færslu, dregur inneign frá og skilar strax; vinnslan keyrir í bakgrunni í Node-ferlinu; client pollar `projects.buildStatus`. Bygging sem hefur staðið >10 mín telst misheppnuð og inneign er endurgreidd (instance getur endurræst við deploy).
+3. **Kóðagerð (server/codegen):** LLM skilar `<file path="src/...">…</file>` blokkum (ekki JSON, til að forðast escaping-villur). Staðfesting: slóðir `^src/[A-Za-z0-9_/-]+\.(tsx|ts|css)$`, ≤30 skrár, ≤60 KB á skrá, ≤250 KB samtals, `src/App.tsx` skylda.
+4. **Þýðing:** esbuild bundle á sýndar-skráakerfi (plugin; engin fs-lesning). Externals: `react`, `react/jsx-runtime`, `react-dom/client`, `lucide-react`, `@amplify/sdk` → leyst úr `window.__AMPLIFY_DEPS__`. Villur úr þýðingu fara í eina sjálfvirka lagfæringarumferð hjá LLM.
+5. **Keyrsla:** `iframe sandbox="allow-scripts allow-forms"` (EKKI allow-same-origin → ógagnsær uppruni, enginn aðgangur að vafrakökum eða API). srcdoc með meta-CSP: `connect-src 'none'`. Vendor-bundle (React 19, lucide-react, SDK) og Tailwind browser-runtime eru hýst hjá okkur á `/runtime/` (engin ytri CDN, GDPR).
+6. **SDK (`@amplify/sdk`):** `useRoute()`, `navigate()`, `Link`, `submit(entityId, data)`. `submit` fer með postMessage til foreldris, sem staðfestir uppruna og skema og kallar `entities.create` (forskoðun) eða nýtt rate-limited `projects.sharedSubmit` (útgefin síða).
+7. **Viðmót:** Home → createDraft → forskoðun sýnir framvindu byggingar → appið keyrir í rammanum. „Breyta með prompti“ → edit-bygging. Kóðasýn sýnir skrárnar. Útgefnar kóðasíður keyra í sama einangraða ramma.
+8. **Inneign:** sami kostnaður og núverandi bygging (`BUILD_COST_CREDITS`) fyrir nýja byggingu og breytingu; endurgreitt ef bygging misheppnast.
+
+### Líkanasamanburður (2026-10-06, arkitektastofa úr verkefni 7, sama prompt)
+| Líkan | Tími | Úttak (tokens) | Skrár | Þýðing | Mat |
+| --- | --- | --- | --- | --- | --- |
+| claude-sonnet-4-6 | 105 s | 14 374 | 10 | ok í fyrstu tilraun (48 KB) | Besta hönnun og efni; valið aðallíkan |
+| gpt-5 (reasoning low) | 104 s | 14 117 | 19 | ok (39 KB) | Nothæft, síður fágað |
+| gemini-3-flash-preview | 46 s | 7 519 | 10 | ok (23 KB) | Hraðast; varalíkan ef Sonnet bregst |
+
+Staðfest í vafra: srcdoc-rammi með `sandbox="allow-scripts allow-forms"` + meta-CSP teiknar React, Tailwind browser 4.1.14 og SDK-leiðsögn (`Link` → formsíða) rétt. Runtime: vendor.js 62 KB gz, tailwind.js 69 KB gz, ekkert eval.
+
+### Útfærsluákvarðanir byggingarflæðis (2026-10-06)
+- **Hver vel heppnuð bygging býr til nýja útgáfu** (`kind='code'`, `files`, `bundle`, `css`, spec afritað úr grunnútgáfu svo entities/Workspace virki). createDraft: v1 = spec (arkitekt, sýnd strax), v2 = kóði þegar byggingu lýkur. Rollback virkar því á milli spec- og kóðaútgáfa.
+- **Inneign:** fyrsta kóðabygging eftir createDraft er innifalin (createDraft dró `BUILD_COST` frá; `creditsCharged=0`). `codeBuild` (spec-verkefni → kóði) og `codeEdit` draga `BUILD_COST` frá í sömu færslu og build-röðin er búin til (ledger-lykill `codebuild:<id>`); misheppnuð bygging endurgreiðir (`codebuild-refund:<id>`) og aðeins einu sinni (uppfærsla `where status='running'`).
+- **Lagfæringar („Laga villu“):** ókeypis en hámark 3 á hverja grunnútgáfu + sama AI rate limit.
+- **Ein bygging í gangi á hvert verkefni** (partial unique index `project_builds_one_running`). Bygging sem hefur ekki uppfærst í 10 mín er merkt misheppnuð og endurgreidd þegar staðan er lesin.
+- **Vinnsla:** í Node-ferlinu með semaphore (hámark 3 samhliða); stig: `queued` → `generating` → `compiling` → `fixing` → `saving`.
+- **LLM:** `claude-sonnet-4-6` (max_tokens 32000, 240 s timeout) → varalíkan `gemini-3-flash-preview` ef kall bregst eða úttak þáttast ekki.
+- **Gögn til client:** `projects.versions` skilar ekki `files`/`bundle`/`css` (of þungt); `projects.codeBundle` skilar bundle+css núverandi útgáfu; `projects.codeSource` skilar skrám; `projects.shared` skilar bundle+css en aldrei `files`.
+- **Opinber form:** `projects.sharedSubmit` (public, rate limit á IP+slug) staðfestir entity og reiti gegn útgefnu spec — lagar líka form á eldri útgefnum vefsíðum sem kölluðu protected `entities.create`.

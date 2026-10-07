@@ -127,3 +127,17 @@ describe("Smiðsgreind client", () => {
     );
   });
 });
+
+describe("Smiðsgreind þegar gervigreindarkvóti er uppurinn", () => {
+  it("skilar PRECONDITION_FAILED með skýrum íslenskum skilaboðum í stað almennrar villu", async () => {
+    process.env.MANUS_API_URL = "https://manus.example";
+    process.env.MANUS_API_KEY = "server-only-key";
+    process.env.MANUS_JWT_SECRET = "test-secret";
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({ code: 9, message: "your account has hit a usage exhausted" }), { status: 412 }));
+    const { AI_QUOTA_MESSAGE } = await import("./aiQuota");
+    const error = await generateBuildSuggestion("Vefsíða fyrir arkitektastofu", "user-quota").catch(e => e);
+    expect(error).toMatchObject({ code: "PRECONDITION_FAILED", message: AI_QUOTA_MESSAGE });
+  });
+});

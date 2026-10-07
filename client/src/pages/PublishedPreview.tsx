@@ -2,20 +2,60 @@ import { useMemo, useState } from "react";
 import { CircleHelp, Sparkles } from "lucide-react";
 import { useParams } from "wouter";
 import GeneratedAppRenderer from "@/components/GeneratedAppRenderer";
+import { CodeFrame, type CodeFrameSubmit } from "@/components/code/CodeFrame";
 import { trpc } from "@/lib/trpc";
 import { appSpecSchema } from "@shared/appSpec";
+import { toEntityData } from "@shared/entityData";
+
+const SLUG_PATTERN = /^[a-z0-9-]{3,80}$/;
 
 export default function PublishedPreview() {
   const { slug = "" } = useParams<{ slug: string }>();
   const [activePageId, setActivePageId] = useState<string>();
-  const query = trpc.projects.shared.useQuery({ slug }, { enabled: /^[a-z0-9-]{3,80}$/.test(slug), retry: false });
+  const query = trpc.projects.shared.useQuery({ slug }, { enabled: SLUG_PATTERN.test(slug), retry: false });
+  const submit = trpc.projects.sharedSubmit.useMutation();
+  const version = query.data?.version;
+  const isCode = version?.kind === "code" && Boolean(version.bundle);
   const spec = useMemo(() => {
-    const parsed = query.data?.version ? appSpecSchema.safeParse(query.data.version.spec) : null;
+    const parsed = version ? appSpecSchema.safeParse(version.spec) : null;
     return parsed?.success ? parsed.data : null;
-  }, [query.data?.version]);
+  }, [version]);
 
-  if (query.isLoading) return <div className="preview-loading"><div className="loading-orbit" /><span>Hleð public app…</span></div>;
-  if (query.isError || !query.data || !spec) return <div className="preview-error"><CircleHelp size={24} /><h1>Þetta public app fannst ekki.</h1><p>Slóðin gæti verið útrunnin eða verkefnið ekki lengur birt.</p></div>;
+  const submitFromFrame: CodeFrameSubmit = async (entityId, data) => {
+    try {
+      await submit.mutateAsync({ slug, entityId, data: toEntityData(data) });
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Ekki tókst að senda formið." };
+    }
+  };
 
-  return <div className="published-shell"><header className="published-header"><div><span className="generated-brand-mark">A</span><strong>{query.data.project.name}</strong></div><span className="published-badge"><Sparkles size={13} /> Published með Amplify</span></header><main className="published-main"><GeneratedAppRenderer spec={spec} projectId={0} projectName={query.data.project.name} activePageId={activePageId} onPageChange={setActivePageId} readOnly /></main><footer className="published-footer">Byggt með Amplify · Public preview</footer></div>;
+  if (query.isLoading) {
+    return <div className="preview-loading"><div className="loading-orbit" /><span>Hleð appinu…</span></div>;
+  }
+  if (query.isError || !query.data || (!isCode && !spec)) {
+    return (
+      <div className="preview-error">
+        <CircleHelp size={24} />
+        <h1>Þetta app fannst ekki.</h1>
+        <p>Slóðin gæti verið útrunnin eða verkefnið ekki lengur birt.</p>
+      </div>
+    );
+  }
+
+  const projectName = query.data.project.name;
+  return (
+    <div className={`published-shell${isCode ? " published-code" : ""}`}>
+      <header className="published-header">
+        <div><span className="generated-brand-mark">A</span><strong>{projectName}</strong></div>
+        <span className="published-badge"><Sparkles size={13} /> Byggt með Amplify</span>
+      </header>
+      <main className="published-main">
+        {isCode && version?.bundle
+          ? <CodeFrame bundle={version.bundle} css={version.css ?? ""} title={projectName} onSubmit={submitFromFrame} className="code-frame published-code-frame" />
+          : spec && <GeneratedAppRenderer spec={spec} projectId={0} projectName={projectName} activePageId={activePageId} onPageChange={setActivePageId} readOnly />}
+      </main>
+      <footer className="published-footer">Byggt með Amplify · Opinber útgáfa</footer>
+    </div>
+  );
 }

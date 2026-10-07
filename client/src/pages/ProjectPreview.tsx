@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { formatIsDayLong } from "@shared/icelandicDate";
 import { canonicalOrigin } from "@shared/canonicalHost";
 import {
@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleHelp,
+  Code2,
   Copy,
   Globe2,
   LayoutDashboard,
@@ -27,6 +28,10 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import GeneratedAppRenderer from "@/components/GeneratedAppRenderer";
 import { FeedbackDialog } from "@/components/FeedbackDialog";
+import { CodeFrame, type CodeFrameRuntimeError, type CodeFrameSubmit } from "@/components/code/CodeFrame";
+import { CodeBuildCta, CodeBuildFailed, CodeBuildProgress, CodeRuntimeError } from "@/components/code/CodeBuildBanner";
+import { CodeSourceDialog } from "@/components/code/CodeSourceDialog";
+import { toEntityData } from "@shared/entityData";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { appSpecSchema, isPlaceholderSpec } from "@shared/appSpec";
 import { composeChangePrompt, isApprovalOnly } from "@shared/changeRequest";
@@ -108,9 +113,61 @@ export default function ProjectPreview() {
   });
   const publishProject = trpc.projects.publish.useMutation({ onSuccess: async result => { setPublishMessage(`/share/${result.project.publicSlug}`); await projectQuery.refetch(); } });
   const unpublishProject = trpc.projects.unpublish.useMutation({ onSuccess: async () => { setPublishMessage(""); await projectQuery.refetch(); } });
+  const utils = trpc.useUtils();
+  const buildStatusQuery = trpc.projects.buildStatus.useQuery(
+    { projectId },
+    {
+      enabled: Number.isInteger(projectId) && projectId > 0,
+      retry: false,
+      refetchInterval: query => (query.state.data?.status === "running" ? 3000 : false),
+    },
+  );
+  const latestBuild = buildStatusQuery.data ?? null;
+  const buildRunning = latestBuild?.status === "running";
+  const [dismissedBuildId, setDismissedBuildId] = useState<number | null>(null);
+  const [runtimeError, setRuntimeError] = useState<CodeFrameRuntimeError | null>(null);
+  const [sourceOpen, setSourceOpen] = useState(false);
+  const previousBuild = useRef<{ id: number; status: string } | null>(null);
+  useEffect(() => {
+    if (!latestBuild) return;
+    const previous = previousBuild.current;
+    previousBuild.current = { id: latestBuild.id, status: latestBuild.status };
+    if (!previous || previous.id !== latestBuild.id || previous.status !== "running" || latestBuild.status === "running") return;
+    if (latestBuild.status === "succeeded") {
+      setActiveVersionId(null);
+      setRuntimeError(null);
+      setRollbackMessage(latestBuild.resultVersion ? `Kóðinn er tilbúinn í útgáfu ${latestBuild.resultVersion}.` : "Kóðinn er tilbúinn.");
+    }
+    void Promise.all([projectQuery.refetch(), versionsQuery.refetch(), utils.projects.codeBundle.invalidate({ projectId })]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [latestBuild?.id, latestBuild?.status]);
+  const afterBuildStart = async () => {
+    setDismissedBuildId(null);
+    setRuntimeError(null);
+    setRollbackMessage("");
+    await buildStatusQuery.refetch();
+  };
+  const codeBuild = trpc.projects.codeBuild.useMutation({ onSuccess: afterBuildStart });
+  const codeEdit = trpc.projects.codeEdit.useMutation({
+    onSuccess: async (_result, variables) => {
+      if (variables.mode !== "fix") {
+        setEditing(false);
+        setEditPrompt("");
+      }
+      await afterBuildStart();
+    },
+  });
+  const createRecord = trpc.entities.create.useMutation();
   const activeVersion = versionsQuery.data?.find(version => version.id === activeVersionId)
     ?? versionsQuery.data?.find(version => version.version === projectQuery.data?.currentVersion)
     ?? versionsQuery.data?.[0];
+  const isCodeVersion = activeVersion?.kind === "code";
+  const currentIsCode = versionsQuery.data?.find(version => version.version === projectQuery.data?.currentVersion)?.kind === "code";
+  const codeBundleQuery = trpc.projects.codeBundle.useQuery(
+    { projectId, version: activeVersion?.version },
+    { enabled: Boolean(isCodeVersion && activeVersion), retry: false, staleTime: 60_000 },
+  );
+  useEffect(() => setRuntimeError(null), [activeVersion?.id]);
   const displayPrompt = activeVersion?.prompt ?? projectQuery.data?.prompt ?? "";
   const displaySuggestion = activeVersion?.suggestion ?? projectQuery.data?.suggestion ?? null;
   const dynamicSpec = useMemo(() => {
@@ -138,18 +195,34 @@ export default function ProjectPreview() {
   };
   const openSuggestion = displaySuggestion ? () => setSuggestionOpen(true) : undefined;
   const savePromptChange = async () => {
-    if (!editPrompt.trim() || aiSuggestion.isPending || createVersion.isPending) return;
+    if (!editPrompt.trim() || aiSuggestion.isPending || createVersion.isPending || codeEdit.isPending) return;
     if (isApprovalOnly(editPrompt)) {
       setEditNotice("Tillagan er þegar vistuð og þú þarft ekki að samþykkja hana. Lýstu því sem á að breytast, t.d. „bættu við verðskrá“ eða „notaðu dekkra þema“.");
       return;
     }
     setEditNotice("");
+    if (currentIsCode) {
+      if (buildRunning) {
+        setEditNotice("Bygging er þegar í gangi. Bíddu þar til hún klárast og reyndu svo aftur.");
+        return;
+      }
+      codeEdit.mutate({ projectId: project.id, mode: "edit", request: editPrompt.trim() });
+      return;
+    }
     const prompt = composeChangePrompt(displayPrompt, editPrompt);
     try {
       const result = await aiSuggestion.mutateAsync({ prompt });
       createVersion.mutate({ projectId: project.id, prompt, suggestion: result.suggestion, suggestionToken: result.suggestionToken, designPlan: result.designPlan });
     } catch {
       // The mutation error is rendered in the editor below.
+    }
+  };
+  const submitFromFrame: CodeFrameSubmit = async (entityId, data) => {
+    try {
+      await createRecord.mutateAsync({ projectId: project.id, entityId, data: toEntityData(data) });
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Ekki tókst að vista formið." };
     }
   };
   const copyPublicLink = async () => {
@@ -180,13 +253,16 @@ export default function ProjectPreview() {
         <aside className={mobileOpen ? "generated-sidebar open" : "generated-sidebar"}>
           <div className="generated-brand"><span className="generated-brand-mark">H</span><div><strong>{bookingProject && !dynamicSpec ? "Hringurinn" : project.name}</strong><small>Smíðað app</small></div></div>
           <nav aria-label="Valmynd appsins">
-            {dynamicSpec
+            {isCodeVersion
+              ? <button type="button" className="generated-nav active" onClick={() => setMobileOpen(false)}><span><Code2 size={15} /></span>Appið (React-kóði)</button>
+              : dynamicSpec
               ? dynamicSpec.navigation.map(item => <button type="button" key={item.pageId} className={currentPageId === item.pageId ? "generated-nav active" : "generated-nav"} onClick={() => { setActivePageId(item.pageId); setMobileOpen(false); }}><span>{item.icon.includes("calendar") ? <CalendarDays size={15} /> : item.icon.includes("users") ? <Users size={15} /> : <LayoutDashboard size={15} />}</span>{item.label}</button>)
               : (["Yfirlit", "Tímar", "Viðskiptavinir"] as PreviewTab[]).map(item => <button type="button" key={item} className={tab === item ? "generated-nav active" : "generated-nav"} onClick={() => { setTab(item); setMobileOpen(false); }}><span>{item === "Yfirlit" ? <LayoutDashboard size={15} /> : item === "Tímar" ? <CalendarDays size={15} /> : <Users size={15} />}</span>{item}</button>)}
           </nav>
           <div className="generated-sidebar-bottom">
             <div className="generated-ai-note"><Sparkles size={15} /><span>Byggt úr íslensku prompti</span></div>
             {openSuggestion && <button type="button" className="generated-help" onClick={() => { setMobileOpen(false); openSuggestion(); }}><Sparkles size={14} /> Skoða tillögu</button>}
+            {isCodeVersion && <button type="button" className="generated-help" onClick={() => { setMobileOpen(false); setSourceOpen(true); }}><Code2 size={14} /> Skoða kóða</button>}
             <button type="button" className="generated-help" onClick={() => { setMobileOpen(false); setHelpOpen(true); }}><CircleHelp size={14} /> Aðstoð</button>
           </div>
         </aside>
@@ -195,7 +271,11 @@ export default function ProjectPreview() {
           {versionsQuery.data && versionsQuery.data.length > 0 && <div className="version-strip"><span>Útgáfur</span>{versionsQuery.data.map(version => <button type="button" key={version.id} className={version.id === activeVersion?.id ? "version-chip active" : "version-chip"} onClick={() => { setActiveVersionId(version.id); setRollbackMessage(""); setTab("Yfirlit"); }}>{version.version}</button>)}{activeVersion && activeVersion.version !== project.currentVersion && <button type="button" className="version-restore" onClick={() => rollbackVersion.mutate({ projectId: project.id, versionId: activeVersion.id })} disabled={rollbackVersion.isPending}>{rollbackVersion.isPending ? "Endurheimti…" : "Endurheimta valda útgáfu"}</button>}</div>}
           {rollbackMessage && <div className="rollback-message"><Save size={13} /> {rollbackMessage}</div>}
           {publishMessage && <div className="publish-message"><Globe2 size={13} /> Opinber slóð: <button type="button" className="text-button" onClick={() => void copyPublicLink()}>{canonicalOrigin(window.location.href)}{publishMessage}</button><span aria-live="polite">{linkCopied ? <><Check size={12} /> Afritað</> : <Copy size={12} aria-hidden="true" />}</span></div>}
-          {activeVersion && (!dynamicSpec || isPlaceholderSpec(dynamicSpec)) && <div className="rebuild-banner" role="region" aria-label="Byggja síðurnar">
+          {latestBuild && buildRunning && <CodeBuildProgress build={latestBuild} />}
+          {latestBuild && latestBuild.status === "failed" && dismissedBuildId !== latestBuild.id && <CodeBuildFailed build={latestBuild} onDismiss={() => setDismissedBuildId(latestBuild.id)} retryPending={codeBuild.isPending} onRetry={() => (latestBuild.kind === "create" ? codeBuild.mutate({ projectId: project.id }) : (setDismissedBuildId(latestBuild.id), openEditor()))} />}
+          {isCodeVersion && runtimeError && !buildRunning && <CodeRuntimeError message={runtimeError.message} pending={codeEdit.isPending} error={codeEdit.error?.message} onFix={() => codeEdit.mutate({ projectId: project.id, mode: "fix", request: runtimeError.message, stack: runtimeError.stack })} />}
+          {!buildRunning && !currentIsCode && !isCodeVersion && activeVersion?.version === project.currentVersion && dynamicSpec && !isPlaceholderSpec(dynamicSpec) && <CodeBuildCta onBuild={() => codeBuild.mutate({ projectId: project.id })} pending={codeBuild.isPending} error={codeBuild.error?.message} />}
+          {activeVersion && !isCodeVersion && (!dynamicSpec || isPlaceholderSpec(dynamicSpec)) && <div className="rebuild-banner" role="region" aria-label="Byggja síðurnar">
             <div>
               <strong>Þessi útgáfa er aðeins byggingaráætlun.</strong>
               <p>Hún var vistuð áður en Amplify byggði síður sjálfkrafa. Láttu Amplify byggja síðurnar, kaflana og fyrirspurnarformið úr tillögunni. Það er gjaldfrjálst fyrir þessa útgáfu.</p>
@@ -205,7 +285,11 @@ export default function ProjectPreview() {
               {rebuildVersion.isPending ? <><Loader2 size={15} className="spin" /> Byggi síðurnar… (um 30 sek.)</> : <><Sparkles size={15} /> Byggja síðurnar</>}
             </button>
           </div>}
-          {dynamicSpec
+          {isCodeVersion
+            ? codeBundleQuery.data?.bundle
+              ? <CodeFrame key={activeVersion?.id} bundle={codeBundleQuery.data.bundle} css={codeBundleQuery.data.css ?? ""} title={project.name} onSubmit={submitFromFrame} onRuntimeError={setRuntimeError} className="code-frame" />
+              : <div className="code-frame-state">{codeBundleQuery.isLoading ? <><Loader2 size={16} className="spin" /> Hleð appinu…</> : "Kóði þessarar útgáfu fannst ekki."}</div>
+            : dynamicSpec
             ? <GeneratedAppRenderer spec={dynamicSpec} projectId={project.id} projectName={project.name} activePageId={currentPageId} onPageChange={setActivePageId} onViewSuggestion={openSuggestion} onRequestEdit={openEditor} />
             : bookingProject
               ? <BookingApp tab={tab} onTabChange={setTab} booked={booked} onBook={setBooked} projectName={project.name} firstName={firstName} />
@@ -226,9 +310,11 @@ export default function ProjectPreview() {
         </DialogContent>
       </Dialog>
 
+      <CodeSourceDialog open={sourceOpen} onOpenChange={setSourceOpen} projectId={project.id} version={activeVersion?.version} />
+
       <FeedbackDialog open={helpOpen} onOpenChange={setHelpOpen} isAuthenticated={Boolean(auth.user)} projectId={project.id} />
 
-      {editing && <div className="prompt-editor-scrim"><section className="prompt-editor" role="dialog" aria-modal="true" aria-labelledby="prompt-editor-title"><button type="button" className="prompt-editor-close" onClick={() => setEditing(false)} aria-label="Loka ritli"><X size={17} /></button><span className="generated-eyebrow">Ný útgáfa</span><h2 id="prompt-editor-title">Hvað á að breytast?</h2><p>Lýstu breytingunni. Amplify heldur núverandi hugmynd og byggir síðurnar upp á nýtt sem næstu útgáfu.</p>{displayPrompt && <div className="prompt-editor-context"><span>Núverandi hugmynd</span><p>{displayPrompt.length > 220 ? `${displayPrompt.slice(0, 220)}…` : displayPrompt}</p></div>}<textarea value={editPrompt} onChange={event => { setEditPrompt(event.target.value); if (editNotice) setEditNotice(""); }} rows={4} aria-label="Hvað á að breytast?" placeholder="Til dæmis: Bættu við verðskrá og síðu með umsögnum viðskiptavina…" />{editNotice && <div className="prompt-editor-notice" role="status">{editNotice}</div>}<div className="prompt-editor-footer"><span><Zap size={13} /> {BUILD_COST_CREDITS} inneignir fyrir nýja útgáfu</span><button type="button" className="generated-primary" onClick={savePromptChange} disabled={!editPrompt.trim() || aiSuggestion.isPending || createVersion.isPending}>{aiSuggestion.isPending ? "Mótar…" : createVersion.isPending ? "Byggi síðurnar…" : <><Save size={14} /> Vista nýja útgáfu</>}</button></div>{(aiSuggestion.error || createVersion.error) && <div className="prompt-editor-error" role="alert">{createVersion.error?.message ?? "Ekki tókst að móta nýja tillögu. Prófaðu aftur."}</div>}</section></div>}
+      {editing && <div className="prompt-editor-scrim"><section className="prompt-editor" role="dialog" aria-modal="true" aria-labelledby="prompt-editor-title"><button type="button" className="prompt-editor-close" onClick={() => setEditing(false)} aria-label="Loka ritli"><X size={17} /></button><span className="generated-eyebrow">Ný útgáfa</span><h2 id="prompt-editor-title">Hvað á að breytast?</h2><p>Lýstu breytingunni. {currentIsCode ? "Amplify breytir kóðanum og vistar hann sem næstu útgáfu. Það tekur yfirleitt 1–3 mínútur." : "Amplify heldur núverandi hugmynd og byggir síðurnar upp á nýtt sem næstu útgáfu."}</p>{displayPrompt && <div className="prompt-editor-context"><span>Núverandi hugmynd</span><p>{displayPrompt.length > 220 ? `${displayPrompt.slice(0, 220)}…` : displayPrompt}</p></div>}<textarea value={editPrompt} onChange={event => { setEditPrompt(event.target.value); if (editNotice) setEditNotice(""); }} rows={4} aria-label="Hvað á að breytast?" placeholder="Til dæmis: Bættu við verðskrá og síðu með umsögnum viðskiptavina…" />{editNotice && <div className="prompt-editor-notice" role="status">{editNotice}</div>}<div className="prompt-editor-footer"><span><Zap size={13} /> {BUILD_COST_CREDITS} inneignir fyrir nýja útgáfu</span><button type="button" className="generated-primary" onClick={savePromptChange} disabled={!editPrompt.trim() || aiSuggestion.isPending || createVersion.isPending || codeEdit.isPending}>{codeEdit.isPending ? "Ræsi breytingu…" : aiSuggestion.isPending ? "Mótar…" : createVersion.isPending ? "Byggi síðurnar…" : <><Save size={14} /> Vista nýja útgáfu</>}</button></div>{(aiSuggestion.error || createVersion.error || codeEdit.error) && <div className="prompt-editor-error" role="alert">{codeEdit.error?.message ?? createVersion.error?.message ?? "Ekki tókst að móta nýja tillögu. Prófaðu aftur."}</div>}</section></div>}
     </div>
   );
 }

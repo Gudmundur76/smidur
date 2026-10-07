@@ -1,0 +1,157 @@
+/**
+ * Sandbox runtime for generated Amplify apps. Built by `scripts/build-runtime.mjs` into `/runtime/vendor.js`
+ * and loaded inside an `<iframe sandbox="allow-scripts allow-forms">` (opaque origin, no network).
+ * Generated bundles resolve `react`, `react/jsx-runtime` and `@amplify/sdk` from `globalThis.__AMPLIFY_DEPS__`.
+ */
+import * as React from "react";
+import * as jsxRuntime from "react/jsx-runtime";
+import { createRoot } from "react-dom/client";
+
+type SubmitResult = { ok: boolean; error?: string };
+type ParentMessage =
+  | { type: "amplify:submit-result"; id: string; ok: boolean; error?: string }
+  | { type: "amplify:navigate"; path: string };
+
+const PROTOCOL = "amplify:v1";
+const SUBMIT_TIMEOUT_MS = 20_000;
+
+function post(message: Record<string, unknown>) {
+  window.parent.postMessage({ protocol: PROTOCOL, ...message }, "*");
+}
+
+function normalizePath(path: string) {
+  const clean = `/${String(path ?? "").replace(/^#?\/*/, "")}`.split(/[?#]/)[0];
+  return clean.length > 1 ? clean.replace(/\/+$/, "") : "/";
+}
+
+let currentRoute = normalizePath(new URLSearchParams(window.location.hash.slice(1)).get("route") ?? "/");
+const routeListeners = new Set<() => void>();
+
+export function navigate(path: string) {
+  const next = normalizePath(path);
+  if (next === currentRoute) return;
+  currentRoute = next;
+  routeListeners.forEach(listener => listener());
+  window.scrollTo({ top: 0 });
+  post({ type: "amplify:route", path: next });
+}
+
+export function useRoute() {
+  return React.useSyncExternalStore(
+    listener => {
+      routeListeners.add(listener);
+      return () => routeListeners.delete(listener);
+    },
+    () => currentRoute,
+  );
+}
+
+type LinkProps = Omit<React.AnchorHTMLAttributes<HTMLAnchorElement>, "href"> & { to: string };
+
+export function Link({ to, onClick, children, ...rest }: LinkProps) {
+  return React.createElement(
+    "a",
+    {
+      ...rest,
+      href: `#${normalizePath(to)}`,
+      onClick: (event: React.MouseEvent<HTMLAnchorElement>) => {
+        onClick?.(event);
+        if (event.defaultPrevented) return;
+        event.preventDefault();
+        navigate(to);
+      },
+    },
+    children,
+  );
+}
+
+const pendingSubmits = new Map<string, (result: SubmitResult) => void>();
+
+export function submit(entityId: string, data: Record<string, unknown>): Promise<SubmitResult> {
+  const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  return new Promise(resolve => {
+    const timer = window.setTimeout(() => {
+      pendingSubmits.delete(id);
+      resolve({ ok: false, error: "Tenging rofnaði. Reyndu aftur." });
+    }, SUBMIT_TIMEOUT_MS);
+    pendingSubmits.set(id, result => {
+      window.clearTimeout(timer);
+      resolve(result);
+    });
+    post({ type: "amplify:submit", id, entityId: String(entityId), data: JSON.parse(JSON.stringify(data ?? {})) });
+  });
+}
+
+window.addEventListener("message", event => {
+  if (event.source !== window.parent) return;
+  const message = event.data as (ParentMessage & { protocol?: string }) | null;
+  if (!message || message.protocol !== PROTOCOL) return;
+  if (message.type === "amplify:submit-result") {
+    pendingSubmits.get(message.id)?.({ ok: Boolean(message.ok), error: message.error });
+    pendingSubmits.delete(message.id);
+  } else if (message.type === "amplify:navigate") {
+    navigate(message.path);
+  }
+});
+
+/** Keep plain anchors inside the app: "/x" becomes in-app navigation, "#id" scrolls, external links are blocked. */
+document.addEventListener("click", event => {
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
+  const anchor = (event.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+  if (!anchor) return;
+  const href = anchor.getAttribute("href") ?? "";
+  if (href.startsWith("mailto:") || href.startsWith("tel:")) return;
+  event.preventDefault();
+  if (href.startsWith("#/")) navigate(href.slice(1));
+  else if (href.startsWith("#")) document.getElementById(decodeURIComponent(href.slice(1)))?.scrollIntoView({ behavior: "smooth" });
+  else if (href.startsWith("/")) navigate(href);
+});
+
+function reportError(message: string, stack?: string) {
+  post({ type: "amplify:error", message: String(message).slice(0, 500), stack: String(stack ?? "").slice(0, 2000) });
+}
+
+window.addEventListener("error", event => reportError(event.message, event.error?.stack));
+window.addEventListener("unhandledrejection", event => reportError(String(event.reason?.message ?? event.reason), event.reason?.stack));
+
+class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(error: Error) {
+    reportError(error.message, error.stack);
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return React.createElement(
+      "div",
+      { style: { minHeight: "100vh", display: "grid", placeItems: "center", padding: 32, fontFamily: "system-ui, sans-serif", background: "#0f1110", color: "#f2efe8", textAlign: "center" } },
+      React.createElement("div", null,
+        React.createElement("p", { style: { fontSize: 13, letterSpacing: ".12em", textTransform: "uppercase", opacity: 0.6 } }, "Keyrsluvilla"),
+        React.createElement("h1", { style: { fontSize: 24, margin: "12px 0" } }, "Appið rakst á villu."),
+        React.createElement("p", { style: { opacity: 0.75, maxWidth: 420 } }, "Amplify getur lagað hana sjálfkrafa — notaðu „Laga villu“ í forskoðuninni."),
+      ),
+    );
+  }
+}
+
+function mount(App: React.ComponentType | undefined) {
+  const container = document.getElementById("root");
+  if (!container) return;
+  if (typeof App !== "function") {
+    reportError("src/App.tsx skilar ekki default export component.");
+    return;
+  }
+  createRoot(container).render(React.createElement(AppErrorBoundary, null, React.createElement(App)));
+  post({ type: "amplify:ready", path: currentRoute });
+}
+
+const sdk = { Link, navigate, useRoute, submit };
+
+(globalThis as unknown as { __AMPLIFY_DEPS__: Record<string, unknown> }).__AMPLIFY_DEPS__ = {
+  react: React,
+  jsxRuntime,
+  sdk,
+  mount,
+};

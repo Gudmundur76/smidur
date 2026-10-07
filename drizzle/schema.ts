@@ -8,6 +8,8 @@ export const projectMemberRoleEnum = pgEnum("project_member_role", ["owner", "ed
 export const projectInviteStatusEnum = pgEnum("project_invite_status", ["pending", "accepted", "revoked"]);
 export const feedbackCategoryEnum = pgEnum("feedback_category", ["bug", "idea", "question", "other"]);
 export const feedbackStatusEnum = pgEnum("feedback_status", ["new", "reviewed"]);
+export const projectBuildStatusEnum = pgEnum("project_build_status", ["running", "succeeded", "failed"]);
+export const projectBuildKindEnum = pgEnum("project_build_kind", ["create", "edit", "fix"]);
 
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
@@ -92,6 +94,10 @@ export const projectVersions = pgTable("project_versions", {
   suggestion: text("suggestion").notNull(),
   appType: varchar("appType", { length: 40 }).notNull(),
   spec: jsonb("spec").$type<Record<string, unknown>>().notNull(),
+  kind: varchar("kind", { length: 16 }).default("spec").notNull(),
+  files: jsonb("files").$type<Array<{ path: string; content: string }>>(),
+  bundle: text("bundle"),
+  css: text("css"),
   createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
 }, table => ({
   projectVersionUnique: uniqueIndex("project_versions_project_version_unique").on(table.projectId, table.version),
@@ -157,6 +163,29 @@ export const betaFeedback = pgTable("beta_feedback", {
   messageLength: check("beta_feedback_message_length", sql`char_length(${table.message}) between 5 and 2000`),
 }));
 
+export const projectBuilds = pgTable("project_builds", {
+  id: serial("id").primaryKey(),
+  projectId: integer("projectId").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  ownerOpenId: varchar("ownerOpenId", { length: 64 }).notNull().references(() => users.openId, { onDelete: "cascade" }),
+  requestedBy: varchar("requestedBy", { length: 64 }).notNull().references(() => users.openId, { onDelete: "cascade" }),
+  kind: projectBuildKindEnum("kind").notNull(),
+  status: projectBuildStatusEnum("status").default("running").notNull(),
+  stage: varchar("stage", { length: 40 }).default("queued").notNull(),
+  request: text("request").notNull(),
+  baseVersion: integer("baseVersion"),
+  resultVersion: integer("resultVersion"),
+  creditsCharged: integer("creditsCharged").default(0).notNull(),
+  model: varchar("model", { length: 64 }),
+  summary: text("summary"),
+  error: text("error"),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
+  finishedAt: timestamp("finishedAt", { withTimezone: true }),
+}, table => ({
+  projectIndex: index("project_builds_project_idx").on(table.projectId, table.createdAt),
+  ownerIndex: index("project_builds_owner_idx").on(table.ownerOpenId),
+  runningUnique: uniqueIndex("project_builds_one_running").on(table.projectId).where(sql`${table.status} = 'running'`),
+}));
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type AuthIdentityRecord = typeof authIdentities.$inferSelect;
@@ -169,3 +198,4 @@ export type ProjectEntityRecord = typeof projectEntityRecords.$inferSelect;
 export type AuditEvent = typeof auditEvents.$inferSelect;
 export type CreditLedgerEntry = typeof creditsLedger.$inferSelect;
 export type BetaFeedback = typeof betaFeedback.$inferSelect;
+export type ProjectBuild = typeof projectBuilds.$inferSelect;

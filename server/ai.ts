@@ -1,3 +1,4 @@
+import { AI_QUOTA_MESSAGE, isAiQuotaExhausted, reportAiQuotaExhausted } from "./aiQuota";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { ENV } from "./_core/env";
@@ -118,6 +119,7 @@ async function refineDesignPlan(prompt: string, suggestion: string, fallback: Re
     });
     if (!response.ok) {
       console.warn("[AI Planner] Provider returned non-success status", response.status);
+      if (isAiQuotaExhausted(response.status)) reportAiQuotaExhausted("hönnunaráætlun");
       return fallback;
     }
     const rawBody = await response.text();
@@ -219,6 +221,10 @@ export async function generateBuildSuggestion(prompt: string, ownerOpenId: strin
     }
     if (!response.ok) {
       console.warn("[AI] Provider request failed", response.status);
+      if (isAiQuotaExhausted(response.status, rawBody)) {
+        reportAiQuotaExhausted("Smiðsgreind");
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: AI_QUOTA_MESSAGE });
+      }
       throw new TRPCError({
         code: response.status === 429 ? "TOO_MANY_REQUESTS" : "INTERNAL_SERVER_ERROR",
         message: response.status === 429

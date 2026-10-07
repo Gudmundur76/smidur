@@ -1,0 +1,99 @@
+import { createRequire } from "node:module";
+import path from "node:path";
+import { build, type Message, type Plugin } from "esbuild";
+import { ENTRY_FILE, type CodeFile } from "./files";
+
+/** Bare imports mapped to globals provided by the sandbox runtime (`/runtime/vendor.js`). */
+const EXTERNAL_GLOBALS: Record<string, string> = {
+  react: "react",
+  "react/jsx-runtime": "jsxRuntime",
+  "@amplify/sdk": "sdk",
+};
+
+/** lucide-react is bundled from the installed ESM build so only the icons a generated app uses are shipped. */
+const require = createRequire(import.meta.url);
+let lucideEntry: string | null = null;
+function resolveLucideEntry() {
+  if (!lucideEntry) {
+    const manifestPath = require.resolve("lucide-react/package.json");
+    const manifest = require(manifestPath) as { module?: string };
+    lucideEntry = path.join(path.dirname(manifestPath), manifest.module ?? "dist/esm/lucide-react.js");
+  }
+  return lucideEntry;
+}
+
+const RESOLVE_EXTENSIONS = ["", ".tsx", ".ts", "/index.tsx", "/index.ts"];
+
+export type CompileResult =
+  | { ok: true; bundle: string; css: string; warnings: string[] }
+  | { ok: false; errors: string[] };
+
+function formatMessage(message: Message) {
+  const location = message.location ? `${message.location.file.replace(/^virtual:/, "")}:${message.location.line}:${message.location.column}: ` : "";
+  return `${location}${message.text}`.slice(0, 400);
+}
+
+function virtualFiles(files: CodeFile[]): Plugin {
+  const sources = new Map(files.map(file => [file.path, file.content]));
+  return {
+    name: "amplify-virtual-files",
+    setup(pluginBuild) {
+      pluginBuild.onResolve({ filter: /.*/ }, args => {
+        if (args.kind === "entry-point") return { path: args.path, namespace: "virtual" };
+        if (Object.hasOwn(EXTERNAL_GLOBALS, args.path)) return { path: args.path, namespace: "amplify-dep" };
+        if (args.path === "lucide-react") return { path: resolveLucideEntry(), namespace: "file" };
+        // Inside the real lucide-react package: let esbuild resolve its own relative modules.
+        if (args.namespace === "file") return undefined;
+        if (!args.path.startsWith(".")) {
+          return { errors: [{ text: `Pakkinn „${args.path}“ er ekki leyfður. Leyfðir pakkar: react, lucide-react, @amplify/sdk.` }] };
+        }
+        const base = path.posix.normalize(path.posix.join(path.posix.dirname(args.importer), args.path));
+        if (base.endsWith(".css")) return { path: base, namespace: "amplify-empty" };
+        for (const extension of RESOLVE_EXTENSIONS) {
+          const candidate = `${base}${extension}`;
+          if (sources.has(candidate)) return { path: candidate, namespace: "virtual" };
+        }
+        return { errors: [{ text: `Skráin „${args.path}“ fannst ekki (frá ${args.importer}).` }] };
+      });
+      pluginBuild.onLoad({ filter: /.*/, namespace: "virtual" }, args => {
+        const contents = sources.get(args.path);
+        if (contents === undefined) return { errors: [{ text: `Skráin ${args.path} fannst ekki.` }] };
+        return { contents, loader: args.path.endsWith(".ts") ? "ts" : "tsx", resolveDir: path.posix.dirname(args.path) };
+      });
+      pluginBuild.onLoad({ filter: /.*/, namespace: "amplify-dep" }, args => ({
+        contents: `module.exports = globalThis.__AMPLIFY_DEPS__[${JSON.stringify(EXTERNAL_GLOBALS[args.path])}];`,
+        loader: "js",
+      }));
+      pluginBuild.onLoad({ filter: /.*/, namespace: "amplify-empty" }, () => ({ contents: "", loader: "js" }));
+    },
+  };
+}
+
+/** Bundle generated files into one IIFE that exposes `globalThis.__AMPLIFY_APP__.default`. Never touches the real file system. */
+export async function compileProject(files: CodeFile[]): Promise<CompileResult> {
+  const tsFiles = files.filter(file => !file.path.endsWith(".css"));
+  const css = files.filter(file => file.path.endsWith(".css")).map(file => file.content).join("\n");
+  try {
+    const result = await build({
+      entryPoints: [ENTRY_FILE],
+      bundle: true,
+      write: false,
+      format: "iife",
+      globalName: "__AMPLIFY_APP__",
+      platform: "browser",
+      target: "es2020",
+      jsx: "automatic",
+      minify: true,
+      legalComments: "none",
+      logLevel: "silent",
+      plugins: [virtualFiles(tsFiles)],
+    });
+    const bundle = result.outputFiles?.[0]?.text ?? "";
+    if (!bundle) return { ok: false, errors: ["Þýðing skilaði engum kóða."] };
+    return { ok: true, bundle, css, warnings: result.warnings.map(formatMessage).slice(0, 20) };
+  } catch (error) {
+    const failure = error as { errors?: Message[] };
+    if (Array.isArray(failure.errors) && failure.errors.length) return { ok: false, errors: failure.errors.map(formatMessage).slice(0, 20) };
+    return { ok: false, errors: [error instanceof Error ? error.message.slice(0, 400) : "Óþekkt þýðingarvilla."] };
+  }
+}

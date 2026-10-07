@@ -126,3 +126,24 @@
 - [x] Breytingabeiðnir í ritlinum eru settar saman við upprunalegu hugmyndina (`shared/changeRequest.ts`) svo stutt „já/samþykkt“ eyði ekki lýsingunni.
 - [x] Vefsíðu-renderer notar container queries (`.site-root`), svo valmynd og kaflar aðlagast breidd forskoðunarrammans en ekki skjásins; valmyndarhnappar brotna ekki.
 - [x] Validation: `pnpm check`, 14 prófaskrár / 67 próf, `pnpm build`, bundle án dev-plugins, `git diff --check`.
+
+## Phase 21 — Kóðagerð (raunverulegur React-kóði)
+- [x] Migration 0011 keyrð á Neon: `project_builds` (partial unique index: ein bygging í gangi á verkefni) + `project_versions.kind/files/bundle/css`.
+- [x] `server/codegen/llm.ts` (claude-sonnet-4-6 → gemini-3-flash-preview varalíkan, 200 s timeout, `finish_reason=length` hafnað), `generate.ts` (create/edit, ein sjálfvirk compile-lagfæring), `worker.ts` (semaphore 3, villur skráðar + endurgreiddar).
+- [x] db.ts: `startProjectBuild` (advisory lock, inneign í sömu færslu, stale > 10 mín fellt + endurgreitt, hámark 3 lagfæringar á útgáfu), `completeProjectBuild` (ný `kind='code'` útgáfa), `failProjectBuild` (endurgreiðsla einu sinni), `getLatestProjectBuild`, `getProjectCodeVersion`, `getProjectCodeFiles` (editor), `createPublicEntityRecord`; `listProjectVersions` skilar ekki files/bundle/css; opinber útgáfa skilar aldrei `files`.
+- [x] Router: `buildStatus`, `codeBundle`, `codeSource`, `codeBuild` (6 inneignir), `codeEdit` (edit 6 / fix 0), `sharedSubmit` (public, rate limit 5/10 mín á gest+app, 60/10 mín á app); `createDraft` ræsir fyrstu kóðabygginguna (innifalin).
+- [x] `client/src/components/code/CodeFrame.tsx` — sandbox iframe + postMessage brú.
+- [ ] ProjectPreview: framvinda byggingar, CodeFrame fyrir kóðaútgáfur, „Laga villu“, „Byggja sem kóða“, breytingar með prompti → `codeEdit`, frumkóðasýn.
+- [ ] Opinber síða (`/share/:slug`) keyrir kóðaútgáfu með `sharedSubmit`.
+- [ ] Próf (startProjectBuild/fail/refund mörk, generate með mock-líkani, publicSubmit rate limit), validation, checkpoint, live prófun.
+- [x] Client: `CodeBuildBanner` (framvinda/villa/CTA/keyrsluvilla), `CodeSourceDialog` (frumkóði, aðeins ritstjórar), `CodeFrame` tengdur í ProjectPreview; prompt-ritill notar `codeEdit` þegar núverandi útgáfa er kóði; „Laga villu · ókeypis“ sendir keyrsluvillu í `mode:"fix"`.
+- [x] PublishedPreview keyrir kóðaútgáfur í sama ramma og sendir form í `projects.sharedSubmit` (rate limit á gest + app).
+- [x] Öryggi: opinbera `projects.shared` skilar nú aðeins `{project:{name,publicSlug}, version:{version,kind,spec,bundle,css}}` — ekki `ownerOpenId`, prompt eða frumkóða.
+- [x] `server/codegen.test.ts` (15 próf): þáttun/slóðavörn, esbuild allowlist og tree-shaking, CSP/sandbox/script-escape, ein lagfæringarumferð, varalíkan, non-retryable villur, formgagnahreinsun, opinbert rate limit. Alls 82/82 próf, typecheck og build standast; `dist/public/runtime/{vendor,tailwind}.js` fylgja build.
+- [ ] Vafraprófun í Cloud Preview: Byggja sem kóða á verkefni 7 → keyrsla í ramma → form → Skoða kóða.
+
+### Phase 21 — staða 2026-10-07 00:14
+- [x] Fyrsta kóðabygging í Cloud Preview (build #1, verkefni 7) féll: Manus Service API svarar ÖLLUM líkönum `HTTP 412 {"code":9,"message":"your account has hit a usage exhausted"}` (kvóti appsins uppurinn; einnig `gpt-5-mini` sem Smiðsgreind notar). Endurgreiðsla staðfest í `credits_ledger` (`codebuild:1` −6, `codebuild-refund:1` +6).
+- [x] `server/aiQuota.ts`: 412/"usage exhausted" → skýr íslensk skilaboð (`AI_QUOTA_MESSAGE`), kóðagerð reynir ekki varalíkan, Smiðsgreind skilar `PRECONDITION_FAILED`, eigandi látinn vita mest 1×/klst. Próf: codegen.test (+2), ai.test (+1).
+- [x] Staðbundin sannprófun (`.tmp/run-build.mts`, sandbox-LLM í stað Service API, sömu DB-föll/prompt/þáttari/þýðandi): build #2 → **v4 kóðaútgáfa**, 10 skrár, þýddist í fyrstu umferð, 112 s. Teiknast í einangraða rammanum með Tailwind; leiðsögn „Hefja samtal“ → Hafa samband virkar.
+- [ ] Production kóðagerð bíður þess að gervigreindarkvóti Manus-reikningsins verði endurnýjaður (reikningsmál — help.manus.im).

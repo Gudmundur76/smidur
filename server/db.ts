@@ -1,8 +1,8 @@
-import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, count, desc, eq, getTableColumns, inArray, sql } from "drizzle-orm";
 import { createHash, randomBytes } from "node:crypto";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { auditEvents, authIdentities, betaFeedback, creditsLedger, InsertUser, projectEntityRecords, projectInvites, projectMemberships, projectVersions, projects, users } from "../drizzle/schema";
+import { auditEvents, authIdentities, betaFeedback, creditsLedger, InsertUser, projectBuilds, projectEntityRecords, projectInvites, projectMemberships, projectVersions, projects, users, type ProjectBuild } from "../drizzle/schema";
 import { appSpecSchema, validateEntityRecord, type AppSpec } from "../shared/appSpec";
 import { visualAssetSchema, type VisualAsset } from "../shared/visualKit";
 import { buildInjectedDesignSpec, inferGeneratedAppType, injectDesignPlan, type DesignPlan } from "./design";
@@ -15,7 +15,7 @@ export const VISUAL_ASSET_COST = VISUAL_ASSET_COST_CREDITS;
 export const STARTING_CREDITS = 72;
 export type GeneratedAppType = AppSpec["appType"];
 export { inferGeneratedAppType };
-export type AuditEventType = "project.created" | "project.version_created" | "project.rollback" | "project.published" | "project.unpublished" | "project.invite_created" | "project.invite_accepted" | "project.invite_revoked" | "project.invite_resent" | "project.member_role_changed" | "project.member_removed" | "entity.created" | "entity.updated" | "entity.deleted" | "entity.bulk_deleted" | "user.role_changed" | "user.identity_linked" | "user.identity_unlinked";
+export type AuditEventType = "project.created" | "project.version_created" | "project.build_started" | "project.build_succeeded" | "project.build_failed" | "entity.public_submitted" | "project.rollback" | "project.published" | "project.unpublished" | "project.invite_created" | "project.invite_accepted" | "project.invite_revoked" | "project.invite_resent" | "project.member_role_changed" | "project.member_removed" | "entity.created" | "entity.updated" | "entity.deleted" | "entity.bulk_deleted" | "user.role_changed" | "user.identity_linked" | "user.identity_unlinked";
 export type ProjectMemberRole = "owner" | "editor" | "viewer";
 const roleRank: Record<ProjectMemberRole, number> = { viewer: 1, editor: 2, owner: 3 };
 
@@ -382,7 +382,9 @@ export async function listProjectVersions(ownerOpenId: string, projectId: number
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   await requireProjectAccess(db, ownerOpenId, projectId);
-  return db.select().from(projectVersions).where(eq(projectVersions.projectId, projectId)).orderBy(desc(projectVersions.version));
+  // Generated source and bundles are large; they are served by getProjectCodeVersion/getProjectCodeFiles instead.
+  const { files: _files, bundle: _bundle, css: _css, ...lightColumns } = getTableColumns(projectVersions);
+  return db.select(lightColumns).from(projectVersions).where(eq(projectVersions.projectId, projectId)).orderBy(desc(projectVersions.version));
 }
 
 export async function ensureProjectVersion(ownerOpenId: string, projectId: number) {
@@ -459,7 +461,9 @@ export async function getPublishedProjectBySlug(publicSlug: string) {
   if (!project?.publishedVersion) return undefined;
   const [version] = await db.select().from(projectVersions).where(and(eq(projectVersions.projectId, project.id), eq(projectVersions.version, project.publishedVersion))).limit(1);
   if (!version) return undefined;
-  return { project, version };
+  // Visitors get the compiled bundle, never the generated source files.
+  const { files: _files, ...publicVersion } = version;
+  return { project, version: publicVersion };
 }
 
 export async function createProjectDraft(input: { ownerOpenId: string; idempotencyKey: string; name: string; prompt: string; suggestion: string; designPlan?: DesignPlan; spec?: AppSpec }) {
@@ -674,5 +678,206 @@ export async function bulkDeleteEntityRecords(input: { ownerOpenId: string; proj
     )).returning({ id: projectEntityRecords.id });
     await writeAuditEvent(tx, { projectId: input.projectId, actorOpenId: input.ownerOpenId, eventType: "entity.bulk_deleted", entityType: input.entityId, metadata: { recordIds: deleted.map(record => record.id), deletedCount: deleted.length } });
     return { deletedCount: deleted.length };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Code builds (Phase 21): generated React code, compiled server-side.
+// ---------------------------------------------------------------------------
+export const BUILD_STALE_MS = 10 * 60_000;
+export const MAX_FIXES_PER_VERSION = 3;
+export type ProjectBuildKind = "create" | "edit" | "fix";
+
+export class BuildInProgressError extends Error {
+  constructor() {
+    super("Bygging er þegar í gangi fyrir þetta verkefni. Bíddu þar til henni lýkur.");
+    this.name = "BuildInProgressError";
+  }
+}
+export class BuildLimitError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "BuildLimitError";
+  }
+}
+
+function isRunningBuildConflict(error: unknown) {
+  const candidates = [error, (error as { cause?: unknown } | null)?.cause];
+  return candidates.some(item => {
+    const pg = item as { code?: string; constraint_name?: string; message?: string } | null;
+    return pg?.code === "23505" && (pg.constraint_name === "project_builds_one_running" || String(pg.message ?? "").includes("project_builds_one_running"));
+  });
+}
+
+type DbTx = Parameters<Parameters<NonNullable<Awaited<ReturnType<typeof getDb>>>["transaction"]>[0]>[0];
+
+/** Marks a running build as failed and refunds its charge exactly once (the status guard makes this idempotent). */
+async function failBuildInTx(tx: DbTx, buildId: number, message: string) {
+  const [failed] = await tx.update(projectBuilds)
+    .set({ status: "failed", stage: "failed", error: message.slice(0, 600), finishedAt: new Date(), updatedAt: new Date() })
+    .where(and(eq(projectBuilds.id, buildId), eq(projectBuilds.status, "running")))
+    .returning();
+  if (!failed) return null;
+  if (failed.creditsCharged > 0) {
+    await tx.insert(creditsLedger).values({ ownerOpenId: failed.requestedBy, projectId: failed.projectId, amount: failed.creditsCharged, idempotencyKey: `codebuild-refund:${failed.id}`, reason: `Refund for failed code build #${failed.id}` }).onConflictDoNothing();
+  }
+  await writeAuditEvent(tx, { projectId: failed.projectId, actorOpenId: failed.requestedBy, eventType: "project.build_failed", entityType: "project_build", entityId: String(failed.id), metadata: { refunded: failed.creditsCharged } });
+  return failed;
+}
+
+/** Creates a running build for the current version; charges BUILD_COST in the same transaction when requested. */
+export async function startProjectBuild(input: { actorOpenId: string; projectId: number; kind: ProjectBuildKind; request: string; charge: boolean; requireCodeBase: boolean }) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  try {
+    return await db.transaction(async tx => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.actorOpenId}))`);
+      const { project } = await requireProjectAccess(tx, input.actorOpenId, input.projectId, "editor");
+      const [base] = await tx.select({ version: projectVersions.version, kind: projectVersions.kind }).from(projectVersions).where(and(eq(projectVersions.projectId, input.projectId), eq(projectVersions.version, project.currentVersion))).limit(1);
+      if (!base) throw new BuildLimitError("Engin útgáfa fannst til að byggja á.");
+      if (input.requireCodeBase && base.kind !== "code") throw new BuildLimitError("Núverandi útgáfa er ekki kóðaútgáfa. Byggðu kóðann fyrst.");
+      const [running] = await tx.select().from(projectBuilds).where(and(eq(projectBuilds.projectId, input.projectId), eq(projectBuilds.status, "running"))).limit(1);
+      if (running) {
+        if (Date.now() - running.updatedAt.getTime() > BUILD_STALE_MS) await failBuildInTx(tx, running.id, "Byggingin rann út á tíma og var stöðvuð.");
+        else throw new BuildInProgressError();
+      }
+      if (input.kind === "fix") {
+        const [fixes] = await tx.select({ total: count() }).from(projectBuilds).where(and(eq(projectBuilds.projectId, input.projectId), eq(projectBuilds.kind, "fix"), eq(projectBuilds.baseVersion, base.version)));
+        if (Number(fixes?.total ?? 0) >= MAX_FIXES_PER_VERSION) throw new BuildLimitError(`Sjálfvirkar lagfæringar á þessari útgáfu eru fullnýttar (${MAX_FIXES_PER_VERSION}). Lýstu breytingunni með prompti í staðinn.`);
+      }
+      if (input.charge) {
+        const [balanceRow] = await tx.select({ balance: sql<number>`coalesce(sum(${creditsLedger.amount}), 0)` }).from(creditsLedger).where(eq(creditsLedger.ownerOpenId, input.actorOpenId));
+        if (Number(balanceRow?.balance ?? 0) < BUILD_COST) throw new InsufficientCreditsError();
+      }
+      const [build] = await tx.insert(projectBuilds).values({
+        projectId: input.projectId,
+        ownerOpenId: project.ownerOpenId,
+        requestedBy: input.actorOpenId,
+        kind: input.kind,
+        request: input.request.slice(0, 12000),
+        baseVersion: base.version,
+        creditsCharged: input.charge ? BUILD_COST : 0,
+      }).returning();
+      if (input.charge) {
+        await tx.insert(creditsLedger).values({ ownerOpenId: input.actorOpenId, projectId: input.projectId, amount: -BUILD_COST, idempotencyKey: `codebuild:${build.id}`, reason: `Code build #${build.id} (${input.kind})` });
+      }
+      await writeAuditEvent(tx, { projectId: input.projectId, actorOpenId: input.actorOpenId, eventType: "project.build_started", entityType: "project_build", entityId: String(build.id), metadata: { kind: input.kind, baseVersion: base.version, charged: build.creditsCharged } });
+      return build;
+    });
+  } catch (error) {
+    if (isRunningBuildConflict(error)) throw new BuildInProgressError();
+    throw error;
+  }
+}
+
+/** Heartbeat + progress label; ignored once the build is no longer running. */
+export async function setProjectBuildStage(buildId: number, stage: string) {
+  const db = await getDb();
+  if (!db) return;
+  await db.update(projectBuilds).set({ stage, updatedAt: new Date() }).where(and(eq(projectBuilds.id, buildId), eq(projectBuilds.status, "running")));
+}
+
+/** Everything the worker needs: the build row and its base version (with source files). */
+export async function getProjectBuildWork(buildId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const [build] = await db.select().from(projectBuilds).where(eq(projectBuilds.id, buildId)).limit(1);
+  if (!build) return null;
+  const [project] = await db.select().from(projects).where(eq(projects.id, build.projectId)).limit(1);
+  const [base] = await db.select().from(projectVersions).where(and(eq(projectVersions.projectId, build.projectId), eq(projectVersions.version, build.baseVersion ?? 0))).limit(1);
+  if (!project || !base) return null;
+  return { build, project, base };
+}
+
+/** Stores the compiled result as a new code version and makes it current. Returns null if the build was already stopped. */
+export async function completeProjectBuild(input: { buildId: number; files: Array<{ path: string; content: string }>; bundle: string; css: string; summary: string; model: string }) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db.transaction(async tx => {
+    const [build] = await tx.select().from(projectBuilds).where(and(eq(projectBuilds.id, input.buildId), eq(projectBuilds.status, "running"))).for("update").limit(1);
+    if (!build) return null;
+    const [base] = await tx.select().from(projectVersions).where(and(eq(projectVersions.projectId, build.projectId), eq(projectVersions.version, build.baseVersion ?? 0))).limit(1);
+    if (!base) throw new Error("Grunnútgáfan fannst ekki.");
+    const [next] = await tx.select({ version: sql<number>`coalesce(max(${projectVersions.version}), 0) + 1` }).from(projectVersions).where(eq(projectVersions.projectId, build.projectId));
+    const versionNumber = Number(next?.version ?? 1);
+    const [version] = await tx.insert(projectVersions).values({
+      projectId: build.projectId,
+      ownerOpenId: base.ownerOpenId,
+      version: versionNumber,
+      prompt: base.prompt,
+      suggestion: base.suggestion,
+      appType: base.appType,
+      spec: base.spec,
+      kind: "code",
+      files: input.files,
+      bundle: input.bundle,
+      css: input.css,
+    }).returning({ id: projectVersions.id, version: projectVersions.version });
+    await tx.update(projects).set({ currentVersion: versionNumber, updatedAt: new Date() }).where(eq(projects.id, build.projectId));
+    await tx.update(projectBuilds).set({ status: "succeeded", stage: "done", resultVersion: versionNumber, summary: input.summary.slice(0, 600), model: input.model, finishedAt: new Date(), updatedAt: new Date() }).where(eq(projectBuilds.id, build.id));
+    await writeAuditEvent(tx, { projectId: build.projectId, actorOpenId: build.requestedBy, eventType: "project.build_succeeded", entityType: "project_version", entityId: String(version.id), metadata: { buildId: build.id, version: versionNumber, model: input.model, files: input.files.length } });
+    return version;
+  });
+}
+
+export async function failProjectBuild(buildId: number, message: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db.transaction(tx => failBuildInTx(tx, buildId, message));
+}
+
+export type ProjectBuildStatus = Pick<ProjectBuild, "id" | "kind" | "status" | "stage" | "baseVersion" | "resultVersion" | "creditsCharged" | "summary" | "error" | "createdAt" | "updatedAt" | "finishedAt">;
+
+/** Latest build for a project; a running build that stopped sending heartbeats is failed and refunded here. */
+export async function getLatestProjectBuild(actorOpenId: string, projectId: number): Promise<ProjectBuildStatus | null> {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await requireProjectAccess(db, actorOpenId, projectId);
+  const select = () => db.select({
+    id: projectBuilds.id, kind: projectBuilds.kind, status: projectBuilds.status, stage: projectBuilds.stage,
+    baseVersion: projectBuilds.baseVersion, resultVersion: projectBuilds.resultVersion, creditsCharged: projectBuilds.creditsCharged,
+    summary: projectBuilds.summary, error: projectBuilds.error, createdAt: projectBuilds.createdAt, updatedAt: projectBuilds.updatedAt, finishedAt: projectBuilds.finishedAt,
+  }).from(projectBuilds).where(eq(projectBuilds.projectId, projectId)).orderBy(desc(projectBuilds.createdAt)).limit(1);
+  const [latest] = await select();
+  if (latest?.status === "running" && Date.now() - latest.updatedAt.getTime() > BUILD_STALE_MS) {
+    await failProjectBuild(latest.id, "Byggingin rann út á tíma og var stöðvuð. Inneign hefur verið endurgreidd.");
+    const [refreshed] = await select();
+    return refreshed ?? null;
+  }
+  return latest ?? null;
+}
+
+/** Compiled bundle for one version (current by default); viewers may run it. */
+export async function getProjectCodeVersion(actorOpenId: string, projectId: number, versionNumber?: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const { project } = await requireProjectAccess(db, actorOpenId, projectId);
+  const [version] = await db.select({ version: projectVersions.version, kind: projectVersions.kind, bundle: projectVersions.bundle, css: projectVersions.css })
+    .from(projectVersions).where(and(eq(projectVersions.projectId, projectId), eq(projectVersions.version, versionNumber ?? project.currentVersion))).limit(1);
+  return version ?? null;
+}
+
+/** Generated source files for one version; editors only (source is the product being built). */
+export async function getProjectCodeFiles(actorOpenId: string, projectId: number, versionNumber?: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const { project } = await requireProjectAccess(db, actorOpenId, projectId, "editor");
+  const [version] = await db.select({ version: projectVersions.version, kind: projectVersions.kind, files: projectVersions.files })
+    .from(projectVersions).where(and(eq(projectVersions.projectId, projectId), eq(projectVersions.version, versionNumber ?? project.currentVersion))).limit(1);
+  return version ?? null;
+}
+
+/** Form submission from a published app; the entity and fields are validated against the published spec. */
+export async function createPublicEntityRecord(input: { publicSlug: string; entityId: string; data: unknown }) {
+  const published = await getPublishedProjectBySlug(input.publicSlug);
+  if (!published) throw new Error("Útgefna appið fannst ekki.");
+  const spec = appSpecSchema.parse(published.version.spec);
+  const data = validateEntityRecord(spec, input.entityId, input.data);
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db.transaction(async tx => {
+    const [record] = await tx.insert(projectEntityRecords).values({ projectId: published.project.id, ownerOpenId: published.project.ownerOpenId, entityId: input.entityId, data }).returning({ id: projectEntityRecords.id });
+    await writeAuditEvent(tx, { projectId: published.project.id, actorOpenId: published.project.ownerOpenId, eventType: "entity.public_submitted", entityType: input.entityId, entityId: String(record.id), metadata: { public: true, slug: input.publicSlug } });
+    return { id: record.id, projectName: published.project.name, ownerOpenId: published.project.ownerOpenId };
   });
 }
