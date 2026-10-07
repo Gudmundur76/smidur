@@ -54,7 +54,7 @@ export function CodeBuildProgress({ build }: BuildProgressProps) {
       <div>
         <strong>{KIND_LABELS[build.kind] ?? "Amplify byggir appið"}</strong>
         <p>
-          {STAGE_LABELS[build.stage] ?? "Vinnur"} · {formatElapsed(elapsed)}. Tekur yfirleitt 1–3 mínútur — þú getur haldið áfram að skoða á meðan.
+          {STAGE_LABELS[build.stage] ?? "Vinnur"} · {formatElapsed(elapsed)} — tekur yfirleitt 1–3 mínútur og þú getur haldið áfram að skoða á meðan.
         </p>
       </div>
       <ol className="code-build-steps" aria-label="Stig byggingar">

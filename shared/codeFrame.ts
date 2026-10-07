@@ -35,7 +35,7 @@ export function buildCodeFrameDocument(input: { bundle: string; css: string; ori
     "frame-src 'none'",
     "object-src 'none'",
   ].join("; ");
-  const route = encodeURIComponent(input.initialRoute ?? "/");
+  const route = JSON.stringify(input.initialRoute ?? "/").replace(/</g, "\\u003c");
   const title = (input.title ?? "Amplify app").replace(/[<>&"]/g, "");
   return `<!doctype html>
 <html lang="is">
@@ -44,7 +44,7 @@ export function buildCodeFrameDocument(input: { bundle: string; css: string; ori
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <title>${title}</title>
-<script>history.replaceState(null, "", "#route=${route}");</script>
+<script>globalThis.__AMPLIFY_INITIAL_ROUTE__ = ${route};</script>
 <script src="${origin}/runtime/tailwind.js"></script>
 <style type="text/tailwindcss">${escapeInlineStyle(input.css)}</style>
 <script src="${origin}/runtime/vendor.js"></script>

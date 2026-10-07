@@ -24,7 +24,12 @@ function normalizePath(path: string) {
   return clean.length > 1 ? clean.replace(/\/+$/, "") : "/";
 }
 
-let currentRoute = normalizePath(new URLSearchParams(window.location.hash.slice(1)).get("route") ?? "/");
+function readInitialRoute() {
+  const injected = (globalThis as { __AMPLIFY_INITIAL_ROUTE__?: unknown }).__AMPLIFY_INITIAL_ROUTE__;
+  if (typeof injected === "string") return injected;
+  return new URLSearchParams(window.location.hash.slice(1)).get("route") ?? "/";
+}
+let currentRoute = normalizePath(readInitialRoute());
 const routeListeners = new Set<() => void>();
 
 export function navigate(path: string) {

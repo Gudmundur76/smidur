@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createSuggestionToken,
   enforceAiRateLimit,
@@ -10,12 +10,24 @@ const originalFetch = globalThis.fetch;
 const originalApiUrl = process.env.MANUS_API_URL;
 const originalApiKey = process.env.MANUS_API_KEY;
 const originalJwtSecret = process.env.MANUS_JWT_SECRET;
+const originalOpenRouterKey = process.env.OPENROUTER_API_KEY;
+const originalPlanningModels = process.env.PLANNING_MODELS;
+
+// These tests cover the Manus provider path; the OpenRouter chain is covered in planningLlm.test.ts.
+beforeEach(() => {
+  delete process.env.OPENROUTER_API_KEY;
+  delete process.env.PLANNING_MODELS;
+});
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
   process.env.MANUS_API_URL = originalApiUrl;
   process.env.MANUS_API_KEY = originalApiKey;
   process.env.MANUS_JWT_SECRET = originalJwtSecret;
+  if (originalOpenRouterKey === undefined) delete process.env.OPENROUTER_API_KEY;
+  else process.env.OPENROUTER_API_KEY = originalOpenRouterKey;
+  if (originalPlanningModels === undefined) delete process.env.PLANNING_MODELS;
+  else process.env.PLANNING_MODELS = originalPlanningModels;
   vi.restoreAllMocks();
 });
 
@@ -98,7 +110,7 @@ describe("Smiðsgreind client", () => {
     }), { status: 200, headers: { "Content-Type": "application/json" } }));
 
     await expect(generateBuildSuggestion("Bókunarkerfi fyrir jógastúdíó", "user-empty")).rejects.toThrow("skilaði engu svari");
-    expect(warn).toHaveBeenCalledWith("[AI] Provider returned empty content", expect.objectContaining({ finishReason: "length" }));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("returned empty content"), expect.objectContaining({ finishReason: "length" }));
   });
 
   it("hafnar breyttri tillögu þó hún komi með gilt token fyrir annað svar", () => {

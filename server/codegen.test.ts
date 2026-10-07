@@ -25,7 +25,7 @@ export default function App() {
   return (
     <main className="p-8">
       <Sparkles aria-hidden="true" />
-      <button onClick={() => submit("inquiries", { name: "Anna" }).then(() => setSent(true))}>Senda</button>
+      <button onClick={() => submit("inquiry", { name: "Anna", email: "anna@example.is", message: "Halló" }).then(() => setSent(true))}>Senda</button>
       {sent && <p>Takk!</p>}
     </main>
   );

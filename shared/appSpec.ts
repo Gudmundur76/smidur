@@ -152,10 +152,20 @@ export type AppAction = z.infer<typeof appActionSchema>;
 
 export const entityRecordDataSchema = z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]));
 
+function normalizeOptionLabel(value: string) {
+  return value.normalize("NFC").trim().toLocaleLowerCase("is").replace(/\s+/g, " ");
+}
+/** Exact option value first; generated forms that send the visible label are mapped to its value. */
+export function findSelectOption<T extends { label: string; value: string }>(options: T[], value: string): T | undefined {
+  const exact = options.find(option => option.value === value);
+  if (exact) return exact;
+  const wanted = normalizeOptionLabel(value);
+  return options.find(option => normalizeOptionLabel(option.label) === wanted || normalizeOptionLabel(option.value) === wanted);
+}
 export function validateEntityRecord(spec: AppSpec, entityId: string, rawData: unknown): Record<string, string | number | boolean | null> {
   const entity = spec.entities.find(item => item.id === entityId);
   if (!entity) throw new Error("Entity fannst ekki í app-spec.");
-  const data = entityRecordDataSchema.parse(rawData);
+  const data = { ...entityRecordDataSchema.parse(rawData) };
   const fieldMap = new Map(entity.fields.map(field => [field.id, field]));
   for (const key of Object.keys(data)) {
     if (!fieldMap.has(key)) throw new Error(`Óþekkt field í ${entityId}: ${key}`);
@@ -168,7 +178,11 @@ export function validateEntityRecord(spec: AppSpec, entityId: string, rawData: u
       : field.type === "boolean" ? typeof value === "boolean"
         : typeof value === "string";
     if (!valid) throw new Error(`${field.label} er með ógilt snið.`);
-    if (field.type === "select" && field.options && !field.options.some(option => option.value === String(value))) throw new Error(`${field.label} inniheldur óheimilt gildi.`);
+    if (field.type === "select" && field.options) {
+      const option = findSelectOption(field.options, String(value));
+      if (!option) throw new Error(`${field.label} inniheldur óheimilt gildi.`);
+      data[field.id] = option.value;
+    }
   }
   return data;
 }

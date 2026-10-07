@@ -1,4 +1,5 @@
 import type { AppSpec } from "../../shared/appSpec";
+import { checkSubmitContract } from "./contract";
 import { getDesignTheme } from "../../shared/designEngine";
 import { compileProject } from "./compile";
 import { CodeOutputError, mergeFiles, parseCodeOutput, type CodeFile } from "./files";
@@ -54,7 +55,13 @@ export function codegenContextFromSpec(spec: AppSpec): CodegenContext {
     entities: spec.entities.map(entity => ({
       id: entity.id,
       label: entity.label,
-      fields: entity.fields.map(field => ({ id: field.id, label: field.label, type: field.type, required: field.required })),
+      fields: entity.fields.map(field => ({
+        id: field.id,
+        label: field.label,
+        type: field.type,
+        required: field.required,
+        ...(field.options?.length ? { options: field.options.map(option => ({ label: option.label, value: option.value })) } : {}),
+      })),
     })),
     assets: spec.visualKit.assets
       .filter(asset => asset.src && !asset.archived && asset.src.startsWith("/manus-storage/"))
@@ -85,13 +92,14 @@ async function attempt(
 
   await onStage("compiling");
   let compiled = await deps.compile(files);
-  if (!compiled.ok) {
+  const contractIssues = checkSubmitContract(files, request.context.entities);
+  if (!compiled.ok || contractIssues.length) {
     await onStage("fixing");
     const fixReply = await deps.callModel({
       model,
       system: `${CODEGEN_SYSTEM_PROMPT}\n${CODEGEN_EDIT_RULES}`,
       user: buildEditPrompt({
-        request: buildFixPrompt(compiled.errors),
+        request: buildFixPrompt([...(compiled.ok ? [] : compiled.errors), ...contractIssues]),
         originalPrompt: request.originalPrompt,
         files,
         theme: request.context.theme,
@@ -102,6 +110,8 @@ async function attempt(
     await onStage("compiling");
     compiled = await deps.compile(files);
     if (!compiled.ok) throw new CodeOutputError(`Kóðinn þýddist ekki eftir lagfæringu: ${compiled.errors[0] ?? "óþekkt villa"}`);
+    const remaining = checkSubmitContract(files, request.context.entities);
+    if (remaining.length) throw new CodeOutputError(`Form passa ekki við gagnalíkanið eftir lagfæringu: ${remaining[0]}`);
   }
   return { files, bundle: compiled.bundle, css: compiled.css, plan: parsed.plan, model };
 }

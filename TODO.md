@@ -181,3 +181,12 @@
 - [x] Eigandaaðgangur (notandi 1) fékk `admin` í Neon; staðfest að innskráning yfirskrifar ekki hlutverk.
 - [x] 18 ný próf (útreikningar, snið, gengi, OpenRouter-staða/skyndiminni, aðgangur); 150/150 próf, typecheck og build standast; skýrslan keyrð á raunverulegum gögnum í Neon.
 - [ ] Mæla einnig kostnað AI-tillagna, arkitekts og Visual Kit-mynda.
+## Phase 25 — Áreiðanlegt skipulag og E2E-staðfesting kóðagerðar
+- [x] Tillaga, hönnunarplan og arkitekt nota `planningLlm` (OpenRouter Gemini 3.8 Flash → Manus gpt-5-mini), með staðfestingu í keðjunni, tímamörkum á tilraun og óbreyttum íslenskum villuboðum.
+- [x] 10 ný próf (keðja, beiðnalögun, fallback, ógild svör, tímamörk, villuflokkun); eldri AI/arkitekta-próf einangruð frá OpenRouter-lyklinum; 26/26 standast og typecheck hreint.
+- [x] Live mæling á OpenRouter: tillaga 9,7 s, plan 4,0 s, arkitekt 19,6 s; ≈ 1,7 kr á nýtt verkefni.
+- [x] E2E í Preview (Playwright, einangraður context, tímabundinn prófnotandi): prompt → tillaga (~20 s) → vistun + arkitekt (~33 s, 72→66 inneignir) → sjálfvirk kóðasmíð (134 s, Gemini 3.8 Flash, $0,078) → keyrandi bakarísvefur → formsendingar vistaðar → breyting með prompti (141 s, $0,089, 66→60) → prófnotanda eytt.
+- [x] VILLA fundin í E2E og löguð: smíðuð form sendu merkingu („Tertupöntun“, „Almenn fyrirspurn“) í select-reit í stað gildis → þjónn hafnaði og pöntun glataðist. Prompt sýnir nú leyfð gildi; `server/codegen/contract.ts` ber `submit()`-köll saman við gagnalíkanið og sendir frávik í lagfæringarumferðina (næsta líkan ef enn rangt); þjónn varpar merkingu á gildi. Staðfest live: lagfæringarumferð keyrði, útgáfa 3 án frávika, tertupöntun vistuð með `type: "cake"`.
+- [x] VILLA löguð: `history.replaceState` í srcdoc-ramma kastaði SecurityError (ógagnsær uppruni) svo upphafsslóð var alltaf „/“; upphafsslóð er nú sett sem gögn (`__AMPLIFY_INITIAL_ROUTE__`, `<` táknað) og lesin í runtime.
+- [x] Tvöfaldur punktur í smíðaborða („3 sek.. Tekur“) lagaður.
+- [x] 12 ný próf (samningsathugun, repair-flæði, fallback, vörpun merkinga, upphafsslóð); 172/172 próf, typecheck og build standast. Skönnun á vistuðum kóða: verkefni 7 án frávika.

@@ -96,16 +96,23 @@ describe("App Architect", () => {
 });
 
 describe("architectAppSpec provider handling", () => {
-  const originalEnv = { url: process.env.MANUS_API_URL, key: process.env.MANUS_API_KEY };
+  const originalEnv = { url: process.env.MANUS_API_URL, key: process.env.MANUS_API_KEY, openRouter: process.env.OPENROUTER_API_KEY, chain: process.env.PLANNING_MODELS };
   beforeEach(() => {
     process.env.MANUS_API_URL = "https://llm.example.test";
     process.env.MANUS_API_KEY = "test-key";
+    // Manus provider path only; the OpenRouter chain is covered in planningLlm.test.ts.
+    delete process.env.OPENROUTER_API_KEY;
+    delete process.env.PLANNING_MODELS;
   });
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     process.env.MANUS_API_URL = originalEnv.url;
     process.env.MANUS_API_KEY = originalEnv.key;
+    if (originalEnv.openRouter === undefined) delete process.env.OPENROUTER_API_KEY;
+    else process.env.OPENROUTER_API_KEY = originalEnv.openRouter;
+    if (originalEnv.chain === undefined) delete process.env.PLANNING_MODELS;
+    else process.env.PLANNING_MODELS = originalEnv.chain;
   });
 
   it("uses the model output and GPT-5 token parameters when the provider succeeds", async () => {

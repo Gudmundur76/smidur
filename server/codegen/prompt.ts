@@ -9,7 +9,7 @@ export const ALLOWED_PACKAGES = ["react", "lucide-react", "@amplify/sdk"] as con
 export type CodegenEntity = {
   id: string;
   label: string;
-  fields: Array<{ id: string; label: string; type: string; required?: boolean }>;
+  fields: Array<{ id: string; label: string; type: string; required?: boolean; options?: Array<{ label: string; value: string }> }>;
 };
 
 export type CodegenTheme = {
@@ -35,7 +35,7 @@ KEYRSLUUMHVERFI (ófrávíkjanlegt):
     <Link to="/verkefni" className="...">Verkefni</Link>
     navigate("/samband");
   Veldu síðu út frá \`route\` í App.tsx (einfalt switch). Slóðir eru lágstafir án íslenskra stafa (t.d. "/um-okkur").
-- Form: \`await submit(entityId, gögn)\` vistar færslu hjá eiganda síðunnar og skilar \`{ ok: boolean; error?: string }\`. Notaðu AÐEINS entity-auðkenni og reitaauðkenni úr GAGNALÍKANI hér að neðan. Sýndu hleðslustöðu, staðfestingu og villuboð á íslensku.
+- Form: \`await submit(entityId, gögn)\` vistar færslu hjá eiganda síðunnar og skilar \`{ ok: boolean; error?: string }\`. Notaðu AÐEINS entity-auðkenni og reitaauðkenni úr GAGNALÍKANI hér að neðan, sendu alla skyldureiti og enga aðra. Select-reitir taka AÐEINS við uppgefnu gildunum (t.d. \`"general"\`), aldrei merkingunni; notaðu gildið líka sem upphafsgildi í \`useState\` og birtu merkinguna í viðmótinu. Sýndu hleðslustöðu, staðfestingu og villuboð á íslensku.
 `;
 
 const QUALITY_BAR = `
@@ -74,10 +74,15 @@ BREYTINGAR Á NÚVERANDI KÓÐA:
 - Til að eyða skrá: <delete path="src/components/Gamalt.tsx" />
 `;
 
+function describeField(field: CodegenEntity["fields"][number]) {
+  const base = `${field.id} [${field.type}${field.required ? ", skylda" : ""}] „${field.label}“`;
+  if (field.type !== "select" || !field.options?.length) return base;
+  return `${base}, leyfð gildi: ${field.options.map(option => `"${option.value}" = „${option.label}“`).join(" | ")}`;
+}
 function describeEntities(entities: CodegenEntity[]) {
   if (!entities.length) return "Ekkert gagnalíkan — ekki nota submit().";
   return entities
-    .map(entity => `- entity "${entity.id}" (${entity.label}): ${entity.fields.map(field => `${field.id} [${field.type}${field.required ? ", skylda" : ""}] „${field.label}“`).join("; ")}`)
+    .map(entity => `- entity "${entity.id}" (${entity.label}): ${entity.fields.map(describeField).join("; ")}`)
     .join("\n");
 }
 
@@ -123,5 +128,5 @@ export function buildEditPrompt(input: {
 }
 
 export function buildFixPrompt(errors: string[]) {
-  return `Kóðinn þýddist ekki. Lagaðu villurnar hér að neðan og skilaðu leiðréttum skrám í heild sinni (sama snið, aðeins skrár sem breytast):\n${errors.slice(0, 12).join("\n")}`;
+  return `Kóðinn stóðst ekki athugun (þýðing eða samræmi forma við GAGNALÍKAN). Lagaðu villurnar hér að neðan og skilaðu leiðréttum skrám í heild sinni (sama snið, aðeins skrár sem breytast):\n${errors.slice(0, 12).join("\n")}`;
 }

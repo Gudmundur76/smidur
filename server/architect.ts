@@ -1,9 +1,12 @@
 import { appSectionSchema, appSpecSchema, inquiryEntity, type AppAction, type AppEntity, type AppField, type AppPage, type AppSection, type AppSpec, type AppType } from "../shared/appSpec";
+import { PlanningLlmError, planningChat } from "./planningLlm";
 import { DEFAULT_PROJECT_NAME } from "../shared/const";
 import { inferGeneratedAppType, injectDesignPlan, planDesign, type DesignPlan } from "./design";
 
 const ARCHITECT_TIMEOUT_MS = 55_000;
 const ARCHITECT_COMPLETION_TOKENS = 9000;
+// A slow first provider must leave time for the fallback model within ARCHITECT_TIMEOUT_MS.
+const ARCHITECT_ATTEMPT_TIMEOUT_MS = 35_000;
 const MAX_PAGES = 7;
 const MAX_SECTIONS_PER_PAGE = 7;
 
@@ -300,43 +303,25 @@ export async function architectAppSpec(input: { prompt: string; suggestion: stri
   const plan = input.designPlan ?? planDesign(input.prompt, input.suggestion);
   const fallbackAppType = inferGeneratedAppType(input.prompt, input.suggestion);
   const fallback = (): ArchitectResult => ({ spec: buildFallbackSpec(input.prompt, input.suggestion, input.name, plan), source: "fallback" });
-  const apiUrl = process.env.MANUS_API_URL;
-  const apiKey = process.env.MANUS_API_KEY;
-  if (!apiUrl || !apiKey) return fallback();
-
   const started = Date.now();
   try {
-    const response = await fetch(`${apiUrl.replace(/\/$/, "")}/v1/chat/completions`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: process.env.MANUS_LLM_MODEL ?? "gpt-5-mini",
-        messages: [
-          { role: "system", content: architectSystemPrompt },
-          { role: "user", content: `HUGMYND NOTANDA:\n${input.prompt}\n\nSAMÞYKKT TILLAGA:\n${input.suggestion}\n\nTillaga að tegund: ${fallbackAppType}` },
-        ],
-        max_completion_tokens: ARCHITECT_COMPLETION_TOKENS,
-        reasoning: { effort: "low" },
-        response_format: { type: "json_object" },
-      }),
+    const reply = await planningChat({
+      purpose: "arkitekt",
+      messages: [
+        { role: "system", content: architectSystemPrompt },
+        { role: "user", content: `HUGMYND NOTANDA:\n${input.prompt}\n\nSAMÞYKKT TILLAGA:\n${input.suggestion}\n\nTillaga að tegund: ${fallbackAppType}` },
+      ],
+      maxTokens: ARCHITECT_COMPLETION_TOKENS,
+      json: true,
+      parse: content => normalizeArchitectOutput(parseJsonObject(content), { name: input.name, plan, fallbackAppType }),
       signal: AbortSignal.timeout(ARCHITECT_TIMEOUT_MS),
+      attemptTimeoutMs: ARCHITECT_ATTEMPT_TIMEOUT_MS,
     });
-    if (!response.ok) {
-      console.warn("[Architect] Provider returned non-success status", response.status);
-      return fallback();
-    }
-    const body = await response.json().catch(() => null) as { choices?: Array<{ finish_reason?: unknown; message?: { content?: unknown } }> } | null;
-    const choice = body?.choices?.[0];
-    const content = choice?.message?.content;
-    if (typeof content !== "string" || !content.trim()) {
-      console.warn("[Architect] Provider returned empty content", { finishReason: choice?.finish_reason ?? null });
-      return fallback();
-    }
-    const spec = normalizeArchitectOutput(parseJsonObject(content), { name: input.name, plan, fallbackAppType });
-    console.info("[Architect] Built spec", { ms: Date.now() - started, appType: spec.appType, pages: spec.pages.length, entities: spec.entities.length });
+    const spec = reply.value;
+    console.info("[Architect] Built spec", { ms: Date.now() - started, model: reply.model, appType: spec.appType, pages: spec.pages.length, entities: spec.entities.length });
     return { spec, source: "llm" };
   } catch (error) {
-    console.warn("[Architect] Falling back to deterministic build", { ms: Date.now() - started, reason: error instanceof Error ? error.name : "unknown" });
+    console.warn("[Architect] Falling back to deterministic build", { ms: Date.now() - started, reason: error instanceof PlanningLlmError ? error.kind : error instanceof Error ? error.name : "unknown" });
     return fallback();
   }
 }

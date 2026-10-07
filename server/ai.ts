@@ -1,14 +1,17 @@
-import { AI_QUOTA_MESSAGE, isAiQuotaExhausted, reportAiQuotaExhausted } from "./aiQuota";
+import { AI_QUOTA_MESSAGE } from "./aiQuota";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { ENV } from "./_core/env";
 import { designPlanSchema, planDesign } from "./design";
+import { PlanningLlmError, planningChat, resolvePlanningModels } from "./planningLlm";
 
 const REQUEST_TIMEOUT_MS = 45_000;
 // GPT-5 models reason before answering; max_tokens would let reasoning consume the whole budget.
 const SUGGESTION_COMPLETION_TOKENS = 4000;
 const PLANNER_COMPLETION_TOKENS = 2000;
-const LLM_REASONING = { effort: "low" } as const;
+// The suggestion may use most of the budget on a slow provider, but must leave room for the fallback.
+const SUGGESTION_ATTEMPT_TIMEOUT_MS = 25_000;
+const PLANNER_ATTEMPT_TIMEOUT_MS = 12_000;
 const SUGGESTION_TOKEN_TTL_MS = 10 * 60 * 1000;
 const RATE_LIMIT_WINDOW_MS = 60 * 1000;
 const RATE_LIMIT_MAX_REQUESTS = 5;
@@ -97,43 +100,22 @@ function parseJsonObject(value: string) {
 }
 
 async function refineDesignPlan(prompt: string, suggestion: string, fallback: ReturnType<typeof planDesign>, signal: AbortSignal) {
-  const apiUrl = process.env.MANUS_API_URL;
-  const apiKey = process.env.MANUS_API_KEY;
-  if (!apiUrl || !apiKey) return fallback;
-
   try {
-    const response = await fetch(`${apiUrl.replace(/\/$/, "")}/v1/chat/completions`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: process.env.MANUS_LLM_MODEL ?? "gpt-5-mini",
-        messages: [
-          { role: "system", content: designPlannerPrompt },
-          { role: "user", content: `PROMPT:\n${prompt}\n\nTILLAGA:\n${suggestion}` },
-        ],
-        max_completion_tokens: PLANNER_COMPLETION_TOKENS,
-        reasoning: LLM_REASONING,
-        response_format: { type: "json_object" },
-      }),
+    const reply = await planningChat({
+      purpose: "hönnunaráætlun",
+      messages: [
+        { role: "system", content: designPlannerPrompt },
+        { role: "user", content: `PROMPT:\n${prompt}\n\nTILLAGA:\n${suggestion}` },
+      ],
+      maxTokens: PLANNER_COMPLETION_TOKENS,
+      json: true,
+      parse: content => designPlanSchema.parse(parseJsonObject(content)),
       signal,
+      attemptTimeoutMs: PLANNER_ATTEMPT_TIMEOUT_MS,
     });
-    if (!response.ok) {
-      console.warn("[AI Planner] Provider returned non-success status", response.status);
-      if (isAiQuotaExhausted(response.status)) reportAiQuotaExhausted("hönnunaráætlun");
-      return fallback;
-    }
-    const rawBody = await response.text();
-    let body: unknown = {};
-    try { body = JSON.parse(rawBody); } catch { return fallback; }
-    const plannerChoice = (body as { choices?: Array<{ finish_reason?: unknown; message?: { content?: unknown } }> })?.choices?.[0];
-    const content = plannerChoice?.message?.content;
-    if (typeof content !== "string" || !content.trim()) {
-      console.warn("[AI Planner] Provider returned empty content", { finishReason: plannerChoice?.finish_reason ?? null });
-      return fallback;
-    }
-    return designPlanSchema.parse(parseJsonObject(content));
+    return reply.value;
   } catch (error) {
-    console.warn("[AI Planner] Refinement failed", error instanceof Error ? error.name : "unknown");
+    console.warn("[AI Planner] Refinement failed, using deterministic plan", error instanceof PlanningLlmError ? error.kind : error instanceof Error ? error.name : "unknown");
     return fallback;
   }
 }
@@ -179,11 +161,26 @@ export function verifySuggestionToken(token: string, ownerOpenId: string, prompt
   }
 }
 
-export async function generateBuildSuggestion(prompt: string, ownerOpenId: string) {
-  const apiUrl = process.env.MANUS_API_URL;
-  const apiKey = process.env.MANUS_API_KEY;
+function suggestionError(error: PlanningLlmError) {
+  switch (error.kind) {
+    case "not_configured":
+      return new TRPCError({ code: "PRECONDITION_FAILED", message: "Smiðsgreind er ekki tengd í þessu vinnuumhverfi enn." });
+    case "quota":
+      return new TRPCError({ code: "PRECONDITION_FAILED", message: AI_QUOTA_MESSAGE });
+    case "rate_limited":
+      return new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Smiðsgreind er upptekin í augnablikinu. Prófaðu aftur eftir smástund." });
+    case "timeout":
+      return new TRPCError({ code: "TIMEOUT", message: "Smiðsgreind tók of langan tíma. Prófaðu aftur." });
+    case "empty":
+    case "invalid":
+      return new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Smiðsgreind skilaði engu svari. Prófaðu að orða hugmyndina aðeins öðruvísi." });
+    default:
+      return new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Smiðsgreind náði ekki að vinna úr hugmyndinni. Prófaðu aftur." });
+  }
+}
 
-  if (!apiUrl || !apiKey) {
+export async function generateBuildSuggestion(prompt: string, ownerOpenId: string) {
+  if (!resolvePlanningModels().length) {
     throw new TRPCError({
       code: "PRECONDITION_FAILED",
       message: "Smiðsgreind er ekki tengd í þessu vinnuumhverfi enn.",
@@ -194,56 +191,19 @@ export async function generateBuildSuggestion(prompt: string, ownerOpenId: strin
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
   try {
-    const response = await fetch(`${apiUrl.replace(/\/$/, "")}/v1/chat/completions`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: process.env.MANUS_LLM_MODEL ?? "gpt-5-mini",
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: `Hugmynd notanda:\n${prompt}` },
-        ],
-        max_completion_tokens: SUGGESTION_COMPLETION_TOKENS,
-        reasoning: LLM_REASONING,
-      }),
+    const reply = await planningChat({
+      purpose: "Smiðsgreind",
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: `Hugmynd notanda:\n${prompt}` },
+      ],
+      maxTokens: SUGGESTION_COMPLETION_TOKENS,
+      parse: content => content,
       signal: controller.signal,
+      attemptTimeoutMs: SUGGESTION_ATTEMPT_TIMEOUT_MS,
     });
 
-    const rawBody = await response.text();
-    let body: unknown = {};
-    try {
-      body = JSON.parse(rawBody);
-    } catch {
-      console.warn("[AI] Provider returned invalid JSON", response.status);
-    }
-    if (!response.ok) {
-      console.warn("[AI] Provider request failed", response.status);
-      if (isAiQuotaExhausted(response.status, rawBody)) {
-        reportAiQuotaExhausted("Smiðsgreind");
-        throw new TRPCError({ code: "PRECONDITION_FAILED", message: AI_QUOTA_MESSAGE });
-      }
-      throw new TRPCError({
-        code: response.status === 429 ? "TOO_MANY_REQUESTS" : "INTERNAL_SERVER_ERROR",
-        message: response.status === 429
-          ? "Smiðsgreind er upptekin í augnablikinu. Prófaðu aftur eftir smástund."
-          : "Smiðsgreind náði ekki að vinna úr hugmyndinni. Prófaðu aftur.",
-      });
-    }
-
-    const choice = (body as { choices?: Array<{ finish_reason?: unknown; message?: { content?: unknown } }> })?.choices?.[0];
-    const content = choice?.message?.content;
-    if (typeof content !== "string" || !content.trim()) {
-      console.warn("[AI] Provider returned empty content", { finishReason: choice?.finish_reason ?? null });
-      throw new TRPCError({
-        code: "INTERNAL_SERVER_ERROR",
-        message: "Smiðsgreind skilaði engu svari. Prófaðu að orða hugmyndina aðeins öðruvísi.",
-      });
-    }
-
-    const suggestion = content.trim();
+    const suggestion = reply.value;
     const deterministicPlan = planDesign(prompt, suggestion);
     const designPlan = await refineDesignPlan(prompt, suggestion, deterministicPlan, controller.signal);
     return {
@@ -253,8 +213,9 @@ export async function generateBuildSuggestion(prompt: string, ownerOpenId: strin
     };
   } catch (error) {
     if (error instanceof TRPCError) throw error;
-    if (error instanceof DOMException && error.name === "AbortError" || error instanceof Error && error.name === "AbortError") {
-      throw new TRPCError({ code: "TIMEOUT", message: "Smiðsgreind tók of langan tíma. Prófaðu aftur." });
+    if (error instanceof PlanningLlmError) {
+      console.warn("[AI] Build suggestion failed", { kind: error.kind, attempts: error.attempts });
+      throw suggestionError(error);
     }
     console.error("[AI] Build suggestion failed", error instanceof Error ? error.name : "unknown");
     throw new TRPCError({
