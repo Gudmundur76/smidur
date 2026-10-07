@@ -1,0 +1,175 @@
+import sharp from "sharp";
+import { ENV } from "./_core/env";
+import { generateImage } from "./_core/imageGeneration";
+import { storageGetSignedUrl } from "./storage";
+import type { ImageQuality } from "../shared/marketing";
+
+/**
+ * Image generation layer shared by Visual Kit and the marketing kit.
+ *
+ * OpenRouter's Image API is tried first (explicit aspect ratios, real cost in the
+ * response, all-or-nothing billing), then the Manus image service as a fallback.
+ * Every result is decoded and re-encoded with sharp, so callers only ever store a
+ * verified, metadata-free JPEG.
+ */
+
+export type ImageAspect = "4:5" | "9:16" | "16:9" | "1:1";
+export type ImageFailureKind = "not_configured" | "quota" | "rate_limited" | "timeout" | "provider" | "invalid";
+export type ImageAttempt = { model: string; kind: ImageFailureKind; status?: number };
+export class ImageGenerationError extends Error {
+  constructor(readonly kind: ImageFailureKind, readonly attempts: ImageAttempt[]) {
+    super(`image generation failed: ${kind}`);
+    this.name = "ImageGenerationError";
+  }
+}
+
+export type GeneratedImage = { buffer: Buffer; width: number; height: number; model: string; costUsd: number | null; ms: number };
+export type ImageDeps = { fetchImpl?: typeof fetch; env?: NodeJS.ProcessEnv; manus?: (prompt: string) => Promise<Buffer> };
+
+const OPENROUTER_IMAGES_URL = "https://openrouter.ai/api/v1/images";
+const MIN_EDGE = 512;
+
+type ModelProfile = { aspects: ImageAspect[]; fallbackAspect: Partial<Record<ImageAspect, string>>; extra: Record<string, unknown>; timeoutMs: number };
+const PROFILES: Record<string, ModelProfile> = {
+  "openai/gpt-image-2": { aspects: ["1:1", "9:16", "16:9"], fallbackAspect: { "4:5": "3:4" }, extra: { quality: "medium" }, timeoutMs: 150_000 },
+  "bytedance-seed/seedream-4.5": { aspects: ["1:1", "4:5", "9:16", "16:9"], fallbackAspect: {}, extra: { resolution: "2K" }, timeoutMs: 100_000 },
+  "black-forest-labs/flux.2-pro": { aspects: ["1:1", "9:16", "16:9"], fallbackAspect: { "4:5": "3:4" }, extra: {}, timeoutMs: 100_000 },
+};
+const CHAINS: Record<ImageQuality, string[]> = {
+  standard: ["openrouter:openai/gpt-image-2", "openrouter:bytedance-seed/seedream-4.5", "openrouter:black-forest-labs/flux.2-pro", "manus:gpt-image-2"],
+  fast: ["openrouter:bytedance-seed/seedream-4.5", "openrouter:black-forest-labs/flux.2-pro", "openrouter:openai/gpt-image-2", "manus:gpt-image-2"],
+};
+
+export function resolveImageChain(quality: ImageQuality, env: NodeJS.ProcessEnv = process.env) {
+  return CHAINS[quality].filter(model => (model.startsWith("openrouter:") ? Boolean(env.OPENROUTER_API_KEY) : Boolean(env.BUILT_IN_FORGE_API_KEY || env.MANUS_API_KEY || ENV.forgeApiKey)));
+}
+
+export function openRouterAspect(model: string, aspect: ImageAspect) {
+  const profile = PROFILES[model];
+  if (!profile || profile.aspects.includes(aspect)) return aspect;
+  return profile.fallbackAspect[aspect] ?? "1:1";
+}
+
+function classifyStatus(status: number): ImageFailureKind {
+  if (status === 401 || status === 403) return "not_configured";
+  if (status === 402) return "quota";
+  if (status === 429) return "rate_limited";
+  if (status === 400 || status === 422) return "invalid";
+  return "provider";
+}
+
+/** Decodes untrusted image bytes and returns a clean JPEG (EXIF stripped, orientation applied). */
+export async function normalizeImage(bytes: Buffer, options: { minEdge?: number; maxEdge?: number; quality?: number } = {}) {
+  const minEdge = options.minEdge ?? MIN_EDGE;
+  const maxEdge = options.maxEdge ?? 4096;
+  let meta: sharp.Metadata;
+  try {
+    meta = await sharp(bytes, { limitInputPixels: 40_000_000 }).metadata();
+  } catch {
+    throw new ImageGenerationError("invalid", []);
+  }
+  if (!meta.format || !["jpeg", "png", "webp"].includes(meta.format) || !meta.width || !meta.height) throw new ImageGenerationError("invalid", []);
+  if (Math.min(meta.width, meta.height) < minEdge) throw new ImageGenerationError("invalid", []);
+  const { data, info } = await sharp(bytes, { limitInputPixels: 40_000_000 })
+    .rotate()
+    .resize({ width: maxEdge, height: maxEdge, fit: "inside", withoutEnlargement: true })
+    .flatten({ background: "#ffffff" })
+    .jpeg({ quality: options.quality ?? 90, mozjpeg: true })
+    .toBuffer({ resolveWithObject: true });
+  return { buffer: data, width: info.width, height: info.height };
+}
+
+async function callOpenRouter(model: string, prompt: string, aspect: ImageAspect, deps: Required<Pick<ImageDeps, "fetchImpl" | "env">>) {
+  const profile = PROFILES[model] ?? { extra: {}, timeoutMs: 100_000 };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), profile.timeoutMs);
+  try {
+    const response = await deps.fetchImpl(OPENROUTER_IMAGES_URL, {
+      method: "POST",
+      signal: controller.signal,
+      headers: {
+        authorization: `Bearer ${deps.env.OPENROUTER_API_KEY}`,
+        "content-type": "application/json",
+        "x-title": "Amplify",
+        "http-referer": "https://amplify.is",
+      },
+      body: JSON.stringify({ model, prompt, aspect_ratio: openRouterAspect(model, aspect), n: 1, ...profile.extra, provider: { data_collection: "deny" } }),
+    });
+    if (!response.ok) return { ok: false as const, kind: classifyStatus(response.status), status: response.status };
+    const json = (await response.json().catch(() => null)) as { data?: Array<{ b64_json?: string }>; usage?: { cost?: number } } | null;
+    const b64 = json?.data?.[0]?.b64_json;
+    if (!b64) return { ok: false as const, kind: "provider" as const, status: response.status };
+    return { ok: true as const, bytes: Buffer.from(b64, "base64"), costUsd: typeof json?.usage?.cost === "number" ? json.usage.cost : null };
+  } catch (error) {
+    const aborted = controller.signal.aborted || (error instanceof Error && error.name === "AbortError");
+    return { ok: false as const, kind: aborted ? ("timeout" as const) : ("provider" as const) };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function defaultManusImage(prompt: string) {
+  const result = await generateImage({ prompt, model: "MODEL_GPT_IMAGE_2" });
+  if (!result.url) throw new Error("Manus image service returned no url");
+  const key = result.url.replace(/^\/manus-storage\//, "");
+  const response = await fetch(await storageGetSignedUrl(key));
+  if (!response.ok) throw new Error(`Manus image download failed (${response.status})`);
+  return Buffer.from(await response.arrayBuffer());
+}
+
+function manusFailureKind(error: unknown): ImageFailureKind {
+  const message = error instanceof Error ? error.message : "";
+  if (/usage exhausted|quota|failed_precondition|\b412\b|\b402\b/i.test(message)) return "quota";
+  if (/\b429\b/.test(message)) return "rate_limited";
+  if (/not configured/i.test(message)) return "not_configured";
+  return "provider";
+}
+
+export async function generateTextFreeImage(input: { prompt: string; aspect: ImageAspect; quality: ImageQuality }, deps: ImageDeps = {}): Promise<GeneratedImage> {
+  const env = deps.env ?? process.env;
+  const fetchImpl = deps.fetchImpl ?? fetch;
+  const chain = resolveImageChain(input.quality, env);
+  if (chain.length === 0) throw new ImageGenerationError("not_configured", []);
+  const attempts: ImageAttempt[] = [];
+  for (const entry of chain) {
+    const started = Date.now();
+    const [provider, model] = [entry.slice(0, entry.indexOf(":")), entry.slice(entry.indexOf(":") + 1)];
+    let bytes: Buffer | null = null;
+    let costUsd: number | null = null;
+    if (provider === "openrouter") {
+      const result = await callOpenRouter(model, input.prompt, input.aspect, { fetchImpl, env });
+      if (!result.ok) {
+        attempts.push({ model: entry, kind: result.kind, status: "status" in result ? result.status : undefined });
+        continue;
+      }
+      bytes = result.bytes;
+      costUsd = result.costUsd;
+    } else {
+      try {
+        bytes = await (deps.manus ?? defaultManusImage)(input.prompt);
+      } catch (error) {
+        attempts.push({ model: entry, kind: manusFailureKind(error) });
+        continue;
+      }
+    }
+    try {
+      const normalized = await normalizeImage(bytes);
+      return { ...normalized, model: entry, costUsd, ms: Date.now() - started };
+    } catch {
+      attempts.push({ model: entry, kind: "invalid" });
+    }
+  }
+  const kinds = attempts.map(attempt => attempt.kind);
+  const kind: ImageFailureKind = kinds.every(k => k === "quota" || k === "not_configured") ? "quota" : kinds.includes("rate_limited") ? "rate_limited" : kinds.includes("timeout") ? "timeout" : kinds[kinds.length - 1] ?? "provider";
+  console.warn("[Images] All image models failed", attempts);
+  throw new ImageGenerationError(kind, attempts);
+}
+
+export function imageFailureMessage(error: unknown) {
+  if (error instanceof ImageGenerationError) {
+    if (error.kind === "quota" || error.kind === "not_configured") return "Myndaþjónustan er ekki tiltæk í augnablikinu. Inneignin var endurgreidd.";
+    if (error.kind === "rate_limited") return "Myndaþjónustan er upptekin. Inneignin var endurgreidd — prófaðu aftur eftir smástund.";
+    if (error.kind === "timeout") return "Myndagerðin tók of langan tíma. Inneignin var endurgreidd — prófaðu aftur eða veldu „Hraðvirk“.";
+  }
+  return "Ekki tókst að búa til myndina. Inneignin var endurgreidd — prófaðu aftur.";
+}

@@ -10,3 +10,7 @@ overrides:
 onlyBuiltDependencies:
   - '@tailwindcss/oxide'
   - esbuild
+# sharp ships prebuilt libvips binaries via @img/sharp-* optional deps; its install script only
+# falls back to a source build, which is intentionally not allowed.
+ignoredBuiltDependencies:
+  - sharp

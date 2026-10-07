@@ -10,6 +10,9 @@ import { createContext } from "./context";
 import { validateRuntimeEnv } from "./env";
 import { serveStatic } from "./static";
 import { BillingUnavailableError, WebhookSignatureError, handleStripeWebhook } from "../billing";
+import { registerMarketingRoutes } from "../marketing/http";
+import { failOrphanedImageJobs } from "../marketing/store";
+import { isTrustedBrowserOrigin } from "./origin";
 
 async function startServer() {
   validateRuntimeEnv();
@@ -55,19 +58,13 @@ async function startServer() {
     res.set("Cache-Control", "no-store").type("application/javascript").send(publicPlatformScript());
   });
   registerOAuthRoutes(app);
+  registerMarketingRoutes(app);
   // tRPC API
   app.use(
     "/api/trpc",
     (req, res, next) => {
       if (req.method === "GET" || req.method === "HEAD") return next();
-      const origin = req.get("origin");
-      if (!origin) return next();
-      try {
-        const parsed = new URL(origin);
-        const host = req.get("host") ?? "";
-        const allowed = parsed.host === host || parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1" || parsed.hostname.endsWith(".manus.computer") || parsed.hostname.endsWith(".manus.space");
-        if (allowed) return next();
-      } catch { /* reject below */ }
+      if (isTrustedBrowserOrigin(req.get("origin"), { host: req.get("host"), forwardedHost: req.get("x-forwarded-host") })) return next();
       return res.status(403).json({ error: "Ógildur uppruni beiðni." });
     },
     createExpressMiddleware({
@@ -100,7 +97,13 @@ async function startServer() {
   };
   process.once("SIGTERM", () => void shutdown("SIGTERM"));
   process.once("SIGINT", () => void shutdown("SIGINT"));
-  server.listen(port, "0.0.0.0", () => console.log(`Server listening on port ${port}`));
+  server.listen(port, "0.0.0.0", () => {
+    console.log(`Server listening on port ${port}`);
+    // Only jobs older than the stale limit: a rolling deploy may still be finishing younger ones.
+    void failOrphanedImageJobs()
+      .then(count => count && console.warn("[Marketing] Refunded orphaned image jobs", { count }))
+      .catch(error => console.warn("[Marketing] Orphaned job sweep failed", error instanceof Error ? error.message : error));
+  });
 }
 
 startServer().catch(error => { console.error(error); process.exit(1); });

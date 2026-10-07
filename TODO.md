@@ -203,3 +203,16 @@
 - [x] VILLA löguð: `auth.identity` skilaði `undefined` án tengds Neon-auðkennis (React Query villa á vinnusvæði); skilar nú `null`.
 - [x] VILLA löguð: tilraunatímamark skipulagskalla notaði `AbortSignal.timeout()` inni í `AbortSignal.any()`, sem heldur uppsprettum veikt, svo tímamarkið gat horfið við ruslasöfnun og hægur aðili étið allan tímann (óstöðugt próf). Nú `AbortController` sem tímamælir heldur lifandi.
 - [x] 10 ný próf fyrir Neon-token skyndiminnið; 195/195 próf, typecheck og build standast.
+
+## Phase 27 — Markaðsefni tilbúið til birtingar
+- [x] Markaðsstúdíó á `/projects/:id/markadsefni` (route, manifest, hlekkur í vinnusvæði): herferðir með skilaboðum, íslenskum auglýsingatexta, grunnmyndum, vörumerki og sniðum.
+- [x] 15 nákvæm snið (Meta, Stories/Reels, X, hlekkur, 8 Google Display ≤150 KB, vefur, fréttabréf) með örugg svæði og textamörk miðla.
+- [x] Gervigreind býr aðeins til textalausar grunnmyndir (OpenRouter gpt-image-2 / seedream-4.5 / flux.2-pro, Manus til vara); íslenskur texti, merki og CTA teiknuð á þjóni með réttum stöfum og ≥4,5:1 birtuhlutfalli.
+- [x] Eigin myndir og merki: upphleðsla með innskráningu, sérhaus, upprunavörn, stærðarmörkum og hraðatakmörkun.
+- [x] Gjöld: texti 2, mynd 8 inneignir, forskoðun/niðurhal ókeypis; idempotent gjald og sjálfvirk endurgreiðsla við villu eða úreldingu.
+- [x] Zip-útflutningur (möppur á miðil, texti.txt, LESTU-MIG.txt) og stakt JPG.
+- [x] Visual Kit notar nýja myndalagið og varanlega geymslu (lagar quota-villu Manus Image).
+- [x] Upprunavörn þrengd í nákvæman lista fyrir tRPC, upphleðslu og Stripe (engin `*.manus.space` viðskeytis-samsvörun í production).
+- [x] Migration 0015 keyrð á Neon; 144 ný próf (snið, útlit innan öruggra svæða 15×4×2, ≤150 KB, birtuhlutfall, texti, myndakeðja, uppruni, upphleðsla, zip); 339/339 próf, typecheck og build standast.
+- [x] E2E í Preview (bakarí, prófnotandi eytt á eftir): herferð → gervigreindartexti á 10 s innan stafamarka → gpt-image-2 grunnmynd á 69 s → upphlaðið merki → 5 forskoðanir → zip 1,37 MB (5 JPG í nákvæmum stærðum + texti.txt + LESTU-MIG.txt) og stakt JPG 1080×1350 (300 KB); ekkert lárétt yfirflæði á 390 px; bókhald 72 → 62 (texti −2, mynd −8, eitt gjald hvort).
+- [x] Lagað eftir E2E: jöfn línubrot (engin stök orð/tölustafir í síðustu línu, t.d. „klukkan / 7“ á X), skuggi bak við upphlaðið merki reiknaður út frá birtu merkisins (≥3:1, WCAG 1.4.11), ein skýr hlutfallsábending í stað tveggja; 343/343 próf.

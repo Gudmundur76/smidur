@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { generateImage, listImageModels } from "./_core/imageGeneration";
+import { generateTextFreeImage } from "./imageProvider";
+import { storagePut } from "./storage";
 import { visualAssetSchema, visualTemplate, type VisualTemplateId } from "../shared/visualKit";
 import type { AppSpec } from "../shared/appSpec";
 
@@ -17,9 +18,6 @@ export function enforceVisualAssetRateLimit(identity: string, now = Date.now()) 
   current.count += 1;
 }
 
-function chooseAvailableImageModel(models: Array<{ model?: string; id?: string }>) {
-  return models.find(model => model.id === "gpt-image-2" || model.id?.includes("gpt-image-2"))?.model;
-}
 
 export async function generateVisualAsset(input: { projectName: string; projectPrompt: string; spec: AppSpec; templateId: VisualTemplateId; brief?: string }) {
   const template = visualTemplate(input.templateId);
@@ -35,16 +33,13 @@ export async function generateVisualAsset(input: { projectName: string; projectP
     "Premium Nordic editorial lighting, tactile material detail, restrained contrast, no stock-photo look.",
   ].join("\n");
 
-  let model: string | undefined;
-  try {
-    model = chooseAvailableImageModel((await listImageModels()).models);
-  } catch {
-    model = undefined;
-  }
-  const result = await generateImage({ prompt, ...(model ? { model } : {}) });
-  if (!result.url) throw new Error("Myndagerð skilaði ekki varanlegu asset-slóðinni.");
+  // OpenRouter chain first (sharper, true 16:9), Manus Image API as the fallback inside the provider.
+  const generated = await generateTextFreeImage({ prompt, aspect: "16:9", quality: "standard" });
+  const id = `asset-${randomUUID().replace(/-/g, "").slice(0, 12)}`;
+  const stored = await storagePut(`visual-kit/${id}.jpg`, generated.buffer, "image/jpeg");
+  const result = { url: stored.url };
   return visualAssetSchema.parse({
-    id: `asset-${randomUUID().replace(/-/g, "").slice(0, 12)}`,
+    id,
     role: template.role,
     templateId: template.id,
     label: template.label,

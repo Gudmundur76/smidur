@@ -21,6 +21,10 @@
       "title": "Amplify — Forskoðun"
     },
     {
+      "path": "/projects/:id/markadsefni",
+      "title": "Amplify — Markaðsefni"
+    },
+    {
       "path": "/share/:slug",
       "title": "Amplify — Birt síða"
     },

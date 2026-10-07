@@ -21,6 +21,7 @@ import { BillingUnavailableError, CheckoutRateLimitError, InvalidReturnOriginErr
 import { CREDIT_PACKS, CREDIT_PACK_IDS } from "../shared/creditPacks";
 import { MODEL_CHOICE_IDS, PREMIUM_SURCHARGE_CREDITS, creditsForChoice, isPremiumChoice, type ModelChoiceId } from "../shared/aiModels";
 import { ModelChoiceUnavailableError, assertModelChoiceAvailable, listModelChoices } from "./codegen/modelChoice";
+import { marketingRouter } from "./marketing/router";
 import { z } from "zod";
 
 const promptInput = z.string().trim().min(10, "Lýstu hugmyndinni aðeins nánar.").max(2000, "Lýsingin má vera að hámarki 2.000 stafir.");
@@ -75,6 +76,7 @@ const projectIdInput = z.coerce.number().int().positive();
 const entityDataInput = z.record(z.string().max(64), z.union([z.string().max(2000), z.number().finite(), z.boolean(), z.null()])).refine(data => Object.keys(data).length <= 30, "Entity má hafa að hámarki 30 fields.");
 
 export const appRouter = router({
+  marketing: marketingRouter,
   system: systemRouter,
   auth: router({
     me: publicProcedure.query(opts => opts.ctx.user),

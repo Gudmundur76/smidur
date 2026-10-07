@@ -1,4 +1,5 @@
 import Stripe from "stripe";
+import { PREVIEW_HOST, configuredOrigins } from "./_core/origin";
 import { and, desc, eq, ne } from "drizzle-orm";
 import { creditPurchases, creditsLedger, stripeEvents, type CreditPurchase } from "../drizzle/schema";
 import { formatIsk, getCreditPack, toStripeIskAmount } from "../shared/creditPacks";
@@ -196,12 +197,6 @@ export function resetCheckoutRateLimitForTests() {
   checkoutAttempts.clear();
 }
 
-// Exact origins Amplify is served from. Suffix matching (*.manus.space) would
-// also accept unrelated sites on the same shared hosting, so it is not used.
-const PRODUCTION_ORIGINS = ["https://amplify.is", "https://www.amplify.is", "https://smidur-ontgpr4b.manus.space"];
-// Cloud Preview host shape: <port>-<sandbox>-<suffix>.<region>.manus.computer
-const PREVIEW_HOST = /^\d{4,5}-[a-z0-9]+-[a-z0-9]+\.[a-z0-9-]+\.manus\.computer$/;
-
 function normalizeOrigin(candidate: string): { origin: string; host: string; url: URL } {
   let url: URL;
   try {
@@ -212,21 +207,6 @@ function normalizeOrigin(candidate: string): { origin: string; host: string; url
   if ((url.protocol !== "https:" && url.protocol !== "http:") || url.username || url.password) throw new InvalidReturnOriginError();
   const host = url.hostname.replace(/\.$/, "").toLowerCase();
   return { origin: `${url.protocol}//${host}${url.port ? `:${url.port}` : ""}`, host, url };
-}
-
-function configuredOrigins(): Set<string> {
-  const extra = (process.env.APP_PUBLIC_ORIGINS ?? "")
-    .split(",")
-    .map(value => value.trim())
-    .filter(Boolean)
-    .flatMap(value => {
-      try {
-        return [normalizeOrigin(value).origin];
-      } catch {
-        return [];
-      }
-    });
-  return new Set([...PRODUCTION_ORIGINS, ...extra]);
 }
 
 export type ReturnOriginContext = {

@@ -243,3 +243,49 @@ export const stripeEvents = pgTable("stripe_events", {
   type: varchar("type", { length: 80 }).notNull(),
   processedAt: timestamp("processedAt", { withTimezone: true }).defaultNow().notNull(),
 });
+
+// ---- Phase 27: marketing kit -----------------------------------------------------
+export const marketingImageJobStatusEnum = pgEnum("marketing_image_job_status", ["running", "succeeded", "failed"]);
+/** One campaign = one brief, brand, copy and up to three text-free master photos rendered into channel formats. */
+export const marketingCampaigns = pgTable("marketing_campaigns", {
+  id: serial("id").primaryKey(),
+  projectId: integer("projectId").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  createdBy: varchar("createdBy", { length: 64 }).notNull().references(() => users.openId, { onDelete: "cascade" }),
+  name: varchar("name", { length: 80 }).notNull(),
+  layout: varchar("layout", { length: 16 }).default("overlay").notNull(),
+  formats: jsonb("formats").$type<string[]>().notNull(),
+  brief: jsonb("brief").notNull(),
+  brand: jsonb("brand").notNull(),
+  copy: jsonb("copy"),
+  visuals: jsonb("visuals").notNull(),
+  /** Bumped on every change; previews are cached per revision. */
+  revision: integer("revision").default(1).notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
+}, table => ({
+  projectIndex: index("marketing_campaigns_project_idx").on(table.projectId, table.updatedAt),
+}));
+export const marketingImageJobs = pgTable("marketing_image_jobs", {
+  id: serial("id").primaryKey(),
+  campaignId: integer("campaignId").notNull().references(() => marketingCampaigns.id, { onDelete: "cascade" }),
+  projectId: integer("projectId").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  requestedBy: varchar("requestedBy", { length: 64 }).notNull().references(() => users.openId, { onDelete: "cascade" }),
+  family: varchar("family", { length: 12 }).notNull(),
+  quality: varchar("quality", { length: 12 }).notNull(),
+  status: marketingImageJobStatusEnum("status").default("running").notNull(),
+  prompt: text("prompt").notNull(),
+  creditsCharged: integer("creditsCharged").default(0).notNull(),
+  model: varchar("model", { length: 128 }),
+  costMicroUsd: integer("costMicroUsd").default(0).notNull(),
+  error: text("error"),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
+  finishedAt: timestamp("finishedAt", { withTimezone: true }),
+}, table => ({
+  campaignIndex: index("marketing_image_jobs_campaign_idx").on(table.campaignId, table.createdAt),
+  requesterIndex: index("marketing_image_jobs_requester_idx").on(table.requestedBy, table.status),
+  oneRunningPerFamily: uniqueIndex("marketing_image_jobs_one_running").on(table.campaignId, table.family).where(sql`${table.status} = 'running'`),
+  creditsNonNegative: check("marketing_image_jobs_credits_nonnegative", sql`${table.creditsCharged} >= 0`),
+}));
+export type MarketingCampaignRow = typeof marketingCampaigns.$inferSelect;
+export type MarketingImageJobRow = typeof marketingImageJobs.$inferSelect;

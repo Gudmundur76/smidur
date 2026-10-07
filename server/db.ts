@@ -105,9 +105,9 @@ function writeAuditEvent(source: DbWriteSource, input: { projectId?: number; act
   return source.insert(auditEvents).values({ ...input, metadata: input.metadata ?? {} });
 }
 
-type DbQuerySource = Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select">;
+export type DbQuerySource = Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select">;
 
-async function requireProjectAccess(source: DbQuerySource, actorOpenId: string, projectId: number, minimumRole: ProjectMemberRole = "viewer") {
+export async function requireProjectAccess(source: DbQuerySource, actorOpenId: string, projectId: number, minimumRole: ProjectMemberRole = "viewer") {
   const [project] = await source.select().from(projects).where(eq(projects.id, projectId)).limit(1);
   if (!project) throw new Error("Project not found");
   let role: ProjectMemberRole | undefined = project.ownerOpenId === actorOpenId ? "owner" : undefined;

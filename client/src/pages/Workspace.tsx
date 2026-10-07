@@ -190,6 +190,10 @@ export default function Workspace() {
             <ol className="build-steps"><li className="complete"><span>1</span><div><strong>Hugmynd vistuð</strong><small>Prompt og tillaga eru örugglega geymd.</small></div><Check size={15} /></li><li className="complete"><span>2</span><div><strong>Preview tilbúið</strong><small>Fyrsta gagnvirka útgáfan er komin upp.</small></div><Check size={15} /></li><li><span>3</span><div><strong>Fínstilla með lýsingu</strong><small>Segðu Amplify hvað á að breytast næst.</small></div></li></ol>
           </article>
         </section>
+        <section className="marketing-cta" aria-labelledby="marketing-cta-title">
+          <div><span className="eyebrow">Markaðsefni</span><h2 id="marketing-cta-title">Auglýsingar tilbúnar til birtingar.</h2><p>Íslenskur texti, myndir og öll helstu snið fyrir Instagram, Facebook, Google Display, vef og fréttabréf — í einni zip-skrá.</p></div>
+          <button type="button" className="build-btn" onClick={() => setLocation(`/projects/${project.id}/markadsefni`)}>Opna markaðsstúdíó <ArrowUpRight size={16} /></button>
+        </section>
         <section className="visual-kit-section" aria-labelledby="visual-kit-title">
           <div className="visual-kit-heading"><div><span className="eyebrow">Amplify Visual Kit</span><h2 id="visual-kit-title">Sami myndheimur fyrir appið þitt.</h2><p>Veldu sjónræna stefnu núna. Myndagerðin kemur næst — alltaf með sama þema, litaspjaldi og myndskurði.</p></div><span className="draft-badge"><i />Fyrsta útgáfa</span></div>
           <div className="visual-kit-layout">
