@@ -2,7 +2,7 @@ import type { AppSpec } from "../../shared/appSpec";
 import { getDesignTheme } from "../../shared/designEngine";
 import { compileProject } from "./compile";
 import { CodeOutputError, mergeFiles, parseCodeOutput, type CodeFile } from "./files";
-import { callCodegenModel, CODEGEN_MODELS, CodegenModelError } from "./llm";
+import { callCodegenModel, CodegenModelError, modelLabel, providerOf, resolveCodegenModels } from "./llm";
 import {
   buildCreatePrompt,
   buildEditPrompt,
@@ -32,6 +32,8 @@ export type CodegenContext = {
 type Deps = {
   callModel: typeof callCodegenModel;
   compile: typeof compileProject;
+  /** Ordered model chain; defaults to the environment-resolved chain for each build. */
+  models?: string[];
 };
 
 const defaultDeps: Deps = { callModel: callCodegenModel, compile: compileProject };
@@ -110,16 +112,25 @@ async function runWithFallback(
   deps: Deps,
 ) {
   const failures: string[] = [];
-  for (const model of CODEGEN_MODELS) {
+  const models = deps.models ?? resolveCodegenModels();
+  const downProviders = new Set<string>();
+  let fatal: CodegenModelError | null = null;
+  for (const model of models) {
+    if (downProviders.has(providerOf(model))) continue;
     try {
       return await attempt(model, request, onStage, deps);
     } catch (error) {
-      if (error instanceof CodegenModelError && !error.retryable) throw error;
+      if (error instanceof CodegenModelError && (error.providerDown || !error.retryable)) {
+        downProviders.add(providerOf(model));
+        if (!error.retryable) fatal = error;
+      }
       const reason = describeFailure(error);
-      failures.push(`${model}: ${reason}`);
+      failures.push(`${modelLabel(model)}: ${reason}`);
       console.warn(`[Codegen] ${model} failed: ${reason}`);
     }
   }
+  // A fatal error (e.g. exhausted Manus quota) is surfaced as-is when no other provider succeeded.
+  if (fatal) throw fatal;
   throw new CodeOutputError(failures.join(" | ").slice(0, 600));
 }
 

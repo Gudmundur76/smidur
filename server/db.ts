@@ -834,6 +834,19 @@ export async function completeProjectBuild(input: { buildId: number; files: Arra
   });
 }
 
+/** Stores LLM usage of a finished build (success or failure). Values are clamped to safe integer ranges. */
+export async function recordProjectBuildUsage(buildId: number, usage: { calls: number; promptTokens: number; completionTokens: number; costUsd: number; unpricedCalls: number }) {
+  const db = await getDb();
+  if (!db) return;
+  const clamp = (value: number) => Math.max(0, Math.min(2_000_000_000, Math.round(Number.isFinite(value) ? value : 0)));
+  await db.update(projectBuilds).set({
+    llmCalls: clamp(usage.calls),
+    promptTokens: clamp(usage.promptTokens),
+    completionTokens: clamp(usage.completionTokens),
+    costMicroUsd: clamp(usage.costUsd * 1_000_000),
+    unpricedCalls: clamp(usage.unpricedCalls),
+  }).where(eq(projectBuilds.id, buildId));
+}
 export async function failProjectBuild(buildId: number, message: string) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");

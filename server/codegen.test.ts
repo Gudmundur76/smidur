@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createGeneratedAppSpec } from "../shared/appSpec";
 import { buildCodeFrameDocument, CODE_FRAME_SANDBOX, escapeInlineScript } from "../shared/codeFrame";
 import { toEntityData } from "../shared/entityData";
@@ -98,6 +98,12 @@ describe("sandboxed code frame document", () => {
 });
 
 describe("codegen pipeline", () => {
+  // The default model chain depends on the environment; pin it to the Manus-only chain here.
+  beforeEach(() => {
+    vi.stubEnv("OPENROUTER_API_KEY", "");
+    vi.stubEnv("CODEGEN_MODELS", "");
+  });
+  afterEach(() => { vi.unstubAllEnvs(); });
   const spec = createGeneratedAppSpec("website", "Arkitektastofa");
   const ok = { ok: true as const, bundle: "bundle", css: "", warnings: [] };
 

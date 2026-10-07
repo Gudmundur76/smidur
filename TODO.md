@@ -161,3 +161,11 @@
 - [x] Óháð öryggisrýni: einn galli fannst (skilauppruni samþykkti alla `*.manus.space`/`*.manus.computer`) og var lagaður með nákvæmum upprunalista + prófum (19 billing-próf).
 - [x] Framlegðarleki lagaður: „Laga villu“ (ókeypis, texti frá vafra) mátti keðja endalaust því hver lagfæring bjó til nýja útgáfu og hámarkið var á útgáfu. Nú: hámark 3 ókeypis lagfæringartilraunir eftir hverja vel heppnaða create/edit-smíði verkefnis (staðfest með lesfyrirspurn á Neon).
 - [ ] Live-greiðslur: eigandi gerir tilkall til Stripe sandbox (claim) og setur inn live-lykla í Dashboard → Settings → Payment; KYC hjá Stripe.
+
+## Phase 23 — OpenRouter og raunkostnaður
+
+- [x] Tveir þjónustuaðilar í codegen (Manus + OpenRouter) með líkanakeðju úr umhverfi (`CODEGEN_MODELS`); OpenRouter fyrst þegar lykill er til, Manus sem varaleið.
+- [x] Villuflokkun: OpenRouter 401/402/403 og Manus-kvóti sleppa þjónustuaðilanum og halda áfram á næsta; engar upplýsingar frá þjónustuaðila til notanda.
+- [x] Persónuvernd: `data_collection: deny` á öllum OpenRouter-köllum, valfrjálst `OPENROUTER_ZDR=true`.
+- [x] Raunkostnaður á hverja smíði vistaður í `project_builds` (migration 0013 keyrð á Neon og dálkar staðfestir); 17 ný próf, alls 125 próf standast.
+- [ ] Setja `OPENROUTER_API_KEY` (öruggt kort) og bera saman líkön á raunverulegri smíði (gæði, tími, kostnaður) áður en sjálfgefin röð er fest.

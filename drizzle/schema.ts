@@ -175,9 +175,16 @@ export const projectBuilds = pgTable("project_builds", {
   baseVersion: integer("baseVersion"),
   resultVersion: integer("resultVersion"),
   creditsCharged: integer("creditsCharged").default(0).notNull(),
-  model: varchar("model", { length: 64 }),
+  model: varchar("model", { length: 128 }),
   summary: text("summary"),
   error: text("error"),
+  /** LLM usage over every model call of the build (including failed attempts that returned a reply). */
+  llmCalls: integer("llmCalls").default(0).notNull(),
+  promptTokens: integer("promptTokens").default(0).notNull(),
+  completionTokens: integer("completionTokens").default(0).notNull(),
+  /** Provider-reported cost in micro-USD (OpenRouter). Calls without a reported cost are counted in unpricedCalls. */
+  costMicroUsd: integer("costMicroUsd").default(0).notNull(),
+  unpricedCalls: integer("unpricedCalls").default(0).notNull(),
   createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
   finishedAt: timestamp("finishedAt", { withTimezone: true }),

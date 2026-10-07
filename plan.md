@@ -138,3 +138,17 @@ ISK: Stripe tekur `unit_amount` í aurum (krónur × 100) og krefst deilanleika 
 - Client: `/inneign` síða (pakkar + kaupsaga + staða eftir skil), „Kaupa inneign“ í hliðarstiku og þegar inneign dugar ekki.
 
 **Skilauppruni (success/cancel URL).** Production samþykkir aðeins nákvæman lista: `https://amplify.is`, `https://www.amplify.is`, `https://smidur-ontgpr4b.manus.space` og valfrjálsa `APP_PUBLIC_ORIGINS` (kommuaðskilið). Viðskeytis-samsvörun (`*.manus.space`/`*.manus.computer`) er ekki notuð því hún hleypir ótengdum síðum á sömu hýsingu að. Utan production er líka leyfður localhost og Cloud Preview-hýsill á forminu `<port>-<sandbox>-<suffix>.<svæði>.manus.computer`, en aðeins ef hann er sá sami og `Origin` beiðninnar (prófunarlyklar eingöngu).
+
+## Phase 23 — Fleiri líkön í gegnum OpenRouter og raunkostnaður á hverja smíði
+
+**Markmið:** Lækka kostnað á smíði og fá aðgang að fleiri líkönum, án þess að missa Manus sem varaleið.
+
+- `server/codegen/llm.ts` styður tvo OpenAI-samhæfða þjónustuaðila. Manus-líkön eru án forskeytis (`claude-sonnet-4-6`); OpenRouter-líkön eru með forskeytinu `openrouter:` (`openrouter:anthropic/claude-sonnet-5.5`).
+- **Líkanakeðja:** `resolveCodegenModels()` ræður röðinni fyrir hverja smíði.
+  - Sjálfgefið, þegar `OPENROUTER_API_KEY` er til: `openrouter:anthropic/claude-sonnet-5.5` → `openrouter:google/gemini-3.8-flash` → Manus `claude-sonnet-4-6` (hámark 4).
+  - `CODEGEN_MODELS` (kommuaðskilið) yfirskrifar röðina; ógild auðkenni og OpenRouter-færslur án lykils eru hunsuð.
+- **Villuflokkun:** 401/402/403 frá OpenRouter (rangur lykill, engin inneign, lokað) merkir þjónustuaðilann niðri, og keðjan sleppir öðrum OpenRouter-líkönum og fer á Manus. Manus-kvóti fer á sama hátt yfir á OpenRouter ef það er síðar í röðinni; annars birtist villan. Upplýsingar frá þjónustuaðila fara aldrei til notanda.
+- **Persónuvernd:** öll OpenRouter-köll senda `provider.data_collection = "deny"`; `OPENROUTER_ZDR=true` krefst að auki zero-data-retention endapunkta. Lyklar þjónustuaðilanna fara aldrei á rangan endapunkt (prófað).
+- **Raunkostnaður:** OpenRouter skilar `usage.cost` í hverju svari. `UsageMeter` safnar tokens og kostnaði yfir öll köll smíðarinnar, og worker vistar þau í `project_builds` (`llmCalls`, `promptTokens`, `completionTokens`, `costMicroUsd`, `unpricedCalls`), líka fyrir smíðar sem mistakast. Manus-köll eru talin í `unpricedCalls` því verð á hvert kall er ekki gefið upp. Migration `0013` (aðeins viðbætur).
+- **Verð** (OpenRouter `/api/v1/models`, 7. okt. 2026, USD á 1M tokens inn/út): claude-sonnet-5.5 $2/$10, gemini-3.8-flash $0,75/$3,75, deepseek-v4.1-flash $0,05/$1,20, qwen3.8-flash $0,15/$0,47, mistral-large-4 $0,68/$2,09. Til samanburðar Manus claude-sonnet-4-6 $3/$15.
+- **Gjöld OpenRouter:** engin álagning á líkanaverð; 5,5% gjald (lágmark $0,80) við kaup á inneign.

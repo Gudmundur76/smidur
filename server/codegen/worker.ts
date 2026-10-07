@@ -1,8 +1,9 @@
 import { appSpecSchema } from "../../shared/appSpec";
-import { completeProjectBuild, failProjectBuild, getProjectBuildWork, setProjectBuildStage } from "../db";
+import { completeProjectBuild, failProjectBuild, getProjectBuildWork, recordProjectBuildUsage, setProjectBuildStage } from "../db";
+import { compileProject } from "./compile";
 import { CodeOutputError } from "./files";
 import { generateAppEdit, generateNewApp } from "./generate";
-import { CodegenModelError } from "./llm";
+import { callCodegenModel, CodegenModelError, UsageMeter } from "./llm";
 
 /** Code generation is slow (minutes) and memory-hungry (esbuild); keep a small, fixed concurrency per instance. */
 const MAX_CONCURRENT_BUILDS = 3;
@@ -32,6 +33,8 @@ function userFacingFailure(error: unknown) {
 export async function runCodeBuild(buildId: number) {
   await acquireSlot();
   const startedAt = Date.now();
+  const meter = new UsageMeter();
+  const deps = { callModel: meter.wrap(callCodegenModel), compile: compileProject };
   try {
     const work = await getProjectBuildWork(buildId);
     if (!work || work.build.status !== "running") return;
@@ -39,8 +42,8 @@ export async function runCodeBuild(buildId: number) {
     const onStage = (stage: string) => setProjectBuildStage(buildId, stage);
 
     const result = work.build.kind === "create"
-      ? await generateNewApp({ prompt: work.base.prompt, suggestion: work.base.suggestion ?? "", name: work.project.name, spec }, onStage)
-      : await generateAppEdit({ request: work.build.request, originalPrompt: work.base.prompt, files: work.base.files ?? [], spec }, onStage);
+      ? await generateNewApp({ prompt: work.base.prompt, suggestion: work.base.suggestion ?? "", name: work.project.name, spec }, onStage, deps)
+      : await generateAppEdit({ request: work.build.request, originalPrompt: work.base.prompt, files: work.base.files ?? [], spec }, onStage, deps);
 
     await setProjectBuildStage(buildId, "saving");
     const saved = await completeProjectBuild({
@@ -58,6 +61,12 @@ export async function runCodeBuild(buildId: number) {
       console.error(`[Codegen] could not mark build ${buildId} as failed:`, failError instanceof Error ? failError.message : failError);
     });
   } finally {
+    if (meter.calls > 0) {
+      console.log(`[Codegen] build ${buildId} usage: ${meter.calls} calls, ${meter.promptTokens} in / ${meter.completionTokens} out, $${meter.costUsd.toFixed(4)} reported (${meter.unpricedCalls} unpriced)`);
+      await recordProjectBuildUsage(buildId, meter).catch(usageError => {
+        console.error(`[Codegen] could not record usage for build ${buildId}:`, usageError instanceof Error ? usageError.message : usageError);
+      });
+    }
     releaseSlot();
   }
 }
