@@ -24,7 +24,7 @@ export class ImageGenerationError extends Error {
 }
 
 export type GeneratedImage = { buffer: Buffer; width: number; height: number; model: string; costUsd: number | null; ms: number };
-export type ImageDeps = { fetchImpl?: typeof fetch; env?: NodeJS.ProcessEnv; manus?: (prompt: string) => Promise<Buffer> };
+export type ImageDeps = { fetchImpl?: typeof fetch; env?: NodeJS.ProcessEnv; manus?: (prompt: string, signal?: AbortSignal) => Promise<Buffer> };
 
 const OPENROUTER_IMAGES_URL = "https://openrouter.ai/api/v1/images";
 const MIN_EDGE = 512;
@@ -79,10 +79,14 @@ export async function normalizeImage(bytes: Buffer, options: { minEdge?: number;
   return { buffer: data, width: info.width, height: info.height };
 }
 
-async function callOpenRouter(model: string, prompt: string, aspect: ImageAspect, deps: Required<Pick<ImageDeps, "fetchImpl" | "env">>) {
+async function callOpenRouter(model: string, prompt: string, aspect: ImageAspect, deps: Required<Pick<ImageDeps, "fetchImpl" | "env">>, signal?: AbortSignal) {
   const profile = PROFILES[model] ?? { extra: {}, timeoutMs: 100_000 };
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), profile.timeoutMs);
+  // The caller's deadline cancels the HTTP request itself (not just our wait for it).
+  const onAbort = () => controller.abort();
+  if (signal?.aborted) controller.abort();
+  else signal?.addEventListener("abort", onAbort, { once: true });
   try {
     const response = await deps.fetchImpl(OPENROUTER_IMAGES_URL, {
       method: "POST",
@@ -105,14 +109,26 @@ async function callOpenRouter(model: string, prompt: string, aspect: ImageAspect
     return { ok: false as const, kind: aborted ? ("timeout" as const) : ("provider" as const) };
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener("abort", onAbort);
   }
 }
 
-async function defaultManusImage(prompt: string) {
-  const result = await generateImage({ prompt, model: "MODEL_GPT_IMAGE_2" });
+/** Rejects as soon as `signal` aborts (for calls that cannot themselves be cancelled). */
+function untilAborted<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(new Error("aborted"));
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new Error("aborted"));
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
+  });
+}
+
+async function defaultManusImage(prompt: string, signal?: AbortSignal) {
+  const result = await untilAborted(generateImage({ prompt, model: "MODEL_GPT_IMAGE_2" }), signal);
   if (!result.url) throw new Error("Manus image service returned no url");
   const key = result.url.replace(/^\/manus-storage\//, "");
-  const response = await fetch(await storageGetSignedUrl(key));
+  const response = await fetch(await storageGetSignedUrl(key), { signal });
   if (!response.ok) throw new Error(`Manus image download failed (${response.status})`);
   return Buffer.from(await response.arrayBuffer());
 }
@@ -125,19 +141,24 @@ function manusFailureKind(error: unknown): ImageFailureKind {
   return "provider";
 }
 
-export async function generateTextFreeImage(input: { prompt: string; aspect: ImageAspect; quality: ImageQuality }, deps: ImageDeps = {}): Promise<GeneratedImage> {
+export async function generateTextFreeImage(input: { prompt: string; aspect: ImageAspect; quality: ImageQuality; signal?: AbortSignal }, deps: ImageDeps = {}): Promise<GeneratedImage> {
   const env = deps.env ?? process.env;
   const fetchImpl = deps.fetchImpl ?? fetch;
   const chain = resolveImageChain(input.quality, env);
   if (chain.length === 0) throw new ImageGenerationError("not_configured", []);
   const attempts: ImageAttempt[] = [];
   for (const entry of chain) {
+    // Past the caller's deadline: stop instead of starting the next (billable) provider.
+    if (input.signal?.aborted) {
+      attempts.push({ model: entry, kind: "timeout" });
+      break;
+    }
     const started = Date.now();
     const [provider, model] = [entry.slice(0, entry.indexOf(":")), entry.slice(entry.indexOf(":") + 1)];
     let bytes: Buffer | null = null;
     let costUsd: number | null = null;
     if (provider === "openrouter") {
-      const result = await callOpenRouter(model, input.prompt, input.aspect, { fetchImpl, env });
+      const result = await callOpenRouter(model, input.prompt, input.aspect, { fetchImpl, env }, input.signal);
       if (!result.ok) {
         attempts.push({ model: entry, kind: result.kind, status: "status" in result ? result.status : undefined });
         continue;
@@ -146,9 +167,9 @@ export async function generateTextFreeImage(input: { prompt: string; aspect: Ima
       costUsd = result.costUsd;
     } else {
       try {
-        bytes = await (deps.manus ?? defaultManusImage)(input.prompt);
+        bytes = await (deps.manus ?? defaultManusImage)(input.prompt, input.signal);
       } catch (error) {
-        attempts.push({ model: entry, kind: manusFailureKind(error) });
+        attempts.push({ model: entry, kind: input.signal?.aborted ? "timeout" : manusFailureKind(error) });
         continue;
       }
     }

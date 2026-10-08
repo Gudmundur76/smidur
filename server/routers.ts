@@ -15,11 +15,11 @@ import { FeedbackRateLimitError, buildFeedbackNotification, enforceFeedbackRateL
 import { visualTemplateIdSchema } from "../shared/visualKit";
 import { designSkillIdSchema, designToDesignMd, resolveDesign, visualUsageSchema } from "../shared/designSkills";
 import { DESIGN_MD_MAX_CHARS, DesignMdError, enforceDesignImportRateLimit, parseDesignMd } from "./designMd";
-import { enforceVisualAssetRateLimit, generateVisualAsset, visualAssetIdFor, withVisualTimeout } from "./visualKit";
+import { enforceVisualAssetRateLimit, generateVisualAsset, visualAssetIdFor, withVisualDeadline } from "./visualKit";
 import { buildRuntimeFixRequest } from "./codegen/generate";
 import { enqueueCodeBuild } from "./codegen/worker";
 import { ManualSaveRateLimitError, enforceManualSaveRateLimit, manualSaveInputSchema, saveManualCode } from "./codegen/manualSave";
-import { emptyProgress, sanitizeProgress } from "./codegen/progress";
+import { emptyProgress, sanitizeProgress, startImageCount, startVisualLabel } from "./codegen/progress";
 import { PublicSubmitRateLimitError, enforcePublicSubmitRateLimit, publicSubmitInputSchema, visitorKey } from "./publicSubmit";
 import { BillingUnavailableError, CheckoutRateLimitError, InvalidReturnOriginError, PurchaseNotFoundError, UnknownPackError, confirmCheckoutForUser, createCreditCheckout, enforceCheckoutRateLimit, isBillingConfigured, listCreditPurchases } from "./billing";
 import { CREDIT_PACKS, CREDIT_PACK_IDS } from "../shared/creditPacks";
@@ -232,8 +232,9 @@ export const appRouter = router({
         const assetId = visualAssetIdFor(input.projectId, requestKey);
         try {
           enforceVisualAssetRateLimit(ctx.user.openId);
-          reservation = await reserveVisualAssetGeneration({ ownerOpenId: ctx.user.openId, projectId: input.projectId, requestKey });
-          const asset = await withVisualTimeout(generateVisualAsset({ projectName: reservation.projectName, projectPrompt: reservation.projectPrompt, spec: reservation.spec, templateId: input.templateId, recipeId: input.recipeId, brief: input.brief, assetId }));
+          const reserved = await reserveVisualAssetGeneration({ ownerOpenId: ctx.user.openId, projectId: input.projectId, requestKey });
+          reservation = reserved;
+          const asset = await withVisualDeadline(signal => generateVisualAsset({ signal, projectName: reserved.projectName, projectPrompt: reserved.projectPrompt, spec: reserved.spec, templateId: input.templateId, recipeId: input.recipeId, brief: input.brief, assetId }));
           await persistVisualAsset({ ownerOpenId: ctx.user.openId, projectId: input.projectId, asset });
           return asset;
         } catch (error) {
@@ -492,11 +493,14 @@ export const appRouter = router({
         designSkillId: designSkillIdSchema.optional(),
         /** Generate a Visual Kit hero image (charged as one Visual Kit image) before the code is written. */
         withVisual: z.boolean().optional().default(false),
+        /** Phase 33: "scenes" = cinematic pack of three matching scene images (three Visual Kit images). */
+        visualPack: z.enum(["none", "hero", "scenes"]).optional(),
       }))
       .mutation(async ({ ctx, input }) => {
         const modelChoice = requireModelChoice(input.modelChoice);
         const credits = creditsForChoice(modelChoice);
-        const required = credits + (input.withVisual ? VISUAL_ASSET_COST : 0);
+        const imageCount = startImageCount(input.visualPack, input.withVisual);
+        const required = credits + imageCount * VISUAL_ASSET_COST;
         // A retry with the same key returns the project it already created (never charged twice),
         // even when the first start used up the balance.
         const replay = await findProjectByIdempotencyKey(ctx.user.openId, input.idempotencyKey);
@@ -513,7 +517,7 @@ export const appRouter = router({
             credits,
             modelChoice,
             design: input.designSkillId ? { skillId: input.designSkillId, chosenBy: "user" } : undefined,
-            progress: { ...emptyProgress("planning"), ...(input.withVisual ? { visual: { status: "waiting" as const, label: "Hetjumynd" } } : {}) },
+            progress: { ...emptyProgress("planning"), ...(imageCount > 0 ? { visual: { status: "waiting" as const, label: startVisualLabel(imageCount), count: imageCount } } : {}) },
           });
           if (started.created && started.buildId) enqueueCodeBuild(started.buildId);
           return { projectId: started.project.id, buildId: started.buildId, charged: started.created ? credits : 0 };

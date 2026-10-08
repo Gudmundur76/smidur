@@ -27,6 +27,19 @@ const COMPOSITION_EN: Record<VisualUsage, { use: string; composition: string }> 
   social: { use: "square social media post", composition: "Centred square composition; keep the bottom 28% calm for a caption overlay." },
 };
 
+const SHOT_EN: Partial<Record<VisualUsage, string>> = {
+  hero: "establishing wide shot",
+  atmosphere: "medium shot deeper inside the same world",
+  detail: "close insert shot of one telling detail",
+  social: "square still from the same scene",
+};
+/** Continuity note for the shots of one cinematic pack. */
+export function sequenceLine(sequence: { index: number; total: number }, usage: VisualUsage | undefined) {
+  const total = Math.max(1, Math.min(6, Math.round(sequence.total)));
+  const index = Math.max(1, Math.min(total, Math.round(sequence.index)));
+  return `Sequence: shot ${index} of ${total} for the same film-like website — keep the same world, location style, colour grade, light direction, lens look and grain as the other shots; only the framing changes (${SHOT_EN[usage ?? "hero"] ?? "film still"}).`;
+}
+
 function usageForRole(role: VisualAssetRole): VisualUsage | undefined {
   if (role === "hero") return "hero";
   if (role === "background") return "atmosphere";
@@ -46,8 +59,12 @@ export async function generateVisualAsset(input: {
   templateId?: VisualTemplateId;
   recipeId?: VisualUsage;
   brief?: string;
+  /** Deadline signal from withVisualDeadline: cancels the provider call and prevents storage. */
+  signal?: AbortSignal;
   /** Deterministic id (idempotent requests); random when omitted. */
   assetId?: string;
+  /** Part of a multi-shot cinematic pack: keep one world, grade and light across the shots. */
+  sequence?: { index: number; total: number };
 }) {
   const design = resolveDesign(input.spec);
   const recipe = input.recipeId ? visualRecipe(design, input.recipeId) : null;
@@ -65,13 +82,16 @@ export async function generateVisualAsset(input: {
     `Materials: ${design.visual.materials}. Lighting: ${design.visual.lighting}.`,
     `Palette guide for light, props and colour grading (never flat swatches): ${designPalette(design).join(", ")}.`,
     `Composition: ${composition?.composition ?? `${template.crop.desktop}. Keep ${template.crop.textSafe}.`}`,
+    ...(input.sequence ? [sequenceLine(input.sequence, usage)] : []),
     "If a place is visible it should feel authentically Icelandic, without clichés.",
     `Avoid: ${design.visual.avoid}. Never render text, letters, numbers, logos, watermarks, UI or buttons.`,
   ].join("\n");
 
   // OpenRouter chain first (sharper, true aspect ratios), Manus Image API as the fallback inside the provider.
-  const generated = await generateTextFreeImage({ prompt, aspect, quality: "standard" });
+  const generated = await generateTextFreeImage({ prompt, aspect, quality: "standard", signal: input.signal });
   const id = input.assetId ?? `asset-${randomUUID().replace(/-/g, "").slice(0, 12)}`;
+  // Past the deadline nothing is stored, so a refunded image never leaves an orphaned file behind.
+  if (input.signal?.aborted) throw new Error(VISUAL_TIMEOUT_MESSAGE);
   const stored = await storagePut(`visual-kit/${id}.jpg`, generated.buffer, "image/jpeg");
   const label = recipe ? `${recipe.label} · ${design.name}` : template.label;
   return visualAssetSchema.parse({
@@ -93,12 +113,30 @@ export async function generateVisualAsset(input: {
 /** Server-side deadline for one Visual Kit image (provider + storage). */
 export const VISUAL_GENERATION_TIMEOUT_MS = 200_000;
 
-export function withVisualTimeout<T>(promise: Promise<T>, ms = VISUAL_GENERATION_TIMEOUT_MS): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error("Myndgerð tók of langan tíma.")), ms);
+/** Extra time a cancelled generation gets to settle (e.g. an upload already in flight) before we stop waiting. */
+export const VISUAL_SETTLE_GRACE_MS = 45_000;
+const VISUAL_TIMEOUT_MESSAGE = "Myndgerð tók of langan tíma.";
+/**
+ * Runs one image generation under a deadline. At `ms` the AbortSignal cancels the provider request and
+ * prevents storage; we then *wait for the work to settle* before the caller refunds, so a refund is never
+ * issued while a provider call is still running. Only a hung upload reaches the hard backstop.
+ */
+export async function withVisualDeadline<T>(run: (signal: AbortSignal) => Promise<T>, ms = VISUAL_GENERATION_TIMEOUT_MS, graceMs = VISUAL_SETTLE_GRACE_MS): Promise<T> {
+  const controller = new AbortController();
+  const deadline = setTimeout(() => controller.abort(), ms);
+  let backstop: NodeJS.Timeout | undefined;
+  const hardStop = new Promise<never>((_, reject) => {
+    backstop = setTimeout(() => reject(new Error(VISUAL_TIMEOUT_MESSAGE)), ms + graceMs);
   });
-  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+  try {
+    return await Promise.race([run(controller.signal), hardStop]);
+  } catch (error) {
+    if (controller.signal.aborted) throw new Error(VISUAL_TIMEOUT_MESSAGE);
+    throw error;
+  } finally {
+    clearTimeout(deadline);
+    clearTimeout(backstop);
+  }
 }
 
 /** Stable asset id for an idempotent request key (matches the Visual Kit id pattern). */

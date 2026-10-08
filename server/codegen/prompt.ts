@@ -2,12 +2,13 @@ import type { CodeFile } from "./files";
 import { fontStack } from "../../shared/runtimeFonts";
 import { fontWeightsLabel, type EffectiveDesign } from "../../shared/designSkills";
 import { CRAFT_RULES } from "../../shared/craft";
+import { CINEMATIC_RULES, isCinematicRequest, wantsCinematic } from "../../shared/cinematic";
 
 /**
  * Runtime contract shared by the prompt, the compiler and the sandboxed frame.
  * Keep this list in sync with `client/src/runtime/vendor.ts` and `server/codegen/compile.ts`.
  */
-export const ALLOWED_PACKAGES = ["react", "lucide-react", "@amplify/sdk"] as const;
+export const ALLOWED_PACKAGES = ["react", "lucide-react", "@amplify/sdk", "@amplify/motion"] as const;
 
 export type CodegenEntity = {
   id: string;
@@ -31,7 +32,7 @@ export type CodegenAsset = { url: string; label: string; alt?: string; usage?: "
 const RUNTIME_CONTRACT = `
 KEYRSLUUMHVERFI (ófrávíkjanlegt):
 - React 19 + TypeScript (TSX). Inngangur er \`src/App.tsx\` með \`export default function App()\`. Ekki skrifa main.tsx, index.html eða ReactDOM-kóða; við festum App sjálf.
-- Leyfðir innflutningar: "react", "lucide-react" (tákn), "@amplify/sdk" og hlutfallslegir innflutningar innan src (t.d. "./components/Hero"). ENGIR aðrir pakkar (ekki react-router, framer-motion, shadcn, clsx o.s.frv.).
+- Leyfðir innflutningar: "react", "lucide-react" (tákn), "@amplify/sdk", "@amplify/motion" (hreyfing) og hlutfallslegir innflutningar innan src (t.d. "./components/Hero"). ENGIR aðrir pakkar (ekki react-router, framer-motion, shadcn, clsx o.s.frv.).
 - Útlit: Tailwind CSS v4 utility-klasar beint í className. Sérsniðið CSS (t.d. @theme breytur, @keyframes) má aðeins fara í \`src/index.css\`; EKKI flytja CSS-skrár inn í TSX.
 - Keyrslan er í einangruðum ramma án netaðgangs: engin fetch/XMLHttpRequest/WebSocket, engin localStorage/sessionStorage/vafrakökur, engar ytri myndir eða CDN. Notaðu React state fyrir gögn í minni.
 - Letur: aðeins letrin sem HÖNNUNARSKILL nefnir — þau eru þegar hlaðin í keyrsluumhverfinu. EKKI skrifa @import, @font-face eða <link> fyrir letur.
@@ -42,6 +43,17 @@ KEYRSLUUMHVERFI (ófrávíkjanlegt):
     <Link to="/verkefni" className="...">Verkefni</Link>
     navigate("/samband");
   Veldu síðu út frá \`route\` í App.tsx (einfalt switch). Slóðir eru lágstafir án íslenskra stafa (t.d. "/um-okkur").
+- Hreyfing: \`@amplify/motion\` (notaðu þegar hreyfing styrkir upplifunina; ekki skrifa eigin scroll-listenera):
+    import { Reveal, RevealText, KenBurns, Parallax, ScrollScene, HorizontalScroll, Letterbox, FilmGrain, Vignette, CountUp, Marquee, ScrollProgress, Timecode, useReducedMotion, useScrollEffect, range, mix } from "@amplify/motion";
+    <Reveal variant="rise" delay={120}>…</Reveal>   // birtist við skrun; variant: rise | fade | scale | left | right | curtain
+    <RevealText as="h1" text={"Fyrsta lína\\nönnur lína"} className="…" />   // orð fyrir orð á bak við grímu
+    <KenBurns src={mynd} alt="…" className="absolute inset-0" from="center" to="top-right" eager />   // hæg myndavélarhreyfing á kyrrmynd
+    <Parallax speed={0.2} overscan={0.12} className="absolute inset-0"><img src={mynd} alt="…" className="h-full w-full object-cover" /></Parallax>
+    <ScrollScene length={3} stickyClassName="flex items-end">{(p) => <div style={{ opacity: range(p, 0.1, 0.4), transform: \`scale(\${mix(1, 1.12, p)})\` }}>…</div>}</ScrollScene>   // fest sena, p fer 0→1
+    <HorizontalScroll trackClassName="flex gap-6 px-[8vw]">…spjöld…</HorizontalScroll>   // lárétt röð sem rennur við lóðrétt skrun
+    <Letterbox /> og <Vignette /> fara inn í relative hero; <FilmGrain opacity={0.06} /> og <ScrollProgress /> einu sinni í App.
+    <CountUp to={1200} suffix=" km" />  <Marquee speed={40}>…</Marquee>  <Timecode className="font-mono text-xs" />
+  Safnið virðir prefers-reduced-motion sjálft. Fyrir sérsniðin áhrif: useScrollEffect(ref, (p, el) => { el.style.opacity = String(p); }).
 - Form: \`await submit(entityId, gögn)\` vistar færslu hjá eiganda síðunnar og skilar \`{ ok: boolean; error?: string }\`. Notaðu AÐEINS entity-auðkenni og reitaauðkenni úr GAGNALÍKANI hér að neðan, sendu alla skyldureiti og enga aðra. Select-reitir taka AÐEINS við uppgefnu gildunum (t.d. \`"general"\`), aldrei merkingunni; notaðu gildið líka sem upphafsgildi í \`useState\` og birtu merkinguna í viðmótinu. Sýndu hleðslustöðu, staðfestingu og villuboð á íslensku.
 `;
 
@@ -145,6 +157,7 @@ export function buildCreatePrompt(input: {
     `HUGMYND NOTANDA:\n${input.prompt}`,
     `SAMÞYKKT TILLAGA (fylgdu henni):\n${input.suggestion}`,
     input.design ? describeDesign(input.design) : `ÞEMA:\n${describeTheme(input.theme)}`,
+    ...(input.design?.cinematic || wantsCinematic(input.prompt) ? [CINEMATIC_RULES.trim()] : []),
     `GAGNALÍKAN (fyrir submit):\n${describeEntities(input.entities)}`,
     describeAssets(input.assets, "create"),
     "Byggðu að minnsta kosti forsíðu og þær undirsíður sem tillagan nefnir, með virkri valmynd og formi ef gagnalíkan er til.",
@@ -165,6 +178,7 @@ export function buildEditPrompt(input: {
   return [
     `UPPRUNALEG HUGMYND:\n${input.originalPrompt}`,
     input.design ? describeDesign(input.design) : `ÞEMA:\n${describeTheme(input.theme)}`,
+    ...(input.design?.cinematic || isCinematicRequest(input.request) ? [CINEMATIC_RULES.trim()] : []),
     `GAGNALÍKAN (fyrir submit):\n${describeEntities(input.entities)}`,
     describeAssets(input.assets ?? [], "edit"),
     `NÚVERANDI SKRÁR:\n${fileDump}`,

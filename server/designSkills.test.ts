@@ -53,8 +53,8 @@ Architectural Minimalism meets Journalistic Gravitas. The UI evokes a premium ma
 
 describe("design skills catalogue", () => {
   it("ships nine unique skills with four Visual Kit recipes each", () => {
-    expect(DESIGN_SKILLS).toHaveLength(9);
-    expect(new Set(DESIGN_SKILLS.map(skill => skill.id)).size).toBe(9);
+    expect(DESIGN_SKILLS).toHaveLength(10);
+    expect(new Set(DESIGN_SKILLS.map(skill => skill.id)).size).toBe(10);
     for (const skill of DESIGN_SKILLS) {
       expect(skill.visual.recipes.map(recipe => recipe.id).sort()).toEqual(["atmosphere", "detail", "hero", "social"]);
       expect(skill.visual.direction.length).toBeGreaterThan(40);
@@ -260,10 +260,39 @@ describe("Phase 31 review fixes — Visual Kit sources, ids and deadlines", () =
     expect(a).toMatch(/^[a-z][a-z0-9-]{1,48}$/);
   });
 
-  it("fails a hung image generation at the server deadline", async () => {
-    const { withVisualTimeout } = await import("./visualKit");
-    await expect(withVisualTimeout(new Promise(() => undefined), 20)).rejects.toThrow("Myndgerð tók of langan tíma.");
-    await expect(withVisualTimeout(Promise.resolve("ok"), 1000)).resolves.toBe("ok");
+  it("aborts the work at the deadline and waits for it to settle before failing", async () => {
+    const { withVisualDeadline } = await import("./visualKit");
+    let settled = false;
+    let sawAbort = false;
+    // A cancellable task: it only finishes once its signal fires (like an aborted fetch).
+    const run = (signal: AbortSignal) => new Promise<string>((_, reject) => {
+      signal.addEventListener("abort", () => {
+        sawAbort = true;
+        setTimeout(() => { settled = true; reject(new Error("aborted")); }, 15);
+      });
+    });
+    await expect(withVisualDeadline(run, 20, 1000)).rejects.toThrow("Myndgerð tók of langan tíma.");
+    expect(sawAbort).toBe(true);
+    expect(settled).toBe(true); // the refund path runs only after the provider call settled
+    await expect(withVisualDeadline(async () => "ok", 1000)).resolves.toBe("ok");
+  });
+  it("stops waiting for a task that ignores cancellation at the hard backstop", async () => {
+    const { withVisualDeadline } = await import("./visualKit");
+    await expect(withVisualDeadline(() => new Promise(() => undefined), 10, 20)).rejects.toThrow("Myndgerð tók of langan tíma.");
+  });
+  it("does not start the next image provider after the deadline signal fired", async () => {
+    const { generateTextFreeImage, ImageGenerationError } = await import("./imageProvider");
+    const controller = new AbortController();
+    controller.abort();
+    let calls = 0;
+    const fetchImpl = (async () => { calls += 1; return new Response("{}", { status: 500 }); }) as unknown as typeof fetch;
+    const error = await generateTextFreeImage(
+      { prompt: "x", aspect: "16:9", quality: "standard", signal: controller.signal },
+      { fetchImpl, env: { OPENROUTER_API_KEY: "test" } as NodeJS.ProcessEnv, manus: async () => { calls += 1; return Buffer.alloc(0); } },
+    ).catch(err => err);
+    expect(error).toBeInstanceOf(ImageGenerationError);
+    expect((error as InstanceType<typeof ImageGenerationError>).kind).toBe("timeout");
+    expect(calls).toBe(0);
   });
 });
 

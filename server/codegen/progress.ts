@@ -22,8 +22,11 @@ export type BuildProgress = {
   attempt: number;
   /** Phase 31: the design skill chosen for a new project (by the user or automatically). */
   design?: { skillId: DesignSkillId; name: string; chosenBy: "user" | "auto" | "import" };
-  /** Phase 31: optional Visual Kit hero image generated before the code is written. */
-  visual?: { status: BuildVisualStatus; src?: string; label?: string };
+  /**
+   * Phase 31: optional Visual Kit hero image generated before the code is written.
+   * Phase 33: `count` 3 = cinematic pack (hero + scene 2 + insert); `srcs` lists finished images in order.
+   */
+  visual?: { status: BuildVisualStatus; src?: string; label?: string; count?: number; srcs?: string[] };
 };
 export type BuildVisualStatus = "waiting" | "generating" | "done" | "skipped" | "failed";
 const VISUAL_STATUSES: BuildVisualStatus[] = ["waiting", "generating", "done", "skipped", "failed"];
@@ -100,6 +103,9 @@ export function sanitizeProgress(value: unknown): BuildProgress | null {
     ...sanitizeDesignAndVisual(raw),
   };
 }
+function isStoragePath(value: unknown): value is string {
+  return typeof value === "string" && /^\/manus-storage\/[A-Za-z0-9._/-]{1,400}$/.test(value) && !value.includes("..");
+}
 function sanitizeDesignAndVisual(raw: Partial<BuildProgress>): Pick<BuildProgress, "design" | "visual"> {
   const out: Pick<BuildProgress, "design" | "visual"> = {};
   const design = raw.design as Partial<NonNullable<BuildProgress["design"]>> | undefined;
@@ -111,8 +117,10 @@ function sanitizeDesignAndVisual(raw: Partial<BuildProgress>): Pick<BuildProgres
   if (visual && VISUAL_STATUSES.includes(visual.status as BuildVisualStatus)) {
     out.visual = {
       status: visual.status as BuildVisualStatus,
-      ...(typeof visual.src === "string" && /^\/manus-storage\/[A-Za-z0-9._/-]{1,400}$/.test(visual.src) ? { src: visual.src } : {}),
+      ...(isStoragePath(visual.src) ? { src: visual.src } : {}),
       ...(typeof visual.label === "string" ? { label: visual.label.slice(0, 80) } : {}),
+      ...(typeof visual.count === "number" && Number.isFinite(visual.count) ? { count: Math.max(1, Math.min(3, Math.round(visual.count))) } : {}),
+      ...(Array.isArray(visual.srcs) ? { srcs: visual.srcs.filter(isStoragePath).slice(0, 3) } : {}),
     };
   }
   return out;
@@ -178,4 +186,15 @@ export function changedFiles(base: CodeFile[], result: CodeFile[]): BuildProgres
     .filter(file => !after.has(file.path))
     .map(file => ({ path: file.path, state: "deleted", bytes: 0 }));
   return [...changed, ...deleted].slice(0, MAX_PROGRESS_FILES);
+}
+
+/** Images generated before the first code build: none, one hero, or the three-shot cinematic pack. */
+export function startImageCount(pack: "none" | "hero" | "scenes" | undefined, withVisual: boolean | undefined) {
+  if (pack === "scenes") return 3;
+  if (pack === "hero") return 1;
+  if (pack === "none") return 0;
+  return withVisual ? 1 : 0;
+}
+export function startVisualLabel(count: number) {
+  return count > 1 ? "Kvikmyndapakki" : "Hetjumynd";
 }

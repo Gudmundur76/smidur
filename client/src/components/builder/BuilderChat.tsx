@@ -1,6 +1,6 @@
 import { useModelChoice } from "@/lib/modelChoice";
 import { ModelPicker } from "@/components/ModelPicker";
-import { AlertTriangle, ArrowUp, Check, CircleDashed, FileCode2, Image as ImageIcon, Loader2, Minus, Palette, PencilLine, RotateCcw, Sparkles, Wrench } from "lucide-react";
+import { AlertTriangle, ArrowUp, Check, CircleDashed, Clapperboard, FileCode2, Image as ImageIcon, Loader2, Minus, Palette, PencilLine, RotateCcw, Sparkles, Wrench } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import type { BuilderBuild, BuilderProgressFile } from "./types";
 
@@ -219,8 +219,39 @@ function BuildTurn({ build, latest, canEdit, retrying, onRetry, onOpenVersion, a
 }
 
 type BuildVisual = NonNullable<NonNullable<BuilderBuild["progress"]>["visual"]>;
+const SCENE_LABELS = ["Upphafssena", "Sena 2", "Nærmynd"];
 function VisualRow({ visual }: { visual: BuildVisual }) {
   const label = visual.label || "Hetjumynd";
+  const count = Math.max(1, Math.min(3, visual.count ?? 1));
+  const srcs = visual.srcs?.length ? visual.srcs : visual.src ? [visual.src] : [];
+  if (count > 1) {
+    const ready = srcs.length;
+    const caption = visual.status === "waiting"
+      ? `${label}: ${count} samfelldar senur verða til eftir skipulagið.`
+      : visual.status === "generating"
+        ? `Visual Kit tekur upp senurnar í einum stíl… ${ready}/${count}`
+        : visual.status === "done"
+          ? `${label}: ${ready}/${count} senur tilbúnar — kóðinn byggir senurnar á þeim.${ready < count ? " Ónotaðar myndir voru endurgreiddar." : ""}`
+          : visual.status === "skipped"
+            ? `${label} var sleppt — ekki næg inneign. Þú getur búið senurnar til í Hönnun.`
+            : `${label} tókst ekki (endurgreitt). Smíðin heldur áfram án mynda.`;
+    return (
+      <div className={`builder-visual scenes ${visual.status}`}>
+        <div className="builder-scene-strip" aria-hidden={ready === 0}>
+          {Array.from({ length: count }, (_, index) => {
+            const src = srcs[index];
+            return (
+              <figure key={index} className={src ? "ready" : visual.status === "generating" ? "pending" : "empty"}>
+                {src ? <img src={src} alt="" loading="lazy" /> : visual.status === "generating" ? <Loader2 size={12} className="spin" aria-hidden="true" /> : null}
+                <figcaption>{String(index + 1).padStart(2, "0")} · {SCENE_LABELS[index]}</figcaption>
+              </figure>
+            );
+          })}
+        </div>
+        <span role="status">{visual.status === "generating" ? <Loader2 size={12} className="spin" aria-hidden="true" /> : <Clapperboard size={12} aria-hidden="true" />} {caption}</span>
+      </div>
+    );
+  }
   if (visual.status === "done" && visual.src) {
     return (
       <div className="builder-visual done">

@@ -1,11 +1,12 @@
 /**
  * Sandbox runtime for generated Amplify apps. Built by `scripts/build-runtime.mjs` into `/runtime/vendor.js`
  * and loaded inside an `<iframe sandbox="allow-scripts allow-forms">` (opaque origin, no network).
- * Generated bundles resolve `react`, `react/jsx-runtime` and `@amplify/sdk` from `globalThis.__AMPLIFY_DEPS__`.
+ * Generated bundles resolve `react`, `react/jsx-runtime`, `@amplify/sdk` and `@amplify/motion` from `globalThis.__AMPLIFY_DEPS__`.
  */
 import * as React from "react";
 import * as jsxRuntime from "react/jsx-runtime";
 import { createRoot } from "react-dom/client";
+import { motion } from "./motion";
 
 type SubmitResult = { ok: boolean; error?: string };
 type ParentMessage =
@@ -158,5 +159,6 @@ const sdk = { Link, navigate, useRoute, submit };
   react: React,
   jsxRuntime,
   sdk,
+  motion,
   mount,
 };

@@ -1,4 +1,4 @@
-import { ArrowUpRight, Code2, ImagePlus, Loader2, Palette, Sparkles, WandSparkles, Zap } from "lucide-react";
+import { ArrowUpRight, Clapperboard, Code2, ImageOff, ImagePlus, Loader2, Palette, Sparkles, WandSparkles, Zap } from "lucide-react";
 import { ModelPicker } from "@/components/ModelPicker";
 import { useModelChoice } from "@/lib/modelChoice";
 import { DESIGN_SKILLS, type DesignSkillId } from "@shared/designSkills";
@@ -6,6 +6,16 @@ import { VISUAL_ASSET_COST_CREDITS } from "@shared/const";
 import { PROMPT_IDEAS } from "./homeData";
 
 export type ComposerDesignChoice = DesignSkillId | "auto";
+/** Visual Kit images generated before the first build (none, one hero, or the three-shot cinematic pack). */
+export type ComposerVisualPack = "none" | "hero" | "scenes";
+const VISUAL_PACKS: ReadonlyArray<{ id: ComposerVisualPack; label: string; hint: string; images: number }> = [
+  { id: "none", label: "Engar myndir", hint: "Kóðinn notar áferð og liti", images: 0 },
+  { id: "hero", label: "Hetjumynd", hint: "Ein mynd í sama stíl", images: 1 },
+  { id: "scenes", label: "Kvikmyndapakki", hint: "3 samfelldar senur", images: 3 },
+];
+export function visualPackImages(pack: ComposerVisualPack) {
+  return VISUAL_PACKS.find(item => item.id === pack)?.images ?? 0;
+}
 
 export type NoticeTone = "info" | "warning";
 export type ComposerNotice = { text: string; tone: NoticeTone } | null;
@@ -20,13 +30,13 @@ type PromptComposerProps = {
   notice: ComposerNotice;
   designChoice: ComposerDesignChoice;
   onDesignChoiceChange: (value: ComposerDesignChoice) => void;
-  withVisual: boolean;
-  onWithVisualChange: (value: boolean) => void;
+  visualPack: ComposerVisualPack;
+  onVisualPackChange: (value: ComposerVisualPack) => void;
 };
 
-export function PromptComposer({ prompt, onPromptChange, onPickIdea, onBuild, isStarting, isAuthenticated, notice, designChoice, onDesignChoiceChange, withVisual, onWithVisualChange }: PromptComposerProps) {
+export function PromptComposer({ prompt, onPromptChange, onPickIdea, onBuild, isStarting, isAuthenticated, notice, designChoice, onDesignChoiceChange, visualPack, onVisualPackChange }: PromptComposerProps) {
   const { credits } = useModelChoice();
-  const total = credits + (withVisual ? VISUAL_ASSET_COST_CREDITS : 0);
+  const total = credits + visualPackImages(visualPack) * VISUAL_ASSET_COST_CREDITS;
   return (
     <div className="composer-wrap">
       <div className={isStarting ? "composer building" : "composer"} aria-busy={isStarting}>
@@ -74,11 +84,48 @@ export function PromptComposer({ prompt, onPromptChange, onPickIdea, onBuild, is
               </button>
             ))}
           </div>
-          <label className="composer-visual-toggle">
-            <input type="checkbox" checked={withVisual} onChange={event => onWithVisualChange(event.target.checked)} disabled={isStarting} />
-            <ImagePlus size={13} aria-hidden="true" />
-            <span>Hetjumynd úr Visual Kit í sama stíl <em>+{VISUAL_ASSET_COST_CREDITS} inneignir</em></span>
-          </label>
+          <div
+            className="composer-visual-pack"
+            role="radiogroup"
+            aria-label="Myndefni úr Visual Kit fyrir fyrstu smíð"
+            onKeyDown={event => {
+              // APG radio group: arrows move and select, Home/End jump; Tab leaves the group.
+              const keys = ["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp", "Home", "End"];
+              if (!keys.includes(event.key) || isStarting) return;
+              event.preventDefault();
+              const index = Math.max(0, VISUAL_PACKS.findIndex(pack => pack.id === visualPack));
+              const last = VISUAL_PACKS.length - 1;
+              const next = event.key === "Home" ? 0
+                : event.key === "End" ? last
+                : event.key === "ArrowRight" || event.key === "ArrowDown" ? (index + 1) % VISUAL_PACKS.length
+                : (index - 1 + VISUAL_PACKS.length) % VISUAL_PACKS.length;
+              onVisualPackChange(VISUAL_PACKS[next].id);
+              const radios = event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+              radios[next]?.focus();
+            }}
+          >
+            {VISUAL_PACKS.map(pack => {
+              const Icon = pack.id === "scenes" ? Clapperboard : pack.id === "hero" ? ImagePlus : ImageOff;
+              const active = visualPack === pack.id;
+              return (
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  tabIndex={active ? 0 : -1}
+                  key={pack.id}
+                  className={active ? "active" : undefined}
+                  onClick={() => onVisualPackChange(pack.id)}
+                  disabled={isStarting}
+                  title={pack.hint}
+                >
+                  <Icon size={13} aria-hidden="true" />
+                  <span>{pack.label}</span>
+                  <small>{pack.images > 0 ? `+${pack.images * VISUAL_ASSET_COST_CREDITS}` : pack.hint}</small>
+                </button>
+              );
+            })}
+          </div>
         </div>
         <div className="composer-bottom">
           <div className="prompt-chips" aria-label="Hugmyndir að byrjun">

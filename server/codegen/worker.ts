@@ -3,14 +3,14 @@ import { generateBuildSuggestion } from "../ai";
 import { architectAppSpec } from "../architect";
 import { InsufficientCreditsError, applyBuildPlan, completeProjectBuild, failProjectBuild, getProjectBuildWork, persistVisualAsset, recordProjectBuildUsage, refundVisualAssetGeneration, reserveVisualAssetGeneration, setProjectBuildProgress, setProjectBuildStage } from "../db";
 import { applyDesignToSpec, pickDesignSkill, resolveDesign, skillForEngineTheme, type DesignSpec } from "../../shared/designSkills";
-import { generateVisualAsset, visualAssetIdFor, withVisualTimeout } from "../visualKit";
+import { generateVisualAsset, visualAssetIdFor, withVisualDeadline } from "../visualKit";
 import { planDesign } from "../design";
 import { compileProject } from "./compile";
 import { CodeOutputError } from "./files";
 import { generateAppEdit, generateNewApp } from "./generate";
 import { resolveModelsForChoice } from "./modelChoice";
 import { callCodegenModel, CodegenModelError, UsageMeter } from "./llm";
-import { briefFromSuggestion, changedFiles, createProgressReporter, emptyProgress, extractDraftProgress, sanitizeProgress, type BuildProgress } from "./progress";
+import { briefFromSuggestion, changedFiles, createProgressReporter, emptyProgress, extractDraftProgress, sanitizeProgress, startVisualLabel, type BuildProgress } from "./progress";
 
 /** Code generation is slow (minutes) and memory-hungry (esbuild); keep a small, fixed concurrency per instance. */
 const MAX_CONCURRENT_BUILDS = 3;
@@ -104,32 +104,66 @@ async function planStartedProject(work: Work, tracker: ReturnType<typeof createP
   if (tracker.current.visual?.status === "waiting") spec = await generateStartVisual(work, spec, tracker);
   return { suggestion, spec };
 }
+/** Scene order of the cinematic pack (shot 1 keeps the Phase 31 request key, so re-runs stay idempotent). */
+export const START_VISUAL_USAGES = ["hero", "atmosphere", "detail"] as const;
+export function startVisualRequestKey(buildId: number, usage: (typeof START_VISUAL_USAGES)[number]) {
+  return usage === "hero" ? `build:${buildId}` : `build:${buildId}:${usage}`;
+}
 /**
- * Optional hero image (Visual Kit, design skill recipe) generated before the code is written, so the
- * first version already uses it. Charged like any Visual Kit image; fail-soft (refunded, build continues).
+ * Optional Visual Kit images generated before the code is written, so the first version already uses
+ * them: one hero image, or the cinematic pack (hero + scene 2 + insert shot in one continuous look).
+ * Each image is charged like any Visual Kit image; fail-soft per image (refunded, build continues).
  */
 async function generateStartVisual(work: Work, spec: AppSpec, tracker: ReturnType<typeof createProgressTracker>): Promise<AppSpec> {
   const ownerOpenId = work.build.requestedBy ?? work.build.ownerOpenId;
   const projectId = work.project.id;
-  tracker.visual({ status: "generating", label: "Hetjumynd" });
-  let reserved = false;
-  // One hero image per build, even if the worker re-runs the build.
-  const requestKey = `build:${work.build.id}`;
-  try {
-    const reservation = await reserveVisualAssetGeneration({ ownerOpenId, projectId, requestKey });
-    reserved = true;
-    const asset = await withVisualTimeout(
-      generateVisualAsset({ projectName: spec.name || work.project.name, projectPrompt: work.base.prompt, spec: reservation.spec, recipeId: "hero", assetId: visualAssetIdFor(projectId, requestKey) }),
-    );
-    const updated = await persistVisualAsset({ ownerOpenId, projectId, asset });
-    tracker.visual({ status: "done", src: asset.src, label: asset.label });
-    return appSpecSchema.parse(updated.spec);
-  } catch (error) {
-    if (reserved) await refundVisualAssetGeneration({ ownerOpenId, projectId, requestKey }).catch(() => undefined);
-    tracker.visual({ status: error instanceof InsufficientCreditsError ? "skipped" : "failed", label: "Hetjumynd" });
-    console.warn(`[Codegen] build ${work.build.id}: hero image skipped`, error instanceof Error ? error.message : "unknown");
-    return spec;
+  const count = Math.max(1, Math.min(3, tracker.current.visual?.count ?? 1));
+  const label = startVisualLabel(count);
+  const usages = START_VISUAL_USAGES.slice(0, count === 3 ? 3 : 1);
+  const finished = new Map<string, string>();
+  const ordered = () => usages.map(usage => finished.get(usage)).filter((src): src is string => Boolean(src));
+  const report = (status: NonNullable<BuildProgress["visual"]>["status"]) => {
+    const srcs = ordered();
+    tracker.visual({ status, label, count, srcs, ...(srcs[0] ? { src: srcs[0] } : {}) });
+  };
+  report("generating");
+  let latest = spec;
+  let shortOfCredits = false;
+  // Reserve sequentially (atomic, idempotent charges), then render the shots in parallel.
+  const reservations: Array<{ usage: (typeof usages)[number]; requestKey: string; spec: AppSpec }> = [];
+  for (const usage of usages) {
+    const requestKey = startVisualRequestKey(work.build.id, usage);
+    try {
+      const reservation = await reserveVisualAssetGeneration({ ownerOpenId, projectId, requestKey });
+      reservations.push({ usage, requestKey, spec: reservation.spec });
+    } catch (error) {
+      if (error instanceof InsufficientCreditsError) shortOfCredits = true;
+      console.warn(`[Codegen] build ${work.build.id}: ${usage} image not reserved`, error instanceof Error ? error.message : "unknown");
+      break;
+    }
   }
+  await Promise.all(reservations.map(async ({ usage, requestKey, spec: reservedSpec }, index) => {
+    try {
+      const asset = await withVisualDeadline(signal => generateVisualAsset({
+        signal,
+        projectName: spec.name || work.project.name,
+        projectPrompt: work.base.prompt,
+        spec: reservedSpec,
+        recipeId: usage,
+        assetId: visualAssetIdFor(projectId, requestKey),
+        ...(count > 1 ? { sequence: { index: index + 1, total: count } } : {}),
+      }));
+      const updated = await persistVisualAsset({ ownerOpenId, projectId, asset });
+      latest = appSpecSchema.parse(updated.spec);
+      if (asset.src) finished.set(usage, asset.src);
+      report("generating");
+    } catch (error) {
+      await refundVisualAssetGeneration({ ownerOpenId, projectId, requestKey }).catch(() => undefined);
+      console.warn(`[Codegen] build ${work.build.id}: ${usage} image skipped`, error instanceof Error ? error.message : "unknown");
+    }
+  }));
+  report(finished.size > 0 ? "done" : shortOfCredits ? "skipped" : "failed");
+  return latest;
 }
 
 /** Runs one build to completion. Never throws: failures are recorded on the build row (and refunded). */

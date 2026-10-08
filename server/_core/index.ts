@@ -12,6 +12,7 @@ import { serveStatic } from "./static";
 import { BillingUnavailableError, WebhookSignatureError, handleStripeWebhook } from "../billing";
 import { registerMarketingRoutes } from "../marketing/http";
 import { failOrphanedImageJobs } from "../marketing/store";
+import { startVisualChargeRecovery } from "../visualRecovery";
 import { isTrustedBrowserOrigin } from "./origin";
 import { registerMediaProxy } from "../mediaProxy";
 
@@ -117,6 +118,8 @@ async function startServer() {
     void failOrphanedImageJobs()
       .then(count => count && console.warn("[Marketing] Refunded orphaned image jobs", { count }))
       .catch(error => console.warn("[Marketing] Orphaned job sweep failed", error instanceof Error ? error.message : error));
+    // Visual Kit: refund images that were charged but never delivered (process died mid-generation).
+    startVisualChargeRecovery();
   });
 }
 

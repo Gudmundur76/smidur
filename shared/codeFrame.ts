@@ -6,6 +6,11 @@ import { runtimeFontFaceCss } from "./runtimeFonts";
 
 export const CODE_FRAME_SANDBOX = "allow-scripts allow-forms";
 export const CODE_FRAME_PROTOCOL = "amplify:v1";
+/**
+ * Bump whenever the runtime API changes (new vendor exports such as @amplify/motion). Production caches
+ * /runtime/ files for hours, so the version query makes every frame load the matching vendor build.
+ */
+export const RUNTIME_VERSION = "33";
 
 /** Prevent generated text from closing the surrounding element early. */
 export function escapeInlineScript(source: string) {
@@ -56,9 +61,9 @@ export function buildCodeFrameDocument(input: { bundle: string; css: string; ori
 <title>${title}</title>
 <script>globalThis.__AMPLIFY_INITIAL_ROUTE__ = ${route};</script>
 <style>${runtimeFontFaceCss(origin)}</style>
-<script src="${origin}/runtime/tailwind.js"></script>
+<script src="${origin}/runtime/tailwind.js?v=${RUNTIME_VERSION}"></script>
 <style type="text/tailwindcss">${escapeInlineStyle(sandboxMediaPaths(input.css))}</style>
-<script src="${origin}/runtime/vendor.js"></script>
+<script src="${origin}/runtime/vendor.js?v=${RUNTIME_VERSION}"></script>
 </head>
 <body>
 <div id="root"></div>

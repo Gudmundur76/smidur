@@ -11,8 +11,9 @@ import {
   type VisualUsage,
 } from "@shared/designSkills";
 import { CRAFT_CHECKS, CRAFT_SOURCE_LABEL, polishRequest } from "@shared/craft";
+import { CINEMATIC_CHECKS, cinematicRequest } from "@shared/cinematic";
 import { runtimeFontFaceCss } from "@shared/runtimeFonts";
-import { Check, Copy, Download, FileUp, ImagePlus, Loader2, Megaphone, Palette, Sparkles, Wand2 } from "lucide-react";
+import { Check, Clapperboard, Copy, Download, FileUp, ImagePlus, Loader2, Megaphone, Palette, Sparkles, Wand2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Link } from "wouter";
 
@@ -54,6 +55,11 @@ function Specimen({ design, compact = false }: { design: EffectiveDesign; compac
   );
 }
 
+const SCENE_USAGES: ReadonlyArray<{ usage: VisualUsage; label: string; index: string }> = [
+  { usage: "hero", label: "Upphafssena", index: "01" },
+  { usage: "atmosphere", label: "Sena 2", index: "02" },
+  { usage: "detail", label: "Nærmynd", index: "03" },
+];
 type DesignPanelProps = {
   projectId: number;
   canEdit: boolean;
@@ -121,6 +127,11 @@ export function DesignPanel({ projectId, canEdit, running, hasCode, editCredits,
     if (!current || locked) return;
     const ok = await onRequestEdit(polishRequest());
     if (ok) setMessage({ text: "Fínpússun er hafin — fylgstu með í samtalinu.", tone: "ok" });
+  };
+  const makeCinematic = async () => {
+    if (!current || locked) return;
+    const ok = await onRequestEdit(cinematicRequest());
+    if (ok) setMessage({ text: "Kvikmyndahamur er hafinn — Amplify byggir senurnar og þú sérð framvinduna í samtalinu.", tone: "ok" });
   };
   const createVisual = async (recipeId: VisualUsage) => {
     if (!canEdit || generating) return;
@@ -245,6 +256,46 @@ export function DesignPanel({ projectId, canEdit, running, hasCode, editCredits,
             </button>
           ) : (
             <small>{hasCode ? "Aðeins eigandi og ritstjórar geta fínpússað." : "Reglurnar fylgja fyrstu smíðinni."}</small>
+          )}
+        </div>
+      </section>
+
+      <section className={current.cinematic ? "design-section design-cinema active" : "design-section design-cinema"} aria-labelledby="design-cinema-title">
+        <header>
+          <h3 id="design-cinema-title"><Clapperboard size={15} aria-hidden="true" /> Kvikmyndahamur</h3>
+          <p>
+            {current.cinematic
+              ? `„${current.name}“ er kvikmyndalegt skill: hver smíð byggir vefinn sem senur sem hreyfast með skruni.`
+              : "Breyttu forsíðunni í kvikmyndalega upplifun — senur, ljós og hreyfing — án þess að efni, síður eða gögn breytist."}
+          </p>
+        </header>
+        <ul className="craft-checks" aria-label="Það sem kvikmyndahamur bætir við">
+          {CINEMATIC_CHECKS.map(check => <li key={check}><Check size={12} aria-hidden="true" /> {check}</li>)}
+        </ul>
+        <div className="cinema-scenes" aria-label="Senur í Visual Kit">
+          {SCENE_USAGES.map(scene => {
+            const asset = assets.find(item => item.usage === scene.usage && item.src);
+            return (
+              <div key={scene.usage} className={asset ? "cinema-scene ready" : "cinema-scene"}>
+                {asset?.src ? <img src={asset.src} alt="" loading="lazy" /> : <span aria-hidden="true">{scene.index}</span>}
+                <small>{scene.index} · {scene.label}</small>
+                {!asset && canEdit && (
+                  <button type="button" className="text-button" onClick={() => void createVisual(scene.usage)} disabled={Boolean(generating) || locked} title={running ? "Bíddu þar til smíðinni lýkur — þá byggir kóðinn á nýju senunni." : undefined}>
+                    {generating === scene.usage ? <Loader2 size={12} className="spin" /> : <ImagePlus size={12} />} Búa til
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        <div className="design-craft-footer">
+          <small>Hreyfisafnið @amplify/motion keyrir í sandkassanum og virðir „minni hreyfingu“.</small>
+          {hasCode && canEdit ? (
+            <button type="button" className="build-btn small" onClick={() => void makeCinematic()} disabled={locked}>
+              <Clapperboard size={13} /> {current.cinematic ? "Endurbyggja senurnar" : "Gera kvikmyndalegt"} · {editCredits} inneignir
+            </button>
+          ) : (
+            <small>{hasCode ? "Aðeins eigandi og ritstjórar geta breytt kóðanum." : "Veldu kvikmyndalegt skill áður en fyrsta smíð hefst."}</small>
           )}
         </div>
       </section>

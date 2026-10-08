@@ -1541,3 +1541,45 @@ a { color:inherit; text-decoration:none; }
   .build-btn:active:not(:disabled), .text-button:active:not(:disabled), .skill-card:active:not(:disabled), .composer-skills button:active:not(:disabled) { transform:scale(.97); transition-duration:100ms; transition-timing-function:ease-out; }
 }
 .build-btn:focus-visible, .text-button:focus-visible { outline:2px solid var(--lime); outline-offset:2px; }
+
+/* Phase 33 — Kvikmyndahamur: composer pack choice, scene strip in the chat and the Design tab card */
+.composer-visual-pack { display:inline-flex; flex-wrap:wrap; gap:6px; align-self:flex-start; padding:3px; border:1px solid var(--line); border-radius:12px; background:rgba(255,255,255,.02); }
+.composer-visual-pack button { display:inline-flex; align-items:center; gap:6px; min-height:34px; padding:6px 11px; border:1px solid transparent; border-radius:9px; background:transparent; color:var(--muted); font-size:12px; cursor:pointer; transition:background-color .18s ease, color .18s ease, border-color .18s ease, transform .12s ease; }
+.composer-visual-pack button small { color:#80887b; font-size:11px; }
+.composer-visual-pack button:hover:not(:disabled) { color:var(--ink); background:rgba(255,255,255,.04); }
+.composer-visual-pack button:active:not(:disabled) { transform:scale(.97); }
+.composer-visual-pack button.active { color:var(--ink); border-color:rgba(201,246,107,.42); background:rgba(201,246,107,.08); }
+.composer-visual-pack button.active svg { color:var(--lime); }
+.composer-visual-pack button:focus-visible { outline:2px solid var(--lime); outline-offset:2px; }
+.composer-visual-pack button:disabled { opacity:.55; cursor:not-allowed; }
+
+.builder-visual.scenes { flex-direction:column; align-items:stretch; gap:8px; padding:8px; }
+.builder-visual.scenes > span { display:flex; align-items:center; gap:6px; padding:0 2px; }
+.builder-scene-strip { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:6px; }
+.builder-scene-strip figure { position:relative; margin:0; aspect-ratio:16/10; overflow:hidden; border:1px solid var(--line); border-radius:7px; background:#0b0c0d; display:flex; align-items:center; justify-content:center; color:var(--muted); }
+.builder-visual.scenes .builder-scene-strip img { position:absolute; inset:0; width:100%; height:100%; aspect-ratio:auto; object-fit:cover; animation:scene-in .6s cubic-bezier(.2,.7,.2,1) both; }
+.builder-scene-strip figure.pending { border-color:rgba(201,246,107,.28); background:linear-gradient(110deg, #0b0c0d 30%, #15171a 50%, #0b0c0d 70%); background-size:220% 100%; animation:scene-shimmer 1.6s linear infinite; }
+.builder-scene-strip figcaption { position:absolute; left:0; right:0; bottom:0; padding:12px 6px 4px; background:linear-gradient(transparent, rgba(0,0,0,.72)); color:#e8e4da; font-family:var(--mono, ui-monospace, monospace); font-size:9.5px; letter-spacing:.08em; text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+@keyframes scene-in { from { opacity:0; transform:scale(1.06); } to { opacity:1; transform:none; } }
+@keyframes scene-shimmer { to { background-position:-120% 0; } }
+
+.design-cinema { padding:18px 20px; border:1px solid var(--line); border-radius:14px; background:linear-gradient(180deg, rgba(216,176,106,.06), rgba(216,176,106,0) 72%); }
+.design-cinema.active { border-color:rgba(216,176,106,.38); }
+.design-cinema > header h3 { display:flex; align-items:center; gap:8px; }
+.design-cinema > header h3 svg { color:#d8b06a; }
+.design-cinema .craft-checks li svg { color:#d8b06a; }
+.cinema-scenes { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; }
+.cinema-scene { position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; aspect-ratio:16/10; overflow:hidden; border:1px dashed var(--line); border-radius:10px; background:#0a0b0c; color:var(--muted); }
+.cinema-scene.ready { border-style:solid; }
+.cinema-scene img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+.cinema-scene > span { font-family:var(--serif); font-size:28px; color:#3b3e43; }
+.cinema-scene small { position:absolute; left:8px; bottom:6px; z-index:1; color:#e8e4da; font-size:10.5px; letter-spacing:.06em; text-transform:uppercase; text-shadow:0 1px 6px rgba(0,0,0,.8); }
+.cinema-scene .text-button { position:relative; z-index:1; font-size:12px; }
+@media (max-width: 640px) {
+  .composer-visual-pack { width:100%; }
+  .composer-visual-pack button { flex:1 1 auto; justify-content:center; }
+  .cinema-scenes { grid-template-columns:1fr 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .builder-visual.scenes .builder-scene-strip img, .builder-scene-strip figure.pending { animation:none; }
+}

@@ -8,6 +8,7 @@ const EXTERNAL_GLOBALS: Record<string, string> = {
   react: "react",
   "react/jsx-runtime": "jsxRuntime",
   "@amplify/sdk": "sdk",
+  "@amplify/motion": "motion",
 };
 
 /** lucide-react is bundled from the installed ESM build so only the icons a generated app uses are shipped. */
@@ -45,7 +46,7 @@ function virtualFiles(files: CodeFile[]): Plugin {
         // Inside the real lucide-react package: let esbuild resolve its own relative modules.
         if (args.namespace === "file") return undefined;
         if (!args.path.startsWith(".")) {
-          return { errors: [{ text: `Pakkinn „${args.path}“ er ekki leyfður. Leyfðir pakkar: react, lucide-react, @amplify/sdk.` }] };
+          return { errors: [{ text: `Pakkinn „${args.path}“ er ekki leyfður. Leyfðir pakkar: react, lucide-react, @amplify/sdk, @amplify/motion.` }] };
         }
         const base = path.posix.normalize(path.posix.join(path.posix.dirname(args.importer), args.path));
         if (base.endsWith(".css")) return { path: base, namespace: "amplify-empty" };

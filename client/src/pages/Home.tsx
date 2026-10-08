@@ -4,7 +4,7 @@ import { useLocation } from "wouter";
 import { FeedbackDialog } from "@/components/FeedbackDialog";
 import { HomeSidebar } from "@/components/home/HomeSidebar";
 import { ProjectsSection } from "@/components/home/ProjectsSection";
-import { PromptComposer, type ComposerDesignChoice, type ComposerNotice } from "@/components/home/PromptComposer";
+import { PromptComposer, type ComposerDesignChoice, type ComposerNotice, type ComposerVisualPack } from "@/components/home/PromptComposer";
 import { TemplatesSection } from "@/components/home/TemplatesSection";
 import { DRAFT_PROMPT_STORAGE_KEY, formatToday, type Template } from "@/components/home/homeData";
 import { startLogin } from "@/const";
@@ -64,7 +64,7 @@ export default function Home() {
 
   const { choice: modelChoice } = useModelChoice();
   const [designChoice, setDesignChoice] = useState<ComposerDesignChoice>("auto");
-  const [withVisual, setWithVisual] = useState(false);
+  const [visualPack, setVisualPack] = useState<ComposerVisualPack>("none");
   const startProject = trpc.projects.start.useMutation({
     onSuccess: result => {
       writeStoredPrompt(null);
@@ -132,7 +132,7 @@ export default function Home() {
       idempotencyKey: requestId,
       modelChoice,
       designSkillId: designChoice === "auto" ? undefined : designChoice,
-      withVisual,
+      visualPack,
     });
   };
 
@@ -211,8 +211,8 @@ export default function Home() {
             notice={notice}
             designChoice={designChoice}
             onDesignChoiceChange={value => { setDesignChoice(value); setRequestId(crypto.randomUUID()); }}
-            withVisual={withVisual}
-            onWithVisualChange={value => { setWithVisual(value); setRequestId(crypto.randomUUID()); }}
+            visualPack={visualPack}
+            onVisualPackChange={value => { setVisualPack(value); setRequestId(crypto.randomUUID()); }}
           />
         </section>
 

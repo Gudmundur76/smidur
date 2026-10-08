@@ -21,6 +21,7 @@ export const designSkillIdSchema = z.enum([
   "clear-glass",
   "product-clarity",
   "playful-community",
+  "cinema-story",
 ]);
 export type DesignSkillId = z.infer<typeof designSkillIdSchema>;
 
@@ -99,6 +100,8 @@ export type DesignSkill = {
   guidance: { overview: string; layout: string; components: string; motion: string; do: string[]; dont: string[] };
   visual: { direction: string; materials: string; lighting: string; avoid: string; recipes: VisualRecipe[] };
   inspiration: string;
+  /** Cinematic skills build scroll-driven scenes with `@amplify/motion` (KVIKMYNDAHAMUR in the prompt). */
+  cinematic?: boolean;
 };
 
 const CROP_WIDE = { desktop: "Viðfang í hægri 55%", mobile: "Viðfang innan miðju 70%", textSafe: "Vinstri 40% róleg og lág-detail fyrir HTML-texta" };
@@ -155,7 +158,7 @@ export const DESIGN_SKILLS: ReadonlyArray<DesignSkill> = [
     name: "Hraun og ljós",
     tagline: "Dökkt, kvikmyndalegt og djarft — fyrir tækni og upplifun.",
     bestFor: ["Tækni og sprotafyrirtæki", "AI og hugbúnaður", "Ævintýraferðir", "Premium vörumerki"],
-    keywords: ["tækni", "gervigreind", " ai", "sprota", "hugbúnað", "ævintýr", "jökla", "eldfjall", "norðurljós", "dökk", "lúxus", "premium", "nætur", "kvikmynd"],
+    keywords: ["tækni", "gervigreind", " ai", "sprota", "hugbúnað", "ævintýr", "jökla", "eldfjall", "norðurljós", "dökk", "lúxus", "premium", "nætur"],
     mode: "dark",
     tokens: { background: "#0c0d0e", surface: "#16181a", text: "#f1efe9", muted: "#a4a39d", accent: "#ff6a3d", accentText: "#160a05", border: "#2a2d30" },
     fonts: { display: "Instrument Serif", body: "Hanken Grotesk", mono: "JetBrains Mono" },
@@ -183,6 +186,42 @@ export const DESIGN_SKILLS: ReadonlyArray<DesignSkill> = [
       }),
     },
     inspiration: "Kvikmyndaleg „dark editorial“ stefna úr DESIGN.md söfnum og íslensku hrauni.",
+    cinematic: true,
+  },
+  {
+    id: "cinema-story",
+    name: "Kvikmyndasaga",
+    tagline: "Senur, ljós og hreyfing — vefur sem segir sögu eins og stuttmynd.",
+    bestFor: ["Ferðaþjónusta og upplifun", "Kvikmyndir og framleiðsla", "Vörumerkjasögur", "Viðburðir og hátíðir"],
+    keywords: ["kvikmynd", "cinematic", "bíó", "stikl", "trailer", "heimildarmynd", "framleiðslufyrirtæk", "filmu", "senur", "upplifun", "ferðaþjón", "dagsferð", "hátíð", "sögu"],
+    mode: "dark",
+    tokens: { background: "#07080a", surface: "#121418", text: "#ede8dd", muted: "#a39e93", accent: "#d8b06a", accentText: "#140e04", border: "#272a2f" },
+    fonts: { display: "Cormorant", body: "Archivo", mono: "IBM Plex Mono" },
+    displayCase: "normal",
+    radius: "sharp",
+    engineTheme: "amplify-editorial",
+    guidance: {
+      overview: "Vefurinn er stuttmynd: opnunarsena, kaflar og lokatitlar. Nær svartur grunnur, hlýtt „tungsten“-gull sem eina áherslan, stórar Cormorant-fyrirsagnir eins og titilspjöld og smáir tímakóðar/kaflanúmer í mono.",
+      layout: "Opnunarsena í fullri hæð (KenBurns + Vignette + Letterbox + RevealText). Síðan 2–3 festar senur (ScrollScene) með einni ríkjandi hreyfingu hver, ein lárétt myndaröð (HorizontalScroll), staðreyndir með CountUp og lokasena eins og „credits“ með CTA. Texti situr í neðri þriðjungi rammans, aldrei yfir andliti eða miðju myndar.",
+      components: "Kaflamerki: „KAFLI I“ / „01 — Nafn“ í IBM Plex Mono, letter-spacing 0.2em, daufur litur. Hnappar: hvassir (rounded-none), þunn gyllt lína eða fyllt gull með dökkum texta, ör →. Myndir alltaf í fullri breidd eða 2.39:1 / 16:9 römmum með dökku gradient-yfirlagi (60–80%) fyrir texta.",
+      motion: "Hægt og þungt eins og kvikmyndavél: opnun 1.2–1.6s, textabirting orð fyrir orð (70ms millibil), Ken Burns 18–26s, parallax 0.15–0.3, crossfade á milli mynda eftir skrunframvindu. Ein ríkjandi hreyfing á senu; ekkert skoppar. @amplify/motion sér um prefers-reduced-motion.",
+      do: ["Byggðu síðuna sem röð sena með skýru upphafi, miðju og endi", "Notaðu Visual Kit myndirnar í röð sem senur (upphafssena → sena 2 → nærmynd)", "Haltu gullnu áherslunni fyrir eina aðgerð og kaflamerki"],
+      dont: ["Margar samtímis hreyfingar eða snúninga", "Lítil spjöld í þéttu grid-i á forsíðu", "Texta beint á bjarta mynd án yfirlags"],
+    },
+    visual: {
+      direction: "Anamorphic cinematic film stills from one coherent sequence by a single cinematographer: same world, same colour grade (teal shadows, warm tungsten highlights), soft halation, fine 35mm grain, motivated natural light and wide frames that read at 2.39:1 inside 16:9.",
+      materials: "weathered wood, wool, wet basalt, mist, warm practical lamps, film grain",
+      lighting: "motivated practical light at golden or blue hour, volumetric haze, deep but detailed shadows",
+      avoid: "text, logos, oversaturated HDR, glossy CGI, lens-flare overload, posed stock smiles, busy clutter",
+      recipes: [
+        { id: "hero", label: "Upphafssena", description: "Víð opnunarsena (establishing shot) forsíðunnar.", templateId: "realistic-photography", aspect: "16:9", subject: "an establishing wide shot that opens the story of the business: its place in the Icelandic landscape or its signature space, a small human presence for scale", crop: CROP_WIDE },
+        { id: "atmosphere", label: "Sena 2", description: "Miðlungsrammi dýpra inn í sama heim — fyrir festa senu.", templateId: "realistic-photography", aspect: "16:9", subject: "a medium shot deeper inside the same world: the people, craft or experience in motion, same grade and light as the opening shot", crop: CROP_ATMOSPHERE },
+        { id: "detail", label: "Nærmynd (insert)", description: "Nærmynd af lykilsmáatriði sögunnar.", templateId: "product-commerce-visual", aspect: "4:5", subject: "a close insert shot of one telling detail (hands, material, tool, product or texture) with shallow depth of field, same grade", crop: CROP_DETAIL },
+        { id: "social", label: "Samfélagsmiðlar", description: "Ferningur úr sömu senu fyrir færslur og auglýsingar.", templateId: "realistic-photography", aspect: "1:1", subject: "a square film still from the same sequence with one strong focal point", crop: CROP_SOCIAL },
+      ],
+    },
+    inspiration: "Kvikmyndaleg „scrollytelling“-vefhönnun (festar senur, titilspjöld, Ken Burns) og íslensk kvikmyndataka.",
+    cinematic: true,
   },
   {
     id: "warm-craft",
@@ -462,6 +501,8 @@ export type EffectiveDesign = {
   /** Imported DESIGN.md prose (design-md source only). */
   prose?: string;
   visual: DesignSkill["visual"];
+  /** Scroll-driven scenes with @amplify/motion (KVIKMYNDAHAMUR in the codegen prompt). */
+  cinematic: boolean;
 };
 
 type SpecLike = Pick<AppSpec, "theme"> & { design?: DesignSpec };
@@ -480,6 +521,7 @@ export function effectiveDesign(design: DesignSpec | undefined, themeId?: Design
     engineTheme: skill.engineTheme,
     guidance: skill.guidance,
     visual: skill.visual,
+    cinematic: skill.cinematic === true,
   };
   const custom = design?.custom;
   if (!custom) return base;
@@ -498,6 +540,7 @@ export function effectiveDesign(design: DesignSpec | undefined, themeId?: Design
     guidance: { ...recipeBase.guidance, overview: custom.overview || recipeBase.guidance.overview },
     prose: custom.prose,
     visual: { ...recipeBase.visual, direction: custom.visualDirection },
+    cinematic: recipeBase.cinematic === true,
   };
 }
 

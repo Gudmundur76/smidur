@@ -1,4 +1,4 @@
-import { and, count, desc, eq, getTableColumns, gt, inArray, ne, sql } from "drizzle-orm";
+import { and, count, desc, eq, getTableColumns, gt, inArray, like, lt, ne, sql } from "drizzle-orm";
 import { createHash, randomBytes } from "node:crypto";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
@@ -661,6 +661,69 @@ export async function archiveVisualAsset(input: { ownerOpenId: string; projectId
 }
 
 /** Refunds a reserved image exactly once (only when its charge exists; no access check so a refund is never lost). */
+/** A charge older than this without its image or a refund was interrupted (crash/restart mid-generation). */
+export const VISUAL_ORPHAN_AFTER_MS = 15 * 60_000;
+/** Only recent charges are swept; older history is left untouched. */
+export const VISUAL_ORPHAN_WINDOW_MS = 7 * 24 * 60 * 60_000;
+/**
+ * Refunds Visual Kit charges whose image never reached the project (the process died between the charge and
+ * the persist/refund). Safe to run on every instance at once: a charge counts as delivered when its stable
+ * asset id appears in ANY version of the project, the threshold is far beyond the generation deadline, and
+ * the refund reuses the normal refund idempotency key, so each charge is refunded at most once.
+ */
+export async function refundOrphanedVisualCharges(options: { assetIdFor: (projectId: number, requestKey: string) => string; now?: Date; limit?: number; dryRun?: boolean }) {
+  const db = await getDb();
+  if (!db) return { scanned: 0, refunded: 0, keys: [] as string[] };
+  const now = options.now ?? new Date();
+  const olderThan = new Date(now.getTime() - VISUAL_ORPHAN_AFTER_MS);
+  const newerThan = new Date(now.getTime() - VISUAL_ORPHAN_WINDOW_MS);
+  const charges = await db
+    .select({ ownerOpenId: creditsLedger.ownerOpenId, projectId: creditsLedger.projectId, amount: creditsLedger.amount, key: creditsLedger.idempotencyKey })
+    .from(creditsLedger)
+    .innerJoin(projects, eq(projects.id, creditsLedger.projectId))
+    .where(and(like(creditsLedger.idempotencyKey, "visual:%"), lt(creditsLedger.amount, 0), lt(creditsLedger.createdAt, olderThan), gt(creditsLedger.createdAt, newerThan)))
+    .orderBy(creditsLedger.id)
+    .limit(Math.max(1, Math.min(500, options.limit ?? 200)));
+  let refunded = 0;
+  const keys: string[] = [];
+  for (const charge of charges) {
+    if (!charge.key || charge.projectId === null) continue;
+    const prefix = `visual:${charge.projectId}:`;
+    if (!charge.key.startsWith(prefix)) continue;
+    const requestKey = charge.key.slice(prefix.length);
+    const refundKey = `visual-refund:${charge.projectId}:${requestKey}`.slice(0, 128);
+    const assetId = options.assetIdFor(charge.projectId, requestKey);
+    const projectId = charge.projectId;
+    const done = await db.transaction(async tx => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${charge.ownerOpenId}))`);
+      const [refund] = await tx.select({ id: creditsLedger.id }).from(creditsLedger).where(and(eq(creditsLedger.ownerOpenId, charge.ownerOpenId), eq(creditsLedger.idempotencyKey, refundKey))).limit(1);
+      if (refund) return false;
+      const [delivered] = await tx
+        .select({ id: projectVersions.id })
+        .from(projectVersions)
+        .where(and(eq(projectVersions.projectId, projectId), sql`${projectVersions.spec} -> 'visualKit' -> 'assets' @> ${JSON.stringify([{ id: assetId }])}::jsonb`))
+        .limit(1);
+      if (delivered) return false;
+      if (options.dryRun) {
+        keys.push(charge.key ?? "");
+        return false;
+      }
+      const inserted = await tx.insert(creditsLedger).values({
+        ownerOpenId: charge.ownerOpenId,
+        projectId,
+        amount: Math.abs(charge.amount),
+        idempotencyKey: refundKey,
+        reason: "Visual Kit image refund (interrupted)",
+      }).onConflictDoNothing().returning({ id: creditsLedger.id });
+      return inserted.length > 0;
+    });
+    if (done) {
+      refunded += 1;
+      keys.push(charge.key);
+    }
+  }
+  return { scanned: charges.length, refunded, keys };
+}
 export async function refundVisualAssetGeneration(input: { ownerOpenId: string; projectId: number; requestKey: string; reason?: string }) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
