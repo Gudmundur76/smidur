@@ -1,6 +1,7 @@
 import { useState, type CSSProperties, type FormEvent } from "react";
 import { ArrowRight, ArrowUpRight, Check, Mail, Menu, X } from "lucide-react";
 import type { AppEntity, AppField, AppPage, AppSection, AppSpec } from "@shared/appSpec";
+import { safeStorageSrc } from "@shared/visualKit";
 import { trpc } from "@/lib/trpc";
 
 type Props = {
@@ -30,7 +31,7 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
 
 export default function WebsiteRenderer({ spec, page, projectId, readOnly, onPageChange }: Props) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const images = spec.visualKit.assets.filter(asset => asset.src && !asset.archived).map(asset => asset.src as string);
+  const images = spec.visualKit.assets.filter(asset => !asset.archived).map(asset => safeStorageSrc(asset.src)).filter((src): src is string => Boolean(src));
   const contactPage = spec.pages.find(item => item.sections?.some(section => section.type === "contact"));
   const go = (pageId?: string) => {
     const target = pageId && spec.pages.some(item => item.id === pageId) ? pageId : contactPage?.id;

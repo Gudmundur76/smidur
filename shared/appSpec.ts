@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { defaultDesignSystem, designSystemSchema, designThemeIdSchema } from "./designEngine";
 import { defaultVisualKit, visualKitSchema } from "./visualKit";
+import { designSpecSchema } from "./designSkills";
 
 const identifier = z.string().regex(/^[a-z][a-z0-9-]{1,48}$/, "ID má aðeins innihalda lowercase stafi, tölur og bandstrik.");
 const copy = (max: number) => z.string().trim().min(1).max(max);
@@ -126,6 +127,8 @@ export const appSpecSchema = z.object({
   theme: appThemeSchema,
   designSystem: designSystemSchema.default(defaultDesignSystem),
   visualKit: visualKitSchema.default(defaultVisualKit),
+  /** Phase 31: design skill (DESIGN.md + Visual Kit). Absent on legacy specs → derived from theme. */
+  design: designSpecSchema.optional(),
 }).superRefine((spec, ctx) => {
   const pageIds = new Set(spec.pages.map(page => page.id));
   const entityIds = new Set(spec.entities.map(entity => entity.id));

@@ -1,6 +1,6 @@
 import { useModelChoice } from "@/lib/modelChoice";
 import { ModelPicker } from "@/components/ModelPicker";
-import { AlertTriangle, ArrowUp, Check, CircleDashed, FileCode2, Loader2, Minus, PencilLine, RotateCcw, Sparkles, Wrench } from "lucide-react";
+import { AlertTriangle, ArrowUp, Check, CircleDashed, FileCode2, Image as ImageIcon, Loader2, Minus, Palette, PencilLine, RotateCcw, Sparkles, Wrench } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import type { BuilderBuild, BuilderProgressFile } from "./types";
 
@@ -166,6 +166,13 @@ function BuildTurn({ build, latest, canEdit, retrying, onRetry, onOpenVersion, a
         )}
 
         {progress?.brief && build.kind === "create" && <p className="builder-brief">{progress.brief}</p>}
+        {progress?.design && build.kind === "create" && (
+          <p className="builder-design-chip">
+            <Palette size={12} aria-hidden="true" /> Hönnunarskill: <strong>{progress.design.name}</strong>
+            <span>· {progress.design.chosenBy === "user" ? "þú valdir" : progress.design.chosenBy === "import" ? "DESIGN.md" : "valið út frá lýsingunni"}</span>
+          </p>
+        )}
+        {progress?.visual && <VisualRow visual={progress.visual} />}
         {text && <p className="builder-plan">{text}{running && progress?.phase === "writing" && files.length === 0 && <span className="builder-caret" aria-hidden="true" />}</p>}
         {running && !text && !progress?.brief && <div className="builder-thinking" aria-hidden="true"><span /><span /><span /></div>}
 
@@ -211,6 +218,31 @@ function BuildTurn({ build, latest, canEdit, retrying, onRetry, onOpenVersion, a
   );
 }
 
+type BuildVisual = NonNullable<NonNullable<BuilderBuild["progress"]>["visual"]>;
+function VisualRow({ visual }: { visual: BuildVisual }) {
+  const label = visual.label || "Hetjumynd";
+  if (visual.status === "done" && visual.src) {
+    return (
+      <div className="builder-visual done">
+        <img src={visual.src} alt="" loading="lazy" />
+        <span><ImageIcon size={12} aria-hidden="true" /> {label} tilbúin í Visual Kit — kóðinn notar hana.</span>
+      </div>
+    );
+  }
+  const text = visual.status === "waiting"
+    ? `${label} verður til eftir skipulagið.`
+    : visual.status === "generating"
+      ? `Visual Kit býr til ${label.toLowerCase()} í stíl skillsins…`
+      : visual.status === "skipped"
+        ? `${label} var sleppt — ekki næg inneign. Þú getur búið hana til í Hönnun.`
+        : `${label} tókst ekki (endurgreitt). Smíðin heldur áfram án hennar.`;
+  return (
+    <div className={`builder-visual ${visual.status}`}>
+      {visual.status === "generating" ? <Loader2 size={12} className="spin" aria-hidden="true" /> : <ImageIcon size={12} aria-hidden="true" />}
+      <span>{text}</span>
+    </div>
+  );
+}
 export function BuilderChat({ builds, canEdit, hasCode, running, sending, sendError, credits, onSend, onRetry, retrying, onOpenVersion, activeVersion }: BuilderChatProps) {
   const [draft, setDraft] = useState("");
   const threadRef = useRef<HTMLDivElement>(null);

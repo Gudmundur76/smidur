@@ -5,6 +5,7 @@ import postgres from "postgres";
 import { auditEvents, authIdentities, betaFeedback, creditsLedger, InsertUser, projectBuilds, projectEntityRecords, projectInvites, projectMemberships, projectVersions, projects, users, type ProjectBuild } from "../drizzle/schema";
 import { appSpecSchema, validateEntityRecord, type AppSpec } from "../shared/appSpec";
 import { visualAssetSchema, type VisualAsset } from "../shared/visualKit";
+import { applyDesignToSpec, designSpecSchema, type DesignSpec } from "../shared/designSkills";
 import { buildInjectedDesignSpec, inferGeneratedAppType, injectDesignPlan, type DesignPlan } from "./design";
 import type { FeedbackCategory } from "./feedback";
 import { ENV } from "./_core/env";
@@ -16,7 +17,7 @@ export const VISUAL_ASSET_COST = VISUAL_ASSET_COST_CREDITS;
 export const STARTING_CREDITS = 72;
 export type GeneratedAppType = AppSpec["appType"];
 export { inferGeneratedAppType };
-export type AuditEventType = "project.created" | "project.version_created" | "project.build_started" | "project.build_succeeded" | "project.build_failed" | "entity.public_submitted" | "project.rollback" | "project.published" | "project.unpublished" | "project.invite_created" | "project.invite_accepted" | "project.invite_revoked" | "project.invite_resent" | "project.member_role_changed" | "project.member_removed" | "entity.created" | "entity.updated" | "entity.deleted" | "entity.bulk_deleted" | "user.role_changed" | "user.identity_linked" | "user.identity_unlinked";
+export type AuditEventType = "project.design_changed" | "project.created" | "project.version_created" | "project.build_started" | "project.build_succeeded" | "project.build_failed" | "entity.public_submitted" | "project.rollback" | "project.published" | "project.unpublished" | "project.invite_created" | "project.invite_accepted" | "project.invite_revoked" | "project.invite_resent" | "project.member_role_changed" | "project.member_removed" | "entity.created" | "entity.updated" | "entity.deleted" | "entity.bulk_deleted" | "user.role_changed" | "user.identity_linked" | "user.identity_unlinked";
 export type ProjectMemberRole = "owner" | "editor" | "viewer";
 const roleRank: Record<ProjectMemberRole, number> = { viewer: 1, editor: 2, owner: 3 };
 
@@ -588,34 +589,56 @@ export async function getProjectBuildSource(ownerOpenId: string, projectId: numb
     return { project, version };
   });
 }
-export async function reserveVisualAssetGeneration(input: { ownerOpenId: string; projectId: number }) {
+export class VisualRequestReplayError extends Error {
+  constructor() {
+    super("Þessi mynd er þegar í vinnslu eða tilbúin.");
+    this.name = "VisualRequestReplayError";
+  }
+}
+function visualChargeKey(projectId: number, requestKey: string) {
+  return `visual:${projectId}:${requestKey}`.slice(0, 128);
+}
+/**
+ * Charges one Visual Kit image exactly once per (owner, project, requestKey). A replay of the same key
+ * throws VisualRequestReplayError instead of charging again.
+ */
+export async function reserveVisualAssetGeneration(input: { ownerOpenId: string; projectId: number; requestKey: string }) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   return db.transaction(async tx => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.ownerOpenId}))`);
     const { project } = await requireProjectAccess(tx, input.ownerOpenId, input.projectId, "editor");
+    const chargeKey = visualChargeKey(input.projectId, input.requestKey);
+    const [replay] = await tx.select({ id: creditsLedger.id }).from(creditsLedger).where(and(eq(creditsLedger.ownerOpenId, input.ownerOpenId), eq(creditsLedger.idempotencyKey, chargeKey))).limit(1);
+    if (replay) throw new VisualRequestReplayError();
     const [version] = await tx.select().from(projectVersions).where(and(eq(projectVersions.projectId, input.projectId), eq(projectVersions.version, project.currentVersion))).limit(1);
     if (!version) throw new Error("Project spec not found");
     const parsed = appSpecSchema.safeParse(version.spec);
     if (!parsed.success) throw new Error("Project spec is invalid");
     const [balanceRow] = await tx.select({ balance: sql<number>`coalesce(sum(${creditsLedger.amount}), 0)` }).from(creditsLedger).where(eq(creditsLedger.ownerOpenId, input.ownerOpenId));
     if (Number(balanceRow?.balance ?? 0) < VISUAL_ASSET_COST) throw new InsufficientCreditsError();
-    await tx.insert(creditsLedger).values({ ownerOpenId: input.ownerOpenId, projectId: input.projectId, amount: -VISUAL_ASSET_COST, reason: "Visual Kit image generation" });
+    await tx.insert(creditsLedger).values({ ownerOpenId: input.ownerOpenId, projectId: input.projectId, amount: -VISUAL_ASSET_COST, idempotencyKey: chargeKey, reason: "Visual Kit image generation" });
     return { projectName: project.name, projectPrompt: project.prompt, versionId: version.id, spec: parsed.data };
   });
 }
 
-export async function persistVisualAsset(input: { ownerOpenId: string; projectId: number; versionId: number; asset: VisualAsset }) {
+/**
+ * Adds a generated asset to the project's *current* version under the project lock. A build that
+ * completes later merges the current Visual Kit (see completeProjectBuild), so no image is lost.
+ */
+export async function persistVisualAsset(input: { ownerOpenId: string; projectId: number; asset: VisualAsset }) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   const asset = visualAssetSchema.parse(input.asset);
   return db.transaction(async tx => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${projectCodeLockKey(input.projectId)}))`);
     const { project } = await requireProjectAccess(tx, input.ownerOpenId, input.projectId, "editor");
-    const [version] = await tx.select().from(projectVersions).where(and(eq(projectVersions.id, input.versionId), eq(projectVersions.projectId, input.projectId), eq(projectVersions.ownerOpenId, project.ownerOpenId))).limit(1);
+    const [version] = await tx.select().from(projectVersions).where(and(eq(projectVersions.projectId, input.projectId), eq(projectVersions.version, project.currentVersion))).limit(1);
     if (!version) throw new Error("Project version not found");
     const parsed = appSpecSchema.parse(version.spec);
     const assets = [...parsed.visualKit.assets.filter(existing => existing.id !== asset.id), asset];
     const nextSpec = appSpecSchema.parse({ ...parsed, visualKit: { ...parsed.visualKit, assets } });
-    const [updated] = await tx.update(projectVersions).set({ spec: nextSpec }).where(eq(projectVersions.id, input.versionId)).returning();
+    const [updated] = await tx.update(projectVersions).set({ spec: nextSpec }).where(eq(projectVersions.id, version.id)).returning();
     return updated ?? version;
   });
 }
@@ -624,6 +647,7 @@ export async function archiveVisualAsset(input: { ownerOpenId: string; projectId
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   return db.transaction(async tx => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${projectCodeLockKey(input.projectId)}))`);
     const { project } = await requireProjectAccess(tx, input.ownerOpenId, input.projectId, "editor");
     const [version] = await tx.select().from(projectVersions).where(and(eq(projectVersions.projectId, input.projectId), eq(projectVersions.version, project.currentVersion))).limit(1);
     if (!version) throw new Error("Project version not found");
@@ -636,12 +660,32 @@ export async function archiveVisualAsset(input: { ownerOpenId: string; projectId
   });
 }
 
-export async function refundVisualAssetGeneration(input: { ownerOpenId: string; projectId: number; reason?: string }) {
+/** Refunds a reserved image exactly once (only when its charge exists; no access check so a refund is never lost). */
+export async function refundVisualAssetGeneration(input: { ownerOpenId: string; projectId: number; requestKey: string; reason?: string }) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   await db.transaction(async tx => {
-    await requireProjectAccess(tx, input.ownerOpenId, input.projectId, "editor");
-    await tx.insert(creditsLedger).values({ ownerOpenId: input.ownerOpenId, projectId: input.projectId, amount: VISUAL_ASSET_COST, reason: input.reason ?? "Visual Kit image generation refund" });
+    const chargeKey = visualChargeKey(input.projectId, input.requestKey);
+    const [charge] = await tx.select({ id: creditsLedger.id }).from(creditsLedger).where(and(eq(creditsLedger.ownerOpenId, input.ownerOpenId), eq(creditsLedger.idempotencyKey, chargeKey))).limit(1);
+    if (!charge) return;
+    await tx.insert(creditsLedger).values({
+      ownerOpenId: input.ownerOpenId,
+      projectId: input.projectId,
+      amount: VISUAL_ASSET_COST,
+      idempotencyKey: `visual-refund:${input.projectId}:${input.requestKey}`.slice(0, 128),
+      reason: input.reason ?? "Visual Kit image generation refund",
+    }).onConflictDoNothing();
+  });
+}
+/** Returns an already persisted asset of an idempotent request (replay after a lost response). */
+export async function findVisualAsset(input: { ownerOpenId: string; projectId: number; assetId: string }) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db.transaction(async tx => {
+    const { project } = await requireProjectAccess(tx, input.ownerOpenId, input.projectId, "viewer");
+    const [version] = await tx.select({ spec: projectVersions.spec }).from(projectVersions).where(and(eq(projectVersions.projectId, input.projectId), eq(projectVersions.version, project.currentVersion))).limit(1);
+    const parsed = version ? appSpecSchema.safeParse(version.spec) : null;
+    return parsed?.success ? parsed.data.visualKit.assets.find(asset => asset.id === input.assetId) ?? null : null;
   });
 }
 
@@ -862,14 +906,31 @@ export async function getProjectBuildWork(buildId: number) {
 }
 
 /** Stores the compiled result as a new code version and makes it current. Returns null if the build was already stopped. */
+function mergeVisualKitAssets(baseSpec: Record<string, unknown>, currentSpec: Record<string, unknown> | undefined): Record<string, unknown> {
+  if (!currentSpec || currentSpec === baseSpec) return baseSpec;
+  const base = appSpecSchema.safeParse(baseSpec);
+  const current = appSpecSchema.safeParse(currentSpec);
+  if (!base.success || !current.success) return baseSpec;
+  return appSpecSchema.parse({ ...base.data, visualKit: { ...base.data.visualKit, assets: current.data.visualKit.assets } });
+}
 export async function completeProjectBuild(input: { buildId: number; files: Array<{ path: string; content: string }>; bundle: string; css: string; summary: string; model: string; progress?: unknown }) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
+  const [target] = await db.select({ projectId: projectBuilds.projectId }).from(projectBuilds).where(eq(projectBuilds.id, input.buildId)).limit(1);
+  if (!target) return null;
   return db.transaction(async tx => {
+    // Same lock order as start/save/rollback/design/Visual Kit writers: project lock before the build row.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${projectCodeLockKey(target.projectId)}))`);
     const [build] = await tx.select().from(projectBuilds).where(and(eq(projectBuilds.id, input.buildId), eq(projectBuilds.status, "running"))).for("update").limit(1);
     if (!build) return null;
     const [base] = await tx.select().from(projectVersions).where(and(eq(projectVersions.projectId, build.projectId), eq(projectVersions.version, build.baseVersion ?? 0))).limit(1);
     if (!base) throw new Error("Grunnútgáfan fannst ekki.");
+    // Visual Kit images generated or archived while the build ran live on the current version: keep them.
+    const [projectRow] = await tx.select({ currentVersion: projects.currentVersion }).from(projects).where(eq(projects.id, build.projectId)).limit(1);
+    const [current] = projectRow && projectRow.currentVersion !== base.version
+      ? await tx.select({ spec: projectVersions.spec }).from(projectVersions).where(and(eq(projectVersions.projectId, build.projectId), eq(projectVersions.version, projectRow.currentVersion))).limit(1)
+      : [base];
+    const nextSpec = mergeVisualKitAssets(base.spec, current?.spec);
     const [next] = await tx.select({ version: sql<number>`coalesce(max(${projectVersions.version}), 0) + 1` }).from(projectVersions).where(eq(projectVersions.projectId, build.projectId));
     const versionNumber = Number(next?.version ?? 1);
     const [version] = await tx.insert(projectVersions).values({
@@ -879,7 +940,7 @@ export async function completeProjectBuild(input: { buildId: number; files: Arra
       prompt: base.prompt,
       suggestion: base.suggestion,
       appType: base.appType,
-      spec: base.spec,
+      spec: nextSpec,
       kind: "code",
       files: input.files,
       bundle: input.bundle,
@@ -941,7 +1002,7 @@ export class StaleBaseVersionError extends Error {
  * Version 1 has an empty suggestion: the worker plans it (suggestion + architect spec) before writing code.
  * A retried call with the same idempotency key returns the existing project and its first build.
  */
-export async function createStartedProject(input: { ownerOpenId: string; idempotencyKey: string; prompt: string; name: string; credits: number; modelChoice?: ModelChoiceId | null; progress: unknown }) {
+export async function createStartedProject(input: { ownerOpenId: string; idempotencyKey: string; prompt: string; name: string; credits: number; modelChoice?: ModelChoiceId | null; progress: unknown; design?: DesignSpec }) {
   const cost = Math.max(0, Math.trunc(input.credits));
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
@@ -956,7 +1017,8 @@ export async function createStartedProject(input: { ownerOpenId: string; idempot
     if (Number(balanceRow?.balance ?? 0) < cost) throw new InsufficientCreditsError();
     const [project] = await tx.insert(projects).values({ ownerOpenId: input.ownerOpenId, idempotencyKey: input.idempotencyKey, name: input.name, prompt: input.prompt, suggestion: null, status: "draft" }).returning();
     await tx.insert(projectMemberships).values({ projectId: project.id, userOpenId: input.ownerOpenId, role: "owner" });
-    const spec = buildGeneratedSpec(input.prompt, null, input.name);
+    const generated = buildGeneratedSpec(input.prompt, null, input.name);
+    const spec = input.design ? appSpecSchema.parse(applyDesignToSpec(generated, input.design)) : generated;
     await tx.insert(projectVersions).values({ projectId: project.id, ownerOpenId: input.ownerOpenId, version: 1, prompt: input.prompt, suggestion: "", appType: spec.appType, spec });
     const [build] = await tx.insert(projectBuilds).values({
       projectId: project.id,
@@ -1011,6 +1073,48 @@ export async function setProjectBuildProgress(buildId: number, progress: unknown
     .where(and(eq(projectBuilds.id, buildId), eq(projectBuilds.status, "running")));
 }
 
+/**
+ * Sets the design skill (or imported DESIGN.md) of the current version in place — like Visual Kit
+ * assets, it is project configuration until the next code change uses it. Editors only; refused
+ * while a build runs, because the build's result spec is derived from its base version.
+ */
+export async function setProjectDesign(input: { actorOpenId: string; projectId: number; design: DesignSpec }) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const design = designSpecSchema.parse(input.design);
+  return db.transaction(async tx => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${projectCodeLockKey(input.projectId)}))`);
+    const { project } = await requireProjectAccess(tx, input.actorOpenId, input.projectId, "editor");
+    const [running] = await tx.select({ id: projectBuilds.id, updatedAt: projectBuilds.updatedAt }).from(projectBuilds).where(and(eq(projectBuilds.projectId, input.projectId), eq(projectBuilds.status, "running"))).limit(1);
+    if (running) {
+      if (Date.now() - running.updatedAt.getTime() > BUILD_STALE_MS) await failBuildInTx(tx, running.id, "Byggingin rann út á tíma og var stöðvuð.");
+      else throw new BuildInProgressError();
+    }
+    const [version] = await tx.select().from(projectVersions).where(and(eq(projectVersions.projectId, input.projectId), eq(projectVersions.version, project.currentVersion))).limit(1);
+    if (!version) throw new Error("Project version not found");
+    const nextSpec = appSpecSchema.parse(applyDesignToSpec(appSpecSchema.parse(version.spec), design));
+    await tx.update(projectVersions).set({ spec: nextSpec }).where(eq(projectVersions.id, version.id));
+    await tx.update(projects).set({ updatedAt: new Date() }).where(eq(projects.id, input.projectId));
+    await writeAuditEvent(tx, {
+      projectId: input.projectId,
+      actorOpenId: input.actorOpenId,
+      eventType: "project.design_changed",
+      entityType: "project_version",
+      entityId: String(version.id),
+      metadata: { skillId: design.skillId, source: design.custom ? "design-md" : "skill", chosenBy: design.chosenBy },
+    });
+    return { versionId: version.id, version: version.version, spec: nextSpec };
+  });
+}
+/** Current version's spec for the design panel (any member may read it). */
+export async function getProjectDesignSource(actorOpenId: string, projectId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const { project, role } = await requireProjectAccess(db, actorOpenId, projectId);
+  const [version] = await db.select({ id: projectVersions.id, version: projectVersions.version, spec: projectVersions.spec }).from(projectVersions).where(and(eq(projectVersions.projectId, projectId), eq(projectVersions.version, project.currentVersion))).limit(1);
+  if (!version) throw new Error("Project version not found");
+  return { project, role, version: version.version, spec: appSpecSchema.parse(version.spec) };
+}
 export const BUILD_HISTORY_LIMIT = 40;
 
 /** Builder chat history: the latest builds of a project, oldest first. Viewers may read it. */

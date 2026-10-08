@@ -2,17 +2,18 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { BuilderChat } from "@/components/builder/BuilderChat";
 import { BuilderPreview } from "@/components/builder/BuilderPreview";
 import { CodeWorkbench, type WorkbenchFile, type WorkbenchSaveResult } from "@/components/builder/CodeWorkbench";
+import { DesignPanel } from "@/components/builder/DesignPanel";
 import type { BuilderBuild } from "@/components/builder/types";
 import type { CodeFrameRuntimeError, CodeFrameSubmit } from "@/components/code/CodeFrame";
 import { trpc } from "@/lib/trpc";
 import { useModelChoice } from "@/lib/modelChoice";
 import { canonicalOrigin } from "@shared/canonicalHost";
 import { toEntityData } from "@shared/entityData";
-import { ArrowLeft, BarChart3, Check, Code2, Copy, ExternalLink, Eye, LayoutGrid, Loader2, Megaphone, MessageSquare, Rocket, RotateCcw } from "lucide-react";
+import { ArrowLeft, BarChart3, Check, Code2, Copy, ExternalLink, Eye, LayoutGrid, Loader2, Megaphone, MessageSquare, Palette, Rocket, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "wouter";
 
-type View = "preview" | "code";
+type View = "preview" | "code" | "design";
 type MobilePane = "chat" | "canvas";
 
 function errorMessage(error: unknown, fallback: string) {
@@ -162,6 +163,18 @@ export default function Builder() {
     }
   };
 
+  // Design panel actions (restyle, insert a Visual Kit image) are ordinary chat edits.
+  const sendDesignEdit = async (request: string) => {
+    const ok = await sendEdit(request);
+    if (ok) {
+      setView("preview");
+      setMobilePane("chat");
+    } else {
+      setMobilePane("chat");
+    }
+    return ok;
+  };
+
   const retryBuild = async (build: BuilderBuild) => {
     if (!project) return;
     setSendError("");
@@ -283,7 +296,7 @@ export default function Builder() {
   const statusLabel = running ? "Í smíðum" : shownVersion ? `Útgáfa ${shownVersion}` : "Engin kóðaútgáfa";
   const pane = (
     <div className="builder-canvas">
-      {viewingOld && (
+      {viewingOld && view !== "design" && (
         <div className="builder-old-version" role="status">
           <span>Þú ert að skoða útgáfu {viewVersion}. Virk útgáfa er {currentVersion}.</span>
           <div>
@@ -296,8 +309,20 @@ export default function Builder() {
           </div>
         </div>
       )}
+      {view === "design" ? (
+        <div className="builder-pane-slot design-slot">
+          <DesignPanel
+            projectId={project.id}
+            canEdit={canEdit}
+            running={running}
+            hasCode={hasCode}
+            editCredits={modelCredits}
+            onRequestEdit={sendDesignEdit}
+          />
+        </div>
+      ) : null}
       {!hasCode && !running && !versionsQuery.isLoading && !historyQuery.isLoading ? (
-        <div className="builder-placeholder builder-start">
+        <div className="builder-placeholder builder-start" hidden={view === "design"}>
           <Code2 size={22} aria-hidden="true" />
           <h2>Þetta verkefni á engan kóða ennþá</h2>
           <p>Amplify skrifar React-kóða út frá lýsingunni, þýðir hann og opnar lifandi forskoðun hér. Þú fylgist með hverri skrá í samtalinu.</p>
@@ -376,6 +401,9 @@ export default function Builder() {
           <button type="button" role="tab" aria-selected={view === "code"} className={view === "code" ? "active" : ""} onClick={() => { setView("code"); setMobilePane("canvas"); }}>
             <Code2 size={14} /> Kóði
           </button>
+          <button type="button" role="tab" aria-selected={view === "design"} className={view === "design" ? "active" : ""} onClick={() => { setView("design"); setMobilePane("canvas"); }}>
+            <Palette size={14} /> Hönnun
+          </button>
         </div>
 
         <div className="builder-top-right">
@@ -422,6 +450,7 @@ export default function Builder() {
         <button type="button" role="tab" aria-selected={mobilePane === "chat"} className={mobilePane === "chat" ? "active" : ""} onClick={() => setMobilePane("chat")}><MessageSquare size={14} /> Samtal</button>
         <button type="button" role="tab" aria-selected={mobilePane === "canvas" && view === "preview"} className={mobilePane === "canvas" && view === "preview" ? "active" : ""} onClick={() => { setMobilePane("canvas"); setView("preview"); }}><Eye size={14} /> Forskoðun</button>
         <button type="button" role="tab" aria-selected={mobilePane === "canvas" && view === "code"} className={mobilePane === "canvas" && view === "code" ? "active" : ""} onClick={() => { setMobilePane("canvas"); setView("code"); }}><Code2 size={14} /> Kóði</button>
+        <button type="button" role="tab" aria-selected={mobilePane === "canvas" && view === "design"} className={mobilePane === "canvas" && view === "design" ? "active" : ""} onClick={() => { setMobilePane("canvas"); setView("design"); }}><Palette size={14} /> Hönnun</button>
       </div>
 
       <main className={`builder-body pane-${mobilePane}`}>

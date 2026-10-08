@@ -1,6 +1,7 @@
 import type { AppSpec } from "../../shared/appSpec";
 import { checkSubmitContract } from "./contract";
-import { getDesignTheme } from "../../shared/designEngine";
+import { resolveDesign, type EffectiveDesign } from "../../shared/designSkills";
+import { runtimeFont } from "../../shared/runtimeFonts";
 import { compileProject } from "./compile";
 import { CodeOutputError, mergeFiles, parseCodeOutput, type CodeFile } from "./files";
 import { callCodegenModel, CodegenModelError, modelLabel, providerOf, resolveCodegenModels } from "./llm";
@@ -10,6 +11,7 @@ import {
   buildFixPrompt,
   CODEGEN_EDIT_RULES,
   CODEGEN_SYSTEM_PROMPT,
+  type CodegenAsset,
   type CodegenEntity,
   type CodegenTheme,
 } from "./prompt";
@@ -26,8 +28,9 @@ export type CodegenResult = {
 
 export type CodegenContext = {
   theme: CodegenTheme;
+  design: EffectiveDesign;
   entities: CodegenEntity[];
-  assets: Array<{ url: string; label: string }>;
+  assets: CodegenAsset[];
 };
 
 type Deps = {
@@ -41,19 +44,20 @@ type Deps = {
 
 const defaultDeps: Deps = { callModel: callCodegenModel, compile: compileProject };
 
-/** Theme, data model and generated images that the generated code must respect. */
+/** Design skill, data model and Visual Kit images that the generated code must respect. */
 export function codegenContextFromSpec(spec: AppSpec): CodegenContext {
-  const theme = getDesignTheme(spec.theme.themeId);
+  const design = resolveDesign(spec);
   return {
     theme: {
-      name: theme.label,
-      background: theme.background,
-      surface: theme.surface,
-      text: theme.text,
-      muted: theme.muted,
-      accent: spec.theme.accent || theme.accent,
-      displayFont: spec.theme.themeId === "amplify-ember" ? "sans" : "serif",
+      name: design.name,
+      background: design.tokens.background,
+      surface: design.tokens.surface,
+      text: design.tokens.text,
+      muted: design.tokens.muted,
+      accent: design.tokens.accent,
+      displayFont: runtimeFont(design.fonts.display)?.category === "serif" ? "serif" : "sans",
     },
+    design,
     entities: spec.entities.map(entity => ({
       id: entity.id,
       label: entity.label,
@@ -67,7 +71,8 @@ export function codegenContextFromSpec(spec: AppSpec): CodegenContext {
     })),
     assets: spec.visualKit.assets
       .filter(asset => asset.src && !asset.archived && asset.src.startsWith("/manus-storage/"))
-      .map(asset => ({ url: asset.src as string, label: `${asset.label} — ${asset.alt}` })),
+      .slice(-8)
+      .map(asset => ({ url: asset.src as string, label: asset.label, alt: asset.alt, usage: asset.usage, textSafe: asset.crop.textSafe })),
   };
 }
 
@@ -110,7 +115,9 @@ async function attempt(
         originalPrompt: request.originalPrompt,
         files,
         theme: request.context.theme,
+        design: request.context.design,
         entities: request.context.entities,
+        assets: request.context.assets,
       }),
       onText: deps.onText ? text => deps.onText?.(text, { step: "fix", model }) : undefined,
     });
@@ -175,7 +182,7 @@ export async function generateAppEdit(
   const context = codegenContextFromSpec(input.spec);
   return runWithFallback({
     system: `${CODEGEN_SYSTEM_PROMPT}\n${CODEGEN_EDIT_RULES}`,
-    user: buildEditPrompt({ request: input.request, originalPrompt: input.originalPrompt, files: input.files, theme: context.theme, entities: context.entities }),
+    user: buildEditPrompt({ request: input.request, originalPrompt: input.originalPrompt, files: input.files, theme: context.theme, design: context.design, entities: context.entities, assets: context.assets }),
     base: input.files,
     originalPrompt: input.originalPrompt,
     context,

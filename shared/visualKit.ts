@@ -2,6 +2,12 @@ import { z } from "zod";
 import { designThemeIdSchema, type DesignThemeId } from "./designEngine";
 
 const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Litur verður að vera hex-litur.");
+/** Only project storage paths may be used as image sources (no remote/third-party URLs). */
+export const STORAGE_SRC_PATTERN = /^\/manus-storage\/[A-Za-z0-9._\/-]{1,400}$/;
+export function safeStorageSrc(src: unknown): string | undefined {
+  return typeof src === "string" && STORAGE_SRC_PATTERN.test(src) && !src.includes("..") ? src : undefined;
+}
+
 const visualId = z.string().regex(/^[a-z][a-z0-9-]{1,48}$/, "Visual ID er ógilt.");
 
 export const visualAssetRoleSchema = z.enum(["hero", "product", "brand", "social", "background", "icon"]);
@@ -37,7 +43,11 @@ export const visualAssetSchema = z.object({
   variationBudget: z.string().min(1).max(240),
   status: visualAssetStatusSchema.default("planned"),
   archived: z.boolean().default(false),
-  src: z.string().max(2048).optional(),
+  /** Non-storage sources are dropped on parse (defence in depth for every renderer). */
+  src: z.string().max(2048).optional().transform(value => safeStorageSrc(value)),
+  /** Phase 31: where the asset is meant to be used in the app (design skill recipe). */
+  usage: z.enum(["hero", "atmosphere", "detail", "social"]).optional(),
+  aspect: z.enum(["16:9", "4:5", "1:1", "9:16"]).optional(),
 });
 export type VisualAsset = z.infer<typeof visualAssetSchema>;
 

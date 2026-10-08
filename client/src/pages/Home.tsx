@@ -4,7 +4,7 @@ import { useLocation } from "wouter";
 import { FeedbackDialog } from "@/components/FeedbackDialog";
 import { HomeSidebar } from "@/components/home/HomeSidebar";
 import { ProjectsSection } from "@/components/home/ProjectsSection";
-import { PromptComposer, type ComposerNotice } from "@/components/home/PromptComposer";
+import { PromptComposer, type ComposerDesignChoice, type ComposerNotice } from "@/components/home/PromptComposer";
 import { TemplatesSection } from "@/components/home/TemplatesSection";
 import { DRAFT_PROMPT_STORAGE_KEY, formatToday, type Template } from "@/components/home/homeData";
 import { startLogin } from "@/const";
@@ -63,6 +63,8 @@ export default function Home() {
   const projects = trpc.projects.list.useQuery(undefined, { retry: false, enabled: isAuthenticated });
 
   const { choice: modelChoice } = useModelChoice();
+  const [designChoice, setDesignChoice] = useState<ComposerDesignChoice>("auto");
+  const [withVisual, setWithVisual] = useState(false);
   const startProject = trpc.projects.start.useMutation({
     onSuccess: result => {
       writeStoredPrompt(null);
@@ -125,7 +127,13 @@ export default function Home() {
     }
     if (startProject.isPending) return;
     setNotice({ text: "Ræsi smiðjuna…", tone: "info" });
-    startProject.mutate({ prompt: trimmed, idempotencyKey: requestId, modelChoice });
+    startProject.mutate({
+      prompt: trimmed,
+      idempotencyKey: requestId,
+      modelChoice,
+      designSkillId: designChoice === "auto" ? undefined : designChoice,
+      withVisual,
+    });
   };
 
   useEffect(() => {
@@ -201,6 +209,10 @@ export default function Home() {
             isStarting={startProject.isPending}
             isAuthenticated={isAuthenticated}
             notice={notice}
+            designChoice={designChoice}
+            onDesignChoiceChange={value => { setDesignChoice(value); setRequestId(crypto.randomUUID()); }}
+            withVisual={withVisual}
+            onWithVisualChange={value => { setWithVisual(value); setRequestId(crypto.randomUUID()); }}
           />
         </section>
 

@@ -2,6 +2,8 @@
  * Builds the `srcdoc` document for a generated app. The iframe must use `sandbox="allow-scripts allow-forms"`
  * (never allow-same-origin), so the app runs in an opaque origin without cookies, storage or network access.
  */
+import { runtimeFontFaceCss } from "./runtimeFonts";
+
 export const CODE_FRAME_SANDBOX = "allow-scripts allow-forms";
 export const CODE_FRAME_PROTOCOL = "amplify:v1";
 
@@ -18,6 +20,14 @@ function cleanOrigin(origin: string) {
   const parsed = new URL(origin);
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") throw new Error("Óleyfilegur uppruni fyrir keyrsluramma.");
   return parsed.origin;
+}
+
+/** Path prefix of Visual Kit images in generated code (canonical, stored in specs and source). */
+export const STORAGE_MEDIA_PREFIX = "/manus-storage/visual-kit/";
+/** Same-origin proxy used inside the sandbox (the storage path redirects to a CDN that CSP blocks). */
+export const SANDBOX_MEDIA_PREFIX = "/api/media/visual-kit/";
+export function sandboxMediaPaths(source: string) {
+  return source.split(STORAGE_MEDIA_PREFIX).join(SANDBOX_MEDIA_PREFIX);
 }
 
 export function buildCodeFrameDocument(input: { bundle: string; css: string; origin: string; initialRoute?: string; title?: string }) {
@@ -45,13 +55,14 @@ export function buildCodeFrameDocument(input: { bundle: string; css: string; ori
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <title>${title}</title>
 <script>globalThis.__AMPLIFY_INITIAL_ROUTE__ = ${route};</script>
+<style>${runtimeFontFaceCss(origin)}</style>
 <script src="${origin}/runtime/tailwind.js"></script>
-<style type="text/tailwindcss">${escapeInlineStyle(input.css)}</style>
+<style type="text/tailwindcss">${escapeInlineStyle(sandboxMediaPaths(input.css))}</style>
 <script src="${origin}/runtime/vendor.js"></script>
 </head>
 <body>
 <div id="root"></div>
-<script>${escapeInlineScript(input.bundle)}</script>
+<script>${escapeInlineScript(sandboxMediaPaths(input.bundle))}</script>
 <script>globalThis.__AMPLIFY_DEPS__.mount(globalThis.__AMPLIFY_APP__ && globalThis.__AMPLIFY_APP__.default);</script>
 </body>
 </html>`;

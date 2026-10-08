@@ -13,6 +13,7 @@ import { BillingUnavailableError, WebhookSignatureError, handleStripeWebhook } f
 import { registerMarketingRoutes } from "../marketing/http";
 import { failOrphanedImageJobs } from "../marketing/store";
 import { isTrustedBrowserOrigin } from "./origin";
+import { registerMediaProxy } from "../mediaProxy";
 
 async function startServer() {
   validateRuntimeEnv();
@@ -45,6 +46,16 @@ async function startServer() {
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
     next();
   });
+  // Public OFL fonts for generated apps: the sandboxed code frame has an opaque ("null") origin and
+  // browsers fetch @font-face in CORS mode, so these static files (only) allow any origin.
+  app.use("/runtime/fonts", (_req, res, next) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+    res.setHeader("Cache-Control", "public, max-age=604800");
+    next();
+  });
+  // Visual Kit images for the sandboxed code frame (same origin; see server/mediaProxy.ts).
+  registerMediaProxy(app);
   app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
   app.get("/api/health/ready", async (_req, res) => {
     res.setHeader("Cache-Control", "no-store");

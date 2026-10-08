@@ -1,4 +1,5 @@
 import { CODE_PATH, type CodeFile } from "./files";
+import { designSkillIdSchema, type DesignSkillId } from "../../shared/designSkills";
 
 /** One file the model is writing (or has written / deleted) in the current reply. */
 export type BuildProgressFile = { path: string; state: "writing" | "done" | "deleted"; bytes: number };
@@ -19,7 +20,13 @@ export type BuildProgress = {
   brief?: string;
   /** 1 for the first model, 2+ when a fallback model took over. */
   attempt: number;
+  /** Phase 31: the design skill chosen for a new project (by the user or automatically). */
+  design?: { skillId: DesignSkillId; name: string; chosenBy: "user" | "auto" | "import" };
+  /** Phase 31: optional Visual Kit hero image generated before the code is written. */
+  visual?: { status: BuildVisualStatus; src?: string; label?: string };
 };
+export type BuildVisualStatus = "waiting" | "generating" | "done" | "skipped" | "failed";
+const VISUAL_STATUSES: BuildVisualStatus[] = ["waiting", "generating", "done", "skipped", "failed"];
 
 export const MAX_PROGRESS_FILES = 40;
 const MAX_PLAN_CHARS = 600;
@@ -90,7 +97,25 @@ export function sanitizeProgress(value: unknown): BuildProgress | null {
     fixFiles: files(raw.fixFiles),
     brief: typeof raw.brief === "string" ? raw.brief.slice(0, MAX_BRIEF_CHARS) : undefined,
     attempt: Math.max(1, Math.trunc(Number(raw.attempt) || 1)),
+    ...sanitizeDesignAndVisual(raw),
   };
+}
+function sanitizeDesignAndVisual(raw: Partial<BuildProgress>): Pick<BuildProgress, "design" | "visual"> {
+  const out: Pick<BuildProgress, "design" | "visual"> = {};
+  const design = raw.design as Partial<NonNullable<BuildProgress["design"]>> | undefined;
+  const skill = designSkillIdSchema.safeParse(design?.skillId);
+  if (design && skill.success && typeof design.name === "string") {
+    out.design = { skillId: skill.data, name: design.name.slice(0, 60), chosenBy: design.chosenBy === "user" || design.chosenBy === "import" ? design.chosenBy : "auto" };
+  }
+  const visual = raw.visual as Partial<NonNullable<BuildProgress["visual"]>> | undefined;
+  if (visual && VISUAL_STATUSES.includes(visual.status as BuildVisualStatus)) {
+    out.visual = {
+      status: visual.status as BuildVisualStatus,
+      ...(typeof visual.src === "string" && /^\/manus-storage\/[A-Za-z0-9._/-]{1,400}$/.test(visual.src) ? { src: visual.src } : {}),
+      ...(typeof visual.label === "string" ? { label: visual.label.slice(0, 80) } : {}),
+    };
+  }
+  return out;
 }
 
 /**

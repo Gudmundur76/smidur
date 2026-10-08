@@ -9,11 +9,13 @@ import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_
 import { loadEconomicsReport } from "./economics";
 import { enforceAiRateLimit, generateBuildSuggestion, verifySuggestionToken } from "./ai";
 import { architectAppSpec } from "./architect";
-import { StaleBaseVersionError, createStartedProject, listProjectBuildHistory, BUILD_COST, VISUAL_ASSET_COST, MAX_ADMIN_GRANT, grantCredits, listCreditAccounts, BuildInProgressError, BuildLimitError, InsufficientCreditsError, createPublicEntityRecord, getLatestProjectBuild, getProjectCodeFiles, getProjectCodeVersion, startProjectBuild, acceptProjectInvite, archiveVisualAsset, bulkDeleteEntityRecords, createBetaFeedback, createEntityRecord, createProjectDraft, createProjectInvite, createProjectVersion, deleteEntityRecord, ensureProjectVersion, findProjectByIdempotencyKey, getProjectBuildSource, getAuthIdentityForUser, getCreditBalance, getProjectById, getPublishedProjectBySlug, linkNeonIdentity, listAuditEvents, listBetaFeedback, listEntityRecords, listProjectInvites, listProjectMembers, listProjectVersions, listProjects, listUsers, persistVisualAsset, publishProject, refundVisualAssetGeneration, removeProjectMember, resendProjectInvite, reserveVisualAssetGeneration, revokeProjectInvite, rollbackProjectVersion, setUserRole, unlinkNeonIdentity, unpublishProject, updateEntityRecord, updateProjectMemberRole } from "./db";
+import { StaleBaseVersionError, VisualRequestReplayError, findVisualAsset, createStartedProject, getProjectDesignSource, setProjectDesign, listProjectBuildHistory, BUILD_COST, VISUAL_ASSET_COST, MAX_ADMIN_GRANT, grantCredits, listCreditAccounts, BuildInProgressError, BuildLimitError, InsufficientCreditsError, createPublicEntityRecord, getLatestProjectBuild, getProjectCodeFiles, getProjectCodeVersion, startProjectBuild, acceptProjectInvite, archiveVisualAsset, bulkDeleteEntityRecords, createBetaFeedback, createEntityRecord, createProjectDraft, createProjectInvite, createProjectVersion, deleteEntityRecord, ensureProjectVersion, findProjectByIdempotencyKey, getProjectBuildSource, getAuthIdentityForUser, getCreditBalance, getProjectById, getPublishedProjectBySlug, linkNeonIdentity, listAuditEvents, listBetaFeedback, listEntityRecords, listProjectInvites, listProjectMembers, listProjectVersions, listProjects, listUsers, persistVisualAsset, publishProject, refundVisualAssetGeneration, removeProjectMember, resendProjectInvite, reserveVisualAssetGeneration, revokeProjectInvite, rollbackProjectVersion, setUserRole, unlinkNeonIdentity, unpublishProject, updateEntityRecord, updateProjectMemberRole } from "./db";
 import { designPlanSchema, planDesign } from "./design";
 import { FeedbackRateLimitError, buildFeedbackNotification, enforceFeedbackRateLimit, feedbackInputSchema } from "./feedback";
 import { visualTemplateIdSchema } from "../shared/visualKit";
-import { enforceVisualAssetRateLimit, generateVisualAsset } from "./visualKit";
+import { designSkillIdSchema, designToDesignMd, resolveDesign, visualUsageSchema } from "../shared/designSkills";
+import { DESIGN_MD_MAX_CHARS, DesignMdError, enforceDesignImportRateLimit, parseDesignMd } from "./designMd";
+import { enforceVisualAssetRateLimit, generateVisualAsset, visualAssetIdFor, withVisualTimeout } from "./visualKit";
 import { buildRuntimeFixRequest } from "./codegen/generate";
 import { enqueueCodeBuild } from "./codegen/worker";
 import { ManualSaveRateLimitError, enforceManualSaveRateLimit, manualSaveInputSchema, saveManualCode } from "./codegen/manualSave";
@@ -70,6 +72,14 @@ function toSaveError(error: unknown): TRPCError {
   }
   console.error("[Codegen] Manual save failed:", error);
   return new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Ekki tókst að vista kóðann. Reyndu aftur.", cause: error });
+}
+function toDesignError(error: unknown): TRPCError {
+  if (error instanceof TRPCError) return error;
+  if (error instanceof DesignMdError) return new TRPCError({ code: "BAD_REQUEST", message: error.message });
+  if (error instanceof BuildInProgressError) return new TRPCError({ code: "CONFLICT", message: "Smíði er í gangi. Bíddu þar til henni lýkur áður en þú skiptir um hönnun." });
+  if (error instanceof Error && error.message === "Project access denied") return new TRPCError({ code: "FORBIDDEN", message: "Aðeins eigendur og ritstjórar geta breytt hönnun verkefnisins." });
+  if (error instanceof Error && error.message.includes("hámarki")) return new TRPCError({ code: "TOO_MANY_REQUESTS", message: error.message });
+  return toAccessError(error);
 }
 function toAccessError(error: unknown): TRPCError {
   if (error instanceof Error && (error.message === "Project not found" || error.message === "Project access denied")) {
@@ -207,17 +217,32 @@ export const appRouter = router({
         }
       }),
     generate: protectedProcedure
-      .input(z.object({ projectId: z.coerce.number().int().positive(), templateId: visualTemplateIdSchema, brief: z.string().trim().max(1200).optional() }))
+      .input(z.object({
+        projectId: z.coerce.number().int().positive(),
+        templateId: visualTemplateIdSchema.optional(),
+        /** Phase 31: recipe of the project's design skill (hero/atmosphere/detail/social). */
+        recipeId: visualUsageSchema.optional(),
+        brief: z.string().trim().max(1200).optional(),
+        /** One key per click: a replay never charges twice and returns the same image. */
+        requestId: z.string().uuid(),
+      }).refine(value => Boolean(value.templateId || value.recipeId), { message: "Veldu sniðmát eða uppskrift." }))
       .mutation(async ({ ctx, input }) => {
         let reservation: Awaited<ReturnType<typeof reserveVisualAssetGeneration>> | undefined;
+        const requestKey = `req:${input.requestId}`;
+        const assetId = visualAssetIdFor(input.projectId, requestKey);
         try {
           enforceVisualAssetRateLimit(ctx.user.openId);
-          reservation = await reserveVisualAssetGeneration({ ownerOpenId: ctx.user.openId, projectId: input.projectId });
-          const asset = await generateVisualAsset({ projectName: reservation.projectName, projectPrompt: reservation.projectPrompt, spec: reservation.spec, templateId: input.templateId, brief: input.brief });
-          await persistVisualAsset({ ownerOpenId: ctx.user.openId, projectId: input.projectId, versionId: reservation.versionId, asset });
+          reservation = await reserveVisualAssetGeneration({ ownerOpenId: ctx.user.openId, projectId: input.projectId, requestKey });
+          const asset = await withVisualTimeout(generateVisualAsset({ projectName: reservation.projectName, projectPrompt: reservation.projectPrompt, spec: reservation.spec, templateId: input.templateId, recipeId: input.recipeId, brief: input.brief, assetId }));
+          await persistVisualAsset({ ownerOpenId: ctx.user.openId, projectId: input.projectId, asset });
           return asset;
         } catch (error) {
-          if (reservation) await refundVisualAssetGeneration({ ownerOpenId: ctx.user.openId, projectId: input.projectId }).catch(() => undefined);
+          if (error instanceof VisualRequestReplayError) {
+            const existing = await findVisualAsset({ ownerOpenId: ctx.user.openId, projectId: input.projectId, assetId }).catch(() => null);
+            if (existing) return existing;
+            throw new TRPCError({ code: "CONFLICT", message: error.message });
+          }
+          if (reservation) await refundVisualAssetGeneration({ ownerOpenId: ctx.user.openId, projectId: input.projectId, requestKey }).catch(() => undefined);
           if (error instanceof InsufficientCreditsError) throw creditShortfallError(VISUAL_ASSET_COST, "Visual Kit mynd");
           if (error instanceof Error && error.message.includes("hámarki")) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: error.message });
           console.error("[VisualKit] Generation failed:", error);
@@ -459,15 +484,24 @@ export const appRouter = router({
      * The worker plans it (suggestion + architect) and writes the code in the background; the client opens the builder.
      */
     start: protectedProcedure
-      .input(z.object({ prompt: promptInput, idempotencyKey: z.string().uuid(), modelChoice: modelChoiceInput }))
+      .input(z.object({
+        prompt: promptInput,
+        idempotencyKey: z.string().uuid(),
+        modelChoice: modelChoiceInput,
+        /** Design skill picked in the composer; omitted = chosen automatically from the prompt. */
+        designSkillId: designSkillIdSchema.optional(),
+        /** Generate a Visual Kit hero image (charged as one Visual Kit image) before the code is written. */
+        withVisual: z.boolean().optional().default(false),
+      }))
       .mutation(async ({ ctx, input }) => {
         const modelChoice = requireModelChoice(input.modelChoice);
         const credits = creditsForChoice(modelChoice);
+        const required = credits + (input.withVisual ? VISUAL_ASSET_COST : 0);
         // A retry with the same key returns the project it already created (never charged twice),
         // even when the first start used up the balance.
         const replay = await findProjectByIdempotencyKey(ctx.user.openId, input.idempotencyKey);
         if (!replay) {
-          await assertCanAffordBuild(ctx.user.openId, credits);
+          await assertCanAffordBuild(ctx.user.openId, required);
           enforceAiRateLimit(`build:${ctx.user.openId}`);
         }
         try {
@@ -478,7 +512,8 @@ export const appRouter = router({
             name: DEFAULT_PROJECT_NAME,
             credits,
             modelChoice,
-            progress: emptyProgress("planning"),
+            design: input.designSkillId ? { skillId: input.designSkillId, chosenBy: "user" } : undefined,
+            progress: { ...emptyProgress("planning"), ...(input.withVisual ? { visual: { status: "waiting" as const, label: "Hetjumynd" } } : {}) },
           });
           if (started.created && started.buildId) enqueueCodeBuild(started.buildId);
           return { projectId: started.project.id, buildId: started.buildId, charged: started.created ? credits : 0 };
@@ -491,6 +526,45 @@ export const appRouter = router({
         return rows.map(({ requestedBy, progress, ...row }) => ({ ...row, mine: requestedBy === ctx.user.openId, progress: sanitizeProgress(progress) }));
       } catch (error) { throw toAccessError(error); }
     }),
+    /** Design panel: the project's design skill (or imported DESIGN.md), its Visual Kit and a DESIGN.md export. */
+    design: protectedProcedure.input(z.object({ projectId: projectIdInput })).query(async ({ ctx, input }) => {
+      try {
+        const source = await getProjectDesignSource(ctx.user.openId, input.projectId);
+        const effective = resolveDesign(source.spec);
+        const assets = source.spec.visualKit.assets.filter(asset => !asset.archived && asset.src?.startsWith("/manus-storage/"));
+        return {
+          version: source.version,
+          canEdit: source.role === "owner" || source.role === "editor",
+          chosenBy: source.spec.design?.chosenBy ?? null,
+          design: effective,
+          assets: assets.slice(-24).reverse(),
+          markdown: designToDesignMd(effective, source.project.name),
+          visualCost: VISUAL_ASSET_COST,
+        };
+      } catch (error) { throw toAccessError(error); }
+    }),
+    /** Switches the design skill (free; restyling the code is a separate, normal edit build). */
+    designSet: protectedProcedure.input(z.object({ projectId: projectIdInput, skillId: designSkillIdSchema })).mutation(async ({ ctx, input }) => {
+      try {
+        const saved = await setProjectDesign({ actorOpenId: ctx.user.openId, projectId: input.projectId, design: { skillId: input.skillId, chosenBy: "user" } });
+        return { version: saved.version, design: resolveDesign(saved.spec) };
+      } catch (error) { throw toDesignError(error); }
+    }),
+    /** Imports a DESIGN.md as the project's design (tokens mapped to Amplify's palette/fonts; prose kept as guidance). */
+    designImport: protectedProcedure
+      .input(z.object({ projectId: projectIdInput, markdown: z.string().min(20, "DESIGN.md skráin er tóm.").max(DESIGN_MD_MAX_CHARS, "DESIGN.md skráin er of stór (hámark 60.000 stafir).") }))
+      .mutation(async ({ ctx, input }) => {
+        try {
+          enforceDesignImportRateLimit(ctx.user.openId);
+          const parsed = parseDesignMd(input.markdown);
+          const saved = await setProjectDesign({
+            actorOpenId: ctx.user.openId,
+            projectId: input.projectId,
+            design: { skillId: parsed.design.baseSkillId, chosenBy: "import", custom: parsed.design },
+          });
+          return { version: saved.version, design: resolveDesign(saved.spec), notes: parsed.notes };
+        } catch (error) { throw toDesignError(error); }
+      }),
     /** Saves hand-edited code as a new version (compiled on the server, no model, free). Compile errors are returned, not thrown. */
     codeSave: protectedProcedure.input(manualSaveInputSchema).mutation(async ({ ctx, input }) => {
       try {

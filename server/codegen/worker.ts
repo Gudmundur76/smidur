@@ -1,14 +1,16 @@
 import { appSpecSchema, type AppSpec } from "../../shared/appSpec";
 import { generateBuildSuggestion } from "../ai";
 import { architectAppSpec } from "../architect";
-import { applyBuildPlan, completeProjectBuild, failProjectBuild, getProjectBuildWork, recordProjectBuildUsage, setProjectBuildProgress, setProjectBuildStage } from "../db";
+import { InsufficientCreditsError, applyBuildPlan, completeProjectBuild, failProjectBuild, getProjectBuildWork, persistVisualAsset, recordProjectBuildUsage, refundVisualAssetGeneration, reserveVisualAssetGeneration, setProjectBuildProgress, setProjectBuildStage } from "../db";
+import { applyDesignToSpec, pickDesignSkill, resolveDesign, skillForEngineTheme, type DesignSpec } from "../../shared/designSkills";
+import { generateVisualAsset, visualAssetIdFor, withVisualTimeout } from "../visualKit";
 import { planDesign } from "../design";
 import { compileProject } from "./compile";
 import { CodeOutputError } from "./files";
 import { generateAppEdit, generateNewApp } from "./generate";
 import { resolveModelsForChoice } from "./modelChoice";
 import { callCodegenModel, CodegenModelError, UsageMeter } from "./llm";
-import { briefFromSuggestion, changedFiles, createProgressReporter, emptyProgress, extractDraftProgress, type BuildProgress } from "./progress";
+import { briefFromSuggestion, changedFiles, createProgressReporter, emptyProgress, extractDraftProgress, sanitizeProgress, type BuildProgress } from "./progress";
 
 /** Code generation is slow (minutes) and memory-hungry (esbuild); keep a small, fixed concurrency per instance. */
 const MAX_CONCURRENT_BUILDS = 3;
@@ -52,6 +54,12 @@ export function createProgressTracker(initial: BuildProgress, publish: (progress
     brief(brief: string) {
       set({ ...progress, brief });
     },
+    design(design: NonNullable<BuildProgress["design"]>) {
+      set({ ...progress, design });
+    },
+    visual(visual: NonNullable<BuildProgress["visual"]>) {
+      set({ ...progress, visual });
+    },
     text(text: string, context: { step: "generate" | "fix"; model: string }) {
       let next = progress;
       if (model !== null && model !== context.model) next = { ...next, attempt: next.attempt + 1, plan: "", files: [], fixFiles: [] };
@@ -83,9 +91,45 @@ async function planStartedProject(work: Work, tracker: ReturnType<typeof createP
   }
   tracker.brief(briefFromSuggestion(suggestion));
   const built = await architectAppSpec({ prompt, suggestion, name: work.project.name, designPlan });
-  const updated = await applyBuildPlan({ buildId: work.build.id, suggestion, spec: built.spec, provisionalName: work.project.name });
+  // A skill the user picked in the composer wins; otherwise choose from the prompt + plan.
+  const baseDesign = appSpecSchema.parse(work.base.spec).design;
+  const chosen: DesignSpec = baseDesign && baseDesign.chosenBy !== "auto"
+    ? baseDesign
+    : { skillId: pickDesignSkill(`${prompt}\n${suggestion}`, skillForEngineTheme(built.spec.theme.themeId)), chosenBy: "auto" };
+  const designed = applyDesignToSpec(built.spec, chosen);
+  tracker.design({ skillId: chosen.skillId, name: resolveDesign(designed).name, chosenBy: chosen.chosenBy });
+  const updated = await applyBuildPlan({ buildId: work.build.id, suggestion, spec: designed, provisionalName: work.project.name });
   if (!updated) return null;
-  return { suggestion, spec: appSpecSchema.parse(updated.spec) };
+  let spec = appSpecSchema.parse(updated.spec);
+  if (tracker.current.visual?.status === "waiting") spec = await generateStartVisual(work, spec, tracker);
+  return { suggestion, spec };
+}
+/**
+ * Optional hero image (Visual Kit, design skill recipe) generated before the code is written, so the
+ * first version already uses it. Charged like any Visual Kit image; fail-soft (refunded, build continues).
+ */
+async function generateStartVisual(work: Work, spec: AppSpec, tracker: ReturnType<typeof createProgressTracker>): Promise<AppSpec> {
+  const ownerOpenId = work.build.requestedBy ?? work.build.ownerOpenId;
+  const projectId = work.project.id;
+  tracker.visual({ status: "generating", label: "Hetjumynd" });
+  let reserved = false;
+  // One hero image per build, even if the worker re-runs the build.
+  const requestKey = `build:${work.build.id}`;
+  try {
+    const reservation = await reserveVisualAssetGeneration({ ownerOpenId, projectId, requestKey });
+    reserved = true;
+    const asset = await withVisualTimeout(
+      generateVisualAsset({ projectName: spec.name || work.project.name, projectPrompt: work.base.prompt, spec: reservation.spec, recipeId: "hero", assetId: visualAssetIdFor(projectId, requestKey) }),
+    );
+    const updated = await persistVisualAsset({ ownerOpenId, projectId, asset });
+    tracker.visual({ status: "done", src: asset.src, label: asset.label });
+    return appSpecSchema.parse(updated.spec);
+  } catch (error) {
+    if (reserved) await refundVisualAssetGeneration({ ownerOpenId, projectId, requestKey }).catch(() => undefined);
+    tracker.visual({ status: error instanceof InsufficientCreditsError ? "skipped" : "failed", label: "Hetjumynd" });
+    console.warn(`[Codegen] build ${work.build.id}: hero image skipped`, error instanceof Error ? error.message : "unknown");
+    return spec;
+  }
 }
 
 /** Runs one build to completion. Never throws: failures are recorded on the build row (and refunded). */
@@ -98,7 +142,14 @@ export async function runCodeBuild(buildId: number) {
     const work = await getProjectBuildWork(buildId);
     if (!work || work.build.status !== "running") return;
     const needsPlan = work.build.kind === "create" && !(work.base.suggestion ?? "").trim();
-    const tracker = createProgressTracker(emptyProgress(needsPlan ? "planning" : "writing"), progress => reporter.update(progress));
+    // Keep what the start request recorded (e.g. a requested hero image) in the live progress.
+    const recorded = sanitizeProgress(work.build.progress);
+    const initialProgress: BuildProgress = {
+      ...emptyProgress(needsPlan ? "planning" : "writing"),
+      ...(recorded?.visual ? { visual: recorded.visual } : {}),
+      ...(recorded?.design ? { design: recorded.design } : {}),
+    };
+    const tracker = createProgressTracker(initialProgress, progress => reporter.update(progress));
 
     let spec = appSpecSchema.parse(work.base.spec);
     let suggestion = work.base.suggestion ?? "";

@@ -1,7 +1,7 @@
 // Builds the sandbox runtime served at /runtime/ for generated Amplify apps.
 // Output goes to client/public/runtime (git-ignored) so both Vite dev and production builds serve it.
 import { build } from "esbuild";
-import { copyFileSync, mkdirSync } from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -27,4 +27,10 @@ await build({
 });
 
 copyFileSync(require.resolve("@tailwindcss/browser"), path.join(outDir, "tailwind.js"));
-console.log("[runtime] built client/public/runtime/{vendor,tailwind}.js");
+// Self-hosted OFL fonts for design skills (tracked in client/runtime-fonts, see shared/runtimeFonts.ts).
+const fontSrc = path.join(root, "client/runtime-fonts");
+const fontOut = path.join(outDir, "fonts");
+mkdirSync(fontOut, { recursive: true });
+const fonts = readdirSync(fontSrc).filter(name => name.endsWith(".woff2"));
+for (const name of fonts) copyFileSync(path.join(fontSrc, name), path.join(fontOut, name));
+console.log(`[runtime] built client/public/runtime/{vendor,tailwind}.js + ${fonts.length} fonts`);
