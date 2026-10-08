@@ -48,15 +48,35 @@ export const visualAssetSchema = z.object({
   /** Phase 31: where the asset is meant to be used in the app (design skill recipe). */
   usage: z.enum(["hero", "atmosphere", "detail", "social"]).optional(),
   aspect: z.enum(["16:9", "4:5", "1:1", "9:16"]).optional(),
+  /** Phase 34: copied from the customer's existing website (original URL, for attribution only — never rendered). */
+  importedFrom: z.string().url().max(2048).optional(),
+  importedKind: z.enum(["logo", "photo", "partner", "icon"]).optional(),
 });
 export type VisualAsset = z.infer<typeof visualAssetSchema>;
+export const VISUAL_KIT_MAX_ASSETS = 12;
+/**
+ * Keeps a Visual Kit within its asset limit when new assets are added: planned/failed assets without an
+ * image go first, then archived ones, then the oldest images. Input order is oldest first.
+ */
+export function capVisualAssets<T extends { src?: string; archived?: boolean }>(assets: T[], max = VISUAL_KIT_MAX_ASSETS): T[] {
+  const result = [...assets];
+  const drop = (predicate: (asset: T) => boolean) => {
+    for (let index = 0; index < result.length && result.length > max; ) {
+      if (predicate(result[index])) result.splice(index, 1);
+      else index += 1;
+    }
+  };
+  drop(asset => !asset.src);
+  drop(asset => Boolean(asset.archived));
+  return result.slice(result.length - Math.min(result.length, max));
+}
 
 export const visualKitSchema = z.object({
   locale: z.enum(["is-IS", "en-US"]).default("is-IS"),
   themeId: designThemeIdSchema.default("amplify-nordic"),
   direction: z.string().min(1).max(280),
   palette: z.array(hexColor).min(1).max(5),
-  assets: z.array(visualAssetSchema).max(12).default([]),
+  assets: z.array(visualAssetSchema).max(VISUAL_KIT_MAX_ASSETS).default([]),
 });
 export type VisualKit = z.infer<typeof visualKitSchema>;
 

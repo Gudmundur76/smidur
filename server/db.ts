@@ -1,10 +1,10 @@
 import { and, count, desc, eq, getTableColumns, gt, inArray, like, lt, ne, sql } from "drizzle-orm";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { auditEvents, authIdentities, betaFeedback, creditsLedger, InsertUser, projectBuilds, projectEntityRecords, projectInvites, projectMemberships, projectVersions, projects, users, type ProjectBuild } from "../drizzle/schema";
+import { auditEvents, authIdentities, betaFeedback, creditsLedger, InsertUser, projectBuilds, projectEntityRecords, projectInvites, projectMemberships, projectVersions, projects, siteImports, users, type ProjectBuild } from "../drizzle/schema";
 import { appSpecSchema, validateEntityRecord, type AppSpec } from "../shared/appSpec";
-import { visualAssetSchema, type VisualAsset } from "../shared/visualKit";
+import { capVisualAssets, visualAssetSchema, type VisualAsset } from "../shared/visualKit";
 import { applyDesignToSpec, designSpecSchema, type DesignSpec } from "../shared/designSkills";
 import { buildInjectedDesignSpec, inferGeneratedAppType, injectDesignPlan, type DesignPlan } from "./design";
 import type { FeedbackCategory } from "./feedback";
@@ -558,7 +558,7 @@ export async function createProjectVersion(input: { ownerOpenId: string; project
     const previousSpec = previous ? appSpecSchema.safeParse(previous.spec) : null;
     if (previousSpec?.success) {
       const kept = previousSpec.data.visualKit.assets.filter(asset => asset.src && !asset.archived && !spec.visualKit.assets.some(item => item.id === asset.id));
-      spec.visualKit.assets = [...kept, ...spec.visualKit.assets].slice(0, 12);
+      spec.visualKit.assets = capVisualAssets([...kept, ...spec.visualKit.assets]);
     }
     const appType = spec.appType;
     const [version] = await tx.insert(projectVersions).values({ projectId: input.projectId, ownerOpenId: project.ownerOpenId, version: versionNumber, prompt: input.prompt, suggestion: input.suggestion, appType, spec }).returning();
@@ -636,7 +636,26 @@ export async function persistVisualAsset(input: { ownerOpenId: string; projectId
     const [version] = await tx.select().from(projectVersions).where(and(eq(projectVersions.projectId, input.projectId), eq(projectVersions.version, project.currentVersion))).limit(1);
     if (!version) throw new Error("Project version not found");
     const parsed = appSpecSchema.parse(version.spec);
-    const assets = [...parsed.visualKit.assets.filter(existing => existing.id !== asset.id), asset];
+    const assets = capVisualAssets([...parsed.visualKit.assets.filter(existing => existing.id !== asset.id), asset]);
+    const nextSpec = appSpecSchema.parse({ ...parsed, visualKit: { ...parsed.visualKit, assets } });
+    const [updated] = await tx.update(projectVersions).set({ spec: nextSpec }).where(eq(projectVersions.id, version.id)).returning();
+    return updated ?? version;
+  });
+}
+/** Phase 34: adds several (free, imported) assets to the current version in one locked transaction. */
+export async function persistVisualAssets(input: { ownerOpenId: string; projectId: number; assets: VisualAsset[] }) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const incoming = input.assets.map(asset => visualAssetSchema.parse(asset));
+  if (!incoming.length) return null;
+  return db.transaction(async tx => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${projectCodeLockKey(input.projectId)}))`);
+    const { project } = await requireProjectAccess(tx, input.ownerOpenId, input.projectId, "editor");
+    const [version] = await tx.select().from(projectVersions).where(and(eq(projectVersions.projectId, input.projectId), eq(projectVersions.version, project.currentVersion))).limit(1);
+    if (!version) throw new Error("Project version not found");
+    const parsed = appSpecSchema.parse(version.spec);
+    const ids = new Set(incoming.map(asset => asset.id));
+    const assets = capVisualAssets([...parsed.visualKit.assets.filter(existing => !ids.has(existing.id)), ...incoming]);
     const nextSpec = appSpecSchema.parse({ ...parsed, visualKit: { ...parsed.visualKit, assets } });
     const [updated] = await tx.update(projectVersions).set({ spec: nextSpec }).where(eq(projectVersions.id, version.id)).returning();
     return updated ?? version;
@@ -927,12 +946,21 @@ export async function startProjectBuild(input: { actorOpenId: string; projectId:
         const [balanceRow] = await tx.select({ balance: sql<number>`coalesce(sum(${creditsLedger.amount}), 0)` }).from(creditsLedger).where(eq(creditsLedger.ownerOpenId, input.actorOpenId));
         if (Number(balanceRow?.balance ?? 0) < cost) throw new InsufficientCreditsError();
       }
+      // A create build retried after a failure keeps the website it recreates (Phase 34).
+      let sourceImportId: number | null = null;
+      if (input.kind === "create") {
+        const [previous] = await tx.select({ sourceImportId: projectBuilds.sourceImportId }).from(projectBuilds)
+          .where(and(eq(projectBuilds.projectId, input.projectId), eq(projectBuilds.kind, "create"), sql`${projectBuilds.sourceImportId} is not null`))
+          .orderBy(desc(projectBuilds.createdAt)).limit(1);
+        sourceImportId = previous?.sourceImportId ?? null;
+      }
       const [build] = await tx.insert(projectBuilds).values({
         projectId: input.projectId,
         ownerOpenId: project.ownerOpenId,
         requestedBy: input.actorOpenId,
         kind: input.kind,
         request: input.request.slice(0, 12000),
+        sourceImportId,
         baseVersion: base.version,
         creditsCharged: cost,
         modelChoice: input.modelChoice && input.modelChoice !== "auto" ? input.modelChoice : null,
@@ -965,7 +993,13 @@ export async function getProjectBuildWork(buildId: number) {
   const [project] = await db.select().from(projects).where(eq(projects.id, build.projectId)).limit(1);
   const [base] = await db.select().from(projectVersions).where(and(eq(projectVersions.projectId, build.projectId), eq(projectVersions.version, build.baseVersion ?? 0))).limit(1);
   if (!project || !base) return null;
-  return { build, project, base };
+  let source: unknown = null;
+  if (build.sourceImportId) {
+    // Only the snapshot the requester inspected themselves (owner check at start; re-checked here).
+    const [row] = await db.select({ snapshot: siteImports.snapshot, ownerOpenId: siteImports.ownerOpenId }).from(siteImports).where(eq(siteImports.id, build.sourceImportId)).limit(1);
+    if (row && row.ownerOpenId === build.requestedBy) source = row.snapshot;
+  }
+  return { build, project, base, source };
 }
 
 /** Stores the compiled result as a new code version and makes it current. Returns null if the build was already stopped. */
@@ -1065,7 +1099,7 @@ export class StaleBaseVersionError extends Error {
  * Version 1 has an empty suggestion: the worker plans it (suggestion + architect spec) before writing code.
  * A retried call with the same idempotency key returns the existing project and its first build.
  */
-export async function createStartedProject(input: { ownerOpenId: string; idempotencyKey: string; prompt: string; name: string; credits: number; modelChoice?: ModelChoiceId | null; progress: unknown; design?: DesignSpec }) {
+export async function createStartedProject(input: { ownerOpenId: string; idempotencyKey: string; prompt: string; name: string; credits: number; modelChoice?: ModelChoiceId | null; progress: unknown; design?: DesignSpec; sourceImportId?: number | null }) {
   const cost = Math.max(0, Math.trunc(input.credits));
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
@@ -1094,6 +1128,7 @@ export async function createStartedProject(input: { ownerOpenId: string; idempot
       stage: "planning",
       progress: input.progress,
       modelChoice: input.modelChoice && input.modelChoice !== "auto" ? input.modelChoice : null,
+      sourceImportId: input.sourceImportId ?? null,
     }).returning();
     if (cost > 0) {
       await tx.insert(creditsLedger).values({ ownerOpenId: input.ownerOpenId, projectId: project.id, amount: -cost, idempotencyKey: `codebuild:${build.id}`, reason: `Code build #${build.id} (create)` });
@@ -1297,4 +1332,29 @@ export async function createPublicEntityRecord(input: { publicSlug: string; enti
     await writeAuditEvent(tx, { projectId: published.project.id, actorOpenId: published.project.ownerOpenId, eventType: "entity.public_submitted", entityType: input.entityId, entityId: String(record.id), metadata: { public: true, slug: input.publicSlug } });
     return { id: record.id, projectName: published.project.name, ownerOpenId: published.project.ownerOpenId };
   });
+}
+
+/** Phase 34: stores an inspected website snapshot for its owner; referenced later by its public UUID. */
+export async function saveSiteImport(input: { ownerOpenId: string; url: string; host: string; snapshot: unknown; pageCount: number; imageCount: number }) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const [row] = await db.insert(siteImports).values({
+    publicId: randomUUID(),
+    ownerOpenId: input.ownerOpenId,
+    url: input.url.slice(0, 2048),
+    host: input.host.slice(0, 253),
+    snapshot: input.snapshot,
+    pageCount: input.pageCount,
+    imageCount: input.imageCount,
+  }).returning();
+  return row;
+}
+/** Owner-only lookup; snapshots older than SITE_IMPORT_MAX_AGE_MS must be inspected again. */
+export const SITE_IMPORT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+export async function getOwnedSiteImport(ownerOpenId: string, publicId: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const [row] = await db.select().from(siteImports).where(and(eq(siteImports.publicId, publicId), eq(siteImports.ownerOpenId, ownerOpenId))).limit(1);
+  if (!row || Date.now() - row.createdAt.getTime() > SITE_IMPORT_MAX_AGE_MS) return null;
+  return row;
 }

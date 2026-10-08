@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { Menu, MessageCircle, Zap } from "lucide-react";
+import { Globe2, Menu, MessageCircle, WandSparkles, Zap } from "lucide-react";
 import { useLocation } from "wouter";
 import { FeedbackDialog } from "@/components/FeedbackDialog";
 import { HomeSidebar } from "@/components/home/HomeSidebar";
 import { ProjectsSection } from "@/components/home/ProjectsSection";
 import { PromptComposer, type ComposerDesignChoice, type ComposerNotice, type ComposerVisualPack } from "@/components/home/PromptComposer";
+import { RebuildComposer, type SiteImportSummary } from "@/components/home/RebuildComposer";
+import { defaultRebuildInstruction, displayHost, extractUrlFromText, normalizeSiteUrl } from "@shared/siteImport";
 import { TemplatesSection } from "@/components/home/TemplatesSection";
 import { DRAFT_PROMPT_STORAGE_KEY, formatToday, type Template } from "@/components/home/homeData";
 import { startLogin } from "@/const";
@@ -12,6 +14,33 @@ import { trpc } from "@/lib/trpc";
 import { useModelChoice } from "@/lib/modelChoice";
 
 const MIN_PROMPT_LENGTH = 10;
+const REBUILD_URL_STORAGE_KEY = "amplify.rebuildUrl";
+type ComposerMode = "idea" | "rebuild";
+
+function readStoredRebuildUrl() {
+  try {
+    return sessionStorage.getItem(REBUILD_URL_STORAGE_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+function writeStoredRebuildUrl(value: string | null) {
+  try {
+    if (value) sessionStorage.setItem(REBUILD_URL_STORAGE_KEY, value);
+    else sessionStorage.removeItem(REBUILD_URL_STORAGE_KEY);
+  } catch {
+    // sessionStorage unavailable; the address simply is not restored after login.
+  }
+}
+/** "/?endurgera=haf-afl.is" opens the rebuild composer with the address filled in. */
+function readRebuildDeepLink() {
+  try {
+    const value = new URLSearchParams(window.location.search).get("endurgera");
+    return value && value.length <= 2048 ? value : "";
+  } catch {
+    return "";
+  }
+}
 
 function readStoredPrompt() {
   try {
@@ -48,6 +77,14 @@ export default function Home() {
   const [notice, setNotice] = useState<ComposerNotice>(null);
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const [queuedStart, setQueuedStart] = useState(false);
+  // Phase 34: "Endurgera vef" — recreate an existing public website from its address.
+  const [initialRebuildUrl] = useState(() => readRebuildDeepLink() || readStoredRebuildUrl());
+  const [mode, setMode] = useState<ComposerMode>(initialRebuildUrl ? "rebuild" : "idea");
+  const [siteUrl, setSiteUrl] = useState(initialRebuildUrl);
+  const [instruction, setInstruction] = useState("");
+  const [attested, setAttested] = useState(false);
+  const [summary, setSummary] = useState<SiteImportSummary | null>(null);
+  const [importImages, setImportImages] = useState(true);
   // Links such as "/#templates" (from the workspace sidebar) scroll to their section after client-side navigation.
   useEffect(() => {
     const target = window.location.hash.slice(1);
@@ -65,9 +102,27 @@ export default function Home() {
   const { choice: modelChoice } = useModelChoice();
   const [designChoice, setDesignChoice] = useState<ComposerDesignChoice>("auto");
   const [visualPack, setVisualPack] = useState<ComposerVisualPack>("none");
+  const inspectSite = trpc.siteImport.inspect.useMutation({
+    onSuccess: result => {
+      setSummary(result);
+      setImportImages(result.images.selected > 0);
+      setRequestId(crypto.randomUUID());
+      setNotice(null);
+      writeStoredRebuildUrl(null);
+    },
+    onError: error => {
+      if (error.data?.code === "UNAUTHORIZED") {
+        setNotice({ text: "Skráðu þig inn til að endurgera vef.", tone: "warning" });
+        return;
+      }
+      const known = ["TOO_MANY_REQUESTS", "BAD_REQUEST"];
+      setNotice({ text: known.includes(error.data?.code ?? "") ? error.message : "Ekki tókst að lesa vefinn. Prófaðu aftur.", tone: "warning" });
+    },
+  });
   const startProject = trpc.projects.start.useMutation({
     onSuccess: result => {
       writeStoredPrompt(null);
+      writeStoredRebuildUrl(null);
       // A new key for the next project; retries of this one reuse the same key (no double charge).
       setRequestId(crypto.randomUUID());
       setLocation(`/projects/${result.projectId}/smidja`);
@@ -92,7 +147,10 @@ export default function Home() {
   useEffect(() => {
     if (restoredPromptHandled.current || !isAuthenticated) return;
     restoredPromptHandled.current = true;
-    if (readStoredPrompt()) {
+    if (readStoredRebuildUrl()) {
+      writeStoredRebuildUrl(null);
+      setNotice({ text: "Slóðin bíður — hakaðu við heimildina og ýttu á Skoða vef.", tone: "info" });
+    } else if (readStoredPrompt()) {
       writeStoredPrompt(null);
       setNotice({ text: "Hugmyndin þín bíður — ýttu á Byggja til að halda áfram.", tone: "info" });
     }
@@ -100,7 +158,58 @@ export default function Home() {
 
   const login = () => {
     writeStoredPrompt(prompt.trim() || null);
+    writeStoredRebuildUrl(mode === "rebuild" ? siteUrl.trim() || null : null);
     startLogin();
+  };
+
+  const switchMode = (next: ComposerMode, url?: string, focusField = true) => {
+    setMode(next);
+    setNotice(null);
+    setRequestId(crypto.randomUUID());
+    if (url !== undefined) {
+      setSiteUrl(url);
+      setSummary(null);
+    }
+    if (focusField) requestAnimationFrame(() => document.getElementById(next === "rebuild" ? "amplify-rebuild-url" : "amplify-prompt")?.focus({ preventScroll: true }));
+  };
+
+  const runInspect = () => {
+    const normalized = normalizeSiteUrl(siteUrl);
+    if (!normalized) {
+      setNotice({ text: "Sláðu inn gilda vefslóð, t.d. haf-afl.is.", tone: "warning" });
+      return;
+    }
+    if (!attested) {
+      setNotice({ text: "Staðfestu fyrst að þú eigir vefinn eða hafir heimild til að nota efni hans.", tone: "warning" });
+      return;
+    }
+    if (currentUser.isLoading) {
+      setNotice({ text: "Augnablik — athuga innskráningu…", tone: "info" });
+      return;
+    }
+    if (!isAuthenticated) {
+      setNotice({ text: "Sendi þig á innskráningu — slóðin bíður hér þegar þú kemur til baka.", tone: "info" });
+      login();
+      return;
+    }
+    if (inspectSite.isPending) return;
+    setNotice(null);
+    inspectSite.mutate({ url: normalized, attest: true });
+  };
+
+  const runRebuild = () => {
+    if (!summary || startProject.isPending) return;
+    const wish = instruction.trim();
+    setNotice({ text: "Ræsi smiðjuna…", tone: "info" });
+    startProject.mutate({
+      prompt: wish.length >= MIN_PROMPT_LENGTH ? `${defaultRebuildInstruction(summary.host)}\n\nÓskir: ${wish}` : defaultRebuildInstruction(summary.host),
+      idempotencyKey: requestId,
+      modelChoice,
+      designSkillId: designChoice === "auto" ? undefined : designChoice,
+      visualPack: "none",
+      importId: summary.importId,
+      importImages,
+    });
   };
 
   const runBuild = () => {
@@ -142,6 +251,9 @@ export default function Home() {
     runBuild();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queuedStart, currentUser.isLoading]);
+
+  // A bare address such as "haf-afl.is" (or "endurgerðu haf-afl.is") in the idea box suggests the rebuild mode.
+  const detectedUrl = mode === "idea" && prompt.trim().length <= 160 ? extractUrlFromText(prompt) : null;
 
   const handlePromptChange = (value: string) => {
     setPrompt(value);
@@ -200,8 +312,51 @@ export default function Home() {
             <span>{formatToday()}</span>
           </div>
           <h1 id="hero-title">Byggðu eitthvað<br /><em>sem skiptir máli.</em></h1>
-          <p className="hero-lede">Lýstu hugmyndinni á íslensku. Amplify skrifar alvöru React-kóða fyrir framan þig — þú fylgist með hverri skrá, sérð appið lifna við og getur breytt kóðanum sjálf/ur.</p>
+          <p className="hero-lede">Lýstu hugmyndinni á íslensku. Amplify skrifar alvöru React-kóða fyrir framan þig — þú fylgist með hverri skrá, sérð appið lifna við og getur breytt kóðanum sjálf/ur. Áttu vef nú þegar? Sláðu inn slóðina og Amplify endurgerir hann.</p>
+          <div
+            className="composer-modes"
+            role="tablist"
+            aria-label="Hvernig viltu byrja?"
+            onKeyDown={event => {
+              if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+              event.preventDefault();
+              const next: ComposerMode = event.key === "Home" ? "idea" : event.key === "End" ? "rebuild" : mode === "idea" ? "rebuild" : "idea";
+              if (next !== mode) switchMode(next, undefined, false);
+              document.getElementById(next === "idea" ? "mode-idea" : "mode-rebuild")?.focus();
+            }}
+          >
+            <button type="button" role="tab" id="mode-idea" tabIndex={mode === "idea" ? 0 : -1} aria-selected={mode === "idea"} aria-controls="composer-panel" className={mode === "idea" ? "active" : undefined} onClick={() => mode !== "idea" && switchMode("idea")}>
+              <WandSparkles size={14} aria-hidden="true" /> Ný hugmynd
+            </button>
+            <button type="button" role="tab" id="mode-rebuild" tabIndex={mode === "rebuild" ? 0 : -1} aria-selected={mode === "rebuild"} aria-controls="composer-panel" className={mode === "rebuild" ? "active" : undefined} onClick={() => mode !== "rebuild" && switchMode("rebuild")}>
+              <Globe2 size={14} aria-hidden="true" /> Endurgera vef
+            </button>
+          </div>
+          <div id="composer-panel" role="tabpanel" aria-labelledby={mode === "idea" ? "mode-idea" : "mode-rebuild"}>
+          {mode === "rebuild" ? (
+            <RebuildComposer
+              url={siteUrl}
+              onUrlChange={value => { setSiteUrl(value); setSummary(null); setRequestId(crypto.randomUUID()); }}
+              instruction={instruction}
+              onInstructionChange={value => { setInstruction(value); setRequestId(crypto.randomUUID()); }}
+              attested={attested}
+              onAttestedChange={setAttested}
+              summary={summary}
+              onInspect={runInspect}
+              isInspecting={inspectSite.isPending}
+              onBuild={runRebuild}
+              isStarting={startProject.isPending}
+              isAuthenticated={isAuthenticated}
+              notice={notice}
+              designChoice={designChoice}
+              onDesignChoiceChange={value => { setDesignChoice(value); setRequestId(crypto.randomUUID()); }}
+              importImages={importImages}
+              onImportImagesChange={value => { setImportImages(value); setRequestId(crypto.randomUUID()); }}
+              onReset={() => { setSummary(null); setSiteUrl(""); setInstruction(""); setRequestId(crypto.randomUUID()); requestAnimationFrame(() => document.getElementById("amplify-rebuild-url")?.focus()); }}
+            />
+          ) : (
           <PromptComposer
+            rebuildHint={detectedUrl ? { host: displayHost(detectedUrl), onUse: () => switchMode("rebuild", detectedUrl) } : null}
             prompt={prompt}
             onPromptChange={handlePromptChange}
             onPickIdea={pickIdea}
@@ -214,6 +369,8 @@ export default function Home() {
             visualPack={visualPack}
             onVisualPackChange={value => { setVisualPack(value); setRequestId(crypto.randomUUID()); }}
           />
+          )}
+          </div>
         </section>
 
         <ProjectsSection

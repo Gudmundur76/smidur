@@ -27,7 +27,7 @@ export type CodegenTheme = {
 };
 
 /** A Visual Kit image the generated code may use (exact project-storage URL). */
-export type CodegenAsset = { url: string; label: string; alt?: string; usage?: "hero" | "atmosphere" | "detail" | "social"; textSafe?: string };
+export type CodegenAsset = { url: string; label: string; alt?: string; usage?: "hero" | "atmosphere" | "detail" | "social"; textSafe?: string; imported?: "logo" | "photo" | "partner" | "icon" };
 
 const RUNTIME_CONTRACT = `
 KEYRSLUUMHVERFI (ófrávíkjanlegt):
@@ -130,7 +130,11 @@ function describeDesign(design: EffectiveDesign) {
 function describeAssets(assets: CodegenAsset[], mode: "create" | "edit") {
   if (!assets.length) return mode === "create" ? "VISUAL KIT MYNDIR: engar enn — notaðu CSS/SVG myndefni í anda hönnunarskillsins." : "VISUAL KIT MYNDIR: engar.";
   const list = assets.map(asset => {
-    const usage = asset.usage === "hero" ? "hetjumynd" : asset.usage === "atmosphere" ? "stemningsmynd/bakgrunnur" : asset.usage === "detail" ? "nærmynd" : asset.usage === "social" ? "samfélagsmiðlamynd" : "mynd";
+    const usage = asset.imported === "logo" ? "merki fyrirtækisins (af gamla vefnum)"
+      : asset.imported === "partner" ? "samstarfsmerki (af gamla vefnum)"
+      : asset.imported === "icon" ? "tákn (af gamla vefnum)"
+      : asset.imported === "photo" ? `ljósmynd af gamla vefnum${asset.usage === "hero" ? ", hentar í hero" : ""}`
+      : asset.usage === "hero" ? "hetjumynd" : asset.usage === "atmosphere" ? "stemningsmynd/bakgrunnur" : asset.usage === "detail" ? "nærmynd" : asset.usage === "social" ? "samfélagsmiðlamynd" : "mynd";
     return `- [${usage}] ${asset.url} — ${asset.label}${asset.alt ? `; alt: „${asset.alt}“` : ""}${asset.textSafe ? `; texti má fara á: ${asset.textSafe}` : ""}`;
   }).join("\n");
   const rule = mode === "create"
@@ -151,17 +155,26 @@ export function buildCreatePrompt(input: {
   design?: EffectiveDesign;
   entities: CodegenEntity[];
   assets: CodegenAsset[];
+  /** Phase 34: content block of the website being recreated (server/siteImport/prompt.ts). */
+  source?: string;
 }) {
   return [
-    `VERKEFNI: Byggðu fullbúið app/vefsíðu frá grunni fyrir „${input.name}“.`,
+    input.source
+      ? `VERKEFNI: Endurgerðu núverandi vef „${input.name}“ sem fullbúið, nútímalegt app/vefsíðu.`
+      : `VERKEFNI: Byggðu fullbúið app/vefsíðu frá grunni fyrir „${input.name}“.`,
     `HUGMYND NOTANDA:\n${input.prompt}`,
     `SAMÞYKKT TILLAGA (fylgdu henni):\n${input.suggestion}`,
+    ...(input.source ? [input.source] : []),
     input.design ? describeDesign(input.design) : `ÞEMA:\n${describeTheme(input.theme)}`,
     ...(input.design?.cinematic || wantsCinematic(input.prompt) ? [CINEMATIC_RULES.trim()] : []),
     `GAGNALÍKAN (fyrir submit):\n${describeEntities(input.entities)}`,
     describeAssets(input.assets, "create"),
-    "Byggðu að minnsta kosti forsíðu og þær undirsíður sem tillagan nefnir, með virkri valmynd og formi ef gagnalíkan er til.",
-    "STÆRÐARMÖRK (ströng): allt úttakið undir 60 KB, um 1.500 línur og í mesta lagi 14 skrár. Forsíðan má vera ítarleg; undirsíður eru hnitmiðaðar (2–3 hlutar hver). Settu endurtekið efni í eina src/data.ts og birtu með .map(). Of langt úttak er skorið af og smíðin mistekst.",
+    input.source
+      ? "Byggðu ALLAR síður upprunalega vefsins með virkri valmynd, raunverulegu efni og formi ef gagnalíkan er til."
+      : "Byggðu að minnsta kosti forsíðu og þær undirsíður sem tillagan nefnir, með virkri valmynd og formi ef gagnalíkan er til.",
+    input.source
+      ? "STÆRÐARMÖRK (ströng): allt úttakið undir 60 KB, um 1.500 línur og í mesta lagi 14 skrár. Allur texti vefsins fer í src/data.ts; síðuhlutar eru endurnýttir (einn Section-hluti, eitt kort) og birta efnið með .map(). Of langt úttak er skorið af og smíðin mistekst."
+      : "STÆRÐARMÖRK (ströng): allt úttakið undir 60 KB, um 1.500 línur og í mesta lagi 14 skrár. Forsíðan má vera ítarleg; undirsíður eru hnitmiðaðar (2–3 hlutar hver). Settu endurtekið efni í eina src/data.ts og birtu með .map(). Of langt úttak er skorið af og smíðin mistekst.",
   ].join("\n\n");
 }
 

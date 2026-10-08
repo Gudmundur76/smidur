@@ -71,8 +71,8 @@ export function codegenContextFromSpec(spec: AppSpec): CodegenContext {
     })),
     assets: spec.visualKit.assets
       .filter(asset => asset.src && !asset.archived && asset.src.startsWith("/manus-storage/"))
-      .slice(-8)
-      .map(asset => ({ url: asset.src as string, label: asset.label, alt: asset.alt, usage: asset.usage, textSafe: asset.crop.textSafe })),
+      .slice(-12)
+      .map(asset => ({ url: asset.src as string, label: asset.label, alt: asset.alt, usage: asset.usage, textSafe: asset.crop.textSafe, ...(asset.importedKind ? { imported: asset.importedKind } : {}) })),
   };
 }
 
@@ -160,14 +160,14 @@ async function runWithFallback(
 }
 
 export async function generateNewApp(
-  input: { prompt: string; suggestion: string; name: string; spec: AppSpec },
+  input: { prompt: string; suggestion: string; name: string; spec: AppSpec; source?: string },
   onStage: (stage: CodegenStage) => Promise<void> | void = () => undefined,
   deps: Deps = defaultDeps,
 ) {
   const context = codegenContextFromSpec(input.spec);
   return runWithFallback({
     system: CODEGEN_SYSTEM_PROMPT,
-    user: buildCreatePrompt({ prompt: input.prompt, suggestion: input.suggestion, name: input.name, ...context }),
+    user: buildCreatePrompt({ prompt: input.prompt, suggestion: input.suggestion, name: input.name, ...context, ...(input.source ? { source: input.source } : {}) }),
     base: [],
     originalPrompt: input.prompt,
     context,

@@ -1,13 +1,16 @@
 import { appSpecSchema, type AppSpec } from "../../shared/appSpec";
 import { generateBuildSuggestion } from "../ai";
 import { architectAppSpec } from "../architect";
-import { InsufficientCreditsError, applyBuildPlan, completeProjectBuild, failProjectBuild, getProjectBuildWork, persistVisualAsset, recordProjectBuildUsage, refundVisualAssetGeneration, reserveVisualAssetGeneration, setProjectBuildProgress, setProjectBuildStage } from "../db";
+import { InsufficientCreditsError, applyBuildPlan, completeProjectBuild, failProjectBuild, getProjectBuildWork, persistVisualAsset, persistVisualAssets, recordProjectBuildUsage, refundVisualAssetGeneration, reserveVisualAssetGeneration, setProjectBuildProgress, setProjectBuildStage } from "../db";
 import { applyDesignToSpec, pickDesignSkill, resolveDesign, skillForEngineTheme, type DesignSpec } from "../../shared/designSkills";
 import { generateVisualAsset, visualAssetIdFor, withVisualDeadline } from "../visualKit";
 import { planDesign } from "../design";
 import { compileProject } from "./compile";
 import { CodeOutputError } from "./files";
 import { generateAppEdit, generateNewApp } from "./generate";
+import { importSiteImages, type ImageImportResult } from "../siteImport/images";
+import { siteImportPlanningContext, siteSourceBlock } from "../siteImport/prompt";
+import { siteSnapshotSchema, type SiteSnapshot } from "../siteImport/types";
 import { resolveModelsForChoice } from "./modelChoice";
 import { callCodegenModel, CodegenModelError, UsageMeter } from "./llm";
 import { briefFromSuggestion, changedFiles, createProgressReporter, emptyProgress, extractDraftProgress, sanitizeProgress, startVisualLabel, type BuildProgress } from "./progress";
@@ -60,6 +63,9 @@ export function createProgressTracker(initial: BuildProgress, publish: (progress
     visual(visual: NonNullable<BuildProgress["visual"]>) {
       set({ ...progress, visual });
     },
+    source(source: NonNullable<BuildProgress["source"]>) {
+      set({ ...progress, source });
+    },
     text(text: string, context: { step: "generate" | "fix"; model: string }) {
       let next = progress;
       if (model !== null && model !== context.model) next = { ...next, attempt: next.attempt + 1, plan: "", files: [], fixFiles: [] };
@@ -78,9 +84,14 @@ type Work = NonNullable<Awaited<ReturnType<typeof getProjectBuildWork>>>;
  * A project started from one prompt has no plan yet: write the suggestion (fail-soft) and the app spec
  * before code is generated. Returns null if the build was stopped meanwhile.
  */
-async function planStartedProject(work: Work, tracker: ReturnType<typeof createProgressTracker>): Promise<{ suggestion: string; spec: AppSpec } | null> {
-  const prompt = work.base.prompt;
-  let suggestion = prompt;
+async function planStartedProject(
+  work: Work,
+  tracker: ReturnType<typeof createProgressTracker>,
+  imported: { source: SiteSnapshot; images: Promise<ImageImportResult> | null } | null = null,
+): Promise<{ suggestion: string; spec: AppSpec } | null> {
+  // A rebuild from a URL plans from the request plus an outline of the existing site (Phase 34).
+  const prompt = imported ? `${work.base.prompt}\n\n${siteImportPlanningContext(imported.source)}` : work.base.prompt;
+  let suggestion = work.base.prompt;
   let designPlan = planDesign(prompt, null);
   try {
     const planned = await generateBuildSuggestion(prompt, work.build.requestedBy);
@@ -97,12 +108,34 @@ async function planStartedProject(work: Work, tracker: ReturnType<typeof createP
     ? baseDesign
     : { skillId: pickDesignSkill(`${prompt}\n${suggestion}`, skillForEngineTheme(built.spec.theme.themeId)), chosenBy: "auto" };
   const designed = applyDesignToSpec(built.spec, chosen);
+  // The recreated site keeps its real name.
+  if (imported) designed.name = imported.source.name.slice(0, 80) || designed.name;
   tracker.design({ skillId: chosen.skillId, name: resolveDesign(designed).name, chosenBy: chosen.chosenBy });
   const updated = await applyBuildPlan({ buildId: work.build.id, suggestion, spec: designed, provisionalName: work.project.name });
   if (!updated) return null;
   let spec = appSpecSchema.parse(updated.spec);
+  // Imported images are stored after the plan (applyBuildPlan replaces the spec) and before the code is written.
+  if (imported?.images) spec = await persistImportedImages(work, spec, imported.images, tracker);
   if (tracker.current.visual?.status === "waiting") spec = await generateStartVisual(work, spec, tracker);
   return { suggestion, spec };
+}
+async function persistImportedImages(work: Work, spec: AppSpec, images: Promise<ImageImportResult>, tracker: ReturnType<typeof createProgressTracker>): Promise<AppSpec> {
+  const current = tracker.current.source;
+  try {
+    const result = await images;
+    if (!result.assets.length) {
+      if (current) tracker.source({ ...current, status: "failed", imported: 0 });
+      return spec;
+    }
+    const updated = await persistVisualAssets({ ownerOpenId: work.build.requestedBy ?? work.build.ownerOpenId, projectId: work.project.id, assets: result.assets });
+    const srcs = result.assets.map(asset => asset.src).filter((src): src is string => Boolean(src)).slice(0, 8);
+    if (current) tracker.source({ ...current, status: "done", imported: result.assets.length, srcs });
+    return updated ? appSpecSchema.parse(updated.spec) : spec;
+  } catch (error) {
+    console.warn(`[Codegen] build ${work.build.id}: imported images not stored`, error instanceof Error ? error.message : "unknown");
+    if (current) tracker.source({ ...current, status: "failed" });
+    return spec;
+  }
 }
 /** Scene order of the cinematic pack (shot 1 keeps the Phase 31 request key, so re-runs stay idempotent). */
 export const START_VISUAL_USAGES = ["hero", "atmosphere", "detail"] as const;
@@ -178,18 +211,43 @@ export async function runCodeBuild(buildId: number) {
     const needsPlan = work.build.kind === "create" && !(work.base.suggestion ?? "").trim();
     // Keep what the start request recorded (e.g. a requested hero image) in the live progress.
     const recorded = sanitizeProgress(work.build.progress);
+    const parsedSource = work.build.kind === "create" && work.source ? siteSnapshotSchema.safeParse(work.source) : null;
+    const source = parsedSource?.success ? parsedSource.data : null;
+    let spec = appSpecSchema.parse(work.base.spec);
+    // Images are copied only on the first planning pass (a retry reuses those already in the Visual Kit).
+    const wantImages = Boolean(source) && needsPlan && (recorded?.source ? recorded.source.status === "waiting" : !spec.visualKit.assets.some(asset => asset.importedFrom));
     const initialProgress: BuildProgress = {
       ...emptyProgress(needsPlan ? "planning" : "writing"),
       ...(recorded?.visual ? { visual: recorded.visual } : {}),
       ...(recorded?.design ? { design: recorded.design } : {}),
+      ...(source ? { source: { host: source.host, name: source.name, pages: source.pages.length, status: wantImages ? "importing" : recorded?.source?.status === "done" ? "done" : "skipped", images: recorded?.source?.images ?? 0, imported: recorded?.source?.imported ?? 0, ...(recorded?.source?.srcs ? { srcs: recorded.source.srcs } : {}) } } : {}),
     };
     const tracker = createProgressTracker(initialProgress, progress => reporter.update(progress));
 
-    let spec = appSpecSchema.parse(work.base.spec);
     let suggestion = work.base.suggestion ?? "";
     if (needsPlan) {
       await setProjectBuildProgress(buildId, tracker.current, "planning");
-      const planned = await planStartedProject(work, tracker);
+      // Copy images while the plan is written; they are stored once the plan exists. If planning fails or the
+      // build is stopped, the copy is aborted and awaited so no fetch/upload outlives the build.
+      const imageAbort = new AbortController();
+      const images = source && wantImages
+        ? importSiteImages(source, work.project.id, {
+          signal: imageAbort.signal,
+          onProgress: (done, total) => {
+            const current = tracker.current.source;
+            if (current) tracker.source({ ...current, status: "importing", images: total, imported: done });
+          },
+        }).catch((): ImageImportResult => ({ assets: [], failed: 0 }))
+        : null;
+      let planned: Awaited<ReturnType<typeof planStartedProject>> = null;
+      try {
+        planned = await planStartedProject(work, tracker, source ? { source, images } : null);
+      } finally {
+        if (!planned && images) {
+          imageAbort.abort();
+          await images;
+        }
+      }
       if (!planned) return;
       spec = planned.spec;
       suggestion = planned.suggestion;
@@ -212,7 +270,7 @@ export async function runCodeBuild(buildId: number) {
 
     const baseFiles = work.base.files ?? [];
     const result = work.build.kind === "create"
-      ? await generateNewApp({ prompt: work.base.prompt, suggestion, name: projectName, spec }, onStage, deps)
+      ? await generateNewApp({ prompt: work.base.prompt, suggestion, name: projectName, spec, ...(source ? { source: siteSourceBlock(source) } : {}) }, onStage, deps)
       : await generateAppEdit({ request: work.build.request, originalPrompt: work.base.prompt, files: baseFiles, spec }, onStage, deps);
 
     await reporter.flush();

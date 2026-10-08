@@ -127,6 +127,13 @@
       "when": 1791422049190,
       "tag": "0017_sudden_nebula",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1791468002429,
+      "tag": "0018_lethal_thor_girl",
+      "breakpoints": true
     }
   ]
 }

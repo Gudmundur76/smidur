@@ -1,4 +1,4 @@
-import { ArrowUpRight, Clapperboard, Code2, ImageOff, ImagePlus, Loader2, Palette, Sparkles, WandSparkles, Zap } from "lucide-react";
+import { ArrowUpRight, Clapperboard, Code2, Globe2, ImageOff, ImagePlus, Loader2, Palette, Sparkles, WandSparkles, Zap } from "lucide-react";
 import { ModelPicker } from "@/components/ModelPicker";
 import { useModelChoice } from "@/lib/modelChoice";
 import { DESIGN_SKILLS, type DesignSkillId } from "@shared/designSkills";
@@ -32,9 +32,40 @@ type PromptComposerProps = {
   onDesignChoiceChange: (value: ComposerDesignChoice) => void;
   visualPack: ComposerVisualPack;
   onVisualPackChange: (value: ComposerVisualPack) => void;
+  /** Phase 34: a website address was typed — offer to recreate it instead. */
+  rebuildHint?: { host: string; onUse: () => void } | null;
 };
 
-export function PromptComposer({ prompt, onPromptChange, onPickIdea, onBuild, isStarting, isAuthenticated, notice, designChoice, onDesignChoiceChange, visualPack, onVisualPackChange }: PromptComposerProps) {
+/** Design skill chips shared by the idea composer and the "Endurgera vef" composer. */
+export function DesignSkillChips({ value, onChange, disabled }: { value: ComposerDesignChoice; onChange: (value: ComposerDesignChoice) => void; disabled?: boolean }) {
+  return (
+    <div className="composer-skills" role="group" aria-label="Hönnunarskill">
+      <button type="button" aria-pressed={value === "auto"} className={value === "auto" ? "active" : ""} onClick={() => onChange("auto")} disabled={disabled}>
+        Sjálfvirkt
+      </button>
+      {DESIGN_SKILLS.map(skill => (
+        <button
+          type="button"
+          key={skill.id}
+          aria-pressed={value === skill.id}
+          className={value === skill.id ? "active" : ""}
+          onClick={() => onChange(skill.id)}
+          disabled={disabled}
+          title={skill.tagline}
+        >
+          <span className="composer-skill-swatch" aria-hidden="true">
+            <i style={{ background: skill.tokens.background }} />
+            <i style={{ background: skill.tokens.accent }} />
+            <i style={{ background: skill.tokens.text }} />
+          </span>
+          {skill.name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function PromptComposer({ prompt, onPromptChange, onPickIdea, onBuild, isStarting, isAuthenticated, notice, designChoice, onDesignChoiceChange, visualPack, onVisualPackChange, rebuildHint }: PromptComposerProps) {
   const { credits } = useModelChoice();
   const total = credits + visualPackImages(visualPack) * VISUAL_ASSET_COST_CREDITS;
   return (
@@ -59,31 +90,16 @@ export function PromptComposer({ prompt, onPromptChange, onPickIdea, onBuild, is
           rows={3}
           aria-label="Lýstu appinu þínu"
         />
+        {rebuildHint && (
+          <div className="composer-rebuild-hint" role="status">
+            <Globe2 size={14} aria-hidden="true" />
+            <span>Þetta lítur út eins og vefslóð. Viltu að Amplify lesi <strong>{rebuildHint.host}</strong> og endurgeri vefinn?</span>
+            <button type="button" onClick={rebuildHint.onUse} disabled={isStarting}>Endurgera vef</button>
+          </div>
+        )}
         <div className="composer-design">
           <span className="composer-design-label"><Palette size={13} /> Hönnunarskill</span>
-          <div className="composer-skills" role="group" aria-label="Hönnunarskill">
-            <button type="button" aria-pressed={designChoice === "auto"} className={designChoice === "auto" ? "active" : ""} onClick={() => onDesignChoiceChange("auto")} disabled={isStarting}>
-              Sjálfvirkt
-            </button>
-            {DESIGN_SKILLS.map(skill => (
-              <button
-                type="button"
-                key={skill.id}
-                aria-pressed={designChoice === skill.id}
-                className={designChoice === skill.id ? "active" : ""}
-                onClick={() => onDesignChoiceChange(skill.id)}
-                disabled={isStarting}
-                title={skill.tagline}
-              >
-                <span className="composer-skill-swatch" aria-hidden="true">
-                  <i style={{ background: skill.tokens.background }} />
-                  <i style={{ background: skill.tokens.accent }} />
-                  <i style={{ background: skill.tokens.text }} />
-                </span>
-                {skill.name}
-              </button>
-            ))}
-          </div>
+          <DesignSkillChips value={designChoice} onChange={onDesignChoiceChange} disabled={isStarting} />
           <div
             className="composer-visual-pack"
             role="radiogroup"

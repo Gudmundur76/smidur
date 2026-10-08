@@ -42,3 +42,7 @@ SOFTWARE.
 The self-hosted fonts in `client/runtime-fonts/` are licensed under the SIL Open Font License 1.1;
 authors are listed in `client/runtime-fonts/README.md` and the full license text is in
 `client/runtime-fonts/OFL.txt` (Inter: `client/runtime-fonts/LICENSE-Inter.txt`).
+
+## node-html-parser (MIT)
+Used server-side by "Endurgera vef" (Phase 34) to parse public HTML of a site the user is authorised to rebuild.
+Copyright 2019 Tao Qiufeng (v9). Licensed under the MIT License — https://github.com/taoqf/node-html-parser/blob/main/LICENSE

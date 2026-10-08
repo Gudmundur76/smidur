@@ -182,6 +182,8 @@ export const projectBuilds = pgTable("project_builds", {
   error: text("error"),
   /** Live progress while running (plan + files being written), see server/codegen/progress.ts. */
   progress: jsonb("progress"),
+  /** Phase 34: website the build recreates (site_imports.id), only for builds started from a URL. */
+  sourceImportId: integer("sourceImportId").references(() => siteImports.id, { onDelete: "set null" }),
   /** LLM usage over every model call of the build (including failed attempts that returned a reply). */
   llmCalls: integer("llmCalls").default(0).notNull(),
   promptTokens: integer("promptTokens").default(0).notNull(),
@@ -308,3 +310,22 @@ export const projectDailyViews = pgTable("project_daily_views", {
 }));
 
 export type ProjectDailyView = typeof projectDailyViews.$inferSelect;
+/**
+ * Phase 34 — "Endurgera vef úr slóð": a validated snapshot of a public website the user inspected
+ * (text, navigation, forms, contacts, image references). Owner-only; referenced by public UUID.
+ */
+export const siteImports = pgTable("site_imports", {
+  id: serial("id").primaryKey(),
+  publicId: varchar("publicId", { length: 36 }).notNull(),
+  ownerOpenId: varchar("ownerOpenId", { length: 64 }).notNull().references(() => users.openId, { onDelete: "cascade" }),
+  url: text("url").notNull(),
+  host: varchar("host", { length: 253 }).notNull(),
+  snapshot: jsonb("snapshot").notNull(),
+  pageCount: integer("pageCount").default(0).notNull(),
+  imageCount: integer("imageCount").default(0).notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+}, table => ({
+  publicIdUnique: uniqueIndex("site_imports_public_id_unique").on(table.publicId),
+  ownerIndex: index("site_imports_owner_idx").on(table.ownerOpenId, table.createdAt),
+}));
+export type SiteImportRow = typeof siteImports.$inferSelect;

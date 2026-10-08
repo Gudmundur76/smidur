@@ -27,7 +27,12 @@ export type BuildProgress = {
    * Phase 33: `count` 3 = cinematic pack (hero + scene 2 + insert); `srcs` lists finished images in order.
    */
   visual?: { status: BuildVisualStatus; src?: string; label?: string; count?: number; srcs?: string[] };
+  /** Phase 34: the existing website this build recreates, and the images copied from it. */
+  source?: BuildSourceProgress;
 };
+export type BuildSourceStatus = "waiting" | "importing" | "done" | "failed" | "skipped";
+export type BuildSourceProgress = { host: string; name: string; pages: number; status: BuildSourceStatus; images: number; imported: number; srcs?: string[] };
+const SOURCE_STATUSES: BuildSourceStatus[] = ["waiting", "importing", "done", "failed", "skipped"];
 export type BuildVisualStatus = "waiting" | "generating" | "done" | "skipped" | "failed";
 const VISUAL_STATUSES: BuildVisualStatus[] = ["waiting", "generating", "done", "skipped", "failed"];
 
@@ -101,6 +106,24 @@ export function sanitizeProgress(value: unknown): BuildProgress | null {
     brief: typeof raw.brief === "string" ? raw.brief.slice(0, MAX_BRIEF_CHARS) : undefined,
     attempt: Math.max(1, Math.trunc(Number(raw.attempt) || 1)),
     ...sanitizeDesignAndVisual(raw),
+    ...sanitizeSource(raw.source),
+  };
+}
+const count = (value: unknown, max: number) => (typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.min(max, Math.round(value))) : 0);
+function sanitizeSource(value: unknown): Pick<BuildProgress, "source"> {
+  if (!value || typeof value !== "object") return {};
+  const raw = value as Partial<BuildSourceProgress>;
+  if (!SOURCE_STATUSES.includes(raw.status as BuildSourceStatus) || typeof raw.host !== "string" || !/^[a-z0-9.-]{1,253}$/i.test(raw.host)) return {};
+  return {
+    source: {
+      host: raw.host.toLowerCase(),
+      name: typeof raw.name === "string" ? raw.name.slice(0, 120) : raw.host,
+      pages: count(raw.pages, 20),
+      status: raw.status as BuildSourceStatus,
+      images: count(raw.images, 20),
+      imported: count(raw.imported, 20),
+      ...(Array.isArray(raw.srcs) ? { srcs: raw.srcs.filter(isStoragePath).slice(0, 8) } : {}),
+    },
   };
 }
 function isStoragePath(value: unknown): value is string {

@@ -1,6 +1,6 @@
 import { useModelChoice } from "@/lib/modelChoice";
 import { ModelPicker } from "@/components/ModelPicker";
-import { AlertTriangle, ArrowUp, Check, CircleDashed, Clapperboard, FileCode2, Image as ImageIcon, Loader2, Minus, Palette, PencilLine, RotateCcw, Sparkles, Wrench } from "lucide-react";
+import { AlertTriangle, ArrowUp, Check, CircleDashed, Clapperboard, FileCode2, Globe2, Image as ImageIcon, Loader2, Minus, Palette, PencilLine, RotateCcw, Sparkles, Wrench } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import type { BuilderBuild, BuilderProgressFile } from "./types";
 
@@ -165,6 +165,7 @@ function BuildTurn({ build, latest, canEdit, retrying, onRetry, onOpenVersion, a
           </ol>
         )}
 
+        {progress?.source && build.kind === "create" && <SourceRow source={progress.source} />}
         {progress?.brief && build.kind === "create" && <p className="builder-brief">{progress.brief}</p>}
         {progress?.design && build.kind === "create" && (
           <p className="builder-design-chip">
@@ -220,6 +221,36 @@ function BuildTurn({ build, latest, canEdit, retrying, onRetry, onOpenVersion, a
 
 type BuildVisual = NonNullable<NonNullable<BuilderBuild["progress"]>["visual"]>;
 const SCENE_LABELS = ["Upphafssena", "Sena 2", "Nærmynd"];
+type BuildSource = NonNullable<NonNullable<BuilderBuild["progress"]>["source"]>;
+/** Phase 34: the website being recreated and the photos/logo copied from it into the Visual Kit. */
+function SourceRow({ source }: { source: BuildSource }) {
+  const pages = `${source.pages} ${source.pages === 1 ? "síða" : "síður"}`;
+  const caption = source.status === "importing"
+    ? `Afrita myndir og merki af vefnum… ${source.imported}/${source.images || "…"}`
+    : source.status === "waiting"
+      ? `${source.images} myndir af vefnum verða afritaðar í Visual Kit.`
+      : source.status === "done"
+        ? `${source.imported} ${source.imported === 1 ? "mynd afrituð" : "myndir afritaðar"} í Visual Kit — kóðinn notar þær.`
+        : source.status === "failed"
+          ? "Ekki tókst að afrita myndir af vefnum. Smíðin notar textann og áferð í staðinn."
+          : "Myndir af vefnum eru ekki notaðar.";
+  const srcs = source.srcs ?? [];
+  return (
+    <div className={`builder-source ${source.status}`}>
+      <p className="builder-source-head">
+        <Globe2 size={13} aria-hidden="true" />
+        <span>Endurgeri <strong>{source.name}</strong></span>
+        <span className="builder-source-meta">{source.host} · {pages}</span>
+      </p>
+      {srcs.length > 0 && (
+        <div className="builder-source-strip" aria-hidden="true">
+          {srcs.slice(0, 8).map(src => <img key={src} src={src} alt="" loading="lazy" />)}
+        </div>
+      )}
+      <span role="status">{source.status === "importing" ? <Loader2 size={12} className="spin" aria-hidden="true" /> : <ImageIcon size={12} aria-hidden="true" />} {caption}</span>
+    </div>
+  );
+}
 function VisualRow({ visual }: { visual: BuildVisual }) {
   const label = visual.label || "Hetjumynd";
   const count = Math.max(1, Math.min(3, visual.count ?? 1));

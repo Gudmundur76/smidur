@@ -9,7 +9,7 @@ import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_
 import { loadEconomicsReport } from "./economics";
 import { enforceAiRateLimit, generateBuildSuggestion, verifySuggestionToken } from "./ai";
 import { architectAppSpec } from "./architect";
-import { StaleBaseVersionError, VisualRequestReplayError, findVisualAsset, createStartedProject, getProjectDesignSource, setProjectDesign, listProjectBuildHistory, BUILD_COST, VISUAL_ASSET_COST, MAX_ADMIN_GRANT, grantCredits, listCreditAccounts, BuildInProgressError, BuildLimitError, InsufficientCreditsError, createPublicEntityRecord, getLatestProjectBuild, getProjectCodeFiles, getProjectCodeVersion, startProjectBuild, acceptProjectInvite, archiveVisualAsset, bulkDeleteEntityRecords, createBetaFeedback, createEntityRecord, createProjectDraft, createProjectInvite, createProjectVersion, deleteEntityRecord, ensureProjectVersion, findProjectByIdempotencyKey, getProjectBuildSource, getAuthIdentityForUser, getCreditBalance, getProjectById, getPublishedProjectBySlug, linkNeonIdentity, listAuditEvents, listBetaFeedback, listEntityRecords, listProjectInvites, listProjectMembers, listProjectVersions, listProjects, listUsers, persistVisualAsset, publishProject, refundVisualAssetGeneration, removeProjectMember, resendProjectInvite, reserveVisualAssetGeneration, revokeProjectInvite, rollbackProjectVersion, setUserRole, unlinkNeonIdentity, unpublishProject, updateEntityRecord, updateProjectMemberRole } from "./db";
+import { StaleBaseVersionError, VisualRequestReplayError, findVisualAsset, createStartedProject, getOwnedSiteImport, getProjectDesignSource, setProjectDesign, listProjectBuildHistory, BUILD_COST, VISUAL_ASSET_COST, MAX_ADMIN_GRANT, grantCredits, listCreditAccounts, BuildInProgressError, BuildLimitError, InsufficientCreditsError, createPublicEntityRecord, getLatestProjectBuild, getProjectCodeFiles, getProjectCodeVersion, startProjectBuild, acceptProjectInvite, archiveVisualAsset, bulkDeleteEntityRecords, createBetaFeedback, createEntityRecord, createProjectDraft, createProjectInvite, createProjectVersion, deleteEntityRecord, ensureProjectVersion, findProjectByIdempotencyKey, getProjectBuildSource, getAuthIdentityForUser, getCreditBalance, getProjectById, getPublishedProjectBySlug, linkNeonIdentity, listAuditEvents, listBetaFeedback, listEntityRecords, listProjectInvites, listProjectMembers, listProjectVersions, listProjects, listUsers, persistVisualAsset, publishProject, refundVisualAssetGeneration, removeProjectMember, resendProjectInvite, reserveVisualAssetGeneration, revokeProjectInvite, rollbackProjectVersion, setUserRole, unlinkNeonIdentity, unpublishProject, updateEntityRecord, updateProjectMemberRole } from "./db";
 import { designPlanSchema, planDesign } from "./design";
 import { FeedbackRateLimitError, buildFeedbackNotification, enforceFeedbackRateLimit, feedbackInputSchema } from "./feedback";
 import { visualTemplateIdSchema } from "../shared/visualKit";
@@ -29,6 +29,10 @@ import { marketingRouter } from "./marketing/router";
 import { InsightsAccessError, loadProjectInsights, recordPublicView } from "./insights";
 import { INSIGHTS_PERIODS } from "../shared/insights";
 import { creditShortfallError } from "./creditShortfall";
+import { SiteImportLimitError, inspectSiteForUser, siteImportErrorMessage } from "./siteImport/service";
+import { selectImportImages } from "./siteImport/images";
+import { siteSnapshotSchema } from "./siteImport/types";
+import { SITE_IMPORT_URL_MAX } from "../shared/siteImport";
 import { z } from "zod";
 
 const promptInput = z.string().trim().min(10, "Lýstu hugmyndinni aðeins nánar.").max(2000, "Lýsingin má vera að hámarki 2.000 stafir.");
@@ -359,6 +363,23 @@ export const appRouter = router({
     }),
   }),
 
+  /** Phase 34: "Endurgera vef úr slóð" — reads a public website into a validated snapshot (free, rate limited). */
+  siteImport: router({
+    inspect: protectedProcedure
+      .input(z.object({
+        url: z.string().trim().min(4, "Sláðu inn vefslóð, t.d. haf-afl.is.").max(SITE_IMPORT_URL_MAX, "Slóðin er of löng."),
+        /** The user confirms they own the site or have the right to reuse its content. */
+        attest: z.literal(true, "Staðfestu að þú eigir vefinn eða hafir heimild til að nota efni hans."),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await inspectSiteForUser(ctx.user.openId, input.url);
+        } catch (error) {
+          if (!(error instanceof SiteImportLimitError)) console.warn("[SiteImport] inspect failed", error instanceof Error ? `${error.name}: ${error.message}` : "unknown");
+          throw new TRPCError({ code: error instanceof SiteImportLimitError ? "TOO_MANY_REQUESTS" : "BAD_REQUEST", message: siteImportErrorMessage(error) });
+        }
+      }),
+  }),
   projects: router({
     list: protectedProcedure.query(({ ctx }) => listProjects(ctx.user.openId)),
     shared: publicProcedure.input(z.object({ slug: z.string().regex(/^[a-z0-9-]{3,80}$/) })).query(async ({ input }) => {
@@ -495,6 +516,10 @@ export const appRouter = router({
         withVisual: z.boolean().optional().default(false),
         /** Phase 33: "scenes" = cinematic pack of three matching scene images (three Visual Kit images). */
         visualPack: z.enum(["none", "hero", "scenes"]).optional(),
+        /** Phase 34: recreate a website inspected with siteImport.inspect (its importId, owner-only, 24 h). */
+        importId: z.string().uuid().optional(),
+        /** Copy the site's own photos and logo into the Visual Kit (free). */
+        importImages: z.boolean().optional().default(true),
       }))
       .mutation(async ({ ctx, input }) => {
         const modelChoice = requireModelChoice(input.modelChoice);
@@ -504,6 +529,13 @@ export const appRouter = router({
         // A retry with the same key returns the project it already created (never charged twice),
         // even when the first start used up the balance.
         const replay = await findProjectByIdempotencyKey(ctx.user.openId, input.idempotencyKey);
+        let source: { id: number; name: string; host: string; pages: number; images: number } | null = null;
+        if (!replay && input.importId) {
+          const row = await getOwnedSiteImport(ctx.user.openId, input.importId);
+          const snapshot = row ? siteSnapshotSchema.safeParse(row.snapshot) : null;
+          if (!row || !snapshot?.success) throw new TRPCError({ code: "BAD_REQUEST", message: "Skoðun vefsins fannst ekki eða er útrunnin. Skoðaðu vefinn aftur." });
+          source = { id: row.id, name: snapshot.data.name, host: snapshot.data.host, pages: snapshot.data.pages.length, images: input.importImages ? selectImportImages(snapshot.data).length : 0 };
+        }
         if (!replay) {
           await assertCanAffordBuild(ctx.user.openId, required);
           enforceAiRateLimit(`build:${ctx.user.openId}`);
@@ -513,11 +545,16 @@ export const appRouter = router({
             ownerOpenId: ctx.user.openId,
             idempotencyKey: input.idempotencyKey,
             prompt: input.prompt,
-            name: DEFAULT_PROJECT_NAME,
+            name: source ? source.name.slice(0, 160) : DEFAULT_PROJECT_NAME,
             credits,
             modelChoice,
             design: input.designSkillId ? { skillId: input.designSkillId, chosenBy: "user" } : undefined,
-            progress: { ...emptyProgress("planning"), ...(imageCount > 0 ? { visual: { status: "waiting" as const, label: startVisualLabel(imageCount), count: imageCount } } : {}) },
+            sourceImportId: source?.id ?? null,
+            progress: {
+              ...emptyProgress("planning"),
+              ...(imageCount > 0 ? { visual: { status: "waiting" as const, label: startVisualLabel(imageCount), count: imageCount } } : {}),
+              ...(source ? { source: { host: source.host, name: source.name, pages: source.pages, status: source.images > 0 ? "waiting" as const : "skipped" as const, images: source.images, imported: 0 } } : {}),
+            },
           });
           if (started.created && started.buildId) enqueueCodeBuild(started.buildId);
           return { projectId: started.project.id, buildId: started.buildId, charged: started.created ? credits : 0 };
