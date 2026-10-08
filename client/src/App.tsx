@@ -9,6 +9,7 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import Home from "./pages/Home";
 import ProjectPreview from "./pages/ProjectPreview";
+import Builder from "./pages/Builder";
 import Workspace from "./pages/Workspace";
 import PublishedPreview from "./pages/PublishedPreview";
 import Credits from "./pages/Credits";
@@ -34,6 +35,7 @@ function Router() {
     <Switch>
       <Route path={"/"} component={Home} />
       <Route path={"/projects/:id"} component={Workspace} />
+      <Route path={"/projects/:id/smidja"} component={Builder} />
       <Route path={"/projects/:id/preview"} component={ProjectPreview} />
       <Route path={"/projects/:id/markadsefni"} component={MarketingStudio} />
       <Route path={"/projects/:id/innsyn"} component={Insights} />

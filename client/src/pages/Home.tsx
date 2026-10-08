@@ -47,6 +47,7 @@ export default function Home() {
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [notice, setNotice] = useState<ComposerNotice>(null);
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
+  const [queuedStart, setQueuedStart] = useState(false);
   // Links such as "/#templates" (from the workspace sidebar) scroll to their section after client-side navigation.
   useEffect(() => {
     const target = window.location.hash.slice(1);
@@ -61,26 +62,22 @@ export default function Home() {
   const credits = trpc.credits.balance.useQuery(undefined, { retry: false, enabled: isAuthenticated });
   const projects = trpc.projects.list.useQuery(undefined, { retry: false, enabled: isAuthenticated });
 
-  const aiSuggestion = trpc.ai.suggest.useMutation({
-    onSuccess: () => setNotice({ text: "Tillagan er tilbúin — skoðaðu hana hér fyrir neðan.", tone: "info" }),
+  const { choice: modelChoice } = useModelChoice();
+  const startProject = trpc.projects.start.useMutation({
+    onSuccess: result => {
+      writeStoredPrompt(null);
+      // A new key for the next project; retries of this one reuse the same key (no double charge).
+      setRequestId(crypto.randomUUID());
+      setLocation(`/projects/${result.projectId}/smidja`);
+    },
     onError: error => {
       if (error.data?.code === "UNAUTHORIZED") {
         setNotice({ text: "Skráðu þig inn til að nota AI-byggjarann.", tone: "warning" });
         return;
       }
-      setNotice({ text: error.data?.code === "TOO_MANY_REQUESTS" ? error.message : "Ekki tókst að móta tillöguna. Prófaðu aftur.", tone: "warning" });
+      const known = ["TOO_MANY_REQUESTS", "PRECONDITION_FAILED", "BAD_REQUEST", "PAYMENT_REQUIRED", "FORBIDDEN"];
+      setNotice({ text: known.includes(error.data?.code ?? "") ? error.message : "Ekki tókst að ræsa smíðina. Prófaðu aftur.", tone: "warning" });
     },
-  });
-
-  const createDraft = trpc.projects.createDraft.useMutation({
-    onSuccess: project => {
-      writeStoredPrompt(null);
-      setLocation(`/projects/${project.id}`);
-    },
-    onError: error => setNotice({
-      text: error.data?.code === "PRECONDITION_FAILED" || error.data?.code === "BAD_REQUEST" ? error.message : "Ekki tókst að vista tillöguna. Prófaðu aftur.",
-      tone: "warning",
-    }),
   });
 
   useEffect(() => {
@@ -116,6 +113,8 @@ export default function Home() {
       return;
     }
     if (currentUser.isLoading) {
+      // Run automatically as soon as the session check finishes instead of dropping the click.
+      setQueuedStart(true);
       setNotice({ text: "Augnablik — athuga innskráningu…", tone: "info" });
       return;
     }
@@ -124,42 +123,34 @@ export default function Home() {
       login();
       return;
     }
-    if (aiSuggestion.isPending) return;
-    setRequestId(crypto.randomUUID());
-    createDraft.reset();
-    setNotice({ text: "Amplify er að móta fyrsta uppkastið…", tone: "info" });
-    aiSuggestion.mutate({ prompt: trimmed });
+    if (startProject.isPending) return;
+    setNotice({ text: "Ræsi smiðjuna…", tone: "info" });
+    startProject.mutate({ prompt: trimmed, idempotencyKey: requestId, modelChoice });
   };
 
-  const { choice: modelChoice } = useModelChoice();
-  const saveSuggestion = () => {
-    const data = aiSuggestion.data;
-    const suggestedPrompt = aiSuggestion.variables?.prompt;
-    if (!data?.suggestion || !data.suggestionToken || !suggestedPrompt || createDraft.isPending || createDraft.isSuccess) return;
-    createDraft.mutate({
-      prompt: suggestedPrompt,
-      suggestion: data.suggestion,
-      suggestionToken: data.suggestionToken,
-      idempotencyKey: requestId,
-      designPlan: data.designPlan,
-      modelChoice,
-    });
-  };
+  useEffect(() => {
+    if (!queuedStart || currentUser.isLoading) return;
+    setQueuedStart(false);
+    runBuild();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queuedStart, currentUser.isLoading]);
 
   const handlePromptChange = (value: string) => {
     setPrompt(value);
-    if (createDraft.isSuccess) createDraft.reset();
+    // A different idea is a different start request.
+    setRequestId(crypto.randomUUID());
   };
 
   const pickIdea = (value: string) => {
     setPrompt(value);
     setNotice(null);
-    createDraft.reset();
+    setRequestId(crypto.randomUUID());
   };
 
   const useTemplate = (template: Template) => {
     setPrompt(`${template.name}: ${template.description}`);
     setNotice({ text: `${template.name} grunnurinn er kominn í reitinn — bættu við smáatriðum og ýttu á Byggja.`, tone: "info" });
+    setRequestId(crypto.randomUUID());
     focusComposer();
   };
 
@@ -201,20 +192,15 @@ export default function Home() {
             <span>{formatToday()}</span>
           </div>
           <h1 id="hero-title">Byggðu eitthvað<br /><em>sem skiptir máli.</em></h1>
-          <p className="hero-lede">Lýstu hugmyndinni þinni á íslensku. Amplify breytir henni í fallegt, nothæft app — með þér í hverju skrefi.</p>
+          <p className="hero-lede">Lýstu hugmyndinni á íslensku. Amplify skrifar alvöru React-kóða fyrir framan þig — þú fylgist með hverri skrá, sérð appið lifna við og getur breytt kóðanum sjálf/ur.</p>
           <PromptComposer
             prompt={prompt}
             onPromptChange={handlePromptChange}
             onPickIdea={pickIdea}
             onBuild={runBuild}
-            isBuilding={aiSuggestion.isPending}
+            isStarting={startProject.isPending}
             isAuthenticated={isAuthenticated}
             notice={notice}
-            suggestion={aiSuggestion.data?.suggestion}
-            designPlan={aiSuggestion.data?.designPlan}
-            onSave={saveSuggestion}
-            isSaving={createDraft.isPending}
-            isSaved={createDraft.isSuccess}
           />
         </section>
 
@@ -223,7 +209,7 @@ export default function Home() {
           isLoading={projects.isLoading}
           hasError={Boolean(projects.error)}
           projects={projects.data ?? []}
-          onOpen={projectId => setLocation(`/projects/${projectId}`)}
+          onOpen={projectId => setLocation(`/projects/${projectId}/smidja`)}
           onNewProject={focusComposer}
           onLogin={login}
         />

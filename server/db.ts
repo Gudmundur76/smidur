@@ -412,8 +412,10 @@ export async function listProjects(ownerOpenId: string) {
 export async function getProjectById(ownerOpenId: string, projectId: number) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
-  try { return (await requireProjectAccess(db, ownerOpenId, projectId)).project; }
-  catch { return undefined; }
+  try {
+    const access = await requireProjectAccess(db, ownerOpenId, projectId);
+    return { ...access.project, accessRole: access.role };
+  } catch { return undefined; }
 }
 
 export async function listProjectVersions(ownerOpenId: string, projectId: number) {
@@ -448,6 +450,12 @@ export async function rollbackProjectVersion(ownerOpenId: string, projectId: num
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   return db.transaction(async tx => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${projectCodeLockKey(projectId)}))`);
+    const [running] = await tx.select({ id: projectBuilds.id, updatedAt: projectBuilds.updatedAt }).from(projectBuilds).where(and(eq(projectBuilds.projectId, projectId), eq(projectBuilds.status, "running"))).limit(1);
+    if (running) {
+      if (Date.now() - running.updatedAt.getTime() > BUILD_STALE_MS) await failBuildInTx(tx, running.id, "Byggingin rann út á tíma og var stöðvuð.");
+      else throw new BuildInProgressError();
+    }
     const [version] = await tx.select().from(projectVersions).where(and(
       eq(projectVersions.id, versionId),
       eq(projectVersions.projectId, projectId),
@@ -764,6 +772,11 @@ async function failBuildInTx(tx: DbTx, buildId: number, message: string) {
   return failed;
 }
 
+/** Advisory-lock key that serializes builds, manual saves and rollbacks of one project. */
+export function projectCodeLockKey(projectId: number) {
+  return `project-code:${projectId}`;
+}
+
 /**
  * Creates a running build for the current version; charges `credits` (default BUILD_COST) in the
  * same transaction when requested. `modelChoice` is stored so the worker can honor the user's model.
@@ -775,6 +788,8 @@ export async function startProjectBuild(input: { actorOpenId: string; projectId:
   try {
     return await db.transaction(async tx => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.actorOpenId}))`);
+      // Same per-project lock as manual saves and rollbacks: version/build transitions of one project are serialized.
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${projectCodeLockKey(input.projectId)}))`);
       const { project } = await requireProjectAccess(tx, input.actorOpenId, input.projectId, "editor");
       const [base] = await tx.select({ version: projectVersions.version, kind: projectVersions.kind }).from(projectVersions).where(and(eq(projectVersions.projectId, input.projectId), eq(projectVersions.version, project.currentVersion))).limit(1);
       if (!base) throw new BuildLimitError("Engin útgáfa fannst til að byggja á.");
@@ -791,7 +806,7 @@ export async function startProjectBuild(input: { actorOpenId: string; projectId:
         const [anchor] = await tx
           .select({ createdAt: projectBuilds.createdAt })
           .from(projectBuilds)
-          .where(and(eq(projectBuilds.projectId, input.projectId), ne(projectBuilds.kind, "fix"), eq(projectBuilds.status, "succeeded")))
+          .where(and(eq(projectBuilds.projectId, input.projectId), ne(projectBuilds.kind, "fix"), ne(projectBuilds.kind, "manual"), eq(projectBuilds.status, "succeeded")))
           .orderBy(desc(projectBuilds.createdAt))
           .limit(1);
         const fixConditions = [eq(projectBuilds.projectId, input.projectId), eq(projectBuilds.kind, "fix")];
@@ -847,7 +862,7 @@ export async function getProjectBuildWork(buildId: number) {
 }
 
 /** Stores the compiled result as a new code version and makes it current. Returns null if the build was already stopped. */
-export async function completeProjectBuild(input: { buildId: number; files: Array<{ path: string; content: string }>; bundle: string; css: string; summary: string; model: string }) {
+export async function completeProjectBuild(input: { buildId: number; files: Array<{ path: string; content: string }>; bundle: string; css: string; summary: string; model: string; progress?: unknown }) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   return db.transaction(async tx => {
@@ -882,6 +897,7 @@ export async function completeProjectBuild(input: { buildId: number; files: Arra
       resultVersion: versionNumber,
       summary: input.summary.slice(0, 600),
       model: input.model,
+      ...(input.progress !== undefined ? { progress: input.progress } : {}),
       ...(surchargeRefund > 0 ? { creditsCharged: build.creditsCharged - surchargeRefund } : {}),
       finishedAt: new Date(),
       updatedAt: new Date(),
@@ -908,6 +924,148 @@ export async function failProjectBuild(buildId: number, message: string) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   return db.transaction(tx => failBuildInTx(tx, buildId, message));
+}
+
+// ---------------------------------------------------------------------------
+// Builder (Phase 30): start from one prompt, live progress, chat history and manual code saves.
+// ---------------------------------------------------------------------------
+export class StaleBaseVersionError extends Error {
+  constructor() {
+    super("Kóðanum var breytt annars staðar á meðan. Opnaðu nýjustu útgáfuna og reyndu aftur.");
+    this.name = "StaleBaseVersionError";
+  }
+}
+
+/**
+ * Creates a project from one prompt and its first (charged) code build in one transaction.
+ * Version 1 has an empty suggestion: the worker plans it (suggestion + architect spec) before writing code.
+ * A retried call with the same idempotency key returns the existing project and its first build.
+ */
+export async function createStartedProject(input: { ownerOpenId: string; idempotencyKey: string; prompt: string; name: string; credits: number; modelChoice?: ModelChoiceId | null; progress: unknown }) {
+  const cost = Math.max(0, Math.trunc(input.credits));
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db.transaction(async tx => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.ownerOpenId}))`);
+    const [existing] = await tx.select().from(projects).where(and(eq(projects.ownerOpenId, input.ownerOpenId), eq(projects.idempotencyKey, input.idempotencyKey))).limit(1);
+    if (existing) {
+      const [firstBuild] = await tx.select({ id: projectBuilds.id }).from(projectBuilds).where(eq(projectBuilds.projectId, existing.id)).orderBy(projectBuilds.createdAt).limit(1);
+      return { project: existing, buildId: firstBuild?.id ?? null, created: false as const };
+    }
+    const [balanceRow] = await tx.select({ balance: sql<number>`coalesce(sum(${creditsLedger.amount}), 0)` }).from(creditsLedger).where(eq(creditsLedger.ownerOpenId, input.ownerOpenId));
+    if (Number(balanceRow?.balance ?? 0) < cost) throw new InsufficientCreditsError();
+    const [project] = await tx.insert(projects).values({ ownerOpenId: input.ownerOpenId, idempotencyKey: input.idempotencyKey, name: input.name, prompt: input.prompt, suggestion: null, status: "draft" }).returning();
+    await tx.insert(projectMemberships).values({ projectId: project.id, userOpenId: input.ownerOpenId, role: "owner" });
+    const spec = buildGeneratedSpec(input.prompt, null, input.name);
+    await tx.insert(projectVersions).values({ projectId: project.id, ownerOpenId: input.ownerOpenId, version: 1, prompt: input.prompt, suggestion: "", appType: spec.appType, spec });
+    const [build] = await tx.insert(projectBuilds).values({
+      projectId: project.id,
+      ownerOpenId: input.ownerOpenId,
+      requestedBy: input.ownerOpenId,
+      kind: "create",
+      request: input.prompt.slice(0, 12000),
+      baseVersion: 1,
+      creditsCharged: cost,
+      stage: "planning",
+      progress: input.progress,
+      modelChoice: input.modelChoice && input.modelChoice !== "auto" ? input.modelChoice : null,
+    }).returning();
+    if (cost > 0) {
+      await tx.insert(creditsLedger).values({ ownerOpenId: input.ownerOpenId, projectId: project.id, amount: -cost, idempotencyKey: `codebuild:${build.id}`, reason: `Code build #${build.id} (create)` });
+    }
+    await writeAuditEvent(tx, { projectId: project.id, actorOpenId: input.ownerOpenId, eventType: "project.created", entityType: "project", entityId: String(project.id), metadata: { name: input.name, appType: spec.appType, startedFromPrompt: true } });
+    await writeAuditEvent(tx, { projectId: project.id, actorOpenId: input.ownerOpenId, eventType: "project.build_started", entityType: "project_build", entityId: String(build.id), metadata: { kind: "create", baseVersion: 1, charged: cost } });
+    return { project, buildId: build.id, created: true as const };
+  });
+}
+
+/**
+ * Stores the plan of a build that started from one prompt on its base version (suggestion + spec)
+ * and gives the project the planned name if it still has the provisional one. Ignored once the build stopped.
+ */
+export async function applyBuildPlan(input: { buildId: number; suggestion: string; spec: AppSpec; provisionalName: string }) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const spec = appSpecSchema.parse(input.spec);
+  return db.transaction(async tx => {
+    const [build] = await tx.select().from(projectBuilds).where(and(eq(projectBuilds.id, input.buildId), eq(projectBuilds.status, "running"))).for("update").limit(1);
+    if (!build) return null;
+    const [version] = await tx.update(projectVersions)
+      .set({ suggestion: input.suggestion.slice(0, 20000), spec, appType: spec.appType })
+      .where(and(eq(projectVersions.projectId, build.projectId), eq(projectVersions.version, build.baseVersion ?? 0)))
+      .returning();
+    const [project] = await tx.select({ name: projects.name }).from(projects).where(eq(projects.id, build.projectId)).limit(1);
+    const rename = project && project.name === input.provisionalName && spec.name.trim() ? spec.name.trim().slice(0, 160) : null;
+    await tx.update(projects).set({ suggestion: input.suggestion.slice(0, 20000), ...(rename ? { name: rename } : {}), updatedAt: new Date() }).where(eq(projects.id, build.projectId));
+    await tx.update(projectBuilds).set({ updatedAt: new Date() }).where(eq(projectBuilds.id, build.id));
+    return version ?? null;
+  });
+}
+
+/** Live progress (also a heartbeat); ignored once the build is no longer running. */
+export async function setProjectBuildProgress(buildId: number, progress: unknown, stage?: string) {
+  const db = await getDb();
+  if (!db) return;
+  await db.update(projectBuilds)
+    .set({ progress, ...(stage ? { stage } : {}), updatedAt: new Date() })
+    .where(and(eq(projectBuilds.id, buildId), eq(projectBuilds.status, "running")));
+}
+
+export const BUILD_HISTORY_LIMIT = 40;
+
+/** Builder chat history: the latest builds of a project, oldest first. Viewers may read it. */
+export async function listProjectBuildHistory(actorOpenId: string, projectId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await requireProjectAccess(db, actorOpenId, projectId);
+  // A build whose worker stopped sending heartbeats is failed and refunded here, so the builder never polls it forever.
+  const [running] = await db.select({ id: projectBuilds.id, updatedAt: projectBuilds.updatedAt }).from(projectBuilds).where(and(eq(projectBuilds.projectId, projectId), eq(projectBuilds.status, "running"))).limit(1);
+  if (running && Date.now() - running.updatedAt.getTime() > BUILD_STALE_MS) {
+    await failProjectBuild(running.id, "Byggingin rann út á tíma og var stöðvuð. Inneign hefur verið endurgreidd.");
+  }
+  const rows = await db.select({
+    id: projectBuilds.id, kind: projectBuilds.kind, status: projectBuilds.status, stage: projectBuilds.stage, request: projectBuilds.request,
+    baseVersion: projectBuilds.baseVersion, resultVersion: projectBuilds.resultVersion, creditsCharged: projectBuilds.creditsCharged,
+    model: projectBuilds.model, modelChoice: projectBuilds.modelChoice, summary: projectBuilds.summary, error: projectBuilds.error,
+    progress: projectBuilds.progress, requestedBy: projectBuilds.requestedBy, createdAt: projectBuilds.createdAt, updatedAt: projectBuilds.updatedAt, finishedAt: projectBuilds.finishedAt,
+  }).from(projectBuilds).where(eq(projectBuilds.projectId, projectId)).orderBy(desc(projectBuilds.createdAt)).limit(BUILD_HISTORY_LIMIT);
+  return rows.reverse();
+}
+
+/**
+ * Saves code edited by hand as a new code version (no model, no charge). The caller compiles first.
+ * Rejected when the project moved on from `baseVersion` or a build is running (it would overwrite the save).
+ */
+export async function saveManualCodeVersion(input: { actorOpenId: string; projectId: number; baseVersion: number; files: Array<{ path: string; content: string }>; bundle: string; css: string; summary: string; progress: unknown }) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db.transaction(async tx => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${projectCodeLockKey(input.projectId)}))`);
+    const { project } = await requireProjectAccess(tx, input.actorOpenId, input.projectId, "editor");
+    if (project.currentVersion !== input.baseVersion) throw new StaleBaseVersionError();
+    const [running] = await tx.select({ id: projectBuilds.id, updatedAt: projectBuilds.updatedAt }).from(projectBuilds).where(and(eq(projectBuilds.projectId, input.projectId), eq(projectBuilds.status, "running"))).limit(1);
+    if (running) {
+      if (Date.now() - running.updatedAt.getTime() > BUILD_STALE_MS) await failBuildInTx(tx, running.id, "Byggingin rann út á tíma og var stöðvuð.");
+      else throw new BuildInProgressError();
+    }
+    const [base] = await tx.select().from(projectVersions).where(and(eq(projectVersions.projectId, input.projectId), eq(projectVersions.version, input.baseVersion))).limit(1);
+    if (!base || base.kind !== "code") throw new BuildLimitError("Núverandi útgáfa er ekki kóðaútgáfa.");
+    const [next] = await tx.select({ version: sql<number>`coalesce(max(${projectVersions.version}), 0) + 1` }).from(projectVersions).where(eq(projectVersions.projectId, input.projectId));
+    const versionNumber = Number(next?.version ?? 1);
+    const [version] = await tx.insert(projectVersions).values({
+      projectId: input.projectId, ownerOpenId: base.ownerOpenId, version: versionNumber, prompt: base.prompt, suggestion: base.suggestion,
+      appType: base.appType, spec: base.spec, kind: "code", files: input.files, bundle: input.bundle, css: input.css,
+    }).returning({ id: projectVersions.id, version: projectVersions.version });
+    await tx.update(projects).set({ currentVersion: versionNumber, updatedAt: new Date() }).where(eq(projects.id, input.projectId));
+    const now = new Date();
+    const [build] = await tx.insert(projectBuilds).values({
+      projectId: input.projectId, ownerOpenId: project.ownerOpenId, requestedBy: input.actorOpenId, kind: "manual", status: "succeeded", stage: "done",
+      request: input.summary.slice(0, 12000), baseVersion: input.baseVersion, resultVersion: versionNumber, creditsCharged: 0,
+      summary: input.summary.slice(0, 600), progress: input.progress, finishedAt: now, updatedAt: now,
+    }).returning({ id: projectBuilds.id });
+    await writeAuditEvent(tx, { projectId: input.projectId, actorOpenId: input.actorOpenId, eventType: "project.version_created", entityType: "project_version", entityId: String(version.id), metadata: { version: versionNumber, manual: true, buildId: build.id, files: input.files.length } });
+    return { version: versionNumber, buildId: build.id };
+  });
 }
 
 export type ProjectBuildStatus = Pick<ProjectBuild, "id" | "kind" | "status" | "stage" | "baseVersion" | "resultVersion" | "creditsCharged" | "modelChoice" | "summary" | "error" | "createdAt" | "updatedAt" | "finishedAt">;
@@ -951,6 +1109,14 @@ export async function getProjectCodeFiles(actorOpenId: string, projectId: number
   return version ?? null;
 }
 
+/** Spec of one version, without an access check: call only after the caller's access was verified (e.g. getProjectCodeFiles). */
+export async function getProjectSpecForVersion(projectId: number, versionNumber: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const [version] = await db.select({ spec: projectVersions.spec }).from(projectVersions)
+    .where(and(eq(projectVersions.projectId, projectId), eq(projectVersions.version, versionNumber))).limit(1);
+  return version?.spec ?? null;
+}
 /** Form submission from a published app; the entity and fields are validated against the published spec. */
 export async function createPublicEntityRecord(input: { publicSlug: string; entityId: string; data: unknown }) {
   const published = await getPublishedProjectBySlug(input.publicSlug);

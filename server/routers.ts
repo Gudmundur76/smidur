@@ -9,13 +9,15 @@ import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_
 import { loadEconomicsReport } from "./economics";
 import { enforceAiRateLimit, generateBuildSuggestion, verifySuggestionToken } from "./ai";
 import { architectAppSpec } from "./architect";
-import { BUILD_COST, VISUAL_ASSET_COST, MAX_ADMIN_GRANT, grantCredits, listCreditAccounts, BuildInProgressError, BuildLimitError, InsufficientCreditsError, createPublicEntityRecord, getLatestProjectBuild, getProjectCodeFiles, getProjectCodeVersion, startProjectBuild, acceptProjectInvite, archiveVisualAsset, bulkDeleteEntityRecords, createBetaFeedback, createEntityRecord, createProjectDraft, createProjectInvite, createProjectVersion, deleteEntityRecord, ensureProjectVersion, findProjectByIdempotencyKey, getProjectBuildSource, getAuthIdentityForUser, getCreditBalance, getProjectById, getPublishedProjectBySlug, linkNeonIdentity, listAuditEvents, listBetaFeedback, listEntityRecords, listProjectInvites, listProjectMembers, listProjectVersions, listProjects, listUsers, persistVisualAsset, publishProject, refundVisualAssetGeneration, removeProjectMember, resendProjectInvite, reserveVisualAssetGeneration, revokeProjectInvite, rollbackProjectVersion, setUserRole, unlinkNeonIdentity, unpublishProject, updateEntityRecord, updateProjectMemberRole } from "./db";
+import { StaleBaseVersionError, createStartedProject, listProjectBuildHistory, BUILD_COST, VISUAL_ASSET_COST, MAX_ADMIN_GRANT, grantCredits, listCreditAccounts, BuildInProgressError, BuildLimitError, InsufficientCreditsError, createPublicEntityRecord, getLatestProjectBuild, getProjectCodeFiles, getProjectCodeVersion, startProjectBuild, acceptProjectInvite, archiveVisualAsset, bulkDeleteEntityRecords, createBetaFeedback, createEntityRecord, createProjectDraft, createProjectInvite, createProjectVersion, deleteEntityRecord, ensureProjectVersion, findProjectByIdempotencyKey, getProjectBuildSource, getAuthIdentityForUser, getCreditBalance, getProjectById, getPublishedProjectBySlug, linkNeonIdentity, listAuditEvents, listBetaFeedback, listEntityRecords, listProjectInvites, listProjectMembers, listProjectVersions, listProjects, listUsers, persistVisualAsset, publishProject, refundVisualAssetGeneration, removeProjectMember, resendProjectInvite, reserveVisualAssetGeneration, revokeProjectInvite, rollbackProjectVersion, setUserRole, unlinkNeonIdentity, unpublishProject, updateEntityRecord, updateProjectMemberRole } from "./db";
 import { designPlanSchema, planDesign } from "./design";
 import { FeedbackRateLimitError, buildFeedbackNotification, enforceFeedbackRateLimit, feedbackInputSchema } from "./feedback";
 import { visualTemplateIdSchema } from "../shared/visualKit";
 import { enforceVisualAssetRateLimit, generateVisualAsset } from "./visualKit";
 import { buildRuntimeFixRequest } from "./codegen/generate";
 import { enqueueCodeBuild } from "./codegen/worker";
+import { ManualSaveRateLimitError, enforceManualSaveRateLimit, manualSaveInputSchema, saveManualCode } from "./codegen/manualSave";
+import { emptyProgress, sanitizeProgress } from "./codegen/progress";
 import { PublicSubmitRateLimitError, enforcePublicSubmitRateLimit, publicSubmitInputSchema, visitorKey } from "./publicSubmit";
 import { BillingUnavailableError, CheckoutRateLimitError, InvalidReturnOriginError, PurchaseNotFoundError, UnknownPackError, confirmCheckoutForUser, createCreditCheckout, enforceCheckoutRateLimit, isBillingConfigured, listCreditPurchases } from "./billing";
 import { CREDIT_PACKS, CREDIT_PACK_IDS } from "../shared/creditPacks";
@@ -57,6 +59,17 @@ function toBuildError(error: unknown, credits: number = BUILD_COST): TRPCError {
   }
   console.error("[Codegen] Failed to start build:", error);
   return new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Ekki tókst að hefja byggingu. Engar inneignir voru dregnar frá.", cause: error });
+}
+function toSaveError(error: unknown): TRPCError {
+  if (error instanceof TRPCError) return error;
+  if (error instanceof ManualSaveRateLimitError) return new TRPCError({ code: "TOO_MANY_REQUESTS", message: error.message });
+  if (error instanceof StaleBaseVersionError || error instanceof BuildInProgressError) return new TRPCError({ code: "CONFLICT", message: error.message });
+  if (error instanceof BuildLimitError) return new TRPCError({ code: "PRECONDITION_FAILED", message: error.message });
+  if (error instanceof Error && (error.message === "Project not found" || error.message === "Project access denied")) {
+    return new TRPCError({ code: "FORBIDDEN", message: "Þú hefur ekki aðgang til að breyta kóða þessa verkefnis." });
+  }
+  console.error("[Codegen] Manual save failed:", error);
+  return new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Ekki tókst að vista kóðann. Reyndu aftur.", cause: error });
 }
 function toAccessError(error: unknown): TRPCError {
   if (error instanceof Error && (error.message === "Project not found" || error.message === "Project access denied")) {
@@ -398,6 +411,7 @@ export const appRouter = router({
         try {
           return await rollbackProjectVersion(ctx.user.openId, input.projectId, input.versionId);
         } catch (error) {
+          if (error instanceof BuildInProgressError) throw new TRPCError({ code: "CONFLICT", message: "Smíði er í gangi. Bíddu þar til henni lýkur áður en þú skiptir um útgáfu." });
           console.error("[Projects] Failed to rollback version:", error);
           throw new TRPCError({ code: "NOT_FOUND", message: "Ekki tókst að endurheimta þessa útgáfu.", cause: error });
         }
@@ -440,6 +454,50 @@ export const appRouter = router({
         }
       }),
     /** Latest code build (status/stage) for polling while a build runs. */
+    /**
+     * Lovable-style start: one prompt creates the project and its first (charged) code build at once.
+     * The worker plans it (suggestion + architect) and writes the code in the background; the client opens the builder.
+     */
+    start: protectedProcedure
+      .input(z.object({ prompt: promptInput, idempotencyKey: z.string().uuid(), modelChoice: modelChoiceInput }))
+      .mutation(async ({ ctx, input }) => {
+        const modelChoice = requireModelChoice(input.modelChoice);
+        const credits = creditsForChoice(modelChoice);
+        // A retry with the same key returns the project it already created (never charged twice),
+        // even when the first start used up the balance.
+        const replay = await findProjectByIdempotencyKey(ctx.user.openId, input.idempotencyKey);
+        if (!replay) {
+          await assertCanAffordBuild(ctx.user.openId, credits);
+          enforceAiRateLimit(`build:${ctx.user.openId}`);
+        }
+        try {
+          const started = await createStartedProject({
+            ownerOpenId: ctx.user.openId,
+            idempotencyKey: input.idempotencyKey,
+            prompt: input.prompt,
+            name: DEFAULT_PROJECT_NAME,
+            credits,
+            modelChoice,
+            progress: emptyProgress("planning"),
+          });
+          if (started.created && started.buildId) enqueueCodeBuild(started.buildId);
+          return { projectId: started.project.id, buildId: started.buildId, charged: started.created ? credits : 0 };
+        } catch (error) { throw toBuildError(error, credits); }
+      }),
+    /** Builder chat: requests, plans, written files and outcomes of the latest builds (oldest first). */
+    buildHistory: protectedProcedure.input(z.object({ projectId: projectIdInput })).query(async ({ ctx, input }) => {
+      try {
+        const rows = await listProjectBuildHistory(ctx.user.openId, input.projectId);
+        return rows.map(({ requestedBy, progress, ...row }) => ({ ...row, mine: requestedBy === ctx.user.openId, progress: sanitizeProgress(progress) }));
+      } catch (error) { throw toAccessError(error); }
+    }),
+    /** Saves hand-edited code as a new version (compiled on the server, no model, free). Compile errors are returned, not thrown. */
+    codeSave: protectedProcedure.input(manualSaveInputSchema).mutation(async ({ ctx, input }) => {
+      try {
+        enforceManualSaveRateLimit(ctx.user.openId);
+        return await saveManualCode(ctx.user.openId, input);
+      } catch (error) { throw toSaveError(error); }
+    }),
     buildStatus: protectedProcedure.input(z.object({ projectId: projectIdInput })).query(async ({ ctx, input }) => {
       try { return await getLatestProjectBuild(ctx.user.openId, input.projectId); }
       catch (error) { throw toAccessError(error); }

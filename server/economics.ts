@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, ne, sql } from "drizzle-orm";
 import { creditPurchases, projectBuilds, projects } from "../drizzle/schema";
 import {
   DEFAULT_USD_ISK,
@@ -83,7 +83,8 @@ export async function loadEconomicsReport(input: { days: EconomicsPeriod; now?: 
       })
       .from(projectBuilds)
       .innerJoin(projects, eq(projects.id, projectBuilds.projectId))
-      .where(gte(projectBuilds.createdAt, since))
+      // Manual code saves cost nothing and use no model; they are not builds for economics.
+      .where(and(gte(projectBuilds.createdAt, since), ne(projectBuilds.kind, "manual")))
       .orderBy(desc(projectBuilds.createdAt))
       .limit(MAX_ECONOMICS_ROWS + 1),
     db
@@ -102,7 +103,9 @@ export async function loadEconomicsReport(input: { days: EconomicsPeriod; now?: 
   ]);
 
   const truncated = rows.length > MAX_ECONOMICS_ROWS;
-  const buildRows: BuildEconomicsRow[] = rows.slice(0, MAX_ECONOMICS_ROWS);
+  const buildRows: BuildEconomicsRow[] = rows
+    .slice(0, MAX_ECONOMICS_ROWS)
+    .flatMap(row => (row.kind === "manual" ? [] : [{ ...row, kind: row.kind }]));
   const usd = resolveUsdIskRate(input.env);
   const creditValue = creditValueFromPurchases([{ amountIsk: Number(allPaid?.amountIsk ?? 0), credits: Number(allPaid?.credits ?? 0) }]);
   const summary = summarizeEconomics(buildRows, { usdIsk: usd.rate, creditValueIsk: creditValue.valueIsk });

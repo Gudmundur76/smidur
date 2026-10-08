@@ -1,10 +1,14 @@
-import { appSpecSchema } from "../../shared/appSpec";
-import { completeProjectBuild, failProjectBuild, getProjectBuildWork, recordProjectBuildUsage, setProjectBuildStage } from "../db";
+import { appSpecSchema, type AppSpec } from "../../shared/appSpec";
+import { generateBuildSuggestion } from "../ai";
+import { architectAppSpec } from "../architect";
+import { applyBuildPlan, completeProjectBuild, failProjectBuild, getProjectBuildWork, recordProjectBuildUsage, setProjectBuildProgress, setProjectBuildStage } from "../db";
+import { planDesign } from "../design";
 import { compileProject } from "./compile";
 import { CodeOutputError } from "./files";
 import { generateAppEdit, generateNewApp } from "./generate";
 import { resolveModelsForChoice } from "./modelChoice";
 import { callCodegenModel, CodegenModelError, UsageMeter } from "./llm";
+import { briefFromSuggestion, changedFiles, createProgressReporter, emptyProgress, extractDraftProgress, type BuildProgress } from "./progress";
 
 /** Code generation is slow (minutes) and memory-hungry (esbuild); keep a small, fixed concurrency per instance. */
 const MAX_CONCURRENT_BUILDS = 3;
@@ -30,25 +34,106 @@ function userFacingFailure(error: unknown) {
   return `Ekki tókst að byggja kóðann (${reason.slice(0, 240)}). Inneign hefur verið endurgreidd ef hún var dregin frá.`;
 }
 
+/** Tracks streamed output of the current model as builder progress (files restart when a fallback model takes over). */
+export function createProgressTracker(initial: BuildProgress, publish: (progress: BuildProgress) => void) {
+  let progress: BuildProgress = { ...initial };
+  let model: string | null = null;
+  const set = (next: BuildProgress) => {
+    progress = next;
+    publish(progress);
+  };
+  return {
+    get current() {
+      return progress;
+    },
+    phase(phase: BuildProgress["phase"]) {
+      if (progress.phase !== phase) set({ ...progress, phase });
+    },
+    brief(brief: string) {
+      set({ ...progress, brief });
+    },
+    text(text: string, context: { step: "generate" | "fix"; model: string }) {
+      let next = progress;
+      if (model !== null && model !== context.model) next = { ...next, attempt: next.attempt + 1, plan: "", files: [], fixFiles: [] };
+      model = context.model;
+      const draft = extractDraftProgress(text);
+      if (context.step === "generate") next = { ...next, phase: "writing", plan: draft.plan || next.plan, files: draft.files };
+      else next = { ...next, phase: "fixing", fixFiles: draft.files };
+      set(next);
+    },
+  };
+}
+
+type Work = NonNullable<Awaited<ReturnType<typeof getProjectBuildWork>>>;
+
+/**
+ * A project started from one prompt has no plan yet: write the suggestion (fail-soft) and the app spec
+ * before code is generated. Returns null if the build was stopped meanwhile.
+ */
+async function planStartedProject(work: Work, tracker: ReturnType<typeof createProgressTracker>): Promise<{ suggestion: string; spec: AppSpec } | null> {
+  const prompt = work.base.prompt;
+  let suggestion = prompt;
+  let designPlan = planDesign(prompt, null);
+  try {
+    const planned = await generateBuildSuggestion(prompt, work.build.requestedBy);
+    suggestion = planned.suggestion;
+    designPlan = planned.designPlan;
+  } catch (error) {
+    console.warn(`[Codegen] build ${work.build.id}: suggestion failed, planning from the prompt`, error instanceof Error ? error.message : "unknown");
+  }
+  tracker.brief(briefFromSuggestion(suggestion));
+  const built = await architectAppSpec({ prompt, suggestion, name: work.project.name, designPlan });
+  const updated = await applyBuildPlan({ buildId: work.build.id, suggestion, spec: built.spec, provisionalName: work.project.name });
+  if (!updated) return null;
+  return { suggestion, spec: appSpecSchema.parse(updated.spec) };
+}
+
 /** Runs one build to completion. Never throws: failures are recorded on the build row (and refunded). */
 export async function runCodeBuild(buildId: number) {
   await acquireSlot();
   const startedAt = Date.now();
   const meter = new UsageMeter();
-  const baseDeps = { callModel: meter.wrap(callCodegenModel), compile: compileProject };
+  const reporter = createProgressReporter(progress => setProjectBuildProgress(buildId, progress));
   try {
     const work = await getProjectBuildWork(buildId);
     if (!work || work.build.status !== "running") return;
-    const spec = appSpecSchema.parse(work.base.spec);
-    const onStage = (stage: string) => setProjectBuildStage(buildId, stage);
+    const needsPlan = work.build.kind === "create" && !(work.base.suggestion ?? "").trim();
+    const tracker = createProgressTracker(emptyProgress(needsPlan ? "planning" : "writing"), progress => reporter.update(progress));
+
+    let spec = appSpecSchema.parse(work.base.spec);
+    let suggestion = work.base.suggestion ?? "";
+    if (needsPlan) {
+      await setProjectBuildProgress(buildId, tracker.current, "planning");
+      const planned = await planStartedProject(work, tracker);
+      if (!planned) return;
+      spec = planned.spec;
+      suggestion = planned.suggestion;
+    }
+    const projectName = needsPlan ? spec.name || work.project.name : work.project.name;
+
+    const onStage = async (stage: string) => {
+      if (stage === "compiling") tracker.phase("compiling");
+      else if (stage === "fixing") tracker.phase("fixing");
+      else if (stage === "generating") tracker.phase("writing");
+      await setProjectBuildStage(buildId, stage);
+    };
     // Free runtime fixes always use the automatic chain; create/edit honor the user's model choice.
-    const deps = { ...baseDeps, models: resolveModelsForChoice(work.build.kind === "fix" ? null : work.build.modelChoice) };
+    const deps = {
+      callModel: meter.wrap(callCodegenModel),
+      compile: compileProject,
+      models: resolveModelsForChoice(work.build.kind === "fix" ? null : work.build.modelChoice),
+      onText: (text: string, context: { step: "generate" | "fix"; model: string }) => tracker.text(text, context),
+    };
 
+    const baseFiles = work.base.files ?? [];
     const result = work.build.kind === "create"
-      ? await generateNewApp({ prompt: work.base.prompt, suggestion: work.base.suggestion ?? "", name: work.project.name, spec }, onStage, deps)
-      : await generateAppEdit({ request: work.build.request, originalPrompt: work.base.prompt, files: work.base.files ?? [], spec }, onStage, deps);
+      ? await generateNewApp({ prompt: work.base.prompt, suggestion, name: projectName, spec }, onStage, deps)
+      : await generateAppEdit({ request: work.build.request, originalPrompt: work.base.prompt, files: baseFiles, spec }, onStage, deps);
 
+    await reporter.flush();
     await setProjectBuildStage(buildId, "saving");
+    const final: BuildProgress = { ...tracker.current, plan: result.plan.slice(0, 600) || tracker.current.plan, files: changedFiles(work.build.kind === "create" ? [] : baseFiles, result.files), fixFiles: [] };
+    reporter.dispose();
     const saved = await completeProjectBuild({
       buildId,
       files: result.files,
@@ -56,14 +141,17 @@ export async function runCodeBuild(buildId: number) {
       css: result.css,
       summary: result.plan || (work.build.kind === "create" ? "Kóðinn var byggður úr lýsingunni." : "Breytingin var gerð á kóðanum."),
       model: result.model,
+      progress: final,
     });
     console.log(`[Codegen] build ${buildId} ${saved ? `succeeded → v${saved.version}` : "finished after it was stopped"} in ${Math.round((Date.now() - startedAt) / 1000)}s (${result.model}, ${result.files.length} files)`);
   } catch (error) {
     console.error(`[Codegen] build ${buildId} failed after ${Math.round((Date.now() - startedAt) / 1000)}s:`, error instanceof Error ? error.message : error);
+    await reporter.flush().catch(() => undefined);
     await failProjectBuild(buildId, userFacingFailure(error)).catch(failError => {
       console.error(`[Codegen] could not mark build ${buildId} as failed:`, failError instanceof Error ? failError.message : failError);
     });
   } finally {
+    reporter.dispose();
     if (meter.calls > 0) {
       console.log(`[Codegen] build ${buildId} usage: ${meter.calls} calls, ${meter.promptTokens} in / ${meter.completionTokens} out, $${meter.costUsd.toFixed(4)} reported (${meter.unpricedCalls} unpriced)`);
       await recordProjectBuildUsage(buildId, meter).catch(usageError => {

@@ -9,7 +9,7 @@ export const projectInviteStatusEnum = pgEnum("project_invite_status", ["pending
 export const feedbackCategoryEnum = pgEnum("feedback_category", ["bug", "idea", "question", "other"]);
 export const feedbackStatusEnum = pgEnum("feedback_status", ["new", "reviewed"]);
 export const projectBuildStatusEnum = pgEnum("project_build_status", ["running", "succeeded", "failed"]);
-export const projectBuildKindEnum = pgEnum("project_build_kind", ["create", "edit", "fix"]);
+export const projectBuildKindEnum = pgEnum("project_build_kind", ["create", "edit", "fix", "manual"]);
 
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
@@ -180,6 +180,8 @@ export const projectBuilds = pgTable("project_builds", {
   modelChoice: varchar("modelChoice", { length: 24 }),
   summary: text("summary"),
   error: text("error"),
+  /** Live progress while running (plan + files being written), see server/codegen/progress.ts. */
+  progress: jsonb("progress"),
   /** LLM usage over every model call of the build (including failed attempts that returned a reply). */
   llmCalls: integer("llmCalls").default(0).notNull(),
   promptTokens: integer("promptTokens").default(0).notNull(),

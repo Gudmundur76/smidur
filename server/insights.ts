@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gte, inArray, sql, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, ne, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
   auditEvents,
@@ -225,11 +225,11 @@ export async function loadProjectInsights(actorOpenId: string, projectId: number
     db
       .select({ status: projectBuilds.status, model: projectBuilds.model, createdAt: projectBuilds.createdAt, finishedAt: projectBuilds.finishedAt })
       .from(projectBuilds)
-      .where(and(eq(projectBuilds.projectId, projectId), gte(projectBuilds.createdAt, since))),
+      .where(and(eq(projectBuilds.projectId, projectId), gte(projectBuilds.createdAt, since), ne(projectBuilds.kind, "manual"))),
     db
       .select({ status: projectBuilds.status, createdAt: projectBuilds.createdAt, finishedAt: projectBuilds.finishedAt })
       .from(projectBuilds)
-      .where(eq(projectBuilds.projectId, projectId))
+      .where(and(eq(projectBuilds.projectId, projectId), ne(projectBuilds.kind, "manual")))
       .orderBy(desc(projectBuilds.createdAt))
       .limit(1),
     db

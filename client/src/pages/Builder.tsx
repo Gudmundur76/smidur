@@ -1,0 +1,446 @@
+import { useAuth } from "@/_core/hooks/useAuth";
+import { BuilderChat } from "@/components/builder/BuilderChat";
+import { BuilderPreview } from "@/components/builder/BuilderPreview";
+import { CodeWorkbench, type WorkbenchFile, type WorkbenchSaveResult } from "@/components/builder/CodeWorkbench";
+import type { BuilderBuild } from "@/components/builder/types";
+import type { CodeFrameRuntimeError, CodeFrameSubmit } from "@/components/code/CodeFrame";
+import { trpc } from "@/lib/trpc";
+import { useModelChoice } from "@/lib/modelChoice";
+import { canonicalOrigin } from "@shared/canonicalHost";
+import { toEntityData } from "@shared/entityData";
+import { ArrowLeft, BarChart3, Check, Code2, Copy, ExternalLink, Eye, LayoutGrid, Loader2, Megaphone, MessageSquare, Rocket, RotateCcw } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation, useParams } from "wouter";
+
+type View = "preview" | "code";
+type MobilePane = "chat" | "canvas";
+
+function errorMessage(error: unknown, fallback: string) {
+  return error instanceof Error && error.message ? error.message : fallback;
+}
+
+export default function Builder() {
+  const { id } = useParams<{ id: string }>();
+  const [, setLocation] = useLocation();
+  const auth = useAuth({ redirectOnUnauthenticated: true });
+  const projectId = Number(id);
+  const validId = Number.isInteger(projectId) && projectId > 0;
+  const utils = trpc.useUtils();
+  const { choice: modelChoice, credits: modelCredits } = useModelChoice();
+
+  const [view, setView] = useState<View>("preview");
+  const [mobilePane, setMobilePane] = useState<MobilePane>("canvas");
+  const [viewVersion, setViewVersion] = useState<number | null>(null);
+  const [runtimeError, setRuntimeError] = useState<CodeFrameRuntimeError | null>(null);
+  const [sendError, setSendError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [dirty, setDirty] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
+  // The code workbench stays mounted once opened, so switching to the preview never drops unsaved edits.
+  const [codeOpened, setCodeOpened] = useState(false);
+  useEffect(() => {
+    if (view === "code") setCodeOpened(true);
+  }, [view]);
+
+  const projectQuery = trpc.projects.byId.useQuery({ id: projectId }, { enabled: validId && Boolean(auth.user), retry: false });
+  const versionsQuery = trpc.projects.versions.useQuery({ projectId }, { enabled: validId && Boolean(auth.user), retry: false });
+  const historyQuery = trpc.projects.buildHistory.useQuery(
+    { projectId },
+    {
+      enabled: validId && Boolean(auth.user),
+      retry: false,
+      refetchInterval: query => (query.state.data?.some(build => build.status === "running") ? 1500 : false),
+    },
+  );
+  const builds = historyQuery.data ?? [];
+  const runningBuild = builds.find(build => build.status === "running") ?? null;
+  const running = Boolean(runningBuild);
+
+  const project = projectQuery.data;
+  const canEdit = project?.accessRole === "owner" || project?.accessRole === "editor";
+  const versions = versionsQuery.data ?? [];
+  const codeVersions = useMemo(() => versions.filter(version => version.kind === "code"), [versions]);
+  const currentVersion = project?.currentVersion;
+  const currentIsCode = versions.some(version => version.version === currentVersion && version.kind === "code");
+  const shownVersion = viewVersion ?? (currentIsCode ? currentVersion : undefined);
+  const viewingOld = viewVersion !== null && viewVersion !== currentVersion;
+  const hasCode = codeVersions.length > 0;
+
+  const bundleQuery = trpc.projects.codeBundle.useQuery(
+    { projectId, version: shownVersion },
+    { enabled: validId && Boolean(shownVersion), retry: false, staleTime: 60_000 },
+  );
+  const sourceQuery = trpc.projects.codeSource.useQuery(
+    { projectId, version: shownVersion },
+    { enabled: validId && Boolean(shownVersion) && canEdit && codeOpened, retry: false, staleTime: 60_000 },
+  );
+
+  const refreshAll = useCallback(async () => {
+    await Promise.all([
+      projectQuery.refetch(),
+      versionsQuery.refetch(),
+      historyQuery.refetch(),
+      utils.projects.codeBundle.invalidate({ projectId }),
+      utils.projects.codeSource.invalidate({ projectId }),
+      utils.credits.balance.invalidate(),
+    ]);
+  }, [projectQuery, versionsQuery, historyQuery, utils, projectId]);
+
+  // When a running build finishes, load the new version (or the refund) everywhere.
+  const previousRunning = useRef<{ id: number; running: boolean } | null>(null);
+  useEffect(() => {
+    const last = builds[builds.length - 1];
+    if (!last) return;
+    const previous = previousRunning.current;
+    const isRunning = last.status === "running";
+    previousRunning.current = { id: last.id, running: isRunning };
+    if (!previous || previous.id !== last.id || !previous.running || isRunning) return;
+    if (last.status === "succeeded") {
+      setViewVersion(null);
+      setRuntimeError(null);
+      setNotice(last.resultVersion ? `Útgáfa ${last.resultVersion} er tilbúin.` : "Útgáfan er tilbúin.");
+    }
+    void refreshAll();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [builds[builds.length - 1]?.id, builds[builds.length - 1]?.status]);
+
+  // A build first seen as finished (e.g. on reload) whose version is not loaded yet: refresh once per build.
+  const reconciled = useRef(new Set<number>());
+  const lastBuild = builds[builds.length - 1];
+  useEffect(() => {
+    if (!lastBuild || lastBuild.status !== "succeeded" || !lastBuild.resultVersion) return;
+    if (versionsQuery.isFetching || !versionsQuery.data) return;
+    if (versionsQuery.data.some(version => version.version === lastBuild.resultVersion)) return;
+    if (reconciled.current.has(lastBuild.id)) return;
+    reconciled.current.add(lastBuild.id);
+    void refreshAll();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lastBuild?.id, lastBuild?.status, lastBuild?.resultVersion, versionsQuery.data, versionsQuery.isFetching]);
+
+  // Leaving the page with unsaved source asks first.
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+  const guardLeave = (event: { preventDefault: () => void }) => {
+    if (dirty && !window.confirm("Óvistaðar kóðabreytingar tapast ef þú ferð af síðunni. Halda áfram?")) event.preventDefault();
+  };
+
+  useEffect(() => setRuntimeError(null), [shownVersion]);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(""), 5000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  const codeEdit = trpc.projects.codeEdit.useMutation();
+  const codeBuild = trpc.projects.codeBuild.useMutation();
+  const codeSave = trpc.projects.codeSave.useMutation();
+  const rollback = trpc.projects.rollback.useMutation();
+  const createRecord = trpc.entities.create.useMutation();
+  const publish = trpc.projects.publish.useMutation({ onSuccess: () => void projectQuery.refetch() });
+  const unpublish = trpc.projects.unpublish.useMutation({ onSuccess: () => void projectQuery.refetch() });
+
+  const sendEdit = async (request: string) => {
+    if (!project) return false;
+    setSendError("");
+    try {
+      await codeEdit.mutateAsync({ projectId: project.id, mode: "edit", request, modelChoice });
+      setViewVersion(null);
+      setRuntimeError(null);
+      await historyQuery.refetch();
+      void utils.credits.balance.invalidate();
+      return true;
+    } catch (error) {
+      setSendError(errorMessage(error, "Ekki tókst að senda beiðnina."));
+      return false;
+    }
+  };
+
+  const retryBuild = async (build: BuilderBuild) => {
+    if (!project) return;
+    setSendError("");
+    try {
+      if (build.kind === "create" && !hasCode) await codeBuild.mutateAsync({ projectId: project.id, modelChoice });
+      else await codeEdit.mutateAsync({ projectId: project.id, mode: "edit", request: build.request, modelChoice });
+      await historyQuery.refetch();
+    } catch (error) {
+      setSendError(errorMessage(error, "Ekki tókst að hefja smíðina aftur."));
+    }
+  };
+
+  const fixRuntime = async () => {
+    if (!project || !runtimeError) return;
+    const message = runtimeError.message.trim();
+    try {
+      await codeEdit.mutateAsync({
+        projectId: project.id,
+        mode: "fix",
+        request: (message.length >= 3 ? message : `Villa í keyrslu: ${message || "óþekkt"}`).slice(0, 4000),
+        stack: runtimeError.stack?.slice(0, 4000),
+        modelChoice: "auto",
+      });
+      setRuntimeError(null);
+      setMobilePane("chat");
+      await historyQuery.refetch();
+    } catch {
+      // The error is shown in the preview banner.
+    }
+  };
+
+  const startCodeBuild = async () => {
+    if (!project) return;
+    setSendError("");
+    try {
+      await codeBuild.mutateAsync({ projectId: project.id, modelChoice });
+      await historyQuery.refetch();
+      void utils.credits.balance.invalidate();
+    } catch (error) {
+      setSendError(errorMessage(error, "Ekki tókst að hefja smíðina."));
+    }
+  };
+
+  const saveCode = async (input: { baseVersion: number; files: WorkbenchFile[]; summary?: string }): Promise<WorkbenchSaveResult> => {
+    if (!project) return { ok: false, errors: ["Verkefnið fannst ekki."] };
+    try {
+      const result = await codeSave.mutateAsync({ projectId: project.id, baseVersion: input.baseVersion, files: input.files, summary: input.summary });
+      if (!result.ok) return { ok: false, errors: result.errors };
+      setViewVersion(null);
+      setRuntimeError(null);
+      setNotice(result.changed ? `Breytingin er vistuð sem útgáfa ${result.version}. Engin inneign var notuð.` : "Engar breytingar fundust.");
+      await refreshAll();
+      return { ok: true, version: result.version };
+    } catch (error) {
+      return { ok: false, errors: [errorMessage(error, "Ekki tókst að vista kóðann.")] };
+    }
+  };
+
+  const restoreVersion = async () => {
+    if (!project || viewVersion === null) return;
+    const target = versions.find(version => version.version === viewVersion);
+    if (!target) return;
+    try {
+      await rollback.mutateAsync({ projectId: project.id, versionId: target.id });
+      setViewVersion(null);
+      setNotice(`Útgáfa ${target.version} er nú virk. Engin inneign var notuð.`);
+      await refreshAll();
+    } catch (error) {
+      setNotice(errorMessage(error, "Ekki tókst að gera útgáfuna virka."));
+    }
+  };
+
+  const selectVersion = (value: number | null) => {
+    if (dirty && !window.confirm("Óvistaðar kóðabreytingar tapast ef þú skiptir um útgáfu. Halda áfram?")) return;
+    setViewVersion(value === currentVersion ? null : value);
+  };
+
+  const submitFromFrame: CodeFrameSubmit = async (entityId, data) => {
+    if (!project) return { ok: false, error: "Verkefnið fannst ekki." };
+    try {
+      await createRecord.mutateAsync({ projectId: project.id, entityId, data: toEntityData(data) });
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: errorMessage(error, "Ekki tókst að vista formið.") };
+    }
+  };
+
+  const publicPath = project?.publishedVersion && project.publicSlug ? `/share/${project.publicSlug}` : "";
+  const copyLink = async () => {
+    if (!publicPath) return;
+    try {
+      await navigator.clipboard?.writeText(`${canonicalOrigin(window.location.href)}${publicPath}`);
+      setLinkCopied(true);
+      window.setTimeout(() => setLinkCopied(false), 2000);
+    } catch {
+      setLinkCopied(false);
+    }
+  };
+
+  if (auth.loading || (validId && projectQuery.isLoading)) {
+    return <div className="preview-loading"><div className="loading-orbit" /><span>Opna smiðjuna…</span></div>;
+  }
+  if (!auth.user) return null;
+  if (!validId || !project || projectQuery.isError) {
+    return (
+      <div className="preview-error">
+        <h1>Verkefnið fannst ekki.</h1>
+        <p>Það gæti hafa verið fjarlægt eða þú hefur ekki aðgang að því.</p>
+        <button type="button" className="build-btn" onClick={() => setLocation("/")}>Til baka</button>
+      </div>
+    );
+  }
+
+  const firstBuildLabel = runningBuild?.progress?.phase === "planning"
+    ? "Amplify skipuleggur verkefnið…"
+    : runningBuild?.progress?.files.length
+      ? `Skrifar ${runningBuild.progress.files.length} ${runningBuild.progress.files.length === 1 ? "skrá" : "skrár"}…`
+      : "Amplify er að smíða fyrstu útgáfuna…";
+  const statusLabel = running ? "Í smíðum" : shownVersion ? `Útgáfa ${shownVersion}` : "Engin kóðaútgáfa";
+  const pane = (
+    <div className="builder-canvas">
+      {viewingOld && (
+        <div className="builder-old-version" role="status">
+          <span>Þú ert að skoða útgáfu {viewVersion}. Virk útgáfa er {currentVersion}.</span>
+          <div>
+            <button type="button" className="text-button" onClick={() => selectVersion(null)}>Fara í virka útgáfu</button>
+            {canEdit && (
+              <button type="button" className="build-btn small" onClick={() => void restoreVersion()} disabled={rollback.isPending || running}>
+                {rollback.isPending ? <Loader2 size={13} className="spin" /> : <RotateCcw size={13} />} Gera þessa virka
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      {!hasCode && !running && !versionsQuery.isLoading && !historyQuery.isLoading ? (
+        <div className="builder-placeholder builder-start">
+          <Code2 size={22} aria-hidden="true" />
+          <h2>Þetta verkefni á engan kóða ennþá</h2>
+          <p>Amplify skrifar React-kóða út frá lýsingunni, þýðir hann og opnar lifandi forskoðun hér. Þú fylgist með hverri skrá í samtalinu.</p>
+          {canEdit ? (
+            <button type="button" className="build-btn" onClick={() => void startCodeBuild()} disabled={codeBuild.isPending}>
+              {codeBuild.isPending ? <Loader2 size={14} className="spin" /> : <Rocket size={14} />} Smíða kóða · {modelCredits} inneignir
+            </button>
+          ) : <p>Eigandi eða ritstjóri getur hafið smíðina.</p>}
+          {sendError && <p className="builder-send-error" role="alert">{sendError}</p>}
+        </div>
+      ) : (
+        <>
+          <div className="builder-pane-slot" hidden={view !== "preview"}>
+            <BuilderPreview
+              title={project.name}
+              bundle={bundleQuery.data?.bundle ? { bundle: bundleQuery.data.bundle, css: bundleQuery.data.css ?? "" } : null}
+              loading={bundleQuery.isLoading || versionsQuery.isLoading}
+              firstBuild={!hasCode && running}
+              firstBuildLabel={firstBuildLabel}
+              viewingOld={viewingOld}
+              version={shownVersion}
+              runtimeError={runtimeError}
+              onRuntimeError={setRuntimeError}
+              onFix={() => void fixRuntime()}
+              fixing={codeEdit.isPending}
+              fixError={codeEdit.error?.message ?? ""}
+              canFix={canEdit && !running && !viewingOld}
+              onSubmit={submitFromFrame}
+            />
+          </div>
+          {codeOpened && (
+            <div className="builder-pane-slot" hidden={view !== "code"}>
+              {!canEdit ? (
+                <div className="builder-placeholder"><p>Kóðinn er aðeins sýnilegur eiganda og ritstjórum verkefnisins.</p></div>
+              ) : !shownVersion ? (
+                <div className="builder-placeholder">
+                  <p>{running ? "Kóðinn birtist hér um leið og fyrsta útgáfan er vistuð. Fylgstu með skránum verða til í samtalinu." : "Engin kóðaútgáfa er til ennþá."}</p>
+                </div>
+              ) : sourceQuery.isLoading || !sourceQuery.data ? (
+                <div className="builder-placeholder"><p><Loader2 size={14} className="spin" /> Hleð kóða…</p></div>
+              ) : (
+                <CodeWorkbench
+                  files={sourceQuery.data.files ?? []}
+                  version={sourceQuery.data.version}
+                  canEdit={canEdit && !viewingOld}
+                  locked={running}
+                  saving={codeSave.isPending}
+                  onSave={saveCode}
+                  onDirtyChange={setDirty}
+                />
+              )}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="builder-page">
+      <header className="builder-top">
+        <div className="builder-top-left">
+          <Link href="/" className="builder-back" aria-label="Til baka á forsíðu" onClick={guardLeave}><ArrowLeft size={16} /></Link>
+          <div className="builder-title">
+            <strong title={project.name}>{project.name}</strong>
+            <span className={running ? "builder-status running" : "builder-status"}>
+              {running && <Loader2 size={11} className="spin" />} {statusLabel}
+            </span>
+          </div>
+        </div>
+
+        <div className="builder-view-toggle" role="tablist" aria-label="Sýn">
+          <button type="button" role="tab" aria-selected={view === "preview"} className={view === "preview" ? "active" : ""} onClick={() => { setView("preview"); setMobilePane("canvas"); }}>
+            <Eye size={14} /> Forskoðun
+          </button>
+          <button type="button" role="tab" aria-selected={view === "code"} className={view === "code" ? "active" : ""} onClick={() => { setView("code"); setMobilePane("canvas"); }}>
+            <Code2 size={14} /> Kóði
+          </button>
+        </div>
+
+        <div className="builder-top-right">
+          {codeVersions.length > 0 && (
+            <label className="builder-version-select">
+              <span className="sr-only">Útgáfa</span>
+              <select value={shownVersion ?? ""} onChange={event => selectVersion(Number(event.target.value))}>
+                {codeVersions.map(version => (
+                  <option key={version.id} value={version.version}>
+                    Útgáfa {version.version}{version.version === currentVersion ? " · virk" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <nav className="builder-links" aria-label="Önnur verkfæri">
+            <Link href={`/projects/${project.id}`} title="Vinnusvæði" onClick={guardLeave}><LayoutGrid size={15} /><span className="sr-only">Vinnusvæði</span></Link>
+            <Link href={`/projects/${project.id}/markadsefni`} title="Markaðsefni" onClick={guardLeave}><Megaphone size={15} /><span className="sr-only">Markaðsefni</span></Link>
+            <Link href={`/projects/${project.id}/innsyn`} title="Innsýn" onClick={guardLeave}><BarChart3 size={15} /><span className="sr-only">Innsýn</span></Link>
+          </nav>
+          {publicPath ? (
+            <div className="builder-published">
+              <a href={publicPath} target="_blank" rel="noopener noreferrer" className="text-button"><ExternalLink size={13} /> Birt</a>
+              <button type="button" className="icon-button" onClick={() => void copyLink()} aria-label="Afrita tengil" title="Afrita tengil">
+                {linkCopied ? <Check size={14} /> : <Copy size={14} />}
+              </button>
+              {project.accessRole === "owner" && (
+                <button type="button" className="text-button muted" onClick={() => unpublish.mutate({ projectId: project.id })} disabled={unpublish.isPending}>Taka úr birtingu</button>
+              )}
+            </div>
+          ) : project.accessRole === "owner" ? (
+            <button type="button" className="build-btn small" onClick={() => publish.mutate({ projectId: project.id })} disabled={!hasCode || publish.isPending || running}>
+              {publish.isPending ? <Loader2 size={13} className="spin" /> : <Rocket size={13} />} Birta
+            </button>
+          ) : null}
+        </div>
+      </header>
+
+      {(notice || publish.error || unpublish.error) && (
+        <div className="builder-notice" role="status">{notice || publish.error?.message || unpublish.error?.message}</div>
+      )}
+
+      <div className="builder-mobile-tabs" role="tablist" aria-label="Svæði">
+        <button type="button" role="tab" aria-selected={mobilePane === "chat"} className={mobilePane === "chat" ? "active" : ""} onClick={() => setMobilePane("chat")}><MessageSquare size={14} /> Samtal</button>
+        <button type="button" role="tab" aria-selected={mobilePane === "canvas" && view === "preview"} className={mobilePane === "canvas" && view === "preview" ? "active" : ""} onClick={() => { setMobilePane("canvas"); setView("preview"); }}><Eye size={14} /> Forskoðun</button>
+        <button type="button" role="tab" aria-selected={mobilePane === "canvas" && view === "code"} className={mobilePane === "canvas" && view === "code" ? "active" : ""} onClick={() => { setMobilePane("canvas"); setView("code"); }}><Code2 size={14} /> Kóði</button>
+      </div>
+
+      <main className={`builder-body pane-${mobilePane}`}>
+        <BuilderChat
+          builds={builds}
+          canEdit={canEdit}
+          hasCode={hasCode}
+          running={running}
+          sending={codeEdit.isPending && codeEdit.variables?.mode === "edit"}
+          sendError={sendError}
+          credits={modelCredits}
+          onSend={sendEdit}
+          onRetry={build => void retryBuild(build)}
+          retrying={codeBuild.isPending || codeEdit.isPending}
+          onOpenVersion={version => { selectVersion(version); setView("preview"); setMobilePane("canvas"); }}
+          activeVersion={shownVersion}
+        />
+        {pane}
+      </main>
+    </div>
+  );
+}

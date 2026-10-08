@@ -35,6 +35,8 @@ type Deps = {
   compile: typeof compileProject;
   /** Ordered model chain; defaults to the environment-resolved chain for each build. */
   models?: string[];
+  /** Streamed reply so far (OpenRouter only), for live progress in the builder. */
+  onText?: (text: string, context: { step: "generate" | "fix"; model: string }) => void;
 };
 
 const defaultDeps: Deps = { callModel: callCodegenModel, compile: compileProject };
@@ -85,7 +87,12 @@ async function attempt(
   deps: Deps,
 ): Promise<CodegenResult> {
   await onStage("generating");
-  const reply = await deps.callModel({ model, system: request.system, user: request.user });
+  const reply = await deps.callModel({
+    model,
+    system: request.system,
+    user: request.user,
+    onText: deps.onText ? text => deps.onText?.(text, { step: "generate", model }) : undefined,
+  });
   const parsed = parseCodeOutput(reply.text);
   if (!parsed.files.length) throw new CodeOutputError("Líkanið skilaði engum skrám.");
   let files = mergeFiles(request.base, parsed);
@@ -105,6 +112,7 @@ async function attempt(
         theme: request.context.theme,
         entities: request.context.entities,
       }),
+      onText: deps.onText ? text => deps.onText?.(text, { step: "fix", model }) : undefined,
     });
     files = mergeFiles(files, parseCodeOutput(fixReply.text));
     await onStage("compiling");

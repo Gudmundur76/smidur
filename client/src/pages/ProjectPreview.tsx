@@ -265,6 +265,7 @@ export default function ProjectPreview() {
           <div className="generated-sidebar-bottom">
             <div className="generated-ai-note"><Sparkles size={15} /><span>Byggt úr íslensku prompti</span></div>
             {openSuggestion && <button type="button" className="generated-help" onClick={() => { setMobileOpen(false); openSuggestion(); }}><Sparkles size={14} /> Skoða tillögu</button>}
+            {isCodeVersion && <button type="button" className="generated-help" onClick={() => setLocation(`/projects/${project.id}/smidja`)}><Code2 size={14} /> Opna í smiðju</button>}
             {isCodeVersion && <button type="button" className="generated-help" onClick={() => { setMobileOpen(false); setSourceOpen(true); }}><Code2 size={14} /> Skoða kóða</button>}
             <button type="button" className="generated-help" onClick={() => { setMobileOpen(false); setHelpOpen(true); }}><CircleHelp size={14} /> Aðstoð</button>
           </div>

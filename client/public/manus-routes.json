@@ -17,6 +17,10 @@
       "title": "Amplify — Vinnusvæði"
     },
     {
+      "path": "/projects/:id/smidja",
+      "title": "Amplify — Smiðja"
+    },
+    {
       "path": "/projects/:id/preview",
       "title": "Amplify — Forskoðun"
     },

@@ -192,6 +192,7 @@ export async function readOpenRouterStream(
   response: Response,
   label: string,
   limits: { idleMs: number; totalMs: number } = OPENROUTER_STREAM_LIMITS,
+  onText?: (text: string) => void,
 ): Promise<ParsedReply> {
   const reader = response.body?.getReader();
   if (!reader) throw new CodegenModelError(`${label} skilaði tómu svari.`);
@@ -227,7 +228,13 @@ export async function readOpenRouterStream(
         }
         if (event.error) throw new CodegenModelError(`${label} rofnaði í miðju svari.`);
         const choice = event.choices?.[0];
-        if (typeof choice?.delta?.content === "string") text += choice.delta.content;
+        if (typeof choice?.delta?.content === "string" && choice.delta.content) {
+          text += choice.delta.content;
+          // Live progress is best effort; a failing listener must never break the stream.
+          if (onText) {
+            try { onText(text); } catch { /* ignore */ }
+          }
+        }
         if (choice?.finish_reason) finishReason = choice.finish_reason;
         if (event.usage) usage = event.usage;
       }
@@ -249,7 +256,7 @@ function isTimeout(error: unknown) {
 }
 
 export async function callCodegenModel(
-  input: { model: string; system: string; user: string },
+  input: { model: string; system: string; user: string; onText?: (text: string) => void },
   fetchImpl: typeof fetch = fetch,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<ModelReply> {
@@ -276,7 +283,7 @@ export async function callCodegenModel(
   let parsed: ParsedReply;
   try {
     const isEventStream = (response.headers.get("content-type") ?? "").includes("text/event-stream");
-    parsed = streamed && isEventStream ? await readOpenRouterStream(response, label) : await readJsonReply(response);
+    parsed = streamed && isEventStream ? await readOpenRouterStream(response, label, OPENROUTER_STREAM_LIMITS, input.onText) : await readJsonReply(response);
   } catch (error) {
     if (error instanceof CodegenModelError) throw error;
     // Reading the body can outlast the deadline; that is a timeout, not an empty answer.

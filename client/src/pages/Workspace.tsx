@@ -1,27 +1,6 @@
 import { useMemo, useState } from "react";
 import { formatIsDateLong, formatIsDateTime } from "@shared/icelandicDate";
-import {
-  ArrowLeft,
-  ArrowUpRight,
-  Archive,
-  Check,
-  CircleHelp,
-  Clock3,
-  Image,
-  LayoutDashboard,
-  Link2,
-  LogOut,
-  Menu,
-  MessageCircle,
-  Monitor,
-  ShieldCheck,
-  Sparkles,
-  Smartphone,
-  UserPlus,
-  WandSparkles,
-  X,
-  Zap, LineChart
-} from "lucide-react";
+import { Archive, ArrowLeft, ArrowUpRight, Check, CircleHelp, Clock3, Code2, Image, LayoutDashboard, LineChart, Link2, LogOut, Menu, MessageCircle, Monitor, ShieldCheck, Smartphone, Sparkles, UserPlus, WandSparkles, X, Zap } from "lucide-react";
 import { useLocation, useParams } from "wouter";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { linkCurrentNeonIdentity } from "@/lib/neonLinking";
@@ -152,6 +131,7 @@ export default function Workspace() {
         <nav className="side-nav" aria-label="Aðalvalmynd">
           <span className="nav-label">Vinnusvæði</span>
           <button className="nav-link" onClick={() => setLocation("/")}><LayoutDashboard size={16} />Yfirlit</button>
+          <button className="nav-link" onClick={() => setLocation(`/projects/${id}/smidja`)}><Code2 size={16} />Smiðja</button>
           <button className="nav-link active"><WandSparkles size={16} />Vinnusvæði<span className="nav-dot" /></button>
           <button className="nav-link" onClick={() => setLocation("/#templates")}><Sparkles size={16} />Sniðmát</button>
           <span className="nav-label lower">Vettvangur</span>
@@ -175,8 +155,9 @@ export default function Workspace() {
           </article>
           <aside className="workspace-card next-card">
             <div className="workspace-card-heading"><span className="card-icon lime"><WandSparkles size={16} /></span><div><span className="eyebrow">Næsta skref</span><h2>Gerðu hugmyndina raunverulega</h2></div></div>
-            <p>Farðu yfir tillöguna, veldu fyrsta skjáinn og byrjaðu svo að byggja með Amplify.</p>
-            <button className="build-btn full-width" onClick={() => setLocation(`/projects/${project.id}/preview`)}>Samþykkja og byrja <ArrowUpRight size={16} /></button>
+            <p>Opnaðu smiðjuna: spjallaðu við Amplify, fylgstu með kóðanum verða til og breyttu honum sjálf/ur.</p>
+            <button className="build-btn full-width" onClick={() => setLocation(`/projects/${project.id}/smidja`)}>Opna smiðju <ArrowUpRight size={16} /></button>
+            <button className="text-button" onClick={() => setLocation(`/projects/${project.id}/preview`)}>Eldri forskoðun og síðusmiður <ArrowUpRight size={14} /></button>
           </aside>
         </section>
         <section className="workspace-detail-grid">

@@ -1,0 +1,156 @@
+import { CODE_PATH, type CodeFile } from "./files";
+
+/** One file the model is writing (or has written / deleted) in the current reply. */
+export type BuildProgressFile = { path: string; state: "writing" | "done" | "deleted"; bytes: number };
+
+/**
+ * Live progress of a running build, stored in project_builds.progress and shown in the builder chat.
+ * - planning: the request is being turned into a plan/spec (new projects started from one prompt)
+ * - writing: the model is streaming `<plan>` and `<file>` blocks
+ * - fixing: the first output did not compile; the repair reply is streaming
+ * - compiling: the reply is complete and esbuild is running
+ */
+export type BuildProgress = {
+  phase: "planning" | "writing" | "compiling" | "fixing";
+  plan: string;
+  files: BuildProgressFile[];
+  fixFiles: BuildProgressFile[];
+  /** Short brief of the approved plan for builds that started from one prompt. */
+  brief?: string;
+  /** 1 for the first model, 2+ when a fallback model took over. */
+  attempt: number;
+};
+
+export const MAX_PROGRESS_FILES = 40;
+const MAX_PLAN_CHARS = 600;
+const MAX_BRIEF_CHARS = 420;
+
+export function emptyProgress(phase: BuildProgress["phase"] = "writing"): BuildProgress {
+  return { phase, plan: "", files: [], fixFiles: [], attempt: 1 };
+}
+
+const byteLength = (value: string) => Buffer.byteLength(value, "utf8");
+
+/**
+ * Reads a partially streamed reply in the codegen output format: `<plan>`, `<file path>` and
+ * `<delete path>` blocks. Unknown or unsafe paths are ignored (they would be rejected later anyway).
+ */
+export function extractDraftProgress(text: string): { plan: string; files: BuildProgressFile[] } {
+  const planStart = text.indexOf("<plan>");
+  let plan = "";
+  if (planStart >= 0) {
+    const bodyStart = planStart + "<plan>".length;
+    const planEnd = text.indexOf("</plan>", bodyStart);
+    plan = text.slice(bodyStart, planEnd >= 0 ? planEnd : undefined).trim().slice(0, MAX_PLAN_CHARS);
+  }
+  const files = new Map<string, BuildProgressFile>();
+  const opener = /<file\s+path="([^"]{1,160})"\s*>/g;
+  let match: RegExpExecArray | null;
+  while ((match = opener.exec(text)) !== null) {
+    const path = match[1].trim();
+    const bodyStart = match.index + match[0].length;
+    const close = text.indexOf("</file>", bodyStart);
+    const body = text.slice(bodyStart, close >= 0 ? close : undefined);
+    if (CODE_PATH.test(path)) files.set(path, { path, state: close >= 0 ? "done" : "writing", bytes: byteLength(body) });
+    if (close < 0) break;
+    opener.lastIndex = close + "</file>".length;
+  }
+  for (const deletion of Array.from(text.matchAll(/<delete\s+path="([^"]{1,160})"\s*\/?>/g))) {
+    const path = deletion[1].trim();
+    if (CODE_PATH.test(path) && !files.has(path)) files.set(path, { path, state: "deleted", bytes: 0 });
+  }
+  return { plan, files: Array.from(files.values()).slice(0, MAX_PROGRESS_FILES) };
+}
+
+export function briefFromSuggestion(suggestion: string) {
+  // Keep the plan's line structure (headings, list items) but drop Markdown markers and blank lines.
+  const compact = suggestion
+    .split(/\r?\n/)
+    .map(line => line.replace(/^\s*[#>]+\s*/, "").replace(/[*_`]+/g, "").replace(/^\s*[-•]\s+/, "• ").replace(/[ \t]+/g, " ").trim())
+    .filter(Boolean)
+    .join("\n");
+  return compact.length > MAX_BRIEF_CHARS ? `${compact.slice(0, MAX_BRIEF_CHARS - 1).trimEnd()}…` : compact;
+}
+
+/** Validates progress read back from the database before it is sent to the browser. */
+export function sanitizeProgress(value: unknown): BuildProgress | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Partial<BuildProgress>;
+  const phases: BuildProgress["phase"][] = ["planning", "writing", "compiling", "fixing"];
+  const phase = phases.includes(raw.phase as BuildProgress["phase"]) ? (raw.phase as BuildProgress["phase"]) : "writing";
+  const files = (list: unknown): BuildProgressFile[] => Array.isArray(list)
+    ? list.filter((item): item is BuildProgressFile => Boolean(item) && typeof item.path === "string" && CODE_PATH.test(item.path) && ["writing", "done", "deleted"].includes(item.state))
+      .slice(0, MAX_PROGRESS_FILES)
+      .map(item => ({ path: item.path, state: item.state, bytes: Math.max(0, Math.trunc(Number(item.bytes) || 0)) }))
+    : [];
+  return {
+    phase,
+    plan: typeof raw.plan === "string" ? raw.plan.slice(0, MAX_PLAN_CHARS) : "",
+    files: files(raw.files),
+    fixFiles: files(raw.fixFiles),
+    brief: typeof raw.brief === "string" ? raw.brief.slice(0, MAX_BRIEF_CHARS) : undefined,
+    attempt: Math.max(1, Math.trunc(Number(raw.attempt) || 1)),
+  };
+}
+
+/**
+ * Throttles progress writes: at most one write per `intervalMs` and never two in flight.
+ * The latest state always wins; `flush` writes it immediately (awaitable).
+ */
+export function createProgressReporter(write: (progress: BuildProgress) => Promise<void>, intervalMs = 1_200) {
+  let latest: BuildProgress | null = null;
+  let lastWrite = 0;
+  let inFlight: Promise<void> | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let warned = false;
+
+  const run = async () => {
+    if (!latest) return;
+    const snapshot = latest;
+    latest = null;
+    lastWrite = Date.now();
+    try {
+      await write(snapshot);
+    } catch (error) {
+      if (!warned) console.warn("[Codegen] progress write failed", error instanceof Error ? error.message : "unknown");
+      warned = true;
+    }
+  };
+  const pump = () => {
+    if (inFlight || !latest) return;
+    const wait = intervalMs - (Date.now() - lastWrite);
+    if (wait > 0) {
+      if (!timer) timer = setTimeout(() => { timer = null; pump(); }, wait);
+      return;
+    }
+    inFlight = run().finally(() => { inFlight = null; pump(); });
+  };
+  return {
+    update(progress: BuildProgress) {
+      latest = progress;
+      pump();
+    },
+    async flush() {
+      if (timer) { clearTimeout(timer); timer = null; }
+      while (inFlight) await inFlight;
+      if (latest) await run();
+    },
+    dispose() {
+      if (timer) { clearTimeout(timer); timer = null; }
+      latest = null;
+    },
+  };
+}
+
+/** Files a finished build added, changed or removed compared with its base version (shown in the builder chat). */
+export function changedFiles(base: CodeFile[], result: CodeFile[]): BuildProgressFile[] {
+  const before = new Map(base.map(file => [file.path, file.content]));
+  const after = new Set(result.map(file => file.path));
+  const changed: BuildProgressFile[] = result
+    .filter(file => before.get(file.path) !== file.content)
+    .map(file => ({ path: file.path, state: "done", bytes: Buffer.byteLength(file.content, "utf8") }));
+  const deleted: BuildProgressFile[] = base
+    .filter(file => !after.has(file.path))
+    .map(file => ({ path: file.path, state: "deleted", bytes: 0 }));
+  return [...changed, ...deleted].slice(0, MAX_PROGRESS_FILES);
+}
