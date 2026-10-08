@@ -34,6 +34,7 @@ export const RUNTIME_FONTS: ReadonlyArray<RuntimeFont> = [
   { family: "Plus Jakarta Sans", category: "sans", fallback: "system-ui, sans-serif", weights: "200–800", faces: [{ file: "plus-jakarta-sans-var.woff2", weight: "200 800", style: "normal" }] },
   { family: "Bricolage Grotesque", category: "display", fallback: "system-ui, sans-serif", weights: "200–800", faces: [{ file: "bricolage-grotesque-var.woff2", weight: "200 800", style: "normal" }] },
   { family: "Nunito", category: "sans", fallback: "system-ui, sans-serif", weights: "200–1000", faces: [{ file: "nunito-var.woff2", weight: "200 1000", style: "normal" }] },
+  { family: "Inter", category: "sans", fallback: "system-ui, sans-serif", weights: "100–900", faces: [{ file: "inter-var.woff2", weight: "100 900", style: "normal" }] },
 ];
 
 export const RUNTIME_FONT_FAMILIES = RUNTIME_FONTS.map(font => font.family);

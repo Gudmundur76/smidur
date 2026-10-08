@@ -10,5 +10,7 @@ respective authors: Fraunces (Undercase Type), Manrope (Mikhail Sharanda), Instr
 Hanken Grotesk (Hanken Design Co.), Young Serif (Bastien Sozeau), Figtree (Erik Kennedy), Archivo
 (Omnibus-Type), IBM Plex Mono (IBM), Cormorant (Christian Thalmann), Nunito Sans and Nunito (Vernon Adams,
 Jacques Le Bailly), Anton (Vernon Adams), JetBrains Mono (JetBrains), Plus Jakarta Sans (Tokotype),
-Bricolage Grotesque (Mathieu Triay). The fonts may be used, bundled and redistributed with software;
+Bricolage Grotesque (Mathieu Triay), Inter (The Inter Project Authors; variable `wght` 100–900 and `opsz` 14–32 axes). The fonts may be used, bundled and redistributed with software;
 they may not be sold by themselves.
+
+The full license text is in `OFL.txt`; Inter's copyright notice and license are in `LICENSE-Inter.txt`.

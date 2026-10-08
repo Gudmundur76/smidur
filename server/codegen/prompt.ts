@@ -1,6 +1,7 @@
 import type { CodeFile } from "./files";
 import { fontStack } from "../../shared/runtimeFonts";
 import { fontWeightsLabel, type EffectiveDesign } from "../../shared/designSkills";
+import { CRAFT_RULES } from "../../shared/craft";
 
 /**
  * Runtime contract shared by the prompt, the compiler and the sandboxed frame.
@@ -71,6 +72,7 @@ const OUTPUT_FORMAT = `
 export const CODEGEN_SYSTEM_PROMPT = `Þú ert Amplify — íslenskur sérfræðingur í framenda-forritun og vefhönnun. Þú skrifar framleiðsluhæfan React-kóða sem keyrir strax.
 ${RUNTIME_CONTRACT}
 ${QUALITY_BAR}
+${CRAFT_RULES}
 ${OUTPUT_FORMAT}`;
 
 export const CODEGEN_EDIT_RULES = `

@@ -52,9 +52,9 @@ Architectural Minimalism meets Journalistic Gravitas. The UI evokes a premium ma
 `;
 
 describe("design skills catalogue", () => {
-  it("ships eight unique skills with four Visual Kit recipes each", () => {
-    expect(DESIGN_SKILLS).toHaveLength(8);
-    expect(new Set(DESIGN_SKILLS.map(skill => skill.id)).size).toBe(8);
+  it("ships nine unique skills with four Visual Kit recipes each", () => {
+    expect(DESIGN_SKILLS).toHaveLength(9);
+    expect(new Set(DESIGN_SKILLS.map(skill => skill.id)).size).toBe(9);
     for (const skill of DESIGN_SKILLS) {
       expect(skill.visual.recipes.map(recipe => recipe.id).sort()).toEqual(["atmosphere", "detail", "hero", "social"]);
       expect(skill.visual.direction.length).toBeGreaterThan(40);

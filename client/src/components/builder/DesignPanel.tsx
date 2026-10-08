@@ -10,6 +10,7 @@ import {
   type EffectiveDesign,
   type VisualUsage,
 } from "@shared/designSkills";
+import { CRAFT_CHECKS, CRAFT_SOURCE_LABEL, polishRequest } from "@shared/craft";
 import { runtimeFontFaceCss } from "@shared/runtimeFonts";
 import { Check, Copy, Download, FileUp, ImagePlus, Loader2, Megaphone, Palette, Sparkles, Wand2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
@@ -116,6 +117,11 @@ export function DesignPanel({ projectId, canEdit, running, hasCode, editCredits,
     }
   };
 
+  const polish = async () => {
+    if (!current || locked) return;
+    const ok = await onRequestEdit(polishRequest());
+    if (ok) setMessage({ text: "Fínpússun er hafin — fylgstu með í samtalinu.", tone: "ok" });
+  };
   const createVisual = async (recipeId: VisualUsage) => {
     if (!canEdit || generating) return;
     setGenerating(recipeId);
@@ -223,6 +229,25 @@ export function DesignPanel({ projectId, canEdit, running, hasCode, editCredits,
         </ul>
       )}
       {running && <p className="design-message info" role="status">Smíði er í gangi — hönnun og myndir opnast aftur þegar henni lýkur.</p>}
+      <section className="design-section design-craft" aria-labelledby="design-craft-title">
+        <header>
+          <h3 id="design-craft-title">Fínvinnsla</h3>
+          <p>Sex reglur um viðbragð, hreyfingu, letur, efni, endurgjöf og aðgengi gilda sjálfkrafa um alla nýja kóðagerð, óháð hönnunarskilli. Fínpússun rýnir núverandi kóða eftir þeim og lagar það mikilvægasta — efni, síður, gögn og litir haldast óbreytt.</p>
+        </header>
+        <ul className="craft-checks" aria-label="Það sem fínpússun fer yfir">
+          {CRAFT_CHECKS.map(check => <li key={check}><Check size={12} aria-hidden="true" /> {check}</li>)}
+        </ul>
+        <div className="design-craft-footer">
+          <small>{CRAFT_SOURCE_LABEL}</small>
+          {hasCode && canEdit ? (
+            <button type="button" className="build-btn small" onClick={() => void polish()} disabled={locked}>
+              <Sparkles size={13} /> Rýna og fínpússa · {editCredits} inneignir
+            </button>
+          ) : (
+            <small>{hasCode ? "Aðeins eigandi og ritstjórar geta fínpússað." : "Reglurnar fylgja fyrstu smíðinni."}</small>
+          )}
+        </div>
+      </section>
 
       <section className="design-section" aria-labelledby="design-skills-title">
         <header>
