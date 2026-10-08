@@ -84,13 +84,36 @@ export function clearMarketingCachesForTests() {
 
 export type StorageDeps = { fetchImpl?: typeof fetch; signedUrl?: (key: string) => Promise<string>; put?: typeof storagePut };
 
+/** Uploads are capped at 12 MB; anything larger in storage is refused before it is buffered. */
+export const MAX_STORED_IMAGE_BYTES = 15 * 1024 * 1024;
+
+async function readImageCapped(response: Response, max: number) {
+  const declared = Number(response.headers.get("content-length") ?? "");
+  if (Number.isFinite(declared) && declared > max) throw new Error("Stored image is too large");
+  if (!response.body) return Buffer.alloc(0);
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) {
+      await reader.cancel().catch(() => undefined);
+      throw new Error("Stored image is too large");
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks, total);
+}
+
 export async function loadStoredImage(key: string, deps: StorageDeps = {}) {
   const cached = imageBytes.get(key);
   if (cached) return cached;
   const url = await (deps.signedUrl ?? storageGetSignedUrl)(key);
   const response = await (deps.fetchImpl ?? fetch)(url, { signal: AbortSignal.timeout(30_000) });
   if (!response.ok) throw new Error(`Stored image fetch failed (${response.status})`);
-  const buffer = Buffer.from(await response.arrayBuffer());
+  const buffer = await readImageCapped(response, MAX_STORED_IMAGE_BYTES);
   imageBytes.set(key, buffer, buffer.length);
   return buffer;
 }

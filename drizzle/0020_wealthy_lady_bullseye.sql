@@ -1,0 +1,1 @@
+ALTER TABLE "social_connections" ADD COLUMN "authMethod" varchar(16) DEFAULT 'oauth' NOT NULL;

@@ -94,11 +94,37 @@ function DialogContent({
   children,
   showCloseButton = true,
   onEscapeKeyDown,
+  onOpenAutoFocus,
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
 }) {
   const { isComposing } = useDialogComposition();
+
+  // Radix only restores focus to a <DialogTrigger>. Our dialogs open from ordinary buttons,
+  // so remember what had focus when the dialog opened and return to it on close.
+  const returnFocusRef = React.useRef<HTMLElement | null>(null);
+  const handleOpenAutoFocus = React.useCallback(
+    (event: Event) => {
+      // Fired before Radix moves focus inside, so activeElement is still the opener.
+      const active = document.activeElement;
+      returnFocusRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
+      onOpenAutoFocus?.(event);
+    },
+    [onOpenAutoFocus]
+  );
+  const handleCloseAutoFocus = React.useCallback(
+    (event: Event) => {
+      onCloseAutoFocus?.(event);
+      const target = returnFocusRef.current;
+      returnFocusRef.current = null;
+      if (event.defaultPrevented || !target || !target.isConnected) return;
+      event.preventDefault();
+      target.focus({ preventScroll: true });
+    },
+    [onCloseAutoFocus]
+  );
 
   const handleEscapeKeyDown = React.useCallback(
     (e: KeyboardEvent) => {
@@ -128,6 +154,8 @@ function DialogContent({
           className
         )}
         onEscapeKeyDown={handleEscapeKeyDown}
+        onOpenAutoFocus={handleOpenAutoFocus}
+        onCloseAutoFocus={handleCloseAutoFocus}
         {...props}
       >
         {children}

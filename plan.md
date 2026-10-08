@@ -277,3 +277,32 @@ Beiðni: „Visual Kit verður að geta framleitt efni sem hægt er að nota vi�
 - **Lagalegt:** aðeins opinberar síður, robots.txt virt, staðfesting á heimild krafist og efni notandans sjálfs er endurnýtt — Amplify býr ekki til nýtt efni í nafni annarra.
 - **Ákvörðun 8 — eftir yfirferð:** (a) slóðir af vefnum eru aðeins afkóðaðar ef niðurstaðan er hrein slóð (`decodePath` + `PLAIN_PATH`), annars haldast þær %-kóðaðar; `quote()` er beitt á *öll* gildi í gagnablokkinni (slóðir, vefslóðir, netföng, símanúmer, letur, litir) og fletur út stýristafi/línubrot, svo `</upprunalegur-vefur>` eða fölsk fyrirmælalína kemst aldrei inn. (b) Myndaafritun fær `AbortController`: ef skipulag bregst eða smíð er stöðvuð er hætt og beðið eftir uppgjöri í `finally`, og merkið berst í hverja `safeFetch`. (c) Wix afhendir óbreyttar upprunamyndir mjög hægt (600 kB > 40 s), svo `preferredImageUrls` biður fyrst um `/v1/fit/w_1920,h_1920,q_90/` útgáfu á sama hýsli og notar upprunann sem varaleið (haf-afl.is: 6/7 afritaðar í stað 4/7). Alt-texti sem er bara skráarheiti víkur fyrir íslenskri lýsingu.
 - **Sannprófun:** raunveruleg E2E á Preview gegn haf-afl.is (19/20; eina frávikið var tímasetning mælingar á smámyndum — endurmæld: allar hlaðast): skoðun 37,6 s ókeypis → 4 síður, 1.013 orð, 7 myndir + merki, netfang, form → „Endurgera vef“ → smiðja með lifandi framvindu → kóðaútgáfa 2 með orðréttri fyrirsögn „VIRKJUM ORKU HAFSINS.“, netfangi, heimilisfangi í Vestmannaeyjum og 5 síðna valmynd; myndir um `/api/media/`, engin bein tenging; 6 inneignir dregnar einu sinni. 475 einingapróf.
+
+## Phase 35 — Deila úr Visual Kit á samfélagsmiðla (Postiz)
+
+**Markmið.** Hver notandi getur sent myndir úr Visual Kit og tilbúnar herferðir úr markaðsstúdíóinu beint á sína eigin samfélagsmiðla (Instagram, Facebook, LinkedIn, X, Threads, Bluesky, Mastodon, Telegram) — birta strax, tímasetja eða vista sem drög — án þess að Amplify hýsi eða reki tímasetningarþjónustu sjálft.
+
+**Ákvörðun: Postiz sem ytri þjónusta, ekki innbyggður kóði.** [Postiz](https://github.com/gitroomhq/postiz-app) er AGPL-3.0. Við afritum engan Postiz-kóða inn í Amplify og keyrum hann ekki sem hluta af okkar þjónustu; Amplify talar eingöngu við opinbera Postiz Public API (`https://api.postiz.com/public/v1`) sem biðlari. Þannig gildir AGPL ekki um Amplify-kóðann, og hver notandi á sitt Postiz-svæði, sínar rásir og sína áskrift. Sjálfhýst Postiz er stutt síðar með því að stilla eigin API-slóð (`POSTIZ_API_URL`).
+
+**Tvær tengileiðir.**
+- *API-lykill (virkt núna):* notandi límir lykil úr Postiz (Stillingar → Public API). Þjónninn staðfestir hann með `GET /me`/`/integrations` áður en hann er vistaður; ógildur lykill er aldrei geymdur.
+- *OAuth 2.0 (tilbúið, óvirkt þar til forrit er skráð hjá Postiz):* `/api/social/postiz/start` → Postiz → `/api/social/postiz/callback`. Virkjast þegar `POSTIZ_CLIENT_ID`/`POSTIZ_CLIENT_SECRET` eru sett; viðmótið sýnir hnappinn aðeins þá.
+
+**Gögn (migrations 0019 + 0020, keyrðar á Neon).** `social_connections` (einn Postiz-reikningur á notanda, `authMethod` = `api_key|oauth`, innsiglaður tóki), `social_oauth_states` (einnota state, aðeins SHA-256 hash geymt, 10 mín. líftími), `social_media` (skyndiminni upphlaðinna mynda eftir efnisfingrafari + rás, svo sama mynd fer ekki tvisvar upp) og `social_shares` (hver deiling, idempotency-lykill einstakur á notanda, staða, Postiz-auðkenni, tímasetning).
+
+**Þjónusta (`server/social/`).**
+- `crypto.ts` — AES-256-GCM, lykill leiddur með HKDF-SHA256 úr leyndarmáli þjónsins; notandaauðkenni er AAD svo innsiglaður tóki eins notanda opnast ekki fyrir annan.
+- `postiz.ts` — biðlari með tímamörkum, villukóðun í íslensk skilaboð, aldrei skráning á svörum eða tókum Postiz.
+- `media.ts` — undirbýr mynd fyrir hvern miðil (Instagram 4:5–1.91:1 skurður, JPEG ≤ 950 KB, langhlið ≤ 2048 px, án lýsigagna).
+- `service.ts` — tenging, rásalisti (60 s skyndiminni), deiling með idempotency (`claimShare` í færslu), staða, afturköllun drög/tímasettra, hraðatakmörk á notanda (deiling 6/10 mín., API-lykill 5/10 mín., OAuth 10/10 mín. o.fl.), textamörk hverrar rásar (Postiz-skýrð hámörk notuð þegar til). Aðgangur: aðeins eigandi/ritstjóri verkefnis má deila; aðeins myndir verkefnisins sjálfs (geymslulykill staðfestur, `loadStoredImage` með bætamörkum).
+- `http.ts` — OAuth-ræsing krefst trausts uppruna (lokuð CSRF-vörn), state-kaka `HttpOnly; Secure; SameSite=Lax` á `/api/social/postiz`, callback aðeins á sama trausta hýsli, `redirect_uri` sent í báðum skrefum, örugg heimkoma (`safeReturnPath`) með `?postiz=tengt|villa`.
+- `router.ts` — `social.status/channels/connectApiKey/addChannel/share/refresh/cancel/disconnect`, allt `protectedProcedure`.
+
+**Viðmót.** `SocialShareDialog` (íslenska): tengiskref, val rása með táknum og stafateljara á rás, Instagram færsla/saga, „Birta núna / Tímasetja / Vista sem drög“, nýlegar færslur með stöðu og afturköllun. „Deila á miðla“ á hverri Visual Kit mynd (Hönnun-flipi smiðjunnar) og á hverri herferð (Snið og niðurhal). `usePostizReturnNotice` sýnir tilkynningu og hreinsar `?postiz=` úr slóðinni. Deiling kostar engar Amplify-inneignir.
+
+**Þverlægar lagfæringar sem fylgdu.**
+- `server/_core/zodMessages.ts` + tRPC `errorFormatter`: notendur fá stutt íslensk villuboð í stað hrás Zod-JSON (lagar eldra atriði úr kóðarýni).
+- `client/src/components/ui/dialog.tsx`: Radix skilar fókus aðeins á `DialogTrigger`; allir gluggar Amplify opnast úr venjulegum hnöppum, svo fókus féll á `BODY`. Nú man `DialogContent` hvaða element opnaði gluggann og skilar fókus þangað (gildir fyrir alla 4 gluggana).
+- `project.social_shared` audit-tegund með íslenskri merkingu í Innsýn.
+
+**Sannprófun.** `server/social.test.ts` (28) + `server/reviewFixes35.test.ts` (5): textamörk, slóðir, innsiglun/AAD, Postiz-biðlari með gervi-fetch, myndvinnsla, idempotent deiliflæði, OAuth redirect_uri/hýsill/CSRF, leynd svara, íslensk Zod-skilaboð. Óháð öryggisyfirferð; allar staðfestar ábendingar lagaðar. Playwright E2E á Preview 18/18: Deila-hnappur á mynd og herferð, íslenskur gluggi, falinn lykilreitur, raunverulegt kall á Postiz með ógildum lykli → íslensk villa og engin tenging vistuð, Escape lokar og fókus snýr aftur á hnappinn, `?postiz=villa` tilkynning og hreinsuð slóð, farsímagluggi innan skjás, inneignir óbreyttar. Raunveruleg birting á miðil krefst Postiz-aðgangs notanda og er prófuð með gervi-Postiz í einingaprófum.

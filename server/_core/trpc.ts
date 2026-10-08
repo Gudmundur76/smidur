@@ -4,11 +4,16 @@ import superjson from "superjson";
 import type { TrpcContext } from "./context";
 import type { AuthIdentity } from "../../shared/auth";
 import { creditShortfallData } from "../creditShortfall";
+import { friendlyValidationMessage } from "./zodMessages";
 
 const t = initTRPC.context<TrpcContext>().create({
   transformer: superjson,
   errorFormatter({ shape, error, ctx }) {
-    return { ...shape, data: { ...shape.data, creditShortfall: creditShortfallData(error.cause, ctx?.user?.role) } };
+    // Validation failures never expose the serialized Zod issue list (English, regexes, paths).
+    const validation = error.code === "BAD_REQUEST" ? friendlyValidationMessage(error.cause) : null;
+    const data = { ...shape.data, creditShortfall: creditShortfallData(error.cause, ctx?.user?.role) };
+    if (validation && "stack" in data) delete (data as { stack?: unknown }).stack;
+    return { ...shape, message: validation ?? shape.message, data };
   },
 });
 

@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { AlertTriangle, Check, Download, Loader2, PackageOpen } from "lucide-react";
+import { AlertTriangle, Check, Download, Loader2, PackageOpen, Share2 } from "lucide-react";
 import { toast } from "sonner";
 import { CHANNEL_GROUP_LABELS, MARKETING_FORMATS, MIN_TEXT_CONTRAST, type ChannelGroup, type MarketingFormat } from "@shared/marketing";
 import { trpc } from "@/lib/trpc";
 import { campaignFormatUrl, campaignZipUrl, downloadAuthorized } from "@/lib/marketingApi";
+import { SocialShareDialog } from "@/components/social/SocialShareDialog";
 import { errorText, formatKb, formatRatio, type CampaignData, type CampaignPatch } from "./types";
 
 type Props = {
@@ -65,8 +66,15 @@ function FormatPreview({ campaign, format }: { campaign: CampaignData; format: M
   );
 }
 
+/** Default caption for a campaign post: the long primary text, else headline and subline. */
+export function campaignShareText(copy: CampaignData["copy"]) {
+  if (!copy) return "";
+  if (copy.primaryText.trim()) return copy.primaryText.trim();
+  return [copy.headline, copy.subline].map(part => part.trim()).filter(Boolean).join("\n\n");
+}
 export function FormatsPanel({ campaign, canEdit, saving, onPatch }: Props) {
   const [zipping, setZipping] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const selected = new Set(campaign.formats);
   const toggle = (id: string) => {
     const next = selected.has(id) ? campaign.formats.filter(item => item !== id) : MARKETING_FORMATS.map(format => format.id).filter(item => selected.has(item) || item === id);
@@ -106,11 +114,27 @@ export function FormatsPanel({ campaign, canEdit, saving, onPatch }: Props) {
           <h2 id="mk-formats-title">Snið, forskoðun og niðurhal.</h2>
           <p>Hver forskoðun er raunveruleg útflutningsskrá: nákvæm stærð, örugg svæði miðilsins og skráarstærð innan marka.</p>
         </div>
+        <div className="mk-head-actions">
         <button type="button" className="mk-btn primary" disabled={!campaign.copy || zipping} onClick={() => void downloadZip()} title={campaign.copy ? undefined : "Skrifaðu eða búðu til texta fyrst"}>
           {zipping ? <Loader2 size={15} className="spin" aria-hidden="true" /> : <PackageOpen size={15} aria-hidden="true" />}
           {zipping ? "Pakka herferð…" : `Sækja allt (${visibleFormats.length} snið, .zip)`}
         </button>
+        {canEdit && (
+          <button type="button" className="mk-btn" disabled={!campaign.copy} onClick={() => setSharing(true)} title={campaign.copy ? undefined : "Skrifaðu eða búðu til texta fyrst"}>
+            <Share2 size={15} aria-hidden="true" /> Deila á miðla
+          </button>
+        )}
+        </div>
       </header>
+      {sharing && (
+        <SocialShareDialog
+          open={sharing}
+          onOpenChange={setSharing}
+          projectId={campaign.projectId}
+          source={{ kind: "campaign", campaignId: campaign.id, label: campaign.name, previewSrc: null }}
+          defaultText={campaignShareText(campaign.copy)}
+        />
+      )}
       {!campaign.copy && <p className="mk-hint">Forskoðanir sýna bráðabirgðatexta þar til textinn er tilbúinn. Niðurhal opnast þegar textinn er kominn.</p>}
 
       <div className="mk-format-groups">

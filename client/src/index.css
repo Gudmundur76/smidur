@@ -1656,3 +1656,90 @@ a { color:inherit; text-decoration:none; }
   .rebuild-scan-bar i, .rebuild-summary, .builder-source-strip img { animation:none; }
   .rebuild-scan-bar i { width:100%; opacity:.5; }
 }
+
+/* Phase 35 — Deila á samfélagsmiðla (Postiz) */
+.mk-head-actions { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+.asset-tile figcaption { flex-wrap:wrap; }
+.share-dialog { max-width:min(640px, calc(100% - 2rem)); max-height:calc(100dvh - 2rem); overflow-y:auto; gap:18px; padding:28px 28px 24px; border:1px solid var(--line); border-radius:12px; background:linear-gradient(160deg, #141714, #0b0c0b 72%); color:var(--ink); box-shadow:0 30px 90px rgba(0,0,0,.65); }
+.share-dialog [data-slot="dialog-close"] { color:var(--muted); }
+.share-head { display:flex; gap:16px; align-items:flex-start; padding-right:24px; }
+.share-thumb { flex:none; width:84px; height:84px; object-fit:cover; border-radius:8px; border:1px solid var(--line); background:#0d0f0d; }
+.share-thumb.is-empty { display:grid; place-items:center; color:var(--lime); }
+.share-title { margin:4px 0 6px; font:400 clamp(22px,2.6vw,28px)/1.1 var(--serif); letter-spacing:-.02em; color:var(--ink); }
+.share-lede { margin:0; color:var(--muted); font-size:13px; line-height:1.55; }
+.share-loading { display:flex; align-items:center; gap:8px; margin:0; color:var(--muted); font-size:13px; }
+.share-alert { margin:0; padding:10px 12px; border:1px solid rgba(255,138,112,.45); border-radius:8px; background:rgba(255,138,112,.08); color:#ffb4a3; font-size:13px; line-height:1.5; }
+.share-help { margin:0; color:var(--muted); font-size:12px; line-height:1.55; }
+.share-help a { color:var(--ink); text-decoration:underline; text-underline-offset:3px; display:inline-flex; align-items:center; gap:3px; }
+.share-connect { display:grid; gap:16px; }
+.share-steps { margin:0; padding-left:20px; display:grid; gap:8px; color:var(--muted); font-size:13px; line-height:1.55; }
+.share-steps strong { color:var(--ink); font-weight:600; }
+.share-primary { justify-self:start; }
+.share-key { display:grid; gap:8px; padding:14px; border:1px solid var(--line); border-radius:10px; background:rgba(255,255,255,.02); }
+.share-key label { font-size:12px; font-weight:600; color:var(--ink); }
+.share-key-row { display:flex; align-items:center; gap:8px; padding:0 6px 0 12px; border:1px solid rgba(255,255,255,.28); border-radius:8px; background:#0d0f0d; color:var(--muted); }
+.share-key-row:focus-within { border-color:var(--lime); }
+.share-key-row input { flex:1; min-width:0; min-height:40px; border:0; background:transparent; color:var(--ink); font:500 13px var(--mono, ui-monospace, monospace); outline:none; }
+.share-form { display:grid; gap:16px; }
+.share-workspace { display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; padding-bottom:12px; border-bottom:1px solid var(--line); color:var(--muted); font-size:12px; }
+.share-workspace > span { margin-right:auto; }
+.share-workspace strong { color:var(--ink); font-weight:600; }
+.share-channels { margin:0; padding:0; border:0; display:grid; gap:10px; min-width:0; }
+.share-channels legend, .share-text-head label { margin-bottom:8px; font-size:12px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
+.share-channel-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(180px, 1fr)); gap:8px; }
+.share-channel { display:flex; align-items:center; gap:10px; min-height:52px; padding:8px 12px; border:1px solid rgba(255,255,255,.22); border-radius:10px; cursor:pointer; transition:border-color .18s ease, background .18s ease; }
+.share-channel:hover { border-color:rgba(255,255,255,.4); }
+.share-channel.is-on { border-color:var(--lime); background:rgba(200,255,90,.06); }
+.share-channel.is-disabled { opacity:.5; cursor:not-allowed; }
+.share-channel input { accent-color:var(--lime); width:16px; height:16px; flex:none; }
+.share-channel input:focus-visible { outline:2px solid var(--lime); outline-offset:2px; }
+.share-channel span { display:grid; min-width:0; }
+.share-channel strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; font-weight:600; }
+.share-channel small { color:var(--muted); font-size:11px; }
+.share-add { display:flex; align-items:center; gap:8px; color:var(--muted); }
+.share-add select { min-height:36px; padding:0 10px; border:1px solid rgba(255,255,255,.22); border-radius:8px; background:#0d0f0d; color:var(--ink); font:500 12px var(--sans); }
+.share-add select:focus-visible { outline:2px solid var(--lime); outline-offset:2px; }
+.share-segment { display:flex; flex-wrap:wrap; gap:6px; padding:4px; border:1px solid var(--line); border-radius:999px; justify-self:start; }
+.share-segment button { display:inline-flex; align-items:center; gap:6px; min-height:34px; padding:0 14px; border:0; border-radius:999px; background:transparent; color:var(--muted); font:600 12px var(--sans); cursor:pointer; transition:background .18s ease, color .18s ease; }
+.share-segment button.is-on { background:var(--ink); color:#0b0c0a; }
+.share-segment button:focus-visible { outline:2px solid var(--lime); outline-offset:2px; }
+.share-segment button:active { transform:scale(.97); }
+.share-text { display:grid; gap:8px; }
+.share-text-head { display:flex; justify-content:space-between; align-items:baseline; }
+.share-text-head span { color:var(--muted); font:500 12px var(--mono, ui-monospace, monospace); }
+.share-text-head span.is-over { color:#ffb4a3; }
+.share-text textarea { width:100%; min-height:120px; padding:12px 14px; border:1px solid rgba(255,255,255,.28); border-radius:10px; background:#0d0f0d; color:var(--ink); font:400 14px/1.55 var(--sans); resize:vertical; }
+.share-text textarea:focus-visible { outline:none; border-color:var(--lime); }
+.share-text .text-button { justify-self:start; }
+.share-problems { margin:0; padding-left:18px; color:#ffb4a3; font-size:12px; line-height:1.5; }
+.share-schedule { display:flex; align-items:center; gap:10px; color:var(--muted); font-size:13px; }
+.share-schedule input { min-height:38px; padding:0 10px; border:1px solid rgba(255,255,255,.28); border-radius:8px; background:#0d0f0d; color:var(--ink); color-scheme:dark; font:500 13px var(--sans); }
+.share-schedule input:focus-visible { outline:none; border-color:var(--lime); }
+.share-actions { display:flex; justify-content:flex-end; align-items:center; gap:12px; flex-wrap:wrap; }
+.share-result { display:grid; gap:14px; }
+.share-result-title { display:flex; align-items:center; gap:8px; margin:0; font:400 22px/1.2 var(--serif); color:var(--lime); }
+.share-result ul { display:flex; flex-wrap:wrap; gap:6px; margin:0; padding:0; list-style:none; }
+.share-chip { display:inline-flex; align-items:center; gap:5px; padding:3px 9px; border:1px solid var(--line); border-radius:999px; font-size:11px; color:var(--muted); }
+.share-chip a { color:inherit; display:inline-flex; }
+.share-chip.state-published { border-color:rgba(200,255,90,.5); color:var(--lime); }
+.share-chip.state-queued, .share-chip.state-draft { border-color:rgba(255,255,255,.3); color:var(--ink); }
+.share-chip.state-error, .share-chip.state-failed { border-color:rgba(255,138,112,.5); color:#ffb4a3; }
+.share-recent { display:grid; gap:10px; padding-top:14px; border-top:1px solid var(--line); }
+.share-recent h3 { margin:0; font-size:12px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
+.share-recent ul { display:grid; gap:10px; margin:0; padding:0; list-style:none; }
+.share-recent li { display:flex; justify-content:space-between; gap:12px; }
+.share-recent li > div:first-child { display:grid; gap:4px; min-width:0; font-size:12px; color:var(--muted); }
+.share-recent li strong { color:var(--ink); font-size:13px; font-weight:600; }
+.share-recent-channels { display:flex; flex-wrap:wrap; gap:5px; }
+.share-recent-error { color:#ffb4a3; }
+.share-recent-actions { display:flex; gap:4px; align-items:flex-start; }
+@media (max-width:640px) {
+  .share-dialog { padding:22px 18px 18px; }
+  .share-thumb { width:60px; height:60px; }
+  .share-segment { border-radius:12px; }
+  .share-actions { justify-content:stretch; }
+  .share-actions > * { flex:1; justify-content:center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .share-segment button:active { transform:none; }
+}

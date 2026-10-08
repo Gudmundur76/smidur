@@ -13,9 +13,10 @@ import {
 import { CRAFT_CHECKS, CRAFT_SOURCE_LABEL, polishRequest } from "@shared/craft";
 import { CINEMATIC_CHECKS, cinematicRequest } from "@shared/cinematic";
 import { runtimeFontFaceCss } from "@shared/runtimeFonts";
-import { Check, Clapperboard, Copy, Download, FileUp, ImagePlus, Loader2, Megaphone, Palette, Sparkles, Wand2 } from "lucide-react";
+import { Check, Clapperboard, Copy, Download, FileUp, ImagePlus, Loader2, Megaphone, Palette, Share2, Sparkles, Wand2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Link } from "wouter";
+import { SocialShareDialog, type ShareSourceInput } from "@/components/social/SocialShareDialog";
 
 const FONT_STYLE_ID = "amplify-runtime-fonts";
 const DESIGN_MD_MAX = 60_000;
@@ -83,6 +84,7 @@ export function DesignPanel({ projectId, canEdit, running, hasCode, editCredits,
   const [importNotes, setImportNotes] = useState<string[]>([]);
   const [generating, setGenerating] = useState<VisualUsage | null>(null);
   const [copied, setCopied] = useState(false);
+  const [sharing, setSharing] = useState<ShareSourceInput | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const data = designQuery.data;
@@ -362,6 +364,11 @@ export function DesignPanel({ projectId, canEdit, running, hasCode, editCredits,
                       <Sparkles size={12} /> Setja inn í appið
                     </button>
                   )}
+                  {canEdit && asset.src && (
+                    <button type="button" className="text-button" onClick={() => setSharing({ kind: "visual", assetId: asset.id, label: asset.label, previewSrc: asset.src ?? null })}>
+                      <Share2 size={12} /> Deila á miðla
+                    </button>
+                  )}
                 </figcaption>
               </figure>
             ))}
@@ -370,6 +377,9 @@ export function DesignPanel({ projectId, canEdit, running, hasCode, editCredits,
           <p className="design-empty">Engar myndir ennþá. Byrjaðu á hetjumynd — Amplify setur hana inn í forsíðuna fyrir þig.</p>
         )}
         <Link href={`/projects/${projectId}/markadsefni`} className="design-link"><Megaphone size={13} /> Nota Visual Kit í markaðsefni</Link>
+        {sharing && (
+          <SocialShareDialog open={Boolean(sharing)} onOpenChange={open => { if (!open) setSharing(null); }} projectId={projectId} source={sharing} />
+        )}
       </section>
 
       <section className="design-section" aria-labelledby="design-md-title">

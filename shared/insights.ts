@@ -105,6 +105,7 @@ export function summarizeRecord(fields: InsightField[], data: Record<string, unk
 }
 
 const EVENT_LABELS: Record<string, string> = {
+  "project.social_shared": "Deilt á samfélagsmiðla",
   "project.design_changed": "Hönnunarskilli breytt",
   "project.created": "Verkefni stofnað",
   "project.version_created": "Ný útgáfa búin til",

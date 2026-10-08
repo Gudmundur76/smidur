@@ -12,6 +12,7 @@ import { toEntityData } from "@shared/entityData";
 import { ArrowLeft, BarChart3, Check, Code2, Copy, ExternalLink, Eye, LayoutGrid, Loader2, Megaphone, MessageSquare, Palette, Rocket, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "wouter";
+import { usePostizReturnNotice } from "@/components/social/SocialShareDialog";
 
 type View = "preview" | "code" | "design";
 type MobilePane = "chat" | "canvas";
@@ -27,6 +28,7 @@ export default function Builder() {
   const projectId = Number(id);
   const validId = Number.isInteger(projectId) && projectId > 0;
   const utils = trpc.useUtils();
+  usePostizReturnNotice();
   const { choice: modelChoice, credits: modelCredits } = useModelChoice();
 
   const [view, setView] = useState<View>("preview");

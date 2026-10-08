@@ -26,6 +26,7 @@ import { CREDIT_PACKS, CREDIT_PACK_IDS } from "../shared/creditPacks";
 import { MODEL_CHOICE_IDS, PREMIUM_SURCHARGE_CREDITS, creditsForChoice, isPremiumChoice, type ModelChoiceId } from "../shared/aiModels";
 import { ModelChoiceUnavailableError, assertModelChoiceAvailable, listModelChoices } from "./codegen/modelChoice";
 import { marketingRouter } from "./marketing/router";
+import { socialRouter } from "./social/router";
 import { InsightsAccessError, loadProjectInsights, recordPublicView } from "./insights";
 import { INSIGHTS_PERIODS } from "../shared/insights";
 import { creditShortfallError } from "./creditShortfall";
@@ -107,6 +108,7 @@ const entityDataInput = z.record(z.string().max(64), z.union([z.string().max(200
 
 export const appRouter = router({
   marketing: marketingRouter,
+  social: socialRouter,
   system: systemRouter,
   auth: router({
     me: publicProcedure.query(opts => opts.ctx.user),

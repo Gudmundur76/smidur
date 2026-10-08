@@ -329,3 +329,80 @@ export const siteImports = pgTable("site_imports", {
   ownerIndex: index("site_imports_owner_idx").on(table.ownerOpenId, table.createdAt),
 }));
 export type SiteImportRow = typeof siteImports.$inferSelect;
+
+/**
+ * Phase 35 — a user's own Postiz workspace, connected with Postiz OAuth2.
+ * The access token is sealed with AES-256-GCM (server/social/crypto.ts) and never leaves the server.
+ */
+export const socialConnections = pgTable("social_connections", {
+  id: serial("id").primaryKey(),
+  ownerOpenId: varchar("ownerOpenId", { length: 64 }).notNull().references(() => users.openId, { onDelete: "cascade" }),
+  provider: varchar("provider", { length: 16 }).default("postiz").notNull(),
+  organizationId: varchar("organizationId", { length: 128 }).notNull(),
+  organizationName: varchar("organizationName", { length: 200 }).default("").notNull(),
+  accountName: varchar("accountName", { length: 200 }),
+  tokenCiphertext: text("tokenCiphertext").notNull(),
+  /** oauth (Postiz OAuth app consent) | api_key (the user's own Postiz workspace API key). */
+  authMethod: varchar("authMethod", { length: 16 }).default("oauth").notNull(),
+  /** active | invalid (token rejected by Postiz; user must reconnect). */
+  status: varchar("status", { length: 16 }).default("active").notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull(),
+}, table => ({
+  ownerProviderUnique: uniqueIndex("social_connections_owner_provider_unique").on(table.ownerOpenId, table.provider),
+}));
+export type SocialConnectionRow = typeof socialConnections.$inferSelect;
+
+/** Single-use OAuth `state` values (stored hashed) binding a Postiz consent to the user who started it. */
+export const socialOauthStates = pgTable("social_oauth_states", {
+  id: serial("id").primaryKey(),
+  stateHash: varchar("stateHash", { length: 64 }).notNull(),
+  ownerOpenId: varchar("ownerOpenId", { length: 64 }).notNull().references(() => users.openId, { onDelete: "cascade" }),
+  returnPath: varchar("returnPath", { length: 300 }).default("/").notNull(),
+  expiresAt: timestamp("expiresAt", { withTimezone: true }).notNull(),
+  usedAt: timestamp("usedAt", { withTimezone: true }),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+}, table => ({
+  stateHashUnique: uniqueIndex("social_oauth_states_hash_unique").on(table.stateHash),
+  ownerIndex: index("social_oauth_states_owner_idx").on(table.ownerOpenId, table.createdAt),
+}));
+
+/** Images already uploaded to a Postiz workspace, keyed by content hash, so retries do not re-upload. */
+export const socialMedia = pgTable("social_media", {
+  id: serial("id").primaryKey(),
+  connectionId: integer("connectionId").notNull().references(() => socialConnections.id, { onDelete: "cascade" }),
+  contentHash: varchar("contentHash", { length: 64 }).notNull(),
+  mediaId: varchar("mediaId", { length: 200 }).notNull(),
+  path: text("path").notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+}, table => ({
+  connectionHashUnique: uniqueIndex("social_media_connection_hash_unique").on(table.connectionId, table.contentHash),
+}));
+
+/**
+ * One "Deila" action: a Visual Kit image or campaign creative sent to one or more Postiz channels.
+ * `idempotencyKey` (per user) makes a double-click or retry return the same share instead of posting twice.
+ */
+export const socialShares = pgTable("social_shares", {
+  id: serial("id").primaryKey(),
+  publicId: varchar("publicId", { length: 36 }).notNull(),
+  idempotencyKey: varchar("idempotencyKey", { length: 36 }).notNull(),
+  ownerOpenId: varchar("ownerOpenId", { length: 64 }).notNull().references(() => users.openId, { onDelete: "cascade" }),
+  projectId: integer("projectId").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  connectionId: integer("connectionId").references(() => socialConnections.id, { onDelete: "set null" }),
+  source: jsonb("source").notNull(),
+  mode: varchar("mode", { length: 12 }).notNull(),
+  scheduledAt: timestamp("scheduledAt", { withTimezone: true }),
+  content: text("content").notNull(),
+  channels: jsonb("channels").default(sql`'[]'::jsonb`).notNull(),
+  /** sending | sent | partial | failed | cancelled */
+  status: varchar("status", { length: 16 }).default("sending").notNull(),
+  error: text("error"),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull(),
+}, table => ({
+  publicIdUnique: uniqueIndex("social_shares_public_id_unique").on(table.publicId),
+  ownerKeyUnique: uniqueIndex("social_shares_owner_key_unique").on(table.ownerOpenId, table.idempotencyKey),
+  projectIndex: index("social_shares_project_idx").on(table.projectId, table.createdAt),
+}));
+export type SocialShareRow = typeof socialShares.$inferSelect;

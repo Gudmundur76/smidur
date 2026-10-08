@@ -13,6 +13,7 @@ import { CopyPanel } from "@/components/marketing/CopyPanel";
 import { VisualsPanel } from "@/components/marketing/VisualsPanel";
 import { FormatsPanel } from "@/components/marketing/FormatsPanel";
 import { errorText, type CampaignPatch } from "@/components/marketing/types";
+import { usePostizReturnNotice } from "@/components/social/SocialShareDialog";
 
 const STEPS = [
   { id: "skilabod", label: "Skilaboð" },
@@ -30,6 +31,7 @@ export default function MarketingStudio() {
   const [, setLocation] = useLocation();
   const { isAuthenticated, loading: authLoading } = useAuth();
   const utils = trpc.useUtils();
+  usePostizReturnNotice();
 
   const selectedFromUrl = Number(new URLSearchParams(search).get("herferd")) || null;
   const [step, setStep] = useState<StepId>("skilabod");

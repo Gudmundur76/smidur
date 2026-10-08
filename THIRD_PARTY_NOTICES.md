@@ -46,3 +46,6 @@ authors are listed in `client/runtime-fonts/README.md` and the full license text
 ## node-html-parser (MIT)
 Used server-side by "Endurgera vef" (Phase 34) to parse public HTML of a site the user is authorised to rebuild.
 Copyright 2019 Tao Qiufeng (v9). Licensed under the MIT License — https://github.com/taoqf/node-html-parser/blob/main/LICENSE
+
+## Postiz (external service, not bundled)
+Amplify calls the public Postiz API (https://docs.postiz.com/public-api) as a client on behalf of each user's own Postiz account. No Postiz source code (AGPL-3.0, https://github.com/gitroomhq/postiz-app) is copied into, linked with or distributed as part of Amplify.

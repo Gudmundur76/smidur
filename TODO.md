@@ -282,3 +282,13 @@
 - [x] Myndir af vefnum eru afritaðar (aldrei tengdar beint), endurkóðaðar í WebP án lýsigagna og vistaðar í Visual Kit; Wix-útgáfa með varaleið; afritun stöðvuð ef skipulag bregst. Sönnun: 6/7 myndir haf-afl.is afritaðar, birtar um `/api/media/`, smámyndir hlaðast í samtali.
 - [x] Prompt-innspýting: allt efni vefsins er rammað inn sem gögn; slóðir og öll gildi hreinsuð svo ramminn verður ekki brotinn. Sönnun: aðhvarfspróf með `%3C/upprunalegur-vefur%3E%0A` slóðum.
 - [x] Viðmót á íslensku: flipar „Ný hugmynd / Endurgera vef“, slóðavísbending í hugmyndareit, `/?endurgera=` tengill sem lifir innskráningu, `SourceRow` í samtali smiðjunnar; virkar á farsíma. Staðfesting: `pnpm check`, 475 próf, build, `git diff --check`.
+
+## Phase 35 — Deila úr Visual Kit á samfélagsmiðla (Postiz)
+- [x] Hver notandi tengir sinn eigin Postiz-aðgang (API-lykill staðfestur áður en hann er vistaður; OAuth 2.0 tilbúið og virkjast með `POSTIZ_CLIENT_ID`/`POSTIZ_CLIENT_SECRET`). Postiz (AGPL-3.0) er notað sem ytri API — enginn Postiz-kóði í Amplify. Sönnun: ógildur lykill → íslensk villa og engin tenging vistuð (E2E gegn raunverulegu Postiz API).
+- [x] „Deila á miðla“ á hverri Visual Kit mynd (Hönnun-flipi) og hverri herferð (Snið og niðurhal): velja rásir, texti með stafamörkum á rás, Instagram færsla/saga, birta núna / tímasetja (5 mín.–1 ár) / vista sem drög, nýlegar færslur með stöðu og afturköllun. Deiling kostar engar inneignir. Sönnun: E2E 18/18 (inneign óbreytt 20).
+- [x] Gögn: `social_connections`, `social_oauth_states`, `social_media`, `social_shares` (migrations 0019 + 0020 keyrðar á Neon); idempotent deiling á notanda; sama mynd hlaðin upp einu sinni á rás (efnisfingrafar).
+- [x] Öryggi: tókar innsiglaðir með AES-256-GCM (HKDF-lykill, notandi sem AAD), OAuth state einnota og aðeins hash geymt, lokuð CSRF-vörn á OAuth-ræsingu, callback á sama trausta hýsli, `redirect_uri` í báðum skrefum, örugg heimkomuslóð, aðeins eigandi/ritstjóri og aðeins myndir verkefnisins sjálfs, bætamörk á myndalestri, hraðatakmörk á notanda, svör/tókar Postiz aldrei skráð. Sönnun: `server/social.test.ts` (28) + óháð yfirferð, ábendingar lagaðar.
+- [x] Myndir lagaðar að hverjum miðli (Instagram-hlutföll, JPEG ≤ 950 KB, ≤ 2048 px, án lýsigagna).
+- [x] Íslensk villuboð í stað hrás Zod-JSON í öllum tRPC-svörum (`server/_core/zodMessages.ts`). Sönnun: `server/reviewFixes35.test.ts` (5).
+- [x] Aðgengi: allir gluggar skila fókus á hnappinn sem opnaði þá (`components/ui/dialog.tsx`); Escape lokar; farsímagluggi innan skjás. Sönnun: E2E fókusathugun á báðum Deila-hnöppum.
+- [x] Staðfesting: `pnpm check`, 508/508 próf, build, `git diff --check`, leiðir = manifest (10).

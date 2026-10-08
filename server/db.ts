@@ -17,7 +17,7 @@ export const VISUAL_ASSET_COST = VISUAL_ASSET_COST_CREDITS;
 export const STARTING_CREDITS = 72;
 export type GeneratedAppType = AppSpec["appType"];
 export { inferGeneratedAppType };
-export type AuditEventType = "project.design_changed" | "project.created" | "project.version_created" | "project.build_started" | "project.build_succeeded" | "project.build_failed" | "entity.public_submitted" | "project.rollback" | "project.published" | "project.unpublished" | "project.invite_created" | "project.invite_accepted" | "project.invite_revoked" | "project.invite_resent" | "project.member_role_changed" | "project.member_removed" | "entity.created" | "entity.updated" | "entity.deleted" | "entity.bulk_deleted" | "user.role_changed" | "user.identity_linked" | "user.identity_unlinked";
+export type AuditEventType = "project.social_shared" | "project.design_changed" | "project.created" | "project.version_created" | "project.build_started" | "project.build_succeeded" | "project.build_failed" | "entity.public_submitted" | "project.rollback" | "project.published" | "project.unpublished" | "project.invite_created" | "project.invite_accepted" | "project.invite_revoked" | "project.invite_resent" | "project.member_role_changed" | "project.member_removed" | "entity.created" | "entity.updated" | "entity.deleted" | "entity.bulk_deleted" | "user.role_changed" | "user.identity_linked" | "user.identity_unlinked";
 export type ProjectMemberRole = "owner" | "editor" | "viewer";
 const roleRank: Record<ProjectMemberRole, number> = { viewer: 1, editor: 2, owner: 3 };
 
@@ -106,6 +106,12 @@ function writeAuditEvent(source: DbWriteSource, input: { projectId?: number; act
   return source.insert(auditEvents).values({ ...input, metadata: input.metadata ?? {} });
 }
 
+/** Audit entry written outside a larger transaction (e.g. Phase 35 social shares). */
+export async function recordAuditEvent(input: { projectId?: number; actorOpenId: string; eventType: AuditEventType; entityType?: string; entityId?: string; metadata?: Record<string, unknown> }) {
+  const db = await getDb();
+  if (!db) return;
+  await writeAuditEvent(db, input);
+}
 export type DbQuerySource = Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select">;
 
 export async function requireProjectAccess(source: DbQuerySource, actorOpenId: string, projectId: number, minimumRole: ProjectMemberRole = "viewer") {
