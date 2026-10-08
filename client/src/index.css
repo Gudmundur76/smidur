@@ -1154,3 +1154,22 @@ a { color:inherit; text-decoration:none; }
   .insights-record { animation:none; }
   .insights-bar-views { transition:none; }
 }
+
+/* Phase 29 — admin credit top-up on /kostnadur */
+.admin-credits { margin-top:18px; scroll-margin-top:24px; }
+.admin-credits-lead { margin:-6px 0 18px; max-width:68ch; color:var(--muted); font-size:13px; line-height:1.6; }
+.admin-grant { display:flex; flex-wrap:wrap; align-items:flex-end; gap:12px; }
+.admin-grant-field { display:flex; flex-direction:column; gap:6px; min-width:0; flex:1 1 260px; }
+.admin-grant-field span { color:#8e9389; font:500 10px var(--mono); letter-spacing:.14em; text-transform:uppercase; }
+.admin-grant-field select, .admin-grant-field input { min-height:44px; padding:0 14px; border:1px solid var(--line); border-radius:12px; background:rgba(242,241,234,.04); color:var(--ink); font:400 14px var(--sans, inherit); }
+.admin-grant-field select:focus-visible, .admin-grant-field input:focus-visible { outline:2px solid var(--lime); outline-offset:2px; }
+.admin-grant-field select { color-scheme:dark; }
+.admin-grant-field select option { background:var(--panel); color:var(--ink); }
+.admin-grant-amount { flex:0 1 140px; }
+.admin-grant-presets { flex:0 0 auto; }
+.admin-grant-submit { width:auto; flex:0 0 auto; }
+.admin-credits .credits-table-wrap { margin-top:16px; }
+@media (max-width:640px) {
+  .admin-grant-amount, .admin-grant-presets, .admin-grant-submit { flex:1 1 100%; }
+  .admin-grant-presets { justify-content:space-between; }
+}

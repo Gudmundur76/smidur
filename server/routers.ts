@@ -9,7 +9,7 @@ import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_
 import { loadEconomicsReport } from "./economics";
 import { enforceAiRateLimit, generateBuildSuggestion, verifySuggestionToken } from "./ai";
 import { architectAppSpec } from "./architect";
-import { BUILD_COST, BuildInProgressError, BuildLimitError, InsufficientCreditsError, createPublicEntityRecord, getLatestProjectBuild, getProjectCodeFiles, getProjectCodeVersion, startProjectBuild, acceptProjectInvite, archiveVisualAsset, bulkDeleteEntityRecords, createBetaFeedback, createEntityRecord, createProjectDraft, createProjectInvite, createProjectVersion, deleteEntityRecord, ensureProjectVersion, findProjectByIdempotencyKey, getProjectBuildSource, getAuthIdentityForUser, getCreditBalance, getProjectById, getPublishedProjectBySlug, linkNeonIdentity, listAuditEvents, listBetaFeedback, listEntityRecords, listProjectInvites, listProjectMembers, listProjectVersions, listProjects, listUsers, persistVisualAsset, publishProject, refundVisualAssetGeneration, removeProjectMember, resendProjectInvite, reserveVisualAssetGeneration, revokeProjectInvite, rollbackProjectVersion, setUserRole, unlinkNeonIdentity, unpublishProject, updateEntityRecord, updateProjectMemberRole } from "./db";
+import { BUILD_COST, VISUAL_ASSET_COST, MAX_ADMIN_GRANT, grantCredits, listCreditAccounts, BuildInProgressError, BuildLimitError, InsufficientCreditsError, createPublicEntityRecord, getLatestProjectBuild, getProjectCodeFiles, getProjectCodeVersion, startProjectBuild, acceptProjectInvite, archiveVisualAsset, bulkDeleteEntityRecords, createBetaFeedback, createEntityRecord, createProjectDraft, createProjectInvite, createProjectVersion, deleteEntityRecord, ensureProjectVersion, findProjectByIdempotencyKey, getProjectBuildSource, getAuthIdentityForUser, getCreditBalance, getProjectById, getPublishedProjectBySlug, linkNeonIdentity, listAuditEvents, listBetaFeedback, listEntityRecords, listProjectInvites, listProjectMembers, listProjectVersions, listProjects, listUsers, persistVisualAsset, publishProject, refundVisualAssetGeneration, removeProjectMember, resendProjectInvite, reserveVisualAssetGeneration, revokeProjectInvite, rollbackProjectVersion, setUserRole, unlinkNeonIdentity, unpublishProject, updateEntityRecord, updateProjectMemberRole } from "./db";
 import { designPlanSchema, planDesign } from "./design";
 import { FeedbackRateLimitError, buildFeedbackNotification, enforceFeedbackRateLimit, feedbackInputSchema } from "./feedback";
 import { visualTemplateIdSchema } from "../shared/visualKit";
@@ -24,13 +24,14 @@ import { ModelChoiceUnavailableError, assertModelChoiceAvailable, listModelChoic
 import { marketingRouter } from "./marketing/router";
 import { InsightsAccessError, loadProjectInsights, recordPublicView } from "./insights";
 import { INSIGHTS_PERIODS } from "../shared/insights";
+import { creditShortfallError } from "./creditShortfall";
 import { z } from "zod";
 
 const promptInput = z.string().trim().min(10, "Lýstu hugmyndinni aðeins nánar.").max(2000, "Lýsingin má vera að hámarki 2.000 stafir.");
 /** Cheap pre-check so the App Architect (an LLM call) never runs for a user who cannot pay. The transaction re-checks atomically. */
 async function assertCanAffordBuild(openId: string, credits: number = BUILD_COST) {
   if (await getCreditBalance(openId) < credits) {
-    throw new TRPCError({ code: "PRECONDITION_FAILED", message: `Þú þarft ${credits} inneignir til að byggja síðurnar.` });
+    throw creditShortfallError(credits, "smíði síðnanna");
   }
 }
 const modelChoiceInput = z.enum(MODEL_CHOICE_IDS).optional();
@@ -48,7 +49,7 @@ function requireModelChoice(choice: ModelChoiceId | undefined): ModelChoiceId {
 /** Maps build-start failures to user-facing tRPC errors (no internal details leak). */
 function toBuildError(error: unknown, credits: number = BUILD_COST): TRPCError {
   if (error instanceof TRPCError) return error;
-  if (error instanceof InsufficientCreditsError) return new TRPCError({ code: "PRECONDITION_FAILED", message: `Þú þarft ${credits} inneignir til að byggja kóðann.` });
+  if (error instanceof InsufficientCreditsError) return creditShortfallError(credits, "kóðasmíð");
   if (error instanceof BuildInProgressError) return new TRPCError({ code: "CONFLICT", message: error.message });
   if (error instanceof BuildLimitError) return new TRPCError({ code: "PRECONDITION_FAILED", message: error.message });
   if (error instanceof Error && (error.message === "Project not found" || error.message === "Project access denied")) {
@@ -204,7 +205,7 @@ export const appRouter = router({
           return asset;
         } catch (error) {
           if (reservation) await refundVisualAssetGeneration({ ownerOpenId: ctx.user.openId, projectId: input.projectId }).catch(() => undefined);
-          if (error instanceof InsufficientCreditsError) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Þú þarft 8 inneignir til að búa til Visual Kit mynd." });
+          if (error instanceof InsufficientCreditsError) throw creditShortfallError(VISUAL_ASSET_COST, "Visual Kit mynd");
           if (error instanceof Error && error.message.includes("hámarki")) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: error.message });
           console.error("[VisualKit] Generation failed:", error);
           throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Ekki tókst að búa til myndina. Inneignin var endurgreidd — prófaðu aftur.", cause: error });
@@ -270,6 +271,17 @@ export const appRouter = router({
 
   admin: router({
     users: adminProcedure.query(() => listUsers()),
+    creditAccounts: adminProcedure.query(() => listCreditAccounts()),
+    grantCredits: adminProcedure
+      .input(z.object({ targetOpenId: z.string().min(1).max(64), amount: z.number().int().min(1).max(MAX_ADMIN_GRANT), requestId: z.string().uuid() }))
+      .mutation(async ({ ctx, input }) => {
+        try { return await grantCredits({ actorOpenId: ctx.user.openId, ...input }); }
+        catch (error) {
+          if (error instanceof Error && error.message === "User not found") throw new TRPCError({ code: "NOT_FOUND", message: "Notandinn fannst ekki." });
+          console.error("[Admin] Credit grant failed:", error instanceof Error ? error.message : error);
+          throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Ekki tókst að bæta við inneign. Ekkert var skráð." });
+        }
+      }),
     economics: adminProcedure
       .input(z.object({ days: z.union([z.literal(7), z.literal(30), z.literal(90)]).default(30) }).optional())
       .query(async ({ input }) => {
@@ -367,7 +379,7 @@ export const appRouter = router({
             renameTo: project.name === DEFAULT_PROJECT_NAME ? built.spec.name : undefined,
           });
         } catch (error) {
-          if (error instanceof InsufficientCreditsError) throw new TRPCError({ code: "PRECONDITION_FAILED", message: error.message });
+          if (error instanceof InsufficientCreditsError) throw creditShortfallError(BUILD_COST, "ný útgáfa");
           console.error("[Projects] Failed to create version:", error);
           throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Ekki tókst að vista nýja útgáfu. Prófaðu aftur.", cause: error });
         }
@@ -422,7 +434,7 @@ export const appRouter = router({
           });
           return { version, charged: !free, source: built.source };
         } catch (error) {
-          if (error instanceof InsufficientCreditsError) throw new TRPCError({ code: "PRECONDITION_FAILED", message: error.message });
+          if (error instanceof InsufficientCreditsError) throw creditShortfallError(BUILD_COST, "endursmíði");
           console.error("[Projects] Failed to rebuild version:", error);
           throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Ekki tókst að byggja síðurnar. Engar inneignir voru dregnar frá.", cause: error });
         }
@@ -547,7 +559,7 @@ export const appRouter = router({
           });
         } catch (error) {
           if (error instanceof InsufficientCreditsError) {
-            throw new TRPCError({ code: "PRECONDITION_FAILED", message: error.message });
+            throw creditShortfallError(creditsForChoice(modelChoice), "smíði síðnanna");
           }
           console.error("[Projects] Failed to create draft:", error);
           throw new TRPCError({

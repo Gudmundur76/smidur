@@ -223,3 +223,13 @@
 - [x] Heimsóknir taldar án persónugagna: aðeins dagleg heildartala á verkefni (`project_daily_views`, migration 0016); einu sinni á vafralotu, auk þjónsmarka (gestur/síða 30 mín., 1.200/klst. á síðu, 3.000/mín. alls, takmarkað minni). Talning brýtur aldrei birtu síðuna.
 - [x] 21 ný próf (dagaraðir í UTC, umbreyting, snið, samantekt færslna, öll atburðaheiti þjónsins á íslensku, takmarkanir, aðgangsvörn); 364/364 próf, typecheck, build og routes-manifest standast.
 - [x] E2E í Preview (prófnotandi eytt á eftir): hliðarvalmynd → Innsýn, 120 heimsóknir / 4 innsendingar / 3,3% / +300%, 30 og 7 daga súlurit, farsími án yfirflæðis, birt síða talin einu sinni og ekki aftur við endurhleðslu, útskráður gestur sér aðeins innskráningarvegg.
+
+## Phase 29 — Amplify-inneign vs. OpenRouter-inneign (villuboð og áfylling)
+- [x] Greining: villan „inneign dugar ekki“ kom frá Amplify-bókhaldinu (eigandi átti 2 inneignir, kóðasmíð kostar 6), ekki frá OpenRouter (lykill virkur, $20/mán þak, ~$16 eftir). Auto top-up á OpenRouter hefur engin áhrif á Amplify-inneign.
+- [x] Villuboð nefna Amplify-inneignina, aðgerðina og kostnaðinn með réttri beygingu („kostar 6 inneignir“ / „1 inneign“) og taka fram að þetta sé ekki inneign hjá gervigreindarþjónustunni.
+- [x] Þjónninn merkir inneignaskort sérstaklega (`data.creditShortfall { cost, canGrant }` í tRPC-villusniði); viðmótið treystir ekki lengur á textaleit, svo endurgreiðsluvillur sem nefna „inneign“ fá ekki rangan kaup-hnapp.
+- [x] Stjórnendur fá „Bæta við inneign“ (→ /kostnadur#inneignir), venjulegir notendur „Kaupa inneign“ (→ /inneign).
+- [x] Áfylling stjórnenda á /kostnadur: listi yfir aðganga og stöðu, val á notanda, 1–10.000 inneignir, fljótval 100/500/1.000; idempotent (`admin-grant:<uuid>`, tvísmellur/endurtekning gefur aðeins einu sinni), aðeins `adminProcedure`, skráð í bókhald sem `admin_grant` (ekki greiðsla).
+- [x] Próf: server/creditShortfall.test.ts 9/9 (beyging, merki, villusnið í raunverulegu JSON-svari, aðgangsvörn og inntaksmörk). Neon: sama beiðni tvisvar → ein færsla; óþekktur notandi hafnað.
+- [x] E2E í Preview (stjórnandi með 2 inneignir): toast með réttum texta → „Bæta við inneign“ → /kostnadur#inneignir með eigin aðgang valinn → tvísmellur á 500 → staða 502, nákvæmlega ein færsla; venjulegur notandi fær „Kaupa inneign“ og kemst ekki á áfyllingu; ekkert lárétt yfirflæði í farsíma; engar síðuvillur. Prófnotanda eytt.
+- [x] Eigandi (Eyberg) fékk 500 inneignir í gegnum sama fall (staða 2 → 502).

@@ -17,6 +17,7 @@ import { formatIsDateTime } from "@shared/icelandicDate";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { startLogin } from "@/const";
 import { trpc } from "@/lib/trpc";
+import { AdminCredits } from "@/components/admin/AdminCredits";
 
 const KIND_LABEL: Record<string, string> = { create: "Ný smíð", edit: "Breyting", fix: "Lagfæring" };
 const STATUS_LABEL: Record<string, string> = { succeeded: "Tókst", failed: "Mistókst", running: "Í gangi" };
@@ -313,6 +314,7 @@ export default function Economics() {
           </section>
         </>
       )}
+      {user && <AdminCredits currentOpenId={user.openId} layoutReady={!report.isLoading} />}
     </Shell>
   );
 }

@@ -10,6 +10,7 @@ import {
   marketingCopySchema,
 } from "../../shared/marketing";
 import { AI_QUOTA_MESSAGE } from "../aiQuota";
+import { creditShortfallError } from "../creditShortfall";
 import { InsufficientCreditsError } from "../db";
 import { PlanningLlmError } from "../planningLlm";
 import { protectedProcedure, router } from "../_core/trpc";
@@ -59,7 +60,7 @@ export function toMarketingError(error: unknown, credits?: number): TRPCError {
   if (error instanceof RevisionConflictError) return new TRPCError({ code: "CONFLICT", message: error.message });
   if (error instanceof CampaignLimitError) return new TRPCError({ code: "BAD_REQUEST", message: error.message });
   if (error instanceof MarketingRateLimitError) return new TRPCError({ code: "TOO_MANY_REQUESTS", message: error.message });
-  if (error instanceof InsufficientCreditsError) return new TRPCError({ code: "PRECONDITION_FAILED", message: `Þú þarft ${credits ?? MARKETING_IMAGE_COST_CREDITS} inneignir fyrir þessa aðgerð.` });
+  if (error instanceof InsufficientCreditsError) return creditShortfallError(credits ?? MARKETING_IMAGE_COST_CREDITS, "þessi aðgerð");
   if (error instanceof PlanningLlmError) {
     if (error.kind === "quota") return new TRPCError({ code: "PRECONDITION_FAILED", message: AI_QUOTA_MESSAGE });
     return new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Ekki tókst að skrifa textann núna. Inneignin var endurgreidd; reyndu aftur eftir smástund." });

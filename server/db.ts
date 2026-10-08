@@ -243,6 +243,43 @@ export async function listUsers() {
   return db.select({ openId: users.openId, name: users.name, email: users.email, role: users.role, createdAt: users.createdAt }).from(users).orderBy(desc(users.createdAt));
 }
 
+/** Largest single admin top-up; larger amounts need several deliberate grants. */
+export const MAX_ADMIN_GRANT = 10_000;
+
+/** Every account with its current Amplify credit balance (admin overview). */
+export async function listCreditAccounts() {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const rows = await db
+    .select({ openId: users.openId, name: users.name, email: users.email, role: users.role, balance: sql<number>`coalesce(sum(${creditsLedger.amount}), 0)` })
+    .from(users)
+    .leftJoin(creditsLedger, eq(creditsLedger.ownerOpenId, users.openId))
+    .groupBy(users.openId, users.name, users.email, users.role, users.createdAt)
+    .orderBy(desc(users.createdAt))
+    .limit(500);
+  return rows.map(row => ({ ...row, balance: Number(row.balance) }));
+}
+
+/**
+ * Admin top-up (test credits, goodwill, support). Idempotent per requestId so a double click
+ * or a retried request never grants twice. Not revenue: economics counts only paid Stripe purchases.
+ */
+export async function grantCredits(input: { actorOpenId: string; targetOpenId: string; amount: number; requestId: string }) {
+  if (!Number.isInteger(input.amount) || input.amount < 1 || input.amount > MAX_ADMIN_GRANT) throw new Error("Invalid grant amount");
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const [target] = await db.select({ openId: users.openId }).from(users).where(eq(users.openId, input.targetOpenId)).limit(1);
+  if (!target) throw new Error("User not found");
+  const inserted = await db
+    .insert(creditsLedger)
+    .values({ ownerOpenId: target.openId, amount: input.amount, idempotencyKey: `admin-grant:${input.requestId}`, reason: "admin_grant" })
+    .onConflictDoNothing()
+    .returning({ id: creditsLedger.id });
+  const granted = inserted.length > 0;
+  if (granted) console.info(`[Admin] ${input.actorOpenId} granted ${input.amount} credits to ${target.openId}`);
+  return { granted, balance: await getCreditBalance(target.openId) };
+}
+
 export async function setUserRole(input: { actorOpenId: string; targetOpenId: string; role: "user" | "admin" }) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");

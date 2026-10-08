@@ -26,14 +26,20 @@ const redirectToLoginIfUnauthorized = (error: unknown) => {
 
 // Any paid action (build, version, visual) that fails for lack of credits
 // offers a direct path to buy more, without each screen wiring its own link.
+// The server marks shortfalls explicitly (data.creditShortfall); other errors that merely
+// mention "inneign" (e.g. "Inneignin var endurgreidd") must never trigger this toast.
 const offerCreditPurchaseIfShort = (error: unknown) => {
   if (!(error instanceof TRPCClientError)) return;
-  if (typeof window === "undefined" || window.location.pathname === "/inneign") return;
-  if (error.data?.code !== "PRECONDITION_FAILED" || !/inneign/i.test(error.message)) return;
-  toast("Inneignin dugar ekki", {
+  const shortfall = (error.data as { creditShortfall?: { cost: number; canGrant: boolean } | null } | undefined)?.creditShortfall;
+  if (!shortfall || typeof window === "undefined") return;
+  const target = shortfall.canGrant ? "/kostnadur#inneignir" : "/inneign";
+  if (window.location.pathname === target.split("#")[0]) return;
+  toast("Amplify-inneignin dugar ekki", {
     id: "credit-shortfall",
-    description: error.message,
-    action: { label: "Kaupa inneign", onClick: () => window.location.assign("/inneign") },
+    description: shortfall.canGrant
+      ? `${error.message} Þetta er inneign á Amplify-aðganginum þínum, ekki hjá gervigreindarþjónustunni. Sem stjórnandi getur þú bætt við inneign.`
+      : error.message,
+    action: { label: shortfall.canGrant ? "Bæta við inneign" : "Kaupa inneign", onClick: () => window.location.assign(target) },
   });
 };
 
