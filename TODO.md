@@ -216,3 +216,10 @@
 - [x] Migration 0015 keyrð á Neon; 144 ný próf (snið, útlit innan öruggra svæða 15×4×2, ≤150 KB, birtuhlutfall, texti, myndakeðja, uppruni, upphleðsla, zip); 339/339 próf, typecheck og build standast.
 - [x] E2E í Preview (bakarí, prófnotandi eytt á eftir): herferð → gervigreindartexti á 10 s innan stafamarka → gpt-image-2 grunnmynd á 69 s → upphlaðið merki → 5 forskoðanir → zip 1,37 MB (5 JPG í nákvæmum stærðum + texti.txt + LESTU-MIG.txt) og stakt JPG 1080×1350 (300 KB); ekkert lárétt yfirflæði á 390 px; bókhald 72 → 62 (texti −2, mynd −8, eitt gjald hvort).
 - [x] Lagað eftir E2E: jöfn línubrot (engin stök orð/tölustafir í síðustu línu, t.d. „klukkan / 7“ á X), skuggi bak við upphlaðið merki reiknaður út frá birtu merkisins (≥3:1, WCAG 1.4.11), ein skýr hlutfallsábending í stað tveggja; 343/343 próf.
+
+## Phase 28 — Innsýn í hliðarvalmynd vinnusvæðis (villa: hnappurinn svaraði ekki)
+- [x] „Innsýn“, „Sniðmát“ og „Inneignir“ í hliðarvalmynd vinnusvæðis leiða nú á raunverulegar síður (`/projects/:id/innsyn`, `/#templates` með skruni, `/inneign`).
+- [x] Ný síða `/projects/:id/innsyn` (aðeins fyrir notendur með aðgang að verkefninu): heimsóknir á birtu síðuna, innsendingar úr formum, umbreyting, smíðar, inneignir notaðar, dagleg þróun (7/30/90 dagar með samanburði við fyrra tímabil), nýjustu innsendingar með íslenskum reitaheitum, útgáfur, markaðsefni og nýleg virkni.
+- [x] Heimsóknir taldar án persónugagna: aðeins dagleg heildartala á verkefni (`project_daily_views`, migration 0016); einu sinni á vafralotu, auk þjónsmarka (gestur/síða 30 mín., 1.200/klst. á síðu, 3.000/mín. alls, takmarkað minni). Talning brýtur aldrei birtu síðuna.
+- [x] 21 ný próf (dagaraðir í UTC, umbreyting, snið, samantekt færslna, öll atburðaheiti þjónsins á íslensku, takmarkanir, aðgangsvörn); 364/364 próf, typecheck, build og routes-manifest standast.
+- [x] E2E í Preview (prófnotandi eytt á eftir): hliðarvalmynd → Innsýn, 120 heimsóknir / 4 innsendingar / 3,3% / +300%, 30 og 7 daga súlurit, farsími án yfirflæðis, birt síða talin einu sinni og ekki aftur við endurhleðslu, útskráður gestur sér aðeins innskráningarvegg.

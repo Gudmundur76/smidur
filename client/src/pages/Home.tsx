@@ -47,6 +47,13 @@ export default function Home() {
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [notice, setNotice] = useState<ComposerNotice>(null);
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
+  // Links such as "/#templates" (from the workspace sidebar) scroll to their section after client-side navigation.
+  useEffect(() => {
+    const target = window.location.hash.slice(1);
+    if (!/^[a-z0-9-]{1,40}$/.test(target)) return;
+    const frame = requestAnimationFrame(() => document.getElementById(target)?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    return () => cancelAnimationFrame(frame);
+  }, []);
   const restoredPromptHandled = useRef(false);
 
   const currentUser = trpc.auth.me.useQuery(undefined, { retry: false });

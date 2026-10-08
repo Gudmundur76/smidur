@@ -20,7 +20,7 @@ import {
   UserPlus,
   WandSparkles,
   X,
-  Zap,
+  Zap, LineChart
 } from "lucide-react";
 import { useLocation, useParams } from "wouter";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -153,10 +153,10 @@ export default function Workspace() {
           <span className="nav-label">Vinnusvæði</span>
           <button className="nav-link" onClick={() => setLocation("/")}><LayoutDashboard size={16} />Yfirlit</button>
           <button className="nav-link active"><WandSparkles size={16} />Vinnusvæði<span className="nav-dot" /></button>
-          <button className="nav-link" onClick={() => setNotice("Templates koma í næsta áfanga.")}><Sparkles size={16} />Sniðmát</button>
+          <button className="nav-link" onClick={() => setLocation("/#templates")}><Sparkles size={16} />Sniðmát</button>
           <span className="nav-label lower">Vettvangur</span>
-          <button className="nav-link" onClick={() => setNotice("Innsýn verður tengd við raunveruleg notkunargögn.")}><Clock3 size={16} />Innsýn</button>
-          <button className="nav-link" onClick={() => setNotice("Inneignasaga verður sýnileg hér í næsta áfanga.")}><Zap size={16} />Inneignir</button>
+          <button className="nav-link" onClick={() => setLocation(`/projects/${id}/innsyn`)}><LineChart size={16} />Innsýn</button>
+          <button className="nav-link" onClick={() => setLocation("/inneign")}><Zap size={16} />Inneignir</button>
         </nav>
         <div className="side-bottom"><div className="help-card"><CircleHelp size={16} /><div><strong>Þarftu aðstoð?</strong><span>Við hjálpum þér af stað.</span></div></div><button className="profile profile-button" onClick={() => auth.logout()}><div className="profile-avatar">{auth.user.name?.slice(0, 2).toUpperCase() || "A"}</div><div><strong>{auth.user.name || "Amplify notandi"}</strong><span>Skrá út</span></div><LogOut size={14} /></button></div>
       </aside>

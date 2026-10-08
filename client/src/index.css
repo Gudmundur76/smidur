@@ -1086,3 +1086,71 @@ a { color:inherit; text-decoration:none; }
   .mk-panel, .mk-hero { animation:none; }
   .mk-btn.primary:hover:not(:disabled) { transform:none; }
 }
+
+/* ---------- Innsýn (project insights) ---------- */
+.insights-status { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; margin:0 0 18px; padding:12px 16px; border:1px solid var(--line); border-radius:14px; background:var(--panel); color:var(--muted); font-size:13px; }
+.insights-status svg:first-child { color:#8e9389; flex:none; }
+.insights-status.is-live svg:first-child { color:var(--lime); }
+.insights-status > span { flex:1 1 260px; min-width:0; }
+.insights-status-link { display:inline-flex; align-items:center; gap:6px; color:var(--ink); font-weight:600; text-decoration:none; border-bottom:1px solid rgba(201,246,107,.45); padding-bottom:1px; }
+.insights-status-link:hover, .insights-card-link:hover { color:var(--lime); }
+.insights-change { display:inline-block; padding:1px 7px; border-radius:999px; border:1px solid var(--line); color:var(--ink); font:600 11px var(--mono); }
+.insights-change.is-up { color:var(--lime); border-color:rgba(201,246,107,.35); background:rgba(201,246,107,.06); }
+.insights-change.is-down { color:#ffb4a6; border-color:rgba(255,180,166,.35); background:rgba(255,180,166,.06); }
+.insights-section-head { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:6px 16px; margin-bottom:14px; }
+.insights-section-head h2 { margin:0; }
+.insights-section-head span { color:#8e9389; font-size:12px; }
+.insights-chart { margin:0; }
+.insights-chart-plot { position:relative; height:180px; padding-left:34px; }
+.insights-chart-plot svg { display:block; width:100%; height:100%; overflow:visible; }
+.insights-chart-max { position:absolute; left:0; top:-2px; color:#8e9389; font:10px var(--mono); }
+.insights-grid { stroke:rgba(242,241,234,.07); stroke-width:1; }
+.insights-axis { stroke:rgba(242,241,234,.22); stroke-width:1; }
+.insights-hit { fill:transparent; }
+.insights-bar-views { fill:rgba(242,241,234,.34); transition:fill .2s ease; }
+.insights-bar-submissions { fill:var(--lime); }
+.insights-chart-plot g:hover .insights-bar-views { fill:rgba(242,241,234,.7); }
+.insights-chart-plot g:hover .insights-hit { fill:rgba(242,241,234,.04); }
+.insights-chart-empty { position:absolute; inset:0 0 0 34px; display:grid; place-items:center; margin:0; color:#8e9389; font:italic 400 18px var(--serif); pointer-events:none; }
+.insights-chart-axis { display:flex; justify-content:space-between; margin:8px 0 0 34px; color:#8e9389; font:10px var(--mono); letter-spacing:.06em; }
+.insights-legend { display:flex; flex-wrap:wrap; gap:8px 20px; margin-top:14px; color:var(--muted); font-size:12px; }
+.insights-legend span { display:inline-flex; align-items:center; gap:8px; }
+.insights-legend i { display:inline-block; width:10px; height:10px; border-radius:3px; }
+.insights-legend i.is-views { background:rgba(242,241,234,.34); }
+.insights-legend i.is-submissions { background:var(--lime); }
+.insights-page .econ-footnote { display:flex; align-items:flex-start; gap:6px; line-height:1.5; }
+.insights-page .econ-footnote svg { flex:none; margin-top:2px; }
+.insights-empty { display:flex; align-items:flex-start; gap:12px; padding:22px 18px; border:1px dashed var(--line); border-radius:14px; color:var(--muted); font-size:13px; line-height:1.55; }
+.insights-empty p { margin:0; }
+.insights-empty svg { flex:none; color:#8e9389; margin-top:2px; }
+.insights-records { display:grid; gap:10px; margin:0; padding:0; list-style:none; }
+.insights-record { padding:14px 16px; border:1px solid var(--line); border-radius:14px; background:var(--panel-2); animation:credits-rise .5s ease both; }
+.insights-record-head { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin-bottom:10px; }
+.insights-record-head strong { color:var(--ink); font-size:14px; }
+.insights-record-head time { margin-left:auto; color:#8e9389; font:11px var(--mono); }
+.insights-badge { padding:2px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); font:10px var(--mono); letter-spacing:.08em; text-transform:uppercase; }
+.insights-badge.is-public { color:var(--lime); border-color:rgba(201,246,107,.35); }
+.insights-record dl { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:8px 18px; margin:0; }
+.insights-record dt { color:#8e9389; font:10px var(--mono); letter-spacing:.1em; text-transform:uppercase; }
+.insights-record dd { margin:3px 0 0; color:var(--ink); font-size:13px; line-height:1.45; overflow-wrap:anywhere; }
+.insights-page .econ-card h2 { display:flex; align-items:center; gap:7px; }
+.insights-card-link { display:inline-block; margin-top:12px; color:var(--ink); font-size:12px; font-weight:600; text-decoration:none; border-bottom:1px solid rgba(201,246,107,.45); }
+.insights-activity { display:grid; gap:0; margin:0; padding:0; list-style:none; }
+.insights-activity li { position:relative; display:grid; grid-template-columns:14px minmax(0,1fr) auto auto; align-items:center; gap:4px 14px; padding:11px 0; border-bottom:1px solid var(--line); font-size:13px; }
+.insights-activity li:last-child { border-bottom:0; }
+.insights-activity strong { color:var(--ink); font-weight:600; }
+.insights-activity span:not(.insights-activity-dot) { color:var(--muted); }
+.insights-activity time { color:#8e9389; font:11px var(--mono); }
+.insights-activity-dot { width:7px; height:7px; border-radius:50%; background:var(--lime-dim); box-shadow:0 0 0 3px rgba(201,246,107,.08); }
+.insights-activity li:first-child .insights-activity-dot { background:var(--lime); }
+@media (max-width: 760px) {
+  .insights-chart-plot { height:150px; }
+  .insights-activity li { grid-template-columns:14px minmax(0,1fr); }
+  .insights-activity li > span:not(.insights-activity-dot), .insights-activity li > time { grid-column:2; }
+  .insights-record-head time { margin-left:0; width:100%; }
+  .insights-record dl { grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .insights-record { animation:none; }
+  .insights-bar-views { transition:none; }
+}

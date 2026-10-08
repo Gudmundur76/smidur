@@ -25,6 +25,10 @@
       "title": "Amplify — Markaðsefni"
     },
     {
+      "path": "/projects/:id/innsyn",
+      "title": "Amplify — Innsýn"
+    },
+    {
       "path": "/share/:slug",
       "title": "Amplify — Birt síða"
     },

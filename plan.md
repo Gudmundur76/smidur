@@ -212,3 +212,10 @@ Beiðni: „Visual Kit verður að geta framleitt efni sem hægt er að nota vi�
 - **Viðmót:** fjögur skref (Skilaboð → Texti → Myndir og vörumerki → Snið og niðurhal), herferðalisti, nákvæmar forskoðanir með stærð og birtuhlutfalli, hlekkur úr vinnusvæðinu.
 
 **E2E-niðurstaða (Preview):** heilt flæði staðfest með raunverulegri gervigreind og Neon-bókhaldi (texti 10 s, gpt-image-2 69 s, 5 snið, zip og stakt JPG, 72 → 62 inneignir). Í kjölfarið bættust við: `balanceLines` í útlitsvélinni (minnsta línubreidd sem heldur línufjölda, eins og CSS `text-wrap: balance`) og `logoTone`/`resolveLogoScrim` í teiknivélinni, sem velur dökkan eða ljósan skugga bak við upphlaðið merki þar til grafískt birtuhlutfall nær 3:1.
+
+## Phase 28 — Innsýn (verkefnagreining)
+- **Villa:** „Innsýn“ í hliðarvalmynd vinnusvæðis var hnappur án aðgerðar. Allir hlutir hliðarvalmyndarinnar leiða nú á síður; Home skrunar að `#templates`/`#verkefni` þegar komið er með hash.
+- **Gögn:** `project_daily_views (projectId, day, views)` með FK og cascade (migration 0016) — aðeins dagleg talning, engar IP-tölur, vafrakökur eða gestaauðkenni vistuð. Innsendingar, smíðar, inneignir, útgáfur, markaðsefni og virkni eru lesin úr núverandi töflum.
+- **Talning (`server/insights.ts`):** `projects.sharedView` (opinbert, slug staðfest) kallar `recordPublicView`; minnisvörn takmarkar gest/síðu (30 mín.), síðu (1.200/klst.) og heild (3.000/mín.); villur gleypast svo birt síða virki alltaf. Viðmótið kallar einu sinni á vafralotu (sessionStorage).
+- **Skýrsla:** `insights.project` (protectedProcedure + `requireProjectAccess` viewer) skilar tímabilinu og fyrra tímabili; hrein föll í `shared/insights.ts` (UTC-dagalyklar, umbreyting, breyting, samantekt færslna eftir reitaskilgreiningu, íslensk atburðaheiti með prófi sem tryggir að hvert `eventType` þjónsins sé þýtt).
+- **Viðmót (`client/src/pages/Insights.tsx`):** sama ritstjórnarlega útlit og Kostnaður (`econ-*` + `insights-*`), SVG-súlurit heimsókna og innsendinga, tímabilsval, aðgengilegar töflur og farsímaútgáfa.

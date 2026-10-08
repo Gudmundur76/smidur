@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CircleHelp, Sparkles } from "lucide-react";
 import { useParams } from "wouter";
 import GeneratedAppRenderer from "@/components/GeneratedAppRenderer";
@@ -14,6 +14,21 @@ export default function PublishedPreview() {
   const [activePageId, setActivePageId] = useState<string>();
   const query = trpc.projects.shared.useQuery({ slug }, { enabled: SLUG_PATTERN.test(slug), retry: false });
   const submit = trpc.projects.sharedSubmit.useMutation();
+  const recordView = trpc.projects.sharedView.useMutation();
+  const loaded = query.isSuccess;
+  // Count one visit per browser session for the owner's Innsýn page. Only a daily total is stored.
+  useEffect(() => {
+    if (!loaded) return;
+    const key = `amplify:view:${slug}`;
+    try {
+      if (window.sessionStorage.getItem(key)) return;
+      window.sessionStorage.setItem(key, "1");
+    } catch {
+      // Storage may be blocked; the server still limits repeated counting.
+    }
+    recordView.mutate({ slug });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, slug]);
   const version = query.data?.version;
   const isCode = version?.kind === "code" && Boolean(version.bundle);
   const spec = useMemo(() => {

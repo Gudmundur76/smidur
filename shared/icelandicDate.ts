@@ -51,3 +51,17 @@ export function formatIsDateTime(value: DateInput): string {
   if (!d) return "—";
   return `${d.getDate()}. ${MONTHS_SHORT[d.getMonth()]} ${d.getFullYear()}, kl. ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
+
+/**
+ * "7. okt." for a calendar-day key ("2026-10-07"). Day keys are UTC days (Iceland's
+ * time zone), so they are formatted from their parts and never shifted by the
+ * browser's time zone.
+ */
+export function formatIsDayKeyShort(dayKey: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dayKey);
+  if (!match) return "—";
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return "—";
+  return `${day}. ${MONTHS_SHORT[month - 1]}`;
+}

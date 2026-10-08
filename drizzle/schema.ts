@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, index, integer, jsonb, pgEnum, pgTable, serial, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/pg-core";
+import { check, date, index, integer, jsonb, pgEnum, pgTable, primaryKey, serial, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/pg-core";
 
 export const userRoleEnum = pgEnum("user_role", ["user", "admin"]);
 export const authProviderEnum = pgEnum("auth_provider", ["manus", "neon"]);
@@ -289,3 +289,20 @@ export const marketingImageJobs = pgTable("marketing_image_jobs", {
 }));
 export type MarketingCampaignRow = typeof marketingCampaigns.$inferSelect;
 export type MarketingImageJobRow = typeof marketingImageJobs.$inferSelect;
+
+/**
+ * Phase 28: visits to a published project, one row per project and UTC day.
+ * Counted once per browser session from the public page; no cookies, IP addresses
+ * or visitor identifiers are stored.
+ */
+export const projectDailyViews = pgTable("project_daily_views", {
+  projectId: integer("projectId").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  day: date("day", { mode: "string" }).notNull(),
+  views: integer("views").default(0).notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull(),
+}, table => ({
+  pk: primaryKey({ columns: [table.projectId, table.day] }),
+  viewsNonNegative: check("project_daily_views_nonnegative", sql`${table.views} >= 0`),
+}));
+
+export type ProjectDailyView = typeof projectDailyViews.$inferSelect;

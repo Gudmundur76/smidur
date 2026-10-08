@@ -22,6 +22,8 @@ import { CREDIT_PACKS, CREDIT_PACK_IDS } from "../shared/creditPacks";
 import { MODEL_CHOICE_IDS, PREMIUM_SURCHARGE_CREDITS, creditsForChoice, isPremiumChoice, type ModelChoiceId } from "../shared/aiModels";
 import { ModelChoiceUnavailableError, assertModelChoiceAvailable, listModelChoices } from "./codegen/modelChoice";
 import { marketingRouter } from "./marketing/router";
+import { InsightsAccessError, loadProjectInsights, recordPublicView } from "./insights";
+import { INSIGHTS_PERIODS } from "../shared/insights";
 import { z } from "zod";
 
 const promptInput = z.string().trim().min(10, "Lýstu hugmyndinni aðeins nánar.").max(2000, "Lýsingin má vera að hámarki 2.000 stafir.");
@@ -210,6 +212,20 @@ export const appRouter = router({
       }),
   }),
 
+  insights: router({
+    /** Project insights (Innsýn): visits, submissions, conversion, builds, credits and activity. Any project member may read it. */
+    project: protectedProcedure
+      .input(z.object({ projectId: z.number().int().positive(), days: z.union([z.literal(INSIGHTS_PERIODS[0]), z.literal(INSIGHTS_PERIODS[1]), z.literal(INSIGHTS_PERIODS[2])]) }))
+      .query(async ({ ctx, input }) => {
+        try {
+          return await loadProjectInsights(ctx.user.openId, input.projectId, input.days);
+        } catch (error) {
+          if (error instanceof InsightsAccessError) throw new TRPCError({ code: "NOT_FOUND", message: error.message });
+          console.error("[Insights] Failed to load project insights", error);
+          throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Ekki tókst að sækja innsýn. Reyndu aftur eftir smá stund.", cause: error });
+        }
+      }),
+  }),
   audit: router({
     recent: protectedProcedure.input(z.object({ projectId: z.coerce.number().int().positive(), limit: z.coerce.number().int().min(1).max(100).default(30) })).query(async ({ ctx, input }) => {
       try { return await listAuditEvents(ctx.user.openId, input.projectId, input.limit); }
@@ -471,6 +487,16 @@ export const appRouter = router({
           return { buildId: build.id, charged: build.creditsCharged };
         } catch (error) { throw toBuildError(error, credits); }
       }),
+    /** Counts one visit to a published page (no login). Only a daily aggregate is stored; never fails the page. */
+    sharedView: publicProcedure.input(z.object({ slug: z.string().regex(/^[a-z0-9-]{3,80}$/) })).mutation(async ({ ctx, input }) => {
+      try {
+        const result = await recordPublicView(input.slug, visitorKey(ctx.req));
+        return { ok: true as const, counted: result.counted };
+      } catch (error) {
+        console.warn("[Insights] Could not record a page view", error instanceof Error ? error.message : error);
+        return { ok: true as const, counted: false };
+      }
+    }),
     /** Form submission from a published app (no login); validated against the published spec and rate limited. */
     sharedSubmit: publicProcedure.input(publicSubmitInputSchema).mutation(async ({ ctx, input }) => {
       try {
