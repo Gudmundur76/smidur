@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { amplifySubmitBase, assetNameFor, buildExportDocument, buildStaticExport, fetchExportAssets, imageKeysFrom } from "./exportStatic";
+import { amplifySubmitBase, assetNameFor, buildExportDocument, buildStaticExport, fetchExportAssets, imageKeysFrom, runtimeAssetDirs } from "./exportStatic";
 import { NetlifyClient, NetlifyError, normalizeCustomDomain, normalizeNetlifyToken, normalizeSiteName } from "./deploy/netlify";
 import { deploySiteNameFor } from "./deploy/service";
 
@@ -69,6 +69,16 @@ describe("buildExportDocument", () => {
 });
 
 describe("buildStaticExport", () => {
+  it("uses dist/public/runtime in the production bundle and client/public/runtime in dev", () => {
+    const prod = runtimeAssetDirs("/app/dist", dir => dir === "/app/dist/public/runtime" || dir === "/app/dist/public/runtime/fonts");
+    expect(prod.runtimeDir).toBe("/app/dist/public/runtime");
+    expect(prod.fontsDir).toBe("/app/dist/public/runtime/fonts");
+
+    const dev = runtimeAssetDirs("/repo/server", () => false);
+    expect(dev.runtimeDir).toBe("/repo/client/public/runtime");
+    expect(dev.fontsDir).toBe("/repo/client/runtime-fonts");
+  });
+
   it("produces a zip with index.html, runtime files and a README", async () => {
     const result = await buildStaticExport({
       title: "Verkefnið Mitt",

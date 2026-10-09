@@ -304,6 +304,7 @@
 - [x] Builder sýnir nýjan „Útflutningur“-flip á skjáborði og farsíma með ZIP, Netlify-tengingu, útsetningu, stöðusókn, aftengingu, custom-domain reit, disabled/busy stöðum, `role="alert"` villum og íslenskum texta.
 - [x] Migration `0021_smiling_dark_phoenix.sql` er til og keyrð á Neon fyrir `deploy_connections` og `site_deployments`, með foreign keys, cascade-eyðingu og indexum.
 - [x] Staðfesting: `server/exportStatic.test.ts`, `pnpm check`, 522/522 próf, `pnpm build`, `git diff --check` og Playwright E2E 14/14 fyrir export-panel, ZIP-innihald, relative assets, submit URL, CSP/escaping, ógildan Netlify token, farsíma og engar síðuvillur.
+- [x] Production fix 2026-10-09: `readRuntimeFiles` leitar nú fyrst í `dist/public/runtime` (sem fylgir production container) og fellur aftur í `client/public/runtime`/`client/runtime-fonts` í dev. Lagar villuna „Keyrsluskrár runtime vantar í útflutning“ sem kom fram á amplify.is þegar notandi sótti ZIP.
 
 ## Phase 37 — GitHub Sync eins og Vercel
 

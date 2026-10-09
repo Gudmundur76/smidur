@@ -7,6 +7,7 @@
  * beint frá notendum.
  */
 import path from "node:path";
+import { existsSync } from "node:fs";
 import { zipSync, strToU8 } from "fflate";
 import { escapeInlineScript, escapeInlineStyle, sandboxMediaPaths, RUNTIME_VERSION } from "../shared/codeFrame";
 import { runtimeFontFaceCss } from "../shared/runtimeFonts";
@@ -149,24 +150,34 @@ export function buildExportDocument(input: StaticExportInput & { submitBase: str
 </html>`;
 }
 
-const RUNTIME_DIR = path.resolve(import.meta.dirname ?? ".", "../client/public/runtime");
-const FONTS_DIR = path.resolve(import.meta.dirname ?? ".", "../client/runtime-fonts");
+const MODULE_DIR = import.meta.dirname ?? ".";
+
+/** Production bundles resolve to dist/; dev resolves to server/. */
+export function runtimeAssetDirs(moduleDir = MODULE_DIR, exists: (dir: string) => boolean = existsSync) {
+  const distRuntime = path.resolve(moduleDir, "public/runtime");
+  const devRuntime = path.resolve(moduleDir, "../client/public/runtime");
+  const runtimeDir = exists(distRuntime) ? distRuntime : devRuntime;
+  const bundledFonts = path.join(runtimeDir, "fonts");
+  const devFonts = path.resolve(moduleDir, "../client/runtime-fonts");
+  return { runtimeDir, fontsDir: exists(bundledFonts) ? bundledFonts : devFonts };
+}
 
 /** Reads runtime files from disk; folder names mirror /runtime/ inside Amplify. */
 export async function readRuntimeFiles(): Promise<Record<string, Uint8Array>> {
   const { readFile, readdir } = await import("node:fs/promises");
+  const { runtimeDir, fontsDir } = runtimeAssetDirs();
   const files: Record<string, Uint8Array> = {};
   for (const name of ["tailwind.js", "vendor.js"]) {
     try {
-      files[`runtime/${name}`] = new Uint8Array(await readFile(path.join(RUNTIME_DIR, name)));
+      files[`runtime/${name}`] = new Uint8Array(await readFile(path.join(runtimeDir, name)));
     } catch {
       // Missing runtime files fail the export loudly in buildStaticExport.
     }
   }
   try {
-    for (const name of await readdir(FONTS_DIR)) {
+    for (const name of await readdir(fontsDir)) {
       if (!name.endsWith(".woff2")) continue;
-      files[`fonts/${name}`] = new Uint8Array(await readFile(path.join(FONTS_DIR, name)));
+      files[`fonts/${name}`] = new Uint8Array(await readFile(path.join(fontsDir, name)));
     }
   } catch {
     // Fonts are optional for the document to run; system fallbacks apply.
