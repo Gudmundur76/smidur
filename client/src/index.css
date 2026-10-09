@@ -1770,3 +1770,41 @@ a { color:inherit; text-decoration:none; }
 .export-error { color: #ff9b8a; font-size: 13px; margin: 4px 0 0; }
 .export-notice { color: rgba(242,239,232,.7); font-size: 13px; }
 @media (max-width: 720px) { .export-card { padding: 14px 16px; } }
+
+/* ------------------------------ Phase 37 — GitHub sync ------------------------------ */
+.github-panel { display:grid; gap:16px; align-content:start; max-width:720px; margin:0 auto; width:100%; padding:4px 4px 40px; }
+.github-hero-card { background:linear-gradient(135deg, rgba(166,188,255,.08), rgba(255,255,255,.025) 55%, rgba(212,255,79,.04)); }
+.github-account-row, .github-actions, .github-linked, .github-success { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.github-account { display:inline-flex; align-items:center; gap:7px; color:var(--ink,#f2efe8); font-family:var(--mono,ui-monospace,monospace); font-size:12px; }
+.github-status-dot { width:7px; height:7px; border-radius:50%; background:#bde77b; box-shadow:0 0 0 3px rgba(189,231,123,.14); }
+.github-setup-note, .github-readonly-note { color:rgba(242,239,232,.55) !important; font-size:12.5px !important; }
+.github-form-grid { display:grid; grid-template-columns:1.25fr .75fr; gap:10px; }
+.github-form-grid label, .github-message-label { display:grid; gap:7px; color:rgba(242,239,232,.62); font-size:11px; letter-spacing:.08em; text-transform:uppercase; }
+.github-select-wrap { position:relative; display:flex; align-items:center; }
+.github-select-wrap select { width:100%; appearance:none; background:rgba(0,0,0,.35); border:1px solid rgba(255,255,255,.14); border-radius:9px; color:var(--ink,#f2efe8); padding:10px 32px 10px 11px; font:13px var(--sans,ui-sans-serif,sans-serif); }
+.github-select-wrap svg { position:absolute; right:10px; pointer-events:none; color:rgba(242,239,232,.55); }
+.github-select-wrap select:focus-visible, .github-message:focus-visible { outline:2px solid var(--lime,#d4ff4f); outline-offset:1px; }
+.github-message { width:100%; box-sizing:border-box; background:rgba(0,0,0,.35); border:1px solid rgba(255,255,255,.14); border-radius:9px; color:var(--ink,#f2efe8); padding:10px 11px; font:13px var(--mono,ui-monospace,monospace); }
+.github-linked, .github-success { margin:0; color:rgba(242,239,232,.72); font-size:12.5px; line-height:1.5; }
+.github-linked svg, .github-success svg { color:var(--lime,#d4ff4f); flex:none; }
+.github-linked code, .github-success code, .github-history code { color:#cbd7ff; font:11px var(--mono,ui-monospace,monospace); }
+.github-success a { color:var(--lime,#d4ff4f); text-decoration:none; }
+.github-success a:hover { text-decoration:underline; }
+.github-history ul { display:grid; gap:11px; margin:0; padding:0; list-style:none; }
+.github-history li { display:grid; grid-template-columns:8px minmax(0,1fr) auto; gap:9px; align-items:start; }
+.github-history li > div { display:grid; gap:3px; min-width:0; }
+.github-history li strong { color:var(--ink,#f2efe8); font-size:12.5px; font-weight:600; }
+.github-history li small { color:rgba(242,239,232,.52); font-size:11.5px; overflow-wrap:anywhere; }
+.github-event-dot { width:7px; height:7px; border-radius:50%; margin-top:5px; background:rgba(242,239,232,.35); }
+.github-event-dot.succeeded { background:#bde77b; box-shadow:0 0 0 3px rgba(189,231,123,.12); }
+.github-event-dot.conflict, .github-event-dot.failed { background:#ff9b8a; box-shadow:0 0 0 3px rgba(255,155,138,.1); }
+.github-diff-summary { display:flex; align-items:center; gap:6px; color:var(--ink,#f2efe8); font-size:13px; }
+.github-diff-summary span { color:rgba(242,239,232,.52); font:11px var(--mono,ui-monospace,monospace); }
+.github-diff-list { display:grid; gap:5px; max-height:220px; overflow:auto; margin:0; padding:0; list-style:none; }
+.github-diff-list li { display:grid; grid-template-columns:20px minmax(0,1fr) auto; gap:7px; align-items:center; padding:6px 8px; border:1px solid rgba(255,255,255,.07); border-radius:7px; background:rgba(0,0,0,.16); color:rgba(242,239,232,.52); font-size:10.5px; }
+.github-diff-list code { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#d3d9cb; font:11px var(--mono,ui-monospace,monospace); }
+.github-diff-status { display:grid; place-items:center; width:17px; height:17px; border-radius:5px; font:bold 12px var(--mono,ui-monospace,monospace); }
+.github-diff-status.added { color:#bde77b; background:rgba(189,231,123,.1); }
+.github-diff-status.modified { color:#cbd7ff; background:rgba(166,188,255,.1); }
+.github-diff-status.deleted { color:#ff9b8a; background:rgba(255,155,138,.1); }
+@media (max-width:720px) { .github-form-grid { grid-template-columns:1fr; } .github-panel .export-card { padding:14px 16px; } }

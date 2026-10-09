@@ -444,3 +444,73 @@ export const siteDeployments = pgTable("site_deployments", {
   ownerIndex: index("site_deployments_owner_idx").on(table.ownerOpenId, table.updatedAt),
 }));
 export type SiteDeploymentRow = typeof siteDeployments.$inferSelect;
+
+// ---- Phase 37: GitHub sync ----------------------------------------------------------
+/** One encrypted GitHub user token per Amplify user. The token never leaves the server. */
+export const githubConnections = pgTable("github_connections", {
+  id: serial("id").primaryKey(),
+  ownerOpenId: varchar("ownerOpenId", { length: 64 }).notNull().references(() => users.openId, { onDelete: "cascade" }),
+  githubUserId: varchar("githubUserId", { length: 64 }).notNull(),
+  githubLogin: varchar("githubLogin", { length: 120 }).notNull(),
+  tokenCiphertext: text("tokenCiphertext").notNull(),
+  scopes: varchar("scopes", { length: 500 }).default("").notNull(),
+  status: varchar("status", { length: 16 }).default("active").notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull(),
+}, table => ({
+  ownerUnique: uniqueIndex("github_connections_owner_unique").on(table.ownerOpenId),
+  githubUserIndex: index("github_connections_github_user_idx").on(table.githubUserId),
+}));
+export type GithubConnectionRow = typeof githubConnections.$inferSelect;
+
+/** Short-lived OAuth state; only the hash is persisted. */
+export const githubOauthStates = pgTable("github_oauth_states", {
+  id: serial("id").primaryKey(),
+  stateHash: varchar("stateHash", { length: 64 }).notNull().unique(),
+  ownerOpenId: varchar("ownerOpenId", { length: 64 }).notNull().references(() => users.openId, { onDelete: "cascade" }),
+  returnPath: varchar("returnPath", { length: 300 }).notNull().default("/"),
+  expiresAt: timestamp("expiresAt", { withTimezone: true }).notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+}, table => ({
+  ownerExpiryIndex: index("github_oauth_states_owner_expiry_idx").on(table.ownerOpenId, table.expiresAt),
+}));
+export type GithubOauthStateRow = typeof githubOauthStates.$inferSelect;
+
+/** Project-level repository/branch binding. One project can have one active GitHub target. */
+export const githubProjectLinks = pgTable("github_project_links", {
+  id: serial("id").primaryKey(),
+  projectId: integer("projectId").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  ownerOpenId: varchar("ownerOpenId", { length: 64 }).notNull().references(() => users.openId, { onDelete: "cascade" }),
+  githubRepoId: varchar("githubRepoId", { length: 64 }).notNull(),
+  repoFullName: varchar("repoFullName", { length: 200 }).notNull(),
+  branch: varchar("branch", { length: 200 }).notNull(),
+  lastRemoteSha: varchar("lastRemoteSha", { length: 64 }),
+  lastAmplifyVersion: integer("lastAmplifyVersion"),
+  syncMode: varchar("syncMode", { length: 16 }).default("manual").notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull(),
+}, table => ({
+  projectUnique: uniqueIndex("github_project_links_project_unique").on(table.projectId),
+  ownerProjectIndex: index("github_project_links_owner_project_idx").on(table.ownerOpenId, table.projectId),
+  repoIndex: index("github_project_links_repo_idx").on(table.repoFullName),
+}));
+export type GithubProjectLinkRow = typeof githubProjectLinks.$inferSelect;
+
+/** Audit trail for explicit sync actions; provider tokens and source contents are never stored here. */
+export const githubSyncEvents = pgTable("github_sync_events", {
+  id: serial("id").primaryKey(),
+  projectId: integer("projectId").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  ownerOpenId: varchar("ownerOpenId", { length: 64 }).notNull().references(() => users.openId, { onDelete: "cascade" }),
+  direction: varchar("direction", { length: 8 }).notNull(),
+  status: varchar("status", { length: 16 }).notNull(),
+  branch: varchar("branch", { length: 200 }).notNull(),
+  commitSha: varchar("commitSha", { length: 64 }),
+  idempotencyKey: varchar("idempotencyKey", { length: 64 }).notNull(),
+  message: varchar("message", { length: 160 }).notNull(),
+  error: varchar("error", { length: 500 }),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+}, table => ({
+  ownerKeyUnique: uniqueIndex("github_sync_events_owner_key_unique").on(table.ownerOpenId, table.idempotencyKey),
+  projectCreatedIndex: index("github_sync_events_project_created_idx").on(table.projectId, table.createdAt),
+}));
+export type GithubSyncEventRow = typeof githubSyncEvents.$inferSelect;

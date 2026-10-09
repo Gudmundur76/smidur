@@ -13,6 +13,7 @@ import { BillingUnavailableError, WebhookSignatureError, handleStripeWebhook } f
 import { registerMarketingRoutes } from "../marketing/http";
 import { registerSocialRoutes } from "../social/http";
 import { registerExportRoutes } from "../exportRoutes";
+import { registerGithubRoutes } from "../github/http";
 import { failOrphanedImageJobs } from "../marketing/store";
 import { startVisualChargeRecovery } from "../visualRecovery";
 import { isTrustedBrowserOrigin } from "./origin";
@@ -78,6 +79,7 @@ async function startServer() {
   registerMarketingRoutes(app);
   registerSocialRoutes(app);
   registerExportRoutes(app);
+  registerGithubRoutes(app);
   // tRPC API
   app.use(
     "/api/trpc",

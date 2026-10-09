@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { deployConnections, siteDeployments, type DeployConnectionRow, type SiteDeploymentRow } from "../../drizzle/schema";
-import { sealToken, openToken } from "../social/crypto";
+import { sealToken, openToken } from "../_core/tokenSeal";
 import { getDb } from "../db";
 
 /** Phase 36 — persistence for Netlify deploy tokens and per-project site deployments. */

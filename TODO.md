@@ -304,3 +304,15 @@
 - [x] Builder sýnir nýjan „Útflutningur“-flip á skjáborði og farsíma með ZIP, Netlify-tengingu, útsetningu, stöðusókn, aftengingu, custom-domain reit, disabled/busy stöðum, `role="alert"` villum og íslenskum texta.
 - [x] Migration `0021_smiling_dark_phoenix.sql` er til og keyrð á Neon fyrir `deploy_connections` og `site_deployments`, með foreign keys, cascade-eyðingu og indexum.
 - [x] Staðfesting: `server/exportStatic.test.ts`, `pnpm check`, 522/522 próf, `pnpm build`, `git diff --check` og Playwright E2E 14/14 fyrir export-panel, ZIP-innihald, relative assets, submit URL, CSP/escaping, ógildan Netlify token, farsíma og engar síðuvillur.
+
+## Phase 37 — GitHub Sync eins og Vercel
+
+- [x] Notandi getur tengt eigin GitHub-reikning með GitHub App/OAuth. OAuth state er einnota og hash-aður í Neon með atomic claim, callback er bundinn við traustan Amplify-origin og access token er innsiglaður server-side með notanda sem AAD; token birtist aldrei í browser, ZIP, logs eða client bundle. GitHub client ID/secret er enn protected configuration sem þarf að setja áður en tengingin verður virk í production.
+- [x] Notandi getur séð sína GitHub-repositories og branches og tengt eitt repository/branch við verkefni sem hann hefur editor-aðgang að. Viewer má lesa stöðu en ekki breyta tengingu eða push-a; status metadata er bundið við project viewer-aðgang.
+- [x] Builder sýnir nýjan „GitHub“ flipa með tengingarstöðu, repo/branch selector, síðasta commit SHA, sync-stöðu, sync-sögu, diff preview og íslenskum states fyrir synced, changes, conflict, rate-limit og ekki-stillta tengingu.
+- [x] Push frá Amplify notar source files úr valinni kóðaútgáfu, leyfir aðeins öruggar relative paths, býr til atomic commit í valinni branch með íslensku commit-message og sýnir commit-link/SHA. Idempotency-key stöðvar endurtekna aðgerð og branch SHA mismatch stöðvar silent overwrite.
+- [x] Pull les GitHub tree/blob og sýnir diff gegn núverandi Amplify source áður en nokkuð er vistað. Pull skrifar ekki yfir verkefni án skýrs samþykkis notanda og `saveManualCode` sér um path/size/entry validation, compile/typecheck og nýja manual útgáfu; base SHA er athugað aftur rétt fyrir vistun.
+- [x] Branch SHA mismatch verður sýnilegur conflict sem stöðvar push/pull; kerfið má ekki hljóðlaust yfirskrifa GitHub-breytingar eða Amplify-breytingar.
+- [x] Nýjar Neon-töflur (`github_connections`, `github_oauth_states`, `github_project_links`, `github_sync_events`) hafa foreign keys, cascade-eyðingu, tenant/index-vörn og unique constraints; migration `0022_worthless_doctor_strange.sql` er mynduð og keyrð á Neon.
+- [ ] Markviss release-próf eftir að GitHub OAuth secrets eru sett: unit/E2E fyrir callback-state, host/CSRF, connected panel, diff-before-pull, SHA-conflict, authorization boundaries og secret-leak checks. Nú þegar: 7 GitHub unit-próf, `pnpm check`, `pnpm test` 529/529, `pnpm build` og `git diff --check`.
+- [ ] Phase 37.3: webhook previews og sjálfvirkt GitHub → Netlify flæði eru eftir; þau eiga ekki að virkjast með þessum push/pull foundation.

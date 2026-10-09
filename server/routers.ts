@@ -28,6 +28,7 @@ import { MODEL_CHOICE_IDS, PREMIUM_SURCHARGE_CREDITS, creditsForChoice, isPremiu
 import { ModelChoiceUnavailableError, assertModelChoiceAvailable, listModelChoices } from "./codegen/modelChoice";
 import { marketingRouter } from "./marketing/router";
 import { socialRouter } from "./social/router";
+import { githubRouter } from "./github/router";
 import { InsightsAccessError, loadProjectInsights, recordPublicView } from "./insights";
 import { INSIGHTS_PERIODS } from "../shared/insights";
 import { creditShortfallError } from "./creditShortfall";
@@ -146,6 +147,7 @@ const deployRouter = router({
 export const appRouter = router({
   marketing: marketingRouter,
   social: socialRouter,
+  github: githubRouter,
   deploy: deployRouter,
   system: systemRouter,
   auth: router({

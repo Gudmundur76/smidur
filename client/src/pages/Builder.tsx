@@ -4,18 +4,19 @@ import { BuilderPreview } from "@/components/builder/BuilderPreview";
 import { CodeWorkbench, type WorkbenchFile, type WorkbenchSaveResult } from "@/components/builder/CodeWorkbench";
 import { DesignPanel } from "@/components/builder/DesignPanel";
 import { ExportPanel } from "@/components/builder/ExportPanel";
+import { GitHubPanel } from "@/components/builder/GitHubPanel";
 import type { BuilderBuild } from "@/components/builder/types";
 import type { CodeFrameRuntimeError, CodeFrameSubmit } from "@/components/code/CodeFrame";
 import { trpc } from "@/lib/trpc";
 import { useModelChoice } from "@/lib/modelChoice";
 import { canonicalOrigin } from "@shared/canonicalHost";
 import { toEntityData } from "@shared/entityData";
-import { ArrowLeft, BarChart3, Check, Download, Code2, Copy, ExternalLink, Eye, LayoutGrid, Loader2, Megaphone, MessageSquare, Palette, Rocket, RotateCcw } from "lucide-react";
+import { ArrowLeft, BarChart3, Check, Download, Code2, Copy, ExternalLink, Eye, Github, LayoutGrid, Loader2, Megaphone, MessageSquare, Palette, Rocket, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "wouter";
 import { usePostizReturnNotice } from "@/components/social/SocialShareDialog";
 
-type View = "preview" | "code" | "design" | "export";
+type View = "preview" | "code" | "design" | "export" | "github";
 type MobilePane = "chat" | "canvas";
 
 function errorMessage(error: unknown, fallback: string) {
@@ -329,8 +330,13 @@ export default function Builder() {
           <ExportPanel projectId={project.id} canEdit={canEdit} hasCode={hasCode} />
         </div>
       ) : null}
+      {view === "github" ? (
+        <div className="builder-pane-slot design-slot">
+          <GitHubPanel projectId={project.id} canEdit={canEdit} hasCode={hasCode} />
+        </div>
+      ) : null}
       {!hasCode && !running && !versionsQuery.isLoading && !historyQuery.isLoading ? (
-        <div className="builder-placeholder builder-start" hidden={view === "design" || view === "export"}>
+        <div className="builder-placeholder builder-start" hidden={view === "design" || view === "export" || view === "github"}>
           <Code2 size={22} aria-hidden="true" />
           <h2>Þetta verkefni á engan kóða ennþá</h2>
           <p>Amplify skrifar React-kóða út frá lýsingunni, þýðir hann og opnar lifandi forskoðun hér. Þú fylgist með hverri skrá í samtalinu.</p>
@@ -415,6 +421,9 @@ export default function Builder() {
           <button type="button" role="tab" aria-selected={view === "export"} className={view === "export" ? "active" : ""} onClick={() => { setView("export"); setMobilePane("canvas"); }}>
             <Download size={14} /> Útflutningur
           </button>
+          <button type="button" role="tab" aria-selected={view === "github"} className={view === "github" ? "active" : ""} onClick={() => { setView("github"); setMobilePane("canvas"); }}>
+            <Github size={14} /> GitHub
+          </button>
         </div>
 
         <div className="builder-top-right">
@@ -463,6 +472,9 @@ export default function Builder() {
         <button type="button" role="tab" aria-selected={mobilePane === "canvas" && view === "code"} className={mobilePane === "canvas" && view === "code" ? "active" : ""} onClick={() => { setMobilePane("canvas"); setView("code"); }}><Code2 size={14} /> Kóði</button>
         <button type="button" role="tab" aria-selected={mobilePane === "canvas" && view === "export"} className={mobilePane === "canvas" && view === "export" ? "active" : ""} onClick={() => { setView("export"); setMobilePane("canvas"); }}>
           <Download size={14} /> <span>Útflutningur</span>
+        </button>
+        <button type="button" role="tab" aria-selected={mobilePane === "canvas" && view === "github"} className={mobilePane === "canvas" && view === "github" ? "active" : ""} onClick={() => { setMobilePane("canvas"); setView("github"); }}>
+          <Github size={14} /> <span>GitHub</span>
         </button>
         <button type="button" role="tab" aria-selected={mobilePane === "canvas" && view === "design"} className={mobilePane === "canvas" && view === "design" ? "active" : ""} onClick={() => { setMobilePane("canvas"); setView("design"); }}><Palette size={14} /> Hönnun</button>
       </div>
