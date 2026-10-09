@@ -342,3 +342,10 @@
 - [x] Staðfesting nú þegar: `pnpm check`, 543/543 Vitest próf (39 test files), `pnpm build`, `git diff --check`, dev-response fyrir `/`, `/beta`, `/stofa`, `/?endurgera=haf-afl.is`, landing CSS/OG/font assets 200, route-manifest 200, desktop og mobile screenshots af landing og studio gate.
 - [x] Portfolio-sönnun: landing regression-próf læsir `opnum.xyz`, `novus.is` og `vidskiptastofan.is` og full-page screenshot sýnir nýja sýnishornskaflann á skjáborði; endurkeyrð heildarstaðfesting eftir portfolio er 543/543 próf og `pnpm build`.
 - [x] Production-staðfesting eftir checkpoint `fac58be`: sjálfvirk útsetning á `amplify.is` er komin; raw HTML á `/` inniheldur nýja titiltextann og öll þrjú portfolio-lén, `/beta` er sömu landing-síða, `/stofa` skilar SPA-shell, `/?endurgera=haf-afl.is` heldur SPA deep-link, `/landing/landing.css`, `/landing/og.png`, `/manus-routes.json` og `/api/health` svara öll 200.
+
+## Phase 40 — Ný Amplify landing úr hönnunarnýju ZIP-útgáfu
+- [x] Notanda sendir nýja Amplify-export (`Amplify-amplify.zip`) sem á að vera opinber forsíða. Hún er sett inn sem `client/public/landing/index.html` með öllu runtime-, asset- og font-innihaldi undir `client/public/landing/v2/` svo hún rekist ekki á app/runtime slóðir eða Vite `assets/`.
+- [x] Nýja forsíðan fær íslenskt SEO: title, description, canonical, OG/Twitter metadata, preload á hero asset, falið H1 og `<noscript>` fallback. `/beta` notar sömu síðu.
+- [x] Client-side leiðsögn úr export-appinu getur ekki tekið yfir `/stofa`: route-guard í landing sendir alla `/stofa` navigation á fullan reload svo raunverulega Amplify Studio appið haldist óbreytt.
+- [x] Form í nýjum landing halda áfram að senda á `https://amplify.is/api/public/submit`; engir API-lyklar, OpenRouter, GitHub eða Netlify gildi eru í HTML eða assets.
+- [x] Staðfesting: `pnpm check`, 544/544 Vitest próf, `pnpm build`, `git diff --check`, dev curl fyrir `/landing/v2/runtime/vendor.js`, `/landing/v2/runtime/tailwind.js`, hero asset, font og `/stofa` (öll 200), og cache-busted dev screenshot af nýrri hönnun.

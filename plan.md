@@ -375,3 +375,13 @@ Beiðni: „Visual Kit verður að geta framleitt efni sem hægt er að nota vi�
 **Brand voice.** Skýr íslensk þjónustufyrirvari: „Vefurinn þinn og markaðsefnið — byggð á dögum.“ og „Amplify er framleiðsluvélin; við notum hana fyrir þig.“ CTA-ar eru „Sækja um beta-aðgang“, „Sjá hvernig þetta virkar“ og „Opna stofuna“.
 **Aðgengi og öryggi.** `/` og `/beta` eru algjörlega opinber og innihalda engin inneignar-, kóða-, leynda- eða admin-gögn. `/stofa` sýnir innskráningarhlið fyrir óinnskráða notendur og heldur öllum núverandi protected tRPC/vörnum óbreyttum. Allir innri hlekkir á `/` eru færðir á `/stofa`; NotFound sendir notanda á `/stofa` í stað þess að fella hann í opinberu landing-greinina.
 **Sönnunarmarkmið.** `pnpm check`, öll próf, `pnpm build`, `git diff --check`, leyndarlykjaleit, route-manifest samræmi við App routes, dev-response fyrir `/` og `/stofa`, production smoke fyrir `/`, `/beta`, `/stofa` og `/?endurgera=haf-afl.is`. Raw HTML á `/` skal innihalda H1, description, canonical og meginmarkaðstextann án JavaScript-keyrslu.
+
+## Phase 40 — Ný kvikmyndaleg landing úr Amplify-export
+
+**Markmið.** Notandinn endurhannaði opinberu Amplify forsíðuna inni í Amplify og sendi ZIP-útgáfuna til að setja í notkun. Nýja síðan á að skipta út fyrri statísku landing á `amplify.is/` og `/beta`, en halda `/stofa` sem óbreyttu innskráðu Builder-vinnusvæði.
+
+**Útfærsla.** ZIP-innihaldið er sett sem nýtt `client/public/landing/index.html`, en runtime-, font- og myndaskrár þess eru pakkaðar undir `client/public/landing/v2/` og allar relative slóðir eru endurritaðar þangað. Þannig nýtir nýja hönnunin export-útgáfuna án árekstra við Amplify app runtime eða Vite `assets/`. Í HTML er bætt íslensku SEO-, OG/Twitter- og canonical-metadata, fölu H1/noscript fallback, og preload á hero mynd. Client-side route-guard passar að `/stofa` fái alltaf fullan reload inn í raunverulega Studio-appið í stað þess að export-appið taki yfir slóðina innan síðu.
+
+**Öryggi og gagnafloð.** Nýja forsíðan heldur forminnsendingum á `https://amplify.is/api/public/submit`; engir provider-, OAuth-, Netlify- eða OpenRouter leyndarlyklar eru í HTML eða asset-skrám. CSS/JS/font/myndir eru self-contained og berast af sama origin.
+
+**Sönnun.** `pnpm check`, 544/544 Vitest próf, `pnpm build`, `git diff --check`, dev asset checks fyrir runtime, hero, font og `/stofa` (öll 200), auk cache-busted full-page screenshot sem sýnir nýju kvikmyndalegu hönnunina.
