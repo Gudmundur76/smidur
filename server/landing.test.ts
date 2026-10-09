@@ -2,8 +2,11 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-const landingDir = path.resolve(import.meta.dirname, "../client/public/landing");
+const publicDir = path.resolve(import.meta.dirname, "../client/public");
+const landingDir = path.join(publicDir, "landing");
 const html = readFileSync(path.join(landingDir, "index.html"), "utf8");
+const robots = readFileSync(path.join(publicDir, "robots.txt"), "utf8");
+const sitemap = readFileSync(path.join(publicDir, "sitemap.xml"), "utf8");
 const og = readFileSync(path.join(landingDir, "og.png"));
 const runtimeVendor = readFileSync(path.join(landingDir, "v2/runtime/vendor.js"));
 const runtimeTailwind = readFileSync(path.join(landingDir, "v2/runtime/tailwind.js"));
@@ -16,10 +19,29 @@ describe("public landing storefront", () => {
     expect(html).toContain("<title>Amplify — Vefur og markaðsefni á dögum</title>");
     expect(html).toContain('name="description"');
     expect(html).toContain('rel="canonical" href="https://amplify.is/"');
+    expect(html).toContain('hreflang="is"');
+    expect(html).toContain('hreflang="x-default"');
     expect(html).toContain('property="og:image" content="https://amplify.is/landing/og.png"');
     expect(html).toContain("Vefurinn þinn og markaðsefnið — byggð á dögum.");
     expect(html).toContain("<noscript>");
     expect(html).toContain("Sækja um beta-aðgang");
+  });
+
+  it("declares structured data for AI/search engines and keeps private routes out of sitemap", () => {
+    expect(html).toContain('type="application/ld+json"');
+    expect(html).toContain('"@type":"Organization"'.replace('":"', '": "'));
+    expect(html).toContain('"@type": "Service"');
+    expect(html).toContain('"areaServed"');
+    expect(html).toContain('"name": "Opnum samtalið"');
+    expect(html).toContain('"name": "Novus"');
+    expect(html).toContain('"name": "Viðskiptastofan"');
+    expect(sitemap).toContain("<loc>https://amplify.is/</loc>");
+    expect(sitemap).not.toContain("/inneign");
+    expect(sitemap).not.toContain("/kostnadur");
+    expect(sitemap).not.toContain("/stofa");
+    expect(robots).toContain("Disallow: /api/");
+    expect(robots).toContain("Disallow: /stofa");
+    expect(robots).toContain("Sitemap: https://amplify.is/sitemap.xml");
   });
 
   it("serves the exported app from versioned landing assets and keeps studio navigation on the real app", () => {
@@ -28,6 +50,8 @@ describe("public landing storefront", () => {
     expect(html).toContain('/landing/v2/assets/import-595de3439cf453e3_eb2eb40e.webp');
     expect(html).toContain('url("/landing/v2/fonts/fraunces-var.woff2")');
     expect(html).toContain("window.location.assign('/stofa')");
+    expect(html).toContain("href === '#/stofa'");
+    expect(html).toContain("next.hash === '#/stofa'");
     expect(html).toContain('globalThis.__AMPLIFY_EXPORT_SUBMIT_URL__ = "https://amplify.is/api/public/submit";');
     expect(html).not.toContain("VITE_");
     expect(html).not.toContain("OPENROUTER");

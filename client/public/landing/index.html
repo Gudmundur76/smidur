@@ -6,6 +6,8 @@
 <meta name="description" content="Amplify Studio byggir vefi, myndir og samfélagsmiðlaefni fyrir íslensk fyrirtæki á dögum. Sjáðu sýnishorn, ferlið og sæktu um beta-aðgang." />
 <meta name="keywords" content="íslensk vefgerð, AI vefur, markaðsefni, vefhönnun Ísland, samfélagsmiðlar, Amplify" />
 <link rel="canonical" href="https://amplify.is/" />
+<link rel="alternate" hreflang="is" href="https://amplify.is/" />
+<link rel="alternate" hreflang="x-default" href="https://amplify.is/" />
 <meta name="theme-color" content="#07080a" />
 <meta name="robots" content="index,follow,max-image-preview:large" />
 <meta property="og:type" content="website" />
@@ -49,15 +51,19 @@
   const forceStudio = () => { window.location.assign('/stofa'); };
   const originalPushState = window.history.pushState.bind(window.history);
   window.history.pushState = function(state, title, url) {
-    if (url && new URL(String(url), window.location.origin).pathname === '/stofa') {
-      forceStudio();
-      return;
+    if (url) {
+      const next = new URL(String(url), window.location.origin);
+      if (next.pathname === '/stofa' || next.hash === '#/stofa' || next.hash.startsWith('#/stofa?')) {
+        forceStudio();
+        return;
+      }
     }
     return originalPushState(state, title, url);
   };
   document.addEventListener('click', event => {
-    const anchor = event.target && event.target.closest ? event.target.closest('a[href="/stofa"]') : null;
-    if (anchor) {
+    const anchor = event.target && event.target.closest ? event.target.closest('a') : null;
+    const href = anchor && anchor.getAttribute ? anchor.getAttribute('href') : '';
+    if (href === '/stofa' || href === '#/stofa' || href.startsWith('#/stofa?')) {
       event.preventDefault();
       forceStudio();
     }
@@ -154,6 +160,79 @@ body {
 }
 </style>
 <script src="/landing/v2/runtime/vendor.js?v=34"></script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://amplify.is/#organization",
+      "name": "Amplify",
+      "url": "https://amplify.is/",
+      "logo": "https://amplify.is/landing/og.png",
+      "description": "Íslensk framleiðsluvél og stofa fyrir vefi, Visual Kit myndir og markaðsefni.",
+      "sameAs": [
+        "https://opnum.xyz/",
+        "https://novus.is/",
+        "https://vidskiptastofan.is/"
+      ]
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://amplify.is/#website",
+      "url": "https://amplify.is/",
+      "name": "Amplify",
+      "inLanguage": "is-IS",
+      "publisher": { "@id": "https://amplify.is/#organization" }
+    },
+    {
+      "@type": "WebPage",
+      "@id": "https://amplify.is/#webpage",
+      "url": "https://amplify.is/",
+      "name": "Amplify — Vefur og markaðsefni á dögum",
+      "description": "Amplify Studio byggir vefi, myndir og samfélagsmiðlaefni fyrir íslensk fyrirtæki á dögum.",
+      "isPartOf": { "@id": "https://amplify.is/#website" },
+      "about": { "@id": "https://amplify.is/#service" },
+      "inLanguage": "is-IS"
+    },
+    {
+      "@type": "Service",
+      "@id": "https://amplify.is/#service",
+      "name": "Amplify Studio",
+      "serviceType": "Vefhönnun, vefþróun, Visual Kit, markaðsefni og hýsing",
+      "provider": { "@id": "https://amplify.is/#organization" },
+      "areaServed": { "@type": "Country", "name": "Ísland" },
+      "availableLanguage": ["is"],
+      "url": "https://amplify.is/"
+    },
+    {
+      "@type": "ItemList",
+      "@id": "https://amplify.is/#synishorn",
+      "name": "Sýnishorn Amplify Studio",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Opnum samtalið",
+          "url": "https://opnum.xyz/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Novus",
+          "url": "https://novus.is/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Viðskiptastofan",
+          "url": "https://vidskiptastofan.is/"
+        }
+      ]
+    }
+  ]
+}
+</script>
 </head>
 <body>
 <h1 style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;">Vefurinn þinn og markaðsefnið — byggð á dögum.</h1>
