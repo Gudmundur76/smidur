@@ -340,3 +340,4 @@
 
 - [x] Staðfesting nú þegar: `pnpm check`, 543/543 Vitest próf (39 test files), `pnpm build`, `git diff --check`, dev-response fyrir `/`, `/beta`, `/stofa`, `/?endurgera=haf-afl.is`, landing CSS/OG/font assets 200, route-manifest 200, desktop og mobile screenshots af landing og studio gate.
 - [x] Portfolio-sönnun: landing regression-próf læsir `opnum.xyz`, `novus.is` og `vidskiptastofan.is` og full-page screenshot sýnir nýja sýnishornskaflann á skjáborði; endurkeyrð heildarstaðfesting eftir portfolio er 543/543 próf og `pnpm build`.
+- [x] Production-staðfesting eftir checkpoint `fac58be`: sjálfvirk útsetning á `amplify.is` er komin; raw HTML á `/` inniheldur nýja titiltextann og öll þrjú portfolio-lén, `/beta` er sömu landing-síða, `/stofa` skilar SPA-shell, `/?endurgera=haf-afl.is` heldur SPA deep-link, `/landing/landing.css`, `/landing/og.png`, `/manus-routes.json` og `/api/health` svara öll 200.
