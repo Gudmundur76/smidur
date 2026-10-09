@@ -132,7 +132,7 @@ export default function Credits() {
   return (
     <div className="credits-page">
       <header className="credits-top">
-        <Link href="/" className="credits-back">
+        <Link href="/stofa" className="credits-back">
           <ArrowLeft size={15} aria-hidden="true" />
           Til baka
         </Link>

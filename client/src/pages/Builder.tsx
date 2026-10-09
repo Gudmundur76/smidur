@@ -287,7 +287,7 @@ export default function Builder() {
       <div className="preview-error">
         <h1>Verkefnið fannst ekki.</h1>
         <p>Það gæti hafa verið fjarlægt eða þú hefur ekki aðgang að því.</p>
-        <button type="button" className="build-btn" onClick={() => setLocation("/")}>Til baka</button>
+        <button type="button" className="build-btn" onClick={() => setLocation("/stofa")}>Til baka</button>
       </div>
     );
   }
@@ -399,7 +399,7 @@ export default function Builder() {
     <div className="builder-page">
       <header className="builder-top">
         <div className="builder-top-left">
-          <Link href="/" className="builder-back" aria-label="Til baka á forsíðu" onClick={guardLeave}><ArrowLeft size={16} /></Link>
+          <Link href="/stofa" className="builder-back" aria-label="Til baka á forsíðu" onClick={guardLeave}><ArrowLeft size={16} /></Link>
           <div className="builder-title">
             <strong title={project.name}>{project.name}</strong>
             <span className={running ? "builder-status running" : "builder-status"}>

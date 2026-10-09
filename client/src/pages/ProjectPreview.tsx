@@ -185,7 +185,7 @@ export default function ProjectPreview() {
   }
   if (!auth.user) return null;
   if (!projectQuery.data || projectQuery.isError) {
-    return <div className="preview-error"><CircleHelp size={24} /><h1>Forskoðun fannst ekki.</h1><button type="button" className="build-btn" onClick={() => setLocation("/")}>Til baka</button></div>;
+    return <div className="preview-error"><CircleHelp size={24} /><h1>Forskoðun fannst ekki.</h1><button type="button" className="build-btn" onClick={() => setLocation("/stofa")}>Til baka</button></div>;
   }
 
   const project = projectQuery.data;

@@ -5,6 +5,7 @@ import { nanoid } from "nanoid";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import viteConfig from "../../vite.config";
+import { shouldServeLanding } from "./static";
 
 export async function setupVite(app: Express, server: Server) {
   const serverOptions = {
@@ -18,6 +19,11 @@ export async function setupVite(app: Express, server: Server) {
     configFile: false,
     server: serverOptions,
     appType: "custom",
+  });
+
+  app.get(["/", "/beta"], (req, res, next) => {
+    if (!shouldServeLanding(req.originalUrl)) return next();
+    res.sendFile(path.resolve(import.meta.dirname, "../..", "client", "public", "landing", "index.html"));
   });
 
   app.use(vite.middlewares);

@@ -2,7 +2,15 @@
   "routes": [
     {
       "path": "/",
-      "title": "Amplify — Yfirlit"
+      "title": "Amplify — Vefur og markaðsefni á dögum"
+    },
+    {
+      "path": "/beta",
+      "title": "Amplify — Beta aðgangur"
+    },
+    {
+      "path": "/stofa",
+      "title": "Amplify Studio — Vinnusvæði"
     },
     {
       "path": "/inneign",

@@ -29,11 +29,20 @@ function ReturnAfterLogin() {
   return null;
 }
 
+function LegacyHomeRedirect() {
+  const [, setLocation] = useLocation();
+  useEffect(() => {
+    setLocation(`/stofa${window.location.search}`);
+  }, [setLocation]);
+  return null;
+}
+
 function Router() {
   // make sure to consider if you need authentication for certain routes
   return (
     <Switch>
-      <Route path={"/"} component={Home} />
+      <Route path={"/"} component={LegacyHomeRedirect} />
+      <Route path={"/stofa"} component={Home} />
       <Route path={"/projects/:id"} component={Workspace} />
       <Route path={"/projects/:id/smidja"} component={Builder} />
       <Route path={"/projects/:id/preview"} component={ProjectPreview} />

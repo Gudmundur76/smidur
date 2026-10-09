@@ -112,7 +112,7 @@ export default function Workspace() {
         <StatusPill>Verkefni fannst ekki</StatusPill>
         <h1>Þetta verkefni er ekki aðgengilegt.</h1>
         <p>Það gæti hafa verið fjarlægt eða þú ert ekki með aðgang að því.</p>
-        <button className="build-btn" onClick={() => setLocation("/")}><ArrowLeft size={16} />Til baka í yfirlit</button>
+        <button className="build-btn" onClick={() => setLocation("/stofa")}><ArrowLeft size={16} />Til baka í yfirlit</button>
       </div>
     );
   }
@@ -130,7 +130,7 @@ export default function Workspace() {
         <div className="workspace-switcher"><div className="workspace-avatar">A</div><div><span>Vinnustofan mín</span><strong>Amplify / beta</strong></div></div>
         <nav className="side-nav" aria-label="Aðalvalmynd">
           <span className="nav-label">Vinnusvæði</span>
-          <button className="nav-link" onClick={() => setLocation("/")}><LayoutDashboard size={16} />Yfirlit</button>
+          <button className="nav-link" onClick={() => setLocation("/stofa")}><LayoutDashboard size={16} />Yfirlit</button>
           <button className="nav-link" onClick={() => setLocation(`/projects/${id}/smidja`)}><Code2 size={16} />Smiðja</button>
           <button className="nav-link active"><WandSparkles size={16} />Vinnusvæði<span className="nav-dot" /></button>
           <button className="nav-link" onClick={() => setLocation("/#templates")}><Sparkles size={16} />Sniðmát</button>
@@ -142,7 +142,7 @@ export default function Workspace() {
       </aside>
       {mobileOpen && <button className="scrim" aria-label="Loka valmynd" onClick={() => setMobileOpen(false)} />}
       <main className="main-content workspace-main">
-        <header className="topbar"><button className="mobile-menu icon-button" onClick={() => setMobileOpen(true)} aria-label="Opna valmynd"><Menu size={21} /></button><div className="breadcrumb"><button className="back-link" onClick={() => setLocation("/")}><ArrowLeft size={14} />Yfirlit</button><span className="slash">/</span><strong>{project.name}</strong></div><div className="top-actions"><button type="button" className="top-action" onClick={() => setFeedbackOpen(true)} aria-label="Senda ábendingu"><MessageCircle size={17} /></button><div className="credits-mini" aria-label={`${credits.data ?? "—"} inneignir`}><Zap size={14} />{credits.data ?? "—"} <span>inneignir</span></div></div></header>
+        <header className="topbar"><button className="mobile-menu icon-button" onClick={() => setMobileOpen(true)} aria-label="Opna valmynd"><Menu size={21} /></button><div className="breadcrumb"><button className="back-link" onClick={() => setLocation("/stofa")}><ArrowLeft size={14} />Yfirlit</button><span className="slash">/</span><strong>{project.name}</strong></div><div className="top-actions"><button type="button" className="top-action" onClick={() => setFeedbackOpen(true)} aria-label="Senda ábendingu"><MessageCircle size={17} /></button><div className="credits-mini" aria-label={`${credits.data ?? "—"} inneignir`}><Zap size={14} />{credits.data ?? "—"} <span>inneignir</span></div></div></header>
         <section className="workspace-hero" aria-labelledby="workspace-title">
           <div className="hero-kicker"><StatusPill>Uppkast tilbúið</StatusPill><span className="kicker-line" /><span>Vistað {projectDate}</span></div>
           <div className="workspace-heading"><div><h1 id="workspace-title">{project.name}</h1><p>Frá hugmynd að skýru byggingarplani — eitt skref í einu.</p></div><span className="draft-badge"><i />Uppkast</span></div>
@@ -164,7 +164,7 @@ export default function Workspace() {
           <article className="workspace-card suggestion-detail-card">
             <div className="suggestion-heading"><span><Sparkles size={15} />Tillaga frá Smiðsgreind</span><small>Staðfest af þjóni</small></div>
             <div className="suggestion-body">{project.suggestion || "Engin tillaga fannst fyrir þetta verkefni."}</div>
-            <div className="suggestion-footer"><span><Check size={14} />Tillagan er vistuð í Neon</span><button className="text-button" onClick={() => setLocation("/")}>Breyta lýsingu <ArrowUpRight size={14} /></button></div>
+            <div className="suggestion-footer"><span><Check size={14} />Tillagan er vistuð í Neon</span><button className="text-button" onClick={() => setLocation("/stofa")}>Breyta lýsingu <ArrowUpRight size={14} /></button></div>
           </article>
           <article className="workspace-card steps-card">
             <div className="workspace-card-heading"><span className="card-icon"><Check size={16} /></span><div><span className="eyebrow">Byggingarplan</span><h2>Þrjú einföld skref</h2></div></div>

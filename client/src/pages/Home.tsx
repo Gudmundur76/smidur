@@ -32,7 +32,7 @@ function writeStoredRebuildUrl(value: string | null) {
     // sessionStorage unavailable; the address simply is not restored after login.
   }
 }
-/** "/?endurgera=haf-afl.is" opens the rebuild composer with the address filled in. */
+/** "/stofa?endurgera=haf-afl.is" opens the rebuild composer with the address filled in. */
 function readRebuildDeepLink() {
   try {
     const value = new URLSearchParams(window.location.search).get("endurgera");
@@ -159,7 +159,7 @@ export default function Home() {
   const login = () => {
     writeStoredPrompt(prompt.trim() || null);
     writeStoredRebuildUrl(mode === "rebuild" ? siteUrl.trim() || null : null);
-    startLogin();
+    startLogin(`/stofa${window.location.search}`);
   };
 
   const switchMode = (next: ComposerMode, url?: string, focusField = true) => {
@@ -273,6 +273,33 @@ export default function Home() {
     setRequestId(crypto.randomUUID());
     focusComposer();
   };
+
+  if (currentUser.isLoading) {
+    return (
+      <main className="studio-gate" aria-live="polite">
+        <div className="studio-gate-card">
+          <span>Amplify Studio</span>
+          <h1>Sæki aðgang…</h1>
+        </div>
+      </main>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <main className="studio-gate">
+        <div className="studio-gate-card">
+          <span>Amplify Studio</span>
+          <h1>Stofan er lokuð á meðan beta er í undirbúningi.</h1>
+          <p>Skráðu þig inn til að halda áfram í vinnusvæðið þitt. Opinber sölusíðan er á forsíðunni.</p>
+          <div className="studio-gate-actions">
+            <button type="button" className="build-btn" onClick={login}>Skrá inn</button>
+            <a className="preview-btn" href="/">Til baka á forsíðu</a>
+          </div>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <div className="app-shell">

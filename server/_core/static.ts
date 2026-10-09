@@ -18,11 +18,29 @@ export function isSpaRoute(requestPath: string): boolean {
   return !/\.[a-z0-9]{1,8}$/i.test(lastSegment);
 }
 
+/**
+ * The marketing storefront is real static HTML for crawlers. A root request
+ * with the legacy rebuild deep-link must still enter the SPA so it can be
+ * redirected to /stofa without losing the query string.
+ */
+export function shouldServeLanding(requestPath: string): boolean {
+  const [pathname, query = ""] = requestPath.split("?", 2);
+  if (pathname === "/beta") return true;
+  if (pathname !== "/") return false;
+  return !new URLSearchParams(query).has("endurgera");
+}
+
 export function serveStatic(app: Express) {
   const distPath = path.resolve(import.meta.dirname, "public");
   if (!fs.existsSync(distPath)) {
     console.error(`[Static] Build directory missing: ${distPath}`);
   }
+
+  app.get(["/", "/beta"], (req, res, next) => {
+    if (!shouldServeLanding(req.originalUrl)) return next();
+    res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
+    res.sendFile(path.resolve(distPath, "landing", "index.html"));
+  });
 
   // Hashed Vite assets never change; everything else revalidates hourly.
   app.use(

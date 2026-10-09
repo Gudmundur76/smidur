@@ -124,7 +124,7 @@ export default function Insights() {
           <AlertTriangle size={20} aria-hidden="true" />
           <h1>Verkefnið fannst ekki</h1>
           <p>Slóðin vísar ekki á gilt verkefni.</p>
-          <Link href="/" className="credits-buy">Aftur á forsíðu</Link>
+          <Link href="/stofa" className="credits-buy">Aftur á forsíðu</Link>
         </div>
       </Shell>
     );

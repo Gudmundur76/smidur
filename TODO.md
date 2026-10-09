@@ -328,3 +328,15 @@
 - [x] OpenRouter-gjaldið er skýrt rétt sem kaupgjald (5,5%, $0,80 lágmark) og ekki per-request markup; heimild er skráð í plan.md og `.bench-tmp/openrouter-fee-source.md`.
 - [x] Staðfesting: `pnpm check`, 538/538 Vitest próf (23 economics), `pnpm build`, `git diff --check`, secret scan, Neon query á `ai_usage_events` og raunkeyrð economics-report á 30 daga gögnum (20 legacy builds, 372 gjaldfærðar, 126 endurgreiddar, report hleðst án villu).
 - [ ] Production E2E eftir deployment: opna admin Economics á amplify.is, staðfesta að nýja „AI-notkun eftir tegund“ taflan birtist án undefined-villu og að næsta nýja smíð/Visual Kit mynd búi til `ai_usage_events` færslur.
+
+## Phase 39 — Opinber sölusíða og innskráð Amplify Studio
+- [x] `amplify.is/` og `amplify.is/beta` sýna sérstaka, statíska, SEO-væna sölusíðu á íslensku með raunverulegum H1/H2, description, canonical, OG/Twitter metadata og OG-mynd án þess að þurfa JavaScript.
+- [x] Sölusíðan selur Amplify Studio sem þjónustu: vefur, Visual Kit, markaðsefni og lén/hýsing. Hún sýnir ekki credits, AI-model, kóða, admin-gögn eða innri framlegð.
+- [x] Sýnishorn/portfolio sýnir þrjú raunveruleg verkefni úr vinnu stofunnar: `opnum.xyz` (kosningavefur og heimildavinnsla), `novus.is` (rekjanleg réttarheimildaleit og MCP) og `vidskiptastofan.is` (skrifstofuaðstoð fyrir lítil fyrirtæki). Hlekkir opnast í nýjum glugga með `rel="noopener noreferrer"` og lýsingar eru á íslensku.
+- [x] Núverandi Builder-vinnusvæði er á `/stofa` með sama prompt-composer, verkefnum, sniðmátum, inneign, GitHub, útflutning og öðrum núverandi virkni; allir innri „Til baka“- og yfirlitshlekkir vísa á `/stofa`.
+- [x] Óinnskráður notandi á `/stofa` sér öruggt innskráningarhlið, ekki opinberan Builder-composer; login ferlið snýr aftur á `/stofa` og gamalt `/?endurgera=...` deep-link virkar áfram sem `/stofa?endurgera=...`.
+- [x] Route manifest er uppfært með `/`, `/beta` og `/stofa`, og production/dev routing þjónar landing-skránni áður en SPA fallback nær henni.
+- [x] Staðfesting: `pnpm check`, öll próf, `pnpm build`, `git diff --check`, leyndarlykjaleit, dev og production response checks fyrir `/`, `/beta`, `/stofa` og `/?endurgera=haf-afl.is`. Dev og build sannprófuð: 543/543 próf, `pnpm build`, raw SEO-HTML á `/` og `/beta`, SPA á `/stofa` og legacy deep-link.
+
+- [x] Staðfesting nú þegar: `pnpm check`, 543/543 Vitest próf (39 test files), `pnpm build`, `git diff --check`, dev-response fyrir `/`, `/beta`, `/stofa`, `/?endurgera=haf-afl.is`, landing CSS/OG/font assets 200, route-manifest 200, desktop og mobile screenshots af landing og studio gate.
+- [x] Portfolio-sönnun: landing regression-próf læsir `opnum.xyz`, `novus.is` og `vidskiptastofan.is` og full-page screenshot sýnir nýja sýnishornskaflann á skjáborði; endurkeyrð heildarstaðfesting eftir portfolio er 543/543 próf og `pnpm build`.

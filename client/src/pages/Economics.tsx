@@ -42,7 +42,7 @@ function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="credits-page econ-page">
       <header className="credits-top">
-        <Link href="/" className="credits-back">
+        <Link href="/stofa" className="credits-back">
           <ArrowLeft size={15} aria-hidden="true" />
           Til baka
         </Link>
@@ -89,7 +89,7 @@ export default function Economics() {
           <ShieldAlert size={20} aria-hidden="true" />
           <h1>Aðeins fyrir stjórnendur</h1>
           <p>Þessi síða sýnir rekstrartölur Amplify og er ekki aðgengileg venjulegum notendum.</p>
-          <Link href="/" className="credits-buy">
+          <Link href="/stofa" className="credits-buy">
             Aftur á forsíðu
           </Link>
         </div>
