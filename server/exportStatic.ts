@@ -1,0 +1,211 @@
+/**
+ * Phase 36 — Sjálfstæður statískur útflutningur birtra kóðaútgáfa.
+ *
+ * Útflutningurinn er ZIP-mappa (index.html + runtime/ + fonts/ + assets/) sem má setja á
+ * hvern netþjón sem er — Netlify, Cloudflare Pages eða eigin vél — undir notandans eigin
+ * léni. Efnin koma aðeins úr þýddri útgáfu sem Amplify þýddi sjálfur (kóðaútgáfa), aldrei
+ * beint frá notendum.
+ */
+import path from "node:path";
+import { zipSync, strToU8 } from "fflate";
+import { escapeInlineScript, escapeInlineStyle, sandboxMediaPaths, RUNTIME_VERSION } from "../shared/codeFrame";
+import { runtimeFontFaceCss } from "../shared/runtimeFonts";
+import { storageGetSignedUrl } from "./storage";
+
+type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+
+const IMAGE_TIMEOUT_MS = 15_000;
+const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
+const MAX_IMAGES = 24;
+
+/** Uppruni Amplify fyrir form innsendingar útfluttra vefja (CORS-index). */
+export function amplifySubmitBase(env: NodeJS.ProcessEnv = process.env) {
+  const candidate = (env.AMPLIFY_PUBLIC_ORIGIN ?? "").trim() || (env.NODE_ENV === "production" ? "https://amplify.is" : "");
+  if (!candidate) return null;
+  try {
+    const url = new URL(candidate);
+    if (url.protocol !== "https:" || url.username || url.password) return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+
+/** Safe, unique asset file name for an image reference inside the export. */
+export function assetNameFor(key: string, contentType: string) {
+  const clean = key.replace(/[^A-Za-z0-9._-]/g, "").slice(0, 80) || "mynd";
+  const dot = clean.lastIndexOf(".");
+  const base = dot > 0 ? clean.slice(0, dot) : clean;
+  const ext = contentType.includes("png") ? "png" : contentType.includes("webp") ? "webp" : contentType.includes("gif") ? "gif" : "jpg";
+  return `${base}.${ext}`;
+}
+
+/** Every visual-kit image key used by the bundle or css (`/manus-storage/visual-kit/<key>`). */
+export function imageKeysFrom(sources: string[]): string[] {
+  const found = new Set<string>();
+  const pattern = /\/manus-storage\/(visual-kit\/[A-Za-z0-9._~-]{1,200})/g;
+  for (const source of sources) {
+    for (const match of source.matchAll(pattern)) {
+      const key = match[1];
+      if (key.includes("..")) continue;
+      found.add(key);
+      if (found.size >= MAX_IMAGES) break;
+    }
+    if (found.size >= MAX_IMAGES) break;
+  }
+  return [...found];
+}
+
+/**
+ * Copies each referenced image into `assets/` and returns the rewrite map plus files. A failed
+ * image is dropped (with a note) instead of failing the export — generated apps tolerate it.
+ */
+export async function fetchExportAssets(
+  bundle: string,
+  css: string,
+  deps: { fetchImpl?: FetchLike; sign?: (key: string) => Promise<string> } = {},
+): Promise<{ files: Record<string, Uint8Array>; rewrites: Map<string, string>; notes: string[] }> {
+  const fetchImpl = deps.fetchImpl ?? fetch;
+  const sign = deps.sign ?? storageGetSignedUrl;
+  const files: Record<string, Uint8Array> = {};
+  const rewrites = new Map<string, string>();
+  const notes: string[] = [];
+  const keys = imageKeysFrom([bundle, css]);
+  await Promise.all(keys.map(async key => {
+    try {
+      const signed = await sign(key);
+      const upstream = await fetchImpl(signed, { signal: AbortSignal.timeout(IMAGE_TIMEOUT_MS) });
+      if (!upstream.ok) throw new Error(`status ${upstream.status}`);
+      const type = (upstream.headers.get("content-type") ?? "").toLowerCase();
+      if (!type.startsWith("image/")) throw new Error("wrong content type");
+      const bytes = new Uint8Array(await upstream.arrayBuffer());
+      if (bytes.byteLength > MAX_IMAGE_BYTES) throw new Error("too large");
+      const name = assetNameFor(key.replace(/^visual-kit\//, ""), type);
+      let finalName = name;
+      let counter = 2;
+      while (files[`assets/${finalName}`]) finalName = name.replace(/(\.[a-z]+)?$/, `-${counter}$1`);
+      files[`assets/${finalName}`] = bytes;
+      rewrites.set(`/manus-storage/${key}`, `assets/${finalName}`);
+    } catch {
+      notes.push(`Myndin „${key}“ komst ekki með (skippuð).`);
+    }
+  }));
+  return { files, rewrites, notes };
+}
+
+function replaceAll(source: string, rewrites: Map<string, string>) {
+  let out = source;
+  for (const [key, value] of rewrites) out = out.split(key).join(value);
+  return out;
+}
+
+export type StaticExportInput = {
+  title: string;
+  bundle: string;
+  css: string;
+};
+
+/** Builds the standalone index.html for a compiled code version. */
+export function buildExportDocument(input: StaticExportInput & { submitBase: string | null; images: Map<string, string> }) {
+  let css = sandboxMediaPaths(replaceAll(input.css, input.images));
+  let bundle = sandboxMediaPaths(replaceAll(input.bundle, input.images));
+  if (input.submitBase) {
+    // Sandbox builds rewrite to the same-origin proxy; an exported site must reach Amplify instead.
+    css = css.split("/api/media/visual-kit/").join(`${input.submitBase}/api/media/visual-kit/`);
+    bundle = bundle.split("/api/media/visual-kit/").join(`${input.submitBase}/api/media/visual-kit/`);
+  }
+  const title = input.title.replace(/[<>&"]/g, "").slice(0, 120);
+  const submit = input.submitBase ? JSON.stringify(`${input.submitBase}/api/public/submit`) : "null";
+  // Static CSP: scripts/styles self-contained, images and fonts local, form submits reach Amplify only.
+  const csp = [
+    "default-src 'none'",
+    "script-src 'self' 'unsafe-inline'",
+    "style-src 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    `connect-src 'self'${input.submitBase ? ` ${input.submitBase}` : ""}`,
+    "base-uri 'none'",
+    "frame-src 'none'",
+    "object-src 'none'",
+  ].join("; ");
+  return `<!doctype html>
+<html lang="is">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="${csp}">
+<title>${title}</title>
+<style>${runtimeFontFaceCss("fonts")}</style>
+<script>globalThis.__AMPLIFY_EXPORT_SUBMIT_URL__ = ${submit};</script>
+<script src="runtime/tailwind.js?v=${RUNTIME_VERSION}"></script>
+<style type="text/tailwindcss">${escapeInlineStyle(css)}</style>
+<script src="runtime/vendor.js?v=${RUNTIME_VERSION}"></script>
+</head>
+<body>
+<div id="root"></div>
+<script>${escapeInlineScript(bundle)}</script>
+<script>globalThis.__AMPLIFY_DEPS__.mount(globalThis.__AMPLIFY_APP__ && globalThis.__AMPLIFY_APP__.default);</script>
+</body>
+</html>`;
+}
+
+const RUNTIME_DIR = path.resolve(import.meta.dirname ?? ".", "../client/public/runtime");
+const FONTS_DIR = path.resolve(import.meta.dirname ?? ".", "../client/runtime-fonts");
+
+/** Reads runtime files from disk; folder names mirror /runtime/ inside Amplify. */
+export async function readRuntimeFiles(): Promise<Record<string, Uint8Array>> {
+  const { readFile, readdir } = await import("node:fs/promises");
+  const files: Record<string, Uint8Array> = {};
+  for (const name of ["tailwind.js", "vendor.js"]) {
+    try {
+      files[`runtime/${name}`] = new Uint8Array(await readFile(path.join(RUNTIME_DIR, name)));
+    } catch {
+      // Missing runtime files fail the export loudly in buildStaticExport.
+    }
+  }
+  try {
+    for (const name of await readdir(FONTS_DIR)) {
+      if (!name.endsWith(".woff2")) continue;
+      files[`fonts/${name}`] = new Uint8Array(await readFile(path.join(FONTS_DIR, name)));
+    }
+  } catch {
+    // Fonts are optional for the document to run; system fallbacks apply.
+  }
+  return files;
+}
+
+function safeTitle(title: string) {
+  return (title.replace(/[^a-z0-9-]+/gi, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "vefur");
+}
+
+/** Full export of one compiled version → ZIP bytes ready to deploy anywhere. */
+export async function buildStaticExport(input: StaticExportInput & { submitBase: string | null; fetchImpl?: FetchLike; sign?: (key: string) => Promise<string> }): Promise<StaticExportResult> {
+  const assets = await fetchExportAssets(input.bundle, input.css, { fetchImpl: input.fetchImpl, sign: input.sign });
+  const runtime = await readRuntimeFiles();
+  if (!runtime["runtime/vendor.js"] || !runtime["runtime/tailwind.js"]) throw new Error("Keyrsluskrár runtime vantar í útflutning.");
+  const html = buildExportDocument({ ...input, images: assets.rewrites });
+  const files: Record<string, Uint8Array> = {
+    "index.html": strToU8(html),
+    ...runtime,
+    ...assets.files,
+    "README.txt": strToU8([
+      "Vefur byggður í Amplify (amplify.is) — sjálfstæður statískur útflutningur.",
+      "",
+      "Settu allar skrár á netþjóninn eða ýttu möppunni á Netlify/Cloudflare Pages.",
+      input.submitBase
+        ? `Form: form innsendingar fara í Amplify á ${input.submitBase}.`
+        : "Form: engin innsending er virk í þessum útflutningi.",
+      "",
+      "Eigið lén: vísaðu CNAME færslunni í hýsingarþjónustuna og settu lénið sem aðallén þar.",
+    ].join("\n")),
+  };
+  const zip = zipSync(files, { level: 6 });
+  return { fileName: `${safeTitle(input.title)}-amplify.zip`, files, zip, notes: assets.notes };
+}
+
+export type StaticExportResult = {
+  fileName: string;
+  files: Record<string, Uint8Array>;
+  zip: Uint8Array;
+  notes: string[];
+};

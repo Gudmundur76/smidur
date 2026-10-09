@@ -2,6 +2,9 @@
  * Sandbox runtime for generated Amplify apps. Built by `scripts/build-runtime.mjs` into `/runtime/vendor.js`
  * and loaded inside an `<iframe sandbox="allow-scripts allow-forms">` (opaque origin, no network).
  * Generated bundles resolve `react`, `react/jsx-runtime`, `@amplify/sdk` and `@amplify/motion` from `globalThis.__AMPLIFY_DEPS__`.
+ *
+ * Phase 36 — static export: when `__AMPLIFY_EXPORT_SUBMIT_URL__` is set (standalone exported
+ * sites), form submits go directly to that HTTPS endpoint instead of the sandbox parent.
  */
 import * as React from "react";
 import * as jsxRuntime from "react/jsx-runtime";
@@ -15,6 +18,18 @@ type ParentMessage =
 
 const PROTOCOL = "amplify:v1";
 const SUBMIT_TIMEOUT_MS = 20_000;
+
+/** Absolute HTTPS URL injected by static exports; null inside the sandboxed builder frame. */
+function exportSubmitUrl(): string | null {
+  const value = (globalThis as { __AMPLIFY_EXPORT_SUBMIT_URL__?: unknown }).__AMPLIFY_EXPORT_SUBMIT_URL__;
+  if (typeof value !== "string") return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
 
 function post(message: Record<string, unknown>) {
   window.parent.postMessage({ protocol: PROTOCOL, ...message }, "*");
@@ -73,8 +88,24 @@ export function Link({ to, onClick, children, ...rest }: LinkProps) {
 
 const pendingSubmits = new Map<string, (result: SubmitResult) => void>();
 
+/** Submits a form entry: fetch in exported sites, postMessage to Amplify inside the sandbox. */
 export function submit(entityId: string, data: Record<string, unknown>): Promise<SubmitResult> {
   const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  const payload = JSON.parse(JSON.stringify(data ?? {}));
+  const exportUrl = exportSubmitUrl();
+  if (exportUrl) {
+    return fetch(exportUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ entityId: String(entityId).slice(0, 128), data: payload }),
+      signal: AbortSignal.timeout(SUBMIT_TIMEOUT_MS),
+    })
+      .then(response => {
+        if (!response.ok) return { ok: false, error: "Ekki tókst að senda formið." };
+        return { ok: true };
+      })
+      .catch(() => ({ ok: false, error: "Tenging rofnaði. Reyndu aftur." }));
+  }
   return new Promise(resolve => {
     const timer = window.setTimeout(() => {
       pendingSubmits.delete(id);
@@ -84,7 +115,7 @@ export function submit(entityId: string, data: Record<string, unknown>): Promise
       window.clearTimeout(timer);
       resolve(result);
     });
-    post({ type: "amplify:submit", id, entityId: String(entityId), data: JSON.parse(JSON.stringify(data ?? {})) });
+    post({ type: "amplify:submit", id, entityId: String(entityId), data: payload });
   });
 }
 

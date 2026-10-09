@@ -292,3 +292,15 @@
 - [x] Íslensk villuboð í stað hrás Zod-JSON í öllum tRPC-svörum (`server/_core/zodMessages.ts`). Sönnun: `server/reviewFixes35.test.ts` (5).
 - [x] Aðgengi: allir gluggar skila fókus á hnappinn sem opnaði þá (`components/ui/dialog.tsx`); Escape lokar; farsímagluggi innan skjás. Sönnun: E2E fókusathugun á báðum Deila-hnöppum.
 - [x] Staðfesting: `pnpm check`, 508/508 próf, build, `git diff --check`, leiðir = manifest (10).
+
+## Phase 36 — Útflutningur og Netlify undir eigin léni
+
+- [x] Static ZIP export er í boði fyrir eiganda/ritstjóra núverandi þýddrar kóðaútgáfu. ZIP-ið inniheldur `index.html`, runtime-skrár, sjálfhýst letur, afritaðar Visual Kit-myndir og README með uppsetningarleiðbeiningum; slóðir eru relative og hægt er að setja möppuna á Netlify, Cloudflare Pages eða eigin netþjón undir eigin léni.
+- [x] Útflutt app keyrir án Amplify-sandkassans: runtime vendor/tailwind eru innifalin, CSP takmarkar auðlindir, inline JavaScript/CSS er escape-að og `__AMPLIFY_EXPORT_SUBMIT_URL__` vísar aðeins í gilt HTTPS Amplify-origin.
+- [x] Form í útfluttu appi senda gögn á `POST /api/public/submit`; endpointið hefur CORS/preflight, íslensk villuboð, sama formstaðfestingarskema og birt app og hraðatakmörkun á gesti og birtu appi. Aðeins útgefið app og gilt entity/form fær gögnin.
+- [x] Notandi getur tengt eigin Netlify token. Token er staðfest hjá Netlify áður en hann er vistaður, geymdur innsiglaður server-side með AES-256-GCM og notanda sem AAD, og birtist aldrei í client, ZIP eða loggum. Ógildur token er merktur invalid og birtur með íslenskri villu.
+- [x] Amplify getur búið til Netlify-site við fyrstu útsetningu og sett ZIP-ið út. Síðari útsetning endurnýtir skráða Netlify-site í stað þess að reyna að búa til nýja síðu; deploy, connect og domain aðgerðir hafa user-scoped rate limits og safe Netlify API villukóðun.
+- [x] Notandi getur tengt eigið custom domain eftir að hann hefur ritstjóraaðgang að verkefninu. Lénið er staðfest sem gilt ASCII/punycode-lén, Netlify fær lénið og UI sýnir CNAME-markmið ásamt leiðbeiningu fyrir rótarlén. Stöðuleit er aðeins í boði fyrir notanda með verkefnisheimild.
+- [x] Builder sýnir nýjan „Útflutningur“-flip á skjáborði og farsíma með ZIP, Netlify-tengingu, útsetningu, stöðusókn, aftengingu, custom-domain reit, disabled/busy stöðum, `role="alert"` villum og íslenskum texta.
+- [x] Migration `0021_smiling_dark_phoenix.sql` er til og keyrð á Neon fyrir `deploy_connections` og `site_deployments`, með foreign keys, cascade-eyðingu og indexum.
+- [x] Staðfesting: `server/exportStatic.test.ts`, `pnpm check`, 522/522 próf, `pnpm build`, `git diff --check` og Playwright E2E 14/14 fyrir export-panel, ZIP-innihald, relative assets, submit URL, CSP/escaping, ógildan Netlify token, farsíma og engar síðuvillur.

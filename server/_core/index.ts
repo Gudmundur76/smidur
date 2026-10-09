@@ -12,6 +12,7 @@ import { serveStatic } from "./static";
 import { BillingUnavailableError, WebhookSignatureError, handleStripeWebhook } from "../billing";
 import { registerMarketingRoutes } from "../marketing/http";
 import { registerSocialRoutes } from "../social/http";
+import { registerExportRoutes } from "../exportRoutes";
 import { failOrphanedImageJobs } from "../marketing/store";
 import { startVisualChargeRecovery } from "../visualRecovery";
 import { isTrustedBrowserOrigin } from "./origin";
@@ -76,6 +77,7 @@ async function startServer() {
   registerOAuthRoutes(app);
   registerMarketingRoutes(app);
   registerSocialRoutes(app);
+  registerExportRoutes(app);
   // tRPC API
   app.use(
     "/api/trpc",

@@ -18,6 +18,7 @@ import { DESIGN_MD_MAX_CHARS, DesignMdError, enforceDesignImportRateLimit, parse
 import { enforceVisualAssetRateLimit, generateVisualAsset, visualAssetIdFor, withVisualDeadline } from "./visualKit";
 import { buildRuntimeFixRequest } from "./codegen/generate";
 import { enqueueCodeBuild } from "./codegen/worker";
+import { DeployNotConnectedError, DeployRateLimitError, NoExportError, attachCustomDomain, connectDeployToken, deployProjectToNetlify, disconnectDeploy, refreshDeployState } from "./deploy/service";
 import { ManualSaveRateLimitError, enforceManualSaveRateLimit, manualSaveInputSchema, saveManualCode } from "./codegen/manualSave";
 import { emptyProgress, sanitizeProgress, startImageCount, startVisualLabel } from "./codegen/progress";
 import { PublicSubmitRateLimitError, enforcePublicSubmitRateLimit, publicSubmitInputSchema, visitorKey } from "./publicSubmit";
@@ -106,9 +107,46 @@ function toBillingError(error: unknown): TRPCError {
 const projectIdInput = z.coerce.number().int().positive();
 const entityDataInput = z.record(z.string().max(64), z.union([z.string().max(2000), z.number().finite(), z.boolean(), z.null()])).refine(data => Object.keys(data).length <= 30, "Entity má hafa að hámarki 30 fields.");
 
+
+const deployRouter = router({
+  /** Connects the user's own Netlify deploy token (validated and stored sealed). */
+  connect: protectedProcedure.input(z.object({ token: z.string().trim().min(16).max(300) })).mutation(async ({ ctx, input }) => {
+    const result = await connectDeployToken({ ownerOpenId: ctx.user.openId, token: input.token });
+    if (!result.ok) throw new TRPCError({ code: "BAD_REQUEST", message: result.error });
+    return { ok: true as const, accountName: result.accountName };
+  }),
+  disconnect: protectedProcedure.mutation(async ({ ctx }) => disconnectDeploy(ctx.user.openId)),
+  /** Deploys the current compiled code version as a static site on Netlify. */
+  netlify: protectedProcedure.input(z.object({ projectId: projectIdInput })).mutation(async ({ ctx, input }) => {
+    try {
+      return await deployProjectToNetlify({ ownerOpenId: ctx.user.openId, projectId: input.projectId });
+    } catch (error) {
+      if (error instanceof DeployRateLimitError) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: error.message });
+      if (error instanceof NoExportError) throw new TRPCError({ code: "BAD_REQUEST", message: error.message });
+      if (error instanceof DeployNotConnectedError) throw new TRPCError({ code: "BAD_REQUEST", message: error.message });
+      throw toAccessError(error);
+    }
+  }),
+  /** Latest deploy state from Netlify (single cheap GET). */
+  status: protectedProcedure.input(z.object({ projectId: projectIdInput })).query(async ({ ctx, input }) => {
+    try {
+      return await refreshDeployState({ ownerOpenId: ctx.user.openId, projectId: input.projectId });
+    } catch (error) {
+      if (error instanceof DeployNotConnectedError) return { ok: false as const, error: "Netlify reikningur er ekki tengdur." };
+      throw toAccessError(error);
+    }
+  }),
+  /** Attaches the user's own domain (DNS pointed by the user). */
+  domain: protectedProcedure.input(z.object({ projectId: projectIdInput, domain: z.string().trim().min(4).max(253) })).mutation(async ({ ctx, input }) => {
+    const result = await attachCustomDomain({ ownerOpenId: ctx.user.openId, projectId: input.projectId, domain: input.domain });
+    if (!result.ok) throw new TRPCError({ code: "BAD_REQUEST", message: result.error });
+    return result;
+  }),
+});
 export const appRouter = router({
   marketing: marketingRouter,
   social: socialRouter,
+  deploy: deployRouter,
   system: systemRouter,
   auth: router({
     me: publicProcedure.query(opts => opts.ctx.user),

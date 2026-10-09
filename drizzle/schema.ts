@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, date, index, integer, jsonb, pgEnum, pgTable, primaryKey, serial, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/pg-core";
+import { boolean, check, date, index, integer, jsonb, pgEnum, pgTable, primaryKey, serial, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/pg-core";
 
 export const userRoleEnum = pgEnum("user_role", ["user", "admin"]);
 export const authProviderEnum = pgEnum("auth_provider", ["manus", "neon"]);
@@ -406,3 +406,41 @@ export const socialShares = pgTable("social_shares", {
   projectIndex: index("social_shares_project_idx").on(table.projectId, table.createdAt),
 }));
 export type SocialShareRow = typeof socialShares.$inferSelect;
+
+/** Phase 36 — Netlify deploy token (sealed per user) so Amplify can push static exports. */
+export const deployConnections = pgTable("deploy_connections", {
+  id: serial("id").primaryKey(),
+  ownerOpenId: varchar("ownerOpenId", { length: 64 }).notNull().references(() => users.openId, { onDelete: "cascade" }),
+  provider: varchar("provider", { length: 16 }).default("netlify").notNull(),
+  accountName: varchar("accountName", { length: 200 }).default("").notNull(),
+  tokenCiphertext: text("tokenCiphertext").notNull(),
+  /** active | invalid (token rejected by Netlify; user must reconnect). */
+  status: varchar("status", { length: 16 }).default("active").notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull(),
+}, table => ({
+  ownerProviderUnique: uniqueIndex("deploy_connections_owner_provider_unique").on(table.ownerOpenId, table.provider),
+}));
+export type DeployConnectionRow = typeof deployConnections.$inferSelect;
+
+/** One Netlify site (or generic static host record) deployed from an Amplify project. */
+export const siteDeployments = pgTable("site_deployments", {
+  id: serial("id").primaryKey(),
+  projectId: integer("projectId").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  ownerOpenId: varchar("ownerOpenId", { length: 64 }).notNull().references(() => users.openId, { onDelete: "cascade" }),
+  provider: varchar("provider", { length: 16 }).default("netlify").notNull(),
+  siteId: varchar("siteId", { length: 128 }).notNull(),
+  siteName: varchar("siteName", { length: 120 }).notNull(),
+  deployUrl: varchar("deployUrl", { length: 400 }).default("").notNull(),
+  /** state of the latest deploy: queued | building | ready | error (Netlify vocabulary). */
+  state: varchar("state", { length: 16 }).default("queued").notNull(),
+  customDomain: varchar("customDomain", { length: 200 }),
+  sslOk: boolean("sslOk").default(false).notNull(),
+  lastVersion: integer("lastVersion"),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull(),
+}, table => ({
+  projectUnique: uniqueIndex("site_deployments_project_unique").on(table.projectId, table.provider),
+  ownerIndex: index("site_deployments_owner_idx").on(table.ownerOpenId, table.updatedAt),
+}));
+export type SiteDeploymentRow = typeof siteDeployments.$inferSelect;

@@ -1743,3 +1743,30 @@ a { color:inherit; text-decoration:none; }
 @media (prefers-reduced-motion: reduce) {
   .share-segment button:active { transform:none; }
 }
+
+/* ------------------------------ Phase 36 — Útflutningur ------------------------------ */
+.export-panel { display: grid; gap: 16px; align-content: start; max-width: 640px; margin: 0 auto; width: 100%; padding: 4px 4px 40px; }
+.export-card { background: var(--surface, rgba(255,255,255,.03)); border: 1px solid rgba(255,255,255,.09); border-radius: 14px; padding: 18px 20px; display: grid; gap: 10px; }
+.export-card-head { display: flex; align-items: center; gap: 8px; color: var(--ink, #f2efe8); }
+.export-card-head h3 { margin: 0; font-size: 15px; letter-spacing: .01em; }
+.export-card p { margin: 0; color: rgba(242,239,232,.68); font-size: 13.5px; line-height: 1.55; }
+.export-muted { color: rgba(242,239,232,.5); font-size: 12.5px; }
+.export-line { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.export-line a { color: var(--lime, #d4ff4f); text-decoration: none; }
+.export-line a:hover { text-decoration: underline; }
+.export-state { color: rgba(242,239,232,.55); font-size: 12px; }
+.export-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.export-connect { display: grid; gap: 10px; max-width: 460px; }
+.export-connect label { font-size: 12.5px; letter-spacing: .04em; text-transform: uppercase; color: rgba(242,239,232,.6); }
+.export-connect input { background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.14); border-radius: 9px; color: var(--ink, #f2efe8); padding: 9px 12px; font-size: 14px; font-family: var(--mono, ui-monospace, monospace); }
+.export-connect input:focus-visible { outline: 2px solid var(--lime, #d4ff4f); outline-offset: 1px; }
+.export-domain { display: grid; gap: 8px; margin-top: 4px; }
+.export-domain label { font-size: 12.5px; letter-spacing: .04em; text-transform: uppercase; color: rgba(242,239,232,.6); }
+.export-domain-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.export-domain input { flex: 1; min-width: 200px; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.14); border-radius: 9px; color: var(--ink, #f2efe8); padding: 8px 12px; font-size: 14px; }
+.export-domain input:focus-visible { outline: 2px solid var(--lime, #d4ff4f); outline-offset: 1px; }
+.export-dns { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: rgba(242,239,232,.75); line-height: 1.5; }
+.export-dns svg { flex: none; margin-top: 2px; color: var(--lime, #d4ff4f); }
+.export-error { color: #ff9b8a; font-size: 13px; margin: 4px 0 0; }
+.export-notice { color: rgba(242,239,232,.7); font-size: 13px; }
+@media (max-width: 720px) { .export-card { padding: 14px 16px; } }

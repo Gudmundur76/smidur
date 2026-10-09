@@ -64,7 +64,7 @@
     "embla-carousel-react": "^8.6.0",
     "esbuild": "^0.25.10",
     "express": "^4.22.3",
-    "fflate": "^0.8.3",
+    "fflate": "0.8.3",
     "input-otp": "^1.4.2",
     "jose": "6.1.0",
     "lucide-react": "^0.453.0",

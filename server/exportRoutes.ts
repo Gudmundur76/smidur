@@ -1,0 +1,128 @@
+/**
+ * Phase 36 — Express routes for static exports.
+ *
+ * `POST /api/public/submit` receives form submissions from exported sites hosted on users'
+ * own domains (Access-Control-Allow-Origin: * — the endpoint is unauthenticated by design
+ * and rate limited per visitor and per app, exactly like the in-app sharedSubmit mutation).
+ *
+ * `GET /api/export/:projectId` streams the standalone static ZIP of the current compiled
+ * code version to the signed-in owner/editor.
+ */
+import type { Express, Request, Response } from "express";
+import { z } from "zod";
+import { requireProjectAccess, createPublicEntityRecord, getProjectCodeVersion, getDb } from "./db";
+import { amplifySubmitBase, buildStaticExport } from "./exportStatic";
+import { PublicSubmitRateLimitError, enforcePublicSubmitRateLimit, publicSubmitInputSchema, visitorKey } from "./publicSubmit";
+import { createContext } from "./_core/context";
+
+const bodySchema = publicSubmitInputSchema;
+
+const EXPORT_WINDOW_MS = 60_000;
+const MAX_EXPORTS_PER_MINUTE = 6;
+const exportHits = new Map<string, { windowStart: number; count: number }>();
+
+export class ExportRateLimitError extends Error {
+  constructor() {
+    super("Of margir útflutningar á örstuttum tíma. Reyndu aftur í smástund.");
+    this.name = "ExportRateLimitError";
+  }
+}
+
+export function enforceExportRateLimit(openId: string, now = Date.now()) {
+  const entry = exportHits.get(openId);
+  if (!entry || now - entry.windowStart >= EXPORT_WINDOW_MS) {
+    exportHits.set(openId, { windowStart: now, count: 1 });
+    if (exportHits.size > 5000) {
+      for (const [key, value] of exportHits) if (now - value.windowStart >= EXPORT_WINDOW_MS) exportHits.delete(key);
+    }
+    return;
+  }
+  if (entry.count >= MAX_EXPORTS_PER_MINUTE) throw new ExportRateLimitError();
+  entry.count += 1;
+}
+
+function cors(res: Response) {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  res.setHeader("Vary", "Origin");
+}
+
+async function sessionOpenId(req: Request, res: Response): Promise<string | null> {
+  const ctx = await createContext({ req, res } as Parameters<typeof createContext>[0]);
+  return ctx.user?.openId ?? null;
+}
+
+export function registerExportRoutes(app: Express) {
+  app.options("/api/public/submit", (req, res) => {
+    cors(res);
+    res.status(204).end();
+  });
+
+  app.post("/api/public/submit", async (req, res) => {
+    cors(res);
+    res.setHeader("Cache-Control", "no-store");
+    const parsed = bodySchema.safeParse(typeof req.body === "object" && req.body !== null ? req.body : {});
+    if (!parsed.success) {
+      res.status(400).json({ ok: false, error: "Ekki tókst að senda formið. Athugaðu reitina og reyndu aftur." });
+      return;
+    }
+    try {
+      enforcePublicSubmitRateLimit(visitorKey(req), parsed.data.slug);
+      const record = await createPublicEntityRecord({ publicSlug: parsed.data.slug, entityId: parsed.data.entityId, data: parsed.data.data });
+      res.json({ ok: true, id: record.id });
+    } catch (error) {
+      if (error instanceof PublicSubmitRateLimitError) {
+        res.status(429).json({ ok: false, error: error.message });
+        return;
+      }
+      res.status(400).json({ ok: false, error: "Ekki tókst að senda formið. Athugaðu reitina og reyndu aftur." });
+    }
+  });
+
+  app.get("/api/export/:projectId", async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      const openId = await sessionOpenId(req, res);
+      if (!openId) {
+        res.status(401).json({ ok: false, error: "Skráðu þig inn til að sækja útflutninginn." });
+        return;
+      }
+      const projectId = z.coerce.number().int().positive().safeParse(req.params.projectId);
+      if (!projectId.success) {
+        res.status(404).end();
+        return;
+      }
+      const db = await getDb();
+      if (!db) throw new Error("Database is not available");
+      const access = await requireProjectAccess(db, openId, projectId.data, "editor");
+      enforceExportRateLimit(openId);
+      const version = await getProjectCodeVersion(openId, projectId.data);
+      if (version.kind !== "code" || !version.bundle) {
+        res.status(400).json({ ok: false, error: "Verkefnið hefur enga kóðaútgáfu sem má flytja út." });
+        return;
+      }
+      const submitBase = amplifySubmitBase();
+      const result = await buildStaticExport({
+        title: access.project.name,
+        bundle: version.bundle,
+        css: version.css ?? "",
+        submitBase,
+      });
+      res.setHeader("Content-Type", "application/zip");
+      res.setHeader("Content-Disposition", `attachment; filename="${result.fileName}"`);
+      res.send(Buffer.from(result.zip));
+    } catch (error) {
+      if (error instanceof ExportRateLimitError) {
+        res.status(429).json({ ok: false, error: error.message });
+        return;
+      }
+      if (error instanceof Error && (error.message === "Project not found" || error.message === "Project access denied")) {
+        res.status(404).end();
+        return;
+      }
+      console.error("[Export] failed", error instanceof Error ? error.message : error);
+      res.status(500).json({ ok: false, error: "Útflutningur mistókst. Reyndu aftur." });
+    }
+  });
+}
