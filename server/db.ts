@@ -11,6 +11,7 @@ import type { FeedbackCategory } from "./feedback";
 import { ENV } from "./_core/env";
 import { BUILD_COST_CREDITS, VISUAL_ASSET_COST_CREDITS } from "../shared/const";
 import { premiumSurchargeRefund, type ModelChoiceId } from "../shared/aiModels";
+import { DEFAULT_LOCALE, DEFAULT_MARKET, type SupportedLocale, type SupportedMarket } from "../shared/locales";
 
 export const BUILD_COST = BUILD_COST_CREDITS;
 export const VISUAL_ASSET_COST = VISUAL_ASSET_COST_CREDITS;
@@ -519,7 +520,7 @@ export async function getPublishedProjectBySlug(publicSlug: string) {
   return { project, version: publicVersion };
 }
 
-export async function createProjectDraft(input: { ownerOpenId: string; idempotencyKey: string; name: string; prompt: string; suggestion: string; designPlan?: DesignPlan; spec?: AppSpec }) {
+export async function createProjectDraft(input: { ownerOpenId: string; idempotencyKey: string; name: string; prompt: string; suggestion: string; designPlan?: DesignPlan; spec?: AppSpec; locale?: string; market?: string }) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   return db.transaction(async tx => {
@@ -528,7 +529,8 @@ export async function createProjectDraft(input: { ownerOpenId: string; idempoten
     if (existing[0]) return existing[0];
     const [balanceRow] = await tx.select({ balance: sql<number>`coalesce(sum(${creditsLedger.amount}), 0)` }).from(creditsLedger).where(eq(creditsLedger.ownerOpenId, input.ownerOpenId));
     if (Number(balanceRow?.balance ?? 0) < BUILD_COST) throw new InsufficientCreditsError();
-    const inserted = await tx.insert(projects).values({ ownerOpenId: input.ownerOpenId, idempotencyKey: input.idempotencyKey, name: input.name, prompt: input.prompt, suggestion: input.suggestion, status: "draft" }).onConflictDoNothing({ target: projects.idempotencyKey }).returning();
+    const spec = input.spec ? appSpecSchema.parse(input.spec) : buildGeneratedSpec(input.prompt, input.suggestion, input.name, input.designPlan);
+    const inserted = await tx.insert(projects).values({ ownerOpenId: input.ownerOpenId, idempotencyKey: input.idempotencyKey, name: input.name, prompt: input.prompt, suggestion: input.suggestion, status: "draft", locale: spec.designSystem.locale, market: spec.designSystem.market }).onConflictDoNothing({ target: projects.idempotencyKey }).returning();
     if (!inserted[0]) {
       const concurrent = await tx.select().from(projects).where(and(eq(projects.ownerOpenId, input.ownerOpenId), eq(projects.idempotencyKey, input.idempotencyKey))).limit(1);
       if (concurrent[0]) return concurrent[0];
@@ -536,7 +538,6 @@ export async function createProjectDraft(input: { ownerOpenId: string; idempoten
     }
     await tx.insert(projectMemberships).values({ projectId: inserted[0].id, userOpenId: input.ownerOpenId, role: "owner" });
     await tx.insert(creditsLedger).values({ ownerOpenId: input.ownerOpenId, projectId: inserted[0].id, amount: -BUILD_COST, idempotencyKey: `build:${input.idempotencyKey}`, reason: "AI project build" });
-    const spec = input.spec ? appSpecSchema.parse(input.spec) : buildGeneratedSpec(input.prompt, input.suggestion, input.name, input.designPlan);
     const appType = spec.appType;
     await tx.insert(projectVersions).values({ projectId: inserted[0].id, ownerOpenId: input.ownerOpenId, version: 1, prompt: input.prompt, suggestion: input.suggestion, appType, spec });
     await writeAuditEvent(tx, { projectId: inserted[0].id, actorOpenId: input.ownerOpenId, eventType: "project.created", entityType: "project", entityId: String(inserted[0].id), metadata: { name: input.name, appType } });
@@ -1121,7 +1122,7 @@ export class StaleBaseVersionError extends Error {
  * Version 1 has an empty suggestion: the worker plans it (suggestion + architect spec) before writing code.
  * A retried call with the same idempotency key returns the existing project and its first build.
  */
-export async function createStartedProject(input: { ownerOpenId: string; idempotencyKey: string; prompt: string; name: string; credits: number; modelChoice?: ModelChoiceId | null; progress: unknown; design?: DesignSpec; sourceImportId?: number | null }) {
+export async function createStartedProject(input: { ownerOpenId: string; idempotencyKey: string; prompt: string; name: string; credits: number; modelChoice?: ModelChoiceId | null; progress: unknown; design?: DesignSpec; sourceImportId?: number | null; locale?: SupportedLocale; market?: SupportedMarket }) {
   const cost = Math.max(0, Math.trunc(input.credits));
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
@@ -1134,10 +1135,15 @@ export async function createStartedProject(input: { ownerOpenId: string; idempot
     }
     const [balanceRow] = await tx.select({ balance: sql<number>`coalesce(sum(${creditsLedger.amount}), 0)` }).from(creditsLedger).where(eq(creditsLedger.ownerOpenId, input.ownerOpenId));
     if (Number(balanceRow?.balance ?? 0) < cost) throw new InsufficientCreditsError();
-    const [project] = await tx.insert(projects).values({ ownerOpenId: input.ownerOpenId, idempotencyKey: input.idempotencyKey, name: input.name, prompt: input.prompt, suggestion: null, status: "draft" }).returning();
+    const locale = input.locale ?? DEFAULT_LOCALE;
+    const market = input.market ?? DEFAULT_MARKET;
+    const [project] = await tx.insert(projects).values({ ownerOpenId: input.ownerOpenId, idempotencyKey: input.idempotencyKey, name: input.name, prompt: input.prompt, suggestion: null, status: "draft", locale, market }).returning();
     await tx.insert(projectMemberships).values({ projectId: project.id, userOpenId: input.ownerOpenId, role: "owner" });
     const generated = buildGeneratedSpec(input.prompt, null, input.name);
     const spec = input.design ? appSpecSchema.parse(applyDesignToSpec(generated, input.design)) : generated;
+    spec.designSystem.locale = locale;
+    spec.designSystem.market = market;
+    spec.visualKit.locale = locale;
     await tx.insert(projectVersions).values({ projectId: project.id, ownerOpenId: input.ownerOpenId, version: 1, prompt: input.prompt, suggestion: "", appType: spec.appType, spec });
     const [build] = await tx.insert(projectBuilds).values({
       projectId: project.id,

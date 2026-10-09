@@ -14,6 +14,7 @@ import { siteSnapshotSchema, type SiteSnapshot } from "../siteImport/types";
 import { resolveModelsForChoice } from "./modelChoice";
 import { callCodegenModel, CodegenModelError, UsageMeter } from "./llm";
 import { briefFromSuggestion, changedFiles, createProgressReporter, emptyProgress, extractDraftProgress, sanitizeProgress, startVisualLabel, type BuildProgress } from "./progress";
+import { DEFAULT_LOCALE, DEFAULT_MARKET, localeSchema, marketSchema } from "../../shared/locales";
 
 /** Code generation is slow (minutes) and memory-hungry (esbuild); keep a small, fixed concurrency per instance. */
 const MAX_CONCURRENT_BUILDS = 3;
@@ -91,10 +92,14 @@ async function planStartedProject(
 ): Promise<{ suggestion: string; spec: AppSpec } | null> {
   // A rebuild from a URL plans from the request plus an outline of the existing site (Phase 34).
   const prompt = imported ? `${work.base.prompt}\n\n${siteImportPlanningContext(imported.source)}` : work.base.prompt;
+  const target = {
+    locale: localeSchema.catch(DEFAULT_LOCALE).parse(work.project.locale),
+    market: marketSchema.catch(DEFAULT_MARKET).parse(work.project.market),
+  };
   let suggestion = work.base.prompt;
-  let designPlan = planDesign(prompt, null);
+  let designPlan = planDesign(prompt, null, target);
   try {
-    const planned = await generateBuildSuggestion(prompt, work.build.requestedBy, { projectId: work.project.id, projectBuildId: work.build.id });
+    const planned = await generateBuildSuggestion(prompt, work.build.requestedBy, { projectId: work.project.id, projectBuildId: work.build.id }, target);
     suggestion = planned.suggestion;
     designPlan = planned.designPlan;
   } catch (error) {

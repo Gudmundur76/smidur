@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DEFAULT_LOCALE, DEFAULT_MARKET, localeSchema, marketSchema } from "./locales";
 
 export const designThemeIdSchema = z.enum(["amplify-nordic", "amplify-ember", "amplify-editorial"]);
 export type DesignThemeId = z.infer<typeof designThemeIdSchema>;
@@ -20,7 +21,8 @@ export const componentIdSchema = z.enum([
 export type ComponentId = z.infer<typeof componentIdSchema>;
 
 export const designSystemSchema = z.object({
-  locale: z.enum(["is-IS", "en-US"]).default("is-IS"),
+  locale: localeSchema.default(DEFAULT_LOCALE),
+  market: marketSchema.default(DEFAULT_MARKET),
   components: z.array(componentIdSchema).min(1).max(30).default([
     "navbar",
     "hero",
@@ -37,7 +39,8 @@ export const designSystemSchema = z.object({
 export type DesignSystem = z.infer<typeof designSystemSchema>;
 
 export const defaultDesignSystem: DesignSystem = {
-  locale: "is-IS",
+  locale: DEFAULT_LOCALE,
+  market: DEFAULT_MARKET,
   components: ["navbar", "hero", "card", "button", "form", "table", "detail", "empty-state", "footer"],
 };
 

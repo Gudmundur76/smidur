@@ -169,6 +169,13 @@
       "when": 1791563467225,
       "tag": "0023_jazzy_steve_rogers",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1791586734316,
+      "tag": "0024_thin_cargill",
+      "breakpoints": true
     }
   ]
 }

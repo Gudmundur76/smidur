@@ -3,6 +3,7 @@ import { fontStack } from "../../shared/runtimeFonts";
 import { fontWeightsLabel, type EffectiveDesign } from "../../shared/designSkills";
 import { CRAFT_RULES } from "../../shared/craft";
 import { CINEMATIC_RULES, isCinematicRequest, wantsCinematic } from "../../shared/cinematic";
+import { DEFAULT_LOCALE, DEFAULT_MARKET, marketLocaleGuidance, type SupportedLocale, type SupportedMarket } from "../../shared/locales";
 
 /**
  * Runtime contract shared by the prompt, the compiler and the sandboxed frame.
@@ -29,6 +30,10 @@ export type CodegenTheme = {
 /** A Visual Kit image the generated code may use (exact project-storage URL). */
 export type CodegenAsset = { url: string; label: string; alt?: string; usage?: "hero" | "atmosphere" | "detail" | "social"; textSafe?: string; imported?: "logo" | "photo" | "partner" | "icon" };
 
+function targetBlock(locale?: SupportedLocale, market?: SupportedMarket) {
+  return `MARKTUNGUMÁL OG MARKAÐUR: ${marketLocaleGuidance(locale ?? DEFAULT_LOCALE, market ?? DEFAULT_MARKET)}`;
+}
+
 const RUNTIME_CONTRACT = `
 KEYRSLUUMHVERFI (ófrávíkjanlegt):
 - React 19 + TypeScript (TSX). Inngangur er \`src/App.tsx\` með \`export default function App()\`. Ekki skrifa main.tsx, index.html eða ReactDOM-kóða; við festum App sjálf.
@@ -54,12 +59,12 @@ KEYRSLUUMHVERFI (ófrávíkjanlegt):
     <Letterbox /> og <Vignette /> fara inn í relative hero; <FilmGrain opacity={0.06} /> og <ScrollProgress /> einu sinni í App.
     <CountUp to={1200} suffix=" km" />  <Marquee speed={40}>…</Marquee>  <Timecode className="font-mono text-xs" />
   Safnið virðir prefers-reduced-motion sjálft. Fyrir sérsniðin áhrif: useScrollEffect(ref, (p, el) => { el.style.opacity = String(p); }).
-- Form: \`await submit(entityId, gögn)\` vistar færslu hjá eiganda síðunnar og skilar \`{ ok: boolean; error?: string }\`. Notaðu AÐEINS entity-auðkenni og reitaauðkenni úr GAGNALÍKANI hér að neðan, sendu alla skyldureiti og enga aðra. Select-reitir taka AÐEINS við uppgefnu gildunum (t.d. \`"general"\`), aldrei merkingunni; notaðu gildið líka sem upphafsgildi í \`useState\` og birtu merkinguna í viðmótinu. Sýndu hleðslustöðu, staðfestingu og villuboð á íslensku.
+- Form: \`await submit(entityId, gögn)\` vistar færslu hjá eiganda síðunnar og skilar \`{ ok: boolean; error?: string }\`. Notaðu AÐEINS entity-auðkenni og reitaauðkenni úr GAGNALÍKANI hér að neðan, sendu alla skyldureiti og enga aðra. Select-reitir taka AÐEINS við uppgefnu gildunum (t.d. \`"general"\`), aldrei merkingunni; notaðu gildið líka sem upphafsgildi í \`useState\` og birtu merkinguna í viðmótinu. Sýndu hleðslustöðu, staðfestingu og villuboð á marktungumálinu.
 `;
 
 const QUALITY_BAR = `
 GÆÐAKRÖFUR:
-- Allur texti í viðmóti á vandaðri, réttri íslensku (beygingar, gæsalappir „ “). Enginn lorem ipsum; skrifaðu trúverðugt efni sem passar við hugmyndina.
+- Allur texti í viðmóti á vandaðu marktungumáli sem tilgreint er í MARKTUNGUMÁL OG MARKAÐUR (ef ekkert er tilgreint: íslenska). Enginn lorem ipsum; skrifaðu trúverðugt efni sem passar við hugmyndina og markaðinn.
 - Fagleg, nútímaleg hönnun á pari við bestu vefstofur: skýrt stigveldi, rúmgott bil, sterk typography, samræmd litapalletta og letur úr HÖNNUNARSKILLI, mjúkar hover/focus-stöður og hófstilltar hreyfingar (Tailwind transition/animate eða @keyframes í index.css).
 - Responsive frá 360px upp í 1440px (mobile-first; valmynd sem virkar á síma).
 - Aðgengi: merkingarbær HTML-element (header, nav, main, section, footer), label á öllum formreitum, sýnilegt focus, nægur litamunur.
@@ -138,7 +143,7 @@ function describeAssets(assets: CodegenAsset[], mode: "create" | "edit") {
     return `- [${usage}] ${asset.url} — ${asset.label}${asset.alt ? `; alt: „${asset.alt}“` : ""}${asset.textSafe ? `; texti má fara á: ${asset.textSafe}` : ""}`;
   }).join("\n");
   const rule = mode === "create"
-    ? "Notaðu hetjumynd (ef til) í hero-hluta forsíðunnar og aðrar myndir þar sem þær eiga við. <img> með object-cover, alt-texta á íslensku og yfirlagningu (gradient úr bakgrunnslit) svo texti sé læsilegur."
+    ? "Notaðu hetjumynd (ef til) í hero-hluta forsíðunnar og aðrar myndir þar sem þær eiga við. <img> með object-cover, alt-texta á marktungumálinu og yfirlagningu (gradient úr bakgrunnslit) svo texti sé læsilegur."
     : "Notaðu myndirnar aðeins ef beiðnin biður um það eða þær eru þegar í notkun; haltu núverandi myndaslóðum.";
   return `VISUAL KIT MYNDIR (nákvæmlega þessar slóðir):\n${list}\n${rule}`;
 }
@@ -155,10 +160,13 @@ export function buildCreatePrompt(input: {
   design?: EffectiveDesign;
   entities: CodegenEntity[];
   assets: CodegenAsset[];
+  locale?: SupportedLocale;
+  market?: SupportedMarket;
   /** Phase 34: content block of the website being recreated (server/siteImport/prompt.ts). */
   source?: string;
 }) {
   return [
+    targetBlock(input.locale, input.market),
     input.source
       ? `VERKEFNI: Endurgerðu núverandi vef „${input.name}“ sem fullbúið, nútímalegt app/vefsíðu.`
       : `VERKEFNI: Byggðu fullbúið app/vefsíðu frá grunni fyrir „${input.name}“.`,
@@ -186,9 +194,12 @@ export function buildEditPrompt(input: {
   design?: EffectiveDesign;
   entities: CodegenEntity[];
   assets?: CodegenAsset[];
+  locale?: SupportedLocale;
+  market?: SupportedMarket;
 }) {
   const fileDump = input.files.map(file => `<file path="${file.path}">\n${file.content}\n</file>`).join("\n");
   return [
+    targetBlock(input.locale, input.market),
     `UPPRUNALEG HUGMYND:\n${input.originalPrompt}`,
     input.design ? describeDesign(input.design) : `ÞEMA:\n${describeTheme(input.theme)}`,
     ...(input.design?.cinematic || isCinematicRequest(input.request) ? [CINEMATIC_RULES.trim()] : []),

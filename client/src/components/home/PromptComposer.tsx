@@ -3,11 +3,43 @@ import { ModelPicker } from "@/components/ModelPicker";
 import { useModelChoice } from "@/lib/modelChoice";
 import { DESIGN_SKILLS, type DesignSkillId } from "@shared/designSkills";
 import { VISUAL_ASSET_COST_CREDITS } from "@shared/const";
+import { SUPPORTED_LOCALES, SUPPORTED_MARKETS, inferMarketFromLocale, localeLabel, marketLabel, type SupportedLocale, type SupportedMarket } from "@shared/locales";
 import { PROMPT_IDEAS } from "./homeData";
 
 export type ComposerDesignChoice = DesignSkillId | "auto";
 /** Visual Kit images generated before the first build (none, one hero, or the three-shot cinematic pack). */
 export type ComposerVisualPack = "none" | "hero" | "scenes";
+
+export function TargetMarketControls({ locale, market, onLocaleChange, onMarketChange, disabled }: { locale: SupportedLocale; market: SupportedMarket; onLocaleChange: (value: SupportedLocale) => void; onMarketChange: (value: SupportedMarket) => void; disabled?: boolean }) {
+  return (
+    <div className="composer-target" role="group" aria-label="Tungumál og markaður">
+      <span className="composer-target-label"><Globe2 size={13} aria-hidden="true" /> Markhópur</span>
+      <label>
+        <span>Tungumál</span>
+        <select
+          value={locale}
+          disabled={disabled}
+          onChange={event => {
+            const next = event.target.value as SupportedLocale;
+            const previousMarket = inferMarketFromLocale(locale);
+            onLocaleChange(next);
+            // Follow the language's likely market unless the user had deliberately picked another one.
+            if (market === previousMarket) onMarketChange(inferMarketFromLocale(next));
+          }}
+        >
+          {SUPPORTED_LOCALES.map(option => <option key={option} value={option}>{localeLabel(option)}</option>)}
+        </select>
+      </label>
+      <label>
+        <span>Markaður</span>
+        <select value={market} disabled={disabled} onChange={event => onMarketChange(event.target.value as SupportedMarket)}>
+          {SUPPORTED_MARKETS.map(option => <option key={option} value={option}>{marketLabel(option)}</option>)}
+        </select>
+      </label>
+    </div>
+  );
+}
+
 const VISUAL_PACKS: ReadonlyArray<{ id: ComposerVisualPack; label: string; hint: string; images: number }> = [
   { id: "none", label: "Engar myndir", hint: "Kóðinn notar áferð og liti", images: 0 },
   { id: "hero", label: "Hetjumynd", hint: "Ein mynd í sama stíl", images: 1 },
@@ -32,6 +64,10 @@ type PromptComposerProps = {
   onDesignChoiceChange: (value: ComposerDesignChoice) => void;
   visualPack: ComposerVisualPack;
   onVisualPackChange: (value: ComposerVisualPack) => void;
+  targetLocale: SupportedLocale;
+  targetMarket: SupportedMarket;
+  onTargetLocaleChange: (value: SupportedLocale) => void;
+  onTargetMarketChange: (value: SupportedMarket) => void;
   /** Phase 34: a website address was typed — offer to recreate it instead. */
   rebuildHint?: { host: string; onUse: () => void } | null;
 };
@@ -65,7 +101,7 @@ export function DesignSkillChips({ value, onChange, disabled }: { value: Compose
   );
 }
 
-export function PromptComposer({ prompt, onPromptChange, onPickIdea, onBuild, isStarting, isAuthenticated, notice, designChoice, onDesignChoiceChange, visualPack, onVisualPackChange, rebuildHint }: PromptComposerProps) {
+export function PromptComposer({ prompt, onPromptChange, onPickIdea, onBuild, isStarting, isAuthenticated, notice, designChoice, onDesignChoiceChange, visualPack, onVisualPackChange, targetLocale, targetMarket, onTargetLocaleChange, onTargetMarketChange, rebuildHint }: PromptComposerProps) {
   const { credits } = useModelChoice();
   const total = credits + visualPackImages(visualPack) * VISUAL_ASSET_COST_CREDITS;
   return (
@@ -97,6 +133,7 @@ export function PromptComposer({ prompt, onPromptChange, onPickIdea, onBuild, is
             <button type="button" onClick={rebuildHint.onUse} disabled={isStarting}>Endurgera vef</button>
           </div>
         )}
+        <TargetMarketControls locale={targetLocale} market={targetMarket} onLocaleChange={onTargetLocaleChange} onMarketChange={onTargetMarketChange} disabled={isStarting} />
         <div className="composer-design">
           <span className="composer-design-label"><Palette size={13} /> Hönnunarskill</span>
           <DesignSkillChips value={designChoice} onChange={onDesignChoiceChange} disabled={isStarting} />

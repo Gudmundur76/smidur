@@ -2,6 +2,7 @@ import { z } from "zod";
 import { appSpecSchema, createGeneratedAppSpec, type AppSpec } from "../shared/appSpec";
 import { componentIdSchema, designThemeIdSchema, getDesignTheme, type ComponentId, type DesignThemeId } from "../shared/designEngine";
 import { visualKitPalette, type VisualKit } from "../shared/visualKit";
+import { DEFAULT_LOCALE, DEFAULT_MARKET, localeLanguageName, localeSchema, marketSchema, type SupportedLocale, type SupportedMarket } from "../shared/locales";
 
 type GeneratedAppType = "booking" | "generic" | "website";
 
@@ -23,7 +24,8 @@ export function inferGeneratedAppType(prompt: string, suggestion: string | null 
 export const designPlanSchema = z.object({
   appType: z.enum(["booking", "generic", "website"]),
   themeId: designThemeIdSchema,
-  locale: z.enum(["is-IS", "en-US"]),
+  locale: localeSchema,
+  market: marketSchema.default(DEFAULT_MARKET),
   components: z.array(componentIdSchema).min(3).max(12),
   rationale: z.string().min(1).max(400),
 });
@@ -35,7 +37,7 @@ function buildVisualKit(plan: DesignPlan): VisualKit {
   return {
     locale: plan.locale,
     themeId: plan.themeId,
-    direction: `${getDesignTheme(plan.themeId).label}: ein skýr focal point, mælanlegt crop og text-safe svæði fyrir íslenskt HTML-copy.`,
+    direction: `${getDesignTheme(plan.themeId).label}: ein skýr focal point, mælanlegt crop og text-safe svæði fyrir ${localeLanguageName(plan.locale)} HTML-copy.`,
     palette,
     assets: [],
   };
@@ -58,7 +60,7 @@ function chooseComponents(text: string, appType: GeneratedAppType): ComponentId[
   return [...new Set(components)];
 }
 
-export function planDesign(prompt: string, suggestion: string | null = null): DesignPlan {
+export function planDesign(prompt: string, suggestion: string | null = null, target: { locale?: SupportedLocale; market?: SupportedMarket } = {}): DesignPlan {
   const text = `${prompt} ${suggestion ?? ""}`.toLowerCase();
   const appType = inferGeneratedAppType(prompt, suggestion);
   const themeId = chooseTheme(text, appType);
@@ -67,7 +69,8 @@ export function planDesign(prompt: string, suggestion: string | null = null): De
   return designPlanSchema.parse({
     appType,
     themeId,
-    locale: "is-IS",
+    locale: target.locale ?? DEFAULT_LOCALE,
+    market: target.market ?? DEFAULT_MARKET,
     components,
     rationale: `${theme.label} valið út frá notkunartilviki og orðalagi promptsins; rendererinn notar aðeins ${components.length} sannreynda íhluti.`,
   });
@@ -87,6 +90,7 @@ export function injectDesignPlan(plan: DesignPlan, name: string): AppSpec {
     },
     designSystem: {
       locale: parsedPlan.locale,
+      market: parsedPlan.market,
       components: parsedPlan.components,
     },
     visualKit: buildVisualKit(parsedPlan),

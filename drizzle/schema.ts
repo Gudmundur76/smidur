@@ -52,6 +52,9 @@ export const projects = pgTable("projects", {
   name: varchar("name", { length: 160 }).notNull(),
   prompt: text("prompt").notNull(),
   suggestion: text("suggestion"),
+  /** Visitor-facing language and market context for generated content (Phase 41). */
+  locale: varchar("locale", { length: 16 }).default("is-IS").notNull(),
+  market: varchar("market", { length: 32 }).default("iceland").notNull(),
   currentVersion: integer("currentVersion").default(1).notNull(),
   publicSlug: varchar("publicSlug", { length: 80 }).unique(),
   publishedVersion: integer("publishedVersion"),

@@ -349,3 +349,11 @@
 - [x] Client-side leiðsögn úr export-appinu getur ekki tekið yfir `/stofa`: route-guard í landing sendir alla `/stofa` navigation á fullan reload svo raunverulega Amplify Studio appið haldist óbreytt.
 - [x] Form í nýjum landing halda áfram að senda á `https://amplify.is/api/public/submit`; engir API-lyklar, OpenRouter, GitHub eða Netlify gildi eru í HTML eða assets.
 - [x] Staðfesting: `pnpm check`, 544/544 Vitest próf, `pnpm build`, `git diff --check`, dev curl fyrir `/landing/v2/runtime/vendor.js`, `/landing/v2/runtime/tailwind.js`, hero asset, font og `/stofa` (öll 200), og cache-busted dev screenshot af nýrri hönnun.
+
+## Phase 41 — Marktungumál og markhópur
+- [x] Notandi getur valið tungumál og markað í forsíðu-skrifaranum og í endurgerðar-flæðinu áður en ný smíð hefst; íslenska/Ísland eru sjálfgefin gildi og markhópurinn fylgir tungumálinu nema hann hafi verið sérstaklega valinn.
+- [x] Stuðningur er bundinn í `shared/locales.ts`: `is-IS`, `en-US`, `da-DK`, `nb-NO`, `sv-SE`, `de-DE` og markaðirnir `iceland`, `nordics`, `europe`, `north-america`, `global`.
+- [x] `projects.start` staðfestir locale/market með Zod; `projects` geymir þau (migration `0024_thin_cargill.sql`, keyrð á Neon) og ný spec fá `designSystem.locale`, `designSystem.market` og `visualKit.locale` með backward-compatible sjálfgefnum gildum fyrir eldri gögn.
+- [x] Smiðja, Smiðsgreind, hönnunaráætlun, App Architect, kóðagerð og Visual Kit nota valið marktungumál og markað; allur gestasnúinn texti, heiti, form, staðgenglar og alt-textar fylgja target-reglunni, en Amplify UI og skipulagstexti eru áfram á íslensku.
+- [x] Regression-próf: `server/locales.test.ts` læsir stuðningssett/hafnanir, sjálfgefin gildi, market-inference, prompt-guidance, design-plan injection, Visual Kit direction og create-prompt með alt-texta-reglu.
+- [x] Staðfesting: `pnpm check`, 552/552 Vitest próf (40 test files) og `pnpm build` standast eftir lokabreytingar.

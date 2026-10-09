@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { designThemeIdSchema, type DesignThemeId } from "./designEngine";
+import { DEFAULT_LOCALE, localeSchema } from "./locales";
 
 const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Litur verður að vera hex-litur.");
 /** Only project storage paths may be used as image sources (no remote/third-party URLs). */
@@ -72,7 +73,7 @@ export function capVisualAssets<T extends { src?: string; archived?: boolean }>(
 }
 
 export const visualKitSchema = z.object({
-  locale: z.enum(["is-IS", "en-US"]).default("is-IS"),
+  locale: localeSchema.default(DEFAULT_LOCALE),
   themeId: designThemeIdSchema.default("amplify-nordic"),
   direction: z.string().min(1).max(280),
   palette: z.array(hexColor).min(1).max(5),

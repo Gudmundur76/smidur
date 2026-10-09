@@ -3,7 +3,8 @@ import { ArrowUpRight, FileText, Globe2, ImageIcon, Images, Loader2, Mail, Palet
 import { ModelPicker } from "@/components/ModelPicker";
 import { useModelChoice } from "@/lib/modelChoice";
 import type { AppRouter } from "../../../../server/routers";
-import { DesignSkillChips, type ComposerDesignChoice, type ComposerNotice } from "./PromptComposer";
+import { DesignSkillChips, TargetMarketControls, type ComposerDesignChoice, type ComposerNotice } from "./PromptComposer";
+import type { SupportedLocale, SupportedMarket } from "@shared/locales";
 
 export type SiteImportSummary = inferRouterOutputs<AppRouter>["siteImport"]["inspect"];
 
@@ -25,6 +26,10 @@ type RebuildComposerProps = {
   onDesignChoiceChange: (value: ComposerDesignChoice) => void;
   importImages: boolean;
   onImportImagesChange: (value: boolean) => void;
+  targetLocale: SupportedLocale;
+  targetMarket: SupportedMarket;
+  onTargetLocaleChange: (value: SupportedLocale) => void;
+  onTargetMarketChange: (value: SupportedMarket) => void;
   onReset: () => void;
 };
 
@@ -35,7 +40,7 @@ const plural = (count: number, one: string, many: string) => `${count} ${count =
  * site for free, shows what it found, and then rebuilds it as real React code in the builder.
  */
 export function RebuildComposer(props: RebuildComposerProps) {
-  const { url, onUrlChange, instruction, onInstructionChange, attested, onAttestedChange, summary, onInspect, isInspecting, onBuild, isStarting, isAuthenticated, notice, designChoice, onDesignChoiceChange, importImages, onImportImagesChange, onReset } = props;
+  const { url, onUrlChange, instruction, onInstructionChange, attested, onAttestedChange, summary, onInspect, isInspecting, onBuild, isStarting, isAuthenticated, notice, designChoice, onDesignChoiceChange, importImages, onImportImagesChange, targetLocale, targetMarket, onTargetLocaleChange, onTargetMarketChange, onReset } = props;
   const { credits } = useModelChoice();
   const busy = isInspecting || isStarting;
   return (
@@ -147,6 +152,7 @@ export function RebuildComposer(props: RebuildComposerProps) {
             <div className="composer-design">
               <span className="composer-design-label"><Palette size={13} /> Nýtt útlit</span>
               <DesignSkillChips value={designChoice} onChange={onDesignChoiceChange} disabled={isStarting} />
+              <TargetMarketControls locale={targetLocale} market={targetMarket} onLocaleChange={onTargetLocaleChange} onMarketChange={onTargetMarketChange} disabled={isStarting} />
               <label className="rebuild-images-toggle">
                 <input type="checkbox" checked={importImages} onChange={event => onImportImagesChange(event.target.checked)} disabled={isStarting || summary.images.selected === 0} />
                 <span><ImageIcon size={13} aria-hidden="true" /> Nota myndir og merki af vefnum (ókeypis, afritað í Visual Kit)</span>

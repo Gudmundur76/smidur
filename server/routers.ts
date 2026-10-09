@@ -36,6 +36,7 @@ import { SiteImportLimitError, inspectSiteForUser, siteImportErrorMessage } from
 import { selectImportImages } from "./siteImport/images";
 import { siteSnapshotSchema } from "./siteImport/types";
 import { SITE_IMPORT_URL_MAX } from "../shared/siteImport";
+import { DEFAULT_LOCALE, DEFAULT_MARKET, localeSchema, marketSchema } from "../shared/locales";
 import { z } from "zod";
 
 const promptInput = z.string().trim().min(10, "Lýstu hugmyndinni aðeins nánar.").max(2000, "Lýsingin má vera að hámarki 2.000 stafir.");
@@ -575,6 +576,9 @@ export const appRouter = router({
         importId: z.string().uuid().optional(),
         /** Copy the site's own photos and logo into the Visual Kit (free). */
         importImages: z.boolean().optional().default(true),
+        /** Phase 41: visitor-facing language and market context for generated content. */
+        locale: localeSchema.optional().default(DEFAULT_LOCALE),
+        market: marketSchema.optional().default(DEFAULT_MARKET),
       }))
       .mutation(async ({ ctx, input }) => {
         const modelChoice = requireModelChoice(input.modelChoice);
@@ -605,6 +609,8 @@ export const appRouter = router({
             modelChoice,
             design: input.designSkillId ? { skillId: input.designSkillId, chosenBy: "user" } : undefined,
             sourceImportId: source?.id ?? null,
+            locale: input.locale,
+            market: input.market,
             progress: {
               ...emptyProgress("planning"),
               ...(imageCount > 0 ? { visual: { status: "waiting" as const, label: startVisualLabel(imageCount), count: imageCount } } : {}),

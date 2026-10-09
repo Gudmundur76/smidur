@@ -3,6 +3,7 @@ import { PlanningLlmError, planningChat } from "./planningLlm";
 import { DEFAULT_PROJECT_NAME } from "../shared/const";
 import { inferGeneratedAppType, injectDesignPlan, planDesign, type DesignPlan } from "./design";
 import { recordAiUsageEvents } from "./db";
+import { marketLocaleGuidance } from "../shared/locales";
 
 const ARCHITECT_TIMEOUT_MS = 55_000;
 const ARCHITECT_COMPLETION_TOKENS = 9000;
@@ -15,7 +16,7 @@ export const architectSystemPrompt = `
 Þú ert App Architect innan íslenska app-byggjarans Amplify. Þú færð hugmynd notanda og samþykkta byggingartillögu.
 Breyttu tillögunni í raunverulega uppbyggingu sem Amplify teiknar strax. Skilaðu EINGÖNGU JSON objecti:
 {
-  "name": "stutt íslenskt heiti verkefnisins, 1–4 orð (t.d. „Teiknistofan Strönd“)",
+  "name": "stutt heiti verkefnisins á marktungumálinu, 1–4 orð (t.d. „Teiknistofan Strönd“)",
   "appType": "website" | "booking" | "generic",
   "entities": [{ "id": "inquiry", "label": "Fyrirspurn", "pluralLabel": "Fyrirspurnir",
     "fields": [{ "id": "name", "label": "Nafn", "type": "text|email|phone|number|date|datetime|currency|boolean|select|textarea", "required": true, "options": [{"value":"a","label":"A"}] }] }],
@@ -34,8 +35,8 @@ Reglur:
 - Vefsíða (appType "website"): 3–6 síður, allar með layout "landing". Fyrsta síðan er "home" með 3–6 kafla (hero fyrst). Aðrar síður fá 1–4 kafla sem passa við efni þeirra (t.d. verkefni → gallery, þjónusta → features, um okkur → text + team). Síðasta síðan er "contact" með contact-kafla tengdum entity "inquiry". Vefsíða skilgreinir AÐEINS entity "inquiry" með 4–6 reitum (nafn, netfang, sími, skilaboð og e.t.v. tegund verkefnis).
 - Gagnaapp eða bókunarkerfi ("generic"/"booking"): fyrsta síðan "overview" með layout "dashboard" og 1–3 köflum (hero, stats, features). Hver gagnahlutur úr tillögunni fær síðu með layout "table" og entityId. 2–4 entities með 3–8 reitum hver.
 - id: aðeins a–z, 0–9 og bandstrik, byrjar á staf (t.d. "projects", "services", "about"). Engir íslenskir stafir í id.
-- Allur texti á vandaðri íslensku, sértækur fyrir þessa hugmynd. Ekkert lorem ipsum, engin almenn fylliorð.
-- Ekki búa til raunverulegar persónur, símanúmer eða netföng: notaðu „Nafn arkitekts“, „Hlutverk“, „netfang@fyrirtaeki.is“ og „+354 000 0000“ sem staðgengla.
+- Allur notendasýnilegi texti á því marktungumáli og fyrir þann markað sem tilgreindur er í MARKTUNGUMÁL OG MARKAÐUR. Ekkert lorem ipsum, engin almenn fylliorð. Ef ekkert marktungumál er tilgreint skaltu nota íslensku.
+- Ekki búa til raunverulegar persónur, símanúmer eða netföng: notaðu staðgengla sem passa markaðinum (t.d. „Nafn arkitekts“, „Hlutverk“, lýsandi netfang og lýsandi símanúmer í venjum markaðarins).
 - ctaPageId og entityId verða að vísa í síður/entities sem þú skilgreinir. Engir aukalyklar.
 `;
 
@@ -316,8 +317,8 @@ export async function architectAppSpec(input: {
     const reply = await planningChat({
       purpose: "arkitekt",
       messages: [
-        { role: "system", content: architectSystemPrompt },
-        { role: "user", content: `HUGMYND NOTANDA:\n${input.prompt}\n\nSAMÞYKKT TILLAGA:\n${input.suggestion}\n\nTillaga að tegund: ${fallbackAppType}` },
+        { role: "system", content: `${architectSystemPrompt}\n\nMARKTUNGUMÁL OG MARKAÐUR: ${marketLocaleGuidance(plan.locale, plan.market)}` },
+        { role: "user", content: `HUGMYND NOTANDA:\n${input.prompt}\n\nSAMÞYKKT TILLAGA:\n${input.suggestion}\n\nTillaga að tegund: ${fallbackAppType}\nMARKTUNGUMÁL: ${plan.locale}` },
       ],
       maxTokens: ARCHITECT_COMPLETION_TOKENS,
       json: true,

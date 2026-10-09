@@ -385,3 +385,15 @@ Beiðni: „Visual Kit verður að geta framleitt efni sem hægt er að nota vi�
 **Öryggi og gagnafloð.** Nýja forsíðan heldur forminnsendingum á `https://amplify.is/api/public/submit`; engir provider-, OAuth-, Netlify- eða OpenRouter leyndarlyklar eru í HTML eða asset-skrám. CSS/JS/font/myndir eru self-contained og berast af sama origin.
 
 **Sönnun.** `pnpm check`, 544/544 Vitest próf, `pnpm build`, `git diff --check`, dev asset checks fyrir runtime, hero, font og `/stofa` (öll 200), auk cache-busted full-page screenshot sem sýnir nýju kvikmyndalegu hönnunina.
+
+## Phase 41 — Marktungumál og markhópur (beiðni: „getum við gert út á fleiri markaði … á öðrum tungumálum?“)
+
+**Markmið.** Notandi getur valið tungumál og markað fyrir nýtt verkefni áður en smiðja hefst. Útgáfan skal skrifa gestasnúinn texta á valið tungumál og nota markaðarvenjur sem henta völdum markhóp, en Amplify-viðmótið sjálft heldur áfram að vera íslenskt. Íslenska og Ísland eru sjálfgefin gildi.
+
+**Stuðningur í fyrstu útgáfu.** Tungumál: `is-IS` (Íslenska), `en-US` (Enska/BNA), `da-DK` (Danska), `nb-NO` (Norska), `sv-SE` (Sænska) og `de-DE` (Þýska). Markaðir: `iceland`, `nordics`, `europe`, `north-america` og `global`. `inferMarketFromLocale` stillir markhópinn sjálfkrafa eftir tungumáli nema notandinn hafi valið annan markhóp.
+
+**Útfærslumynstur.** `shared/locales.ts` er eini sannleikurinn fyrir stuðningssett, sjálfgefin gildi, merkingar og leiðbeiningarstrenginn sem fer í AI-prompta. `projects` fær `locale varchar(16)` og `market varchar(32)` (migration `0024_thin_cargill.sql`, keyrð á Neon). `projects.start` staðfestir gildin með Zod; `createStartedProject` vistar þau í verkefninu og stimplar þau inn í `spec.designSystem.locale`, `spec.designSystem.market` og `spec.visualKit.locale` svo eldri gögn parse-a áfram með íslenskum sjálfgefnum gildum.
+
+**Flæði í gegnum smíðina.** Builder-skrifarinn á forsíðu og endurgerðar-flæðið fá `TargetMarketControls` (tungumál + markaður). Worker les `project.locale/market` örugglega með fallback, sendir target inn í Smiðsgreind, hönnunaráætlun, App Architect og kóðagerð. `buildCreatePrompt` og `buildEditPrompt` hefjast á `MARKTUNGUMÁL OG MARKAÐUR` blokkinni; App Architect skrifar verkefnisheiti, síður, form, netfang/síma-staðgengla og allan gestasnúinn texta fyrir markaðinn; Visual Kit stefnan nefnir valið tungumál; alt-texta-regla kóðagerðar vísar í marktungumálið í stað fastrar íslensku. Kóða-auðkenni, slóðir, entity-id og select-gildi halda áfram að vera ASCII-örugg.
+
+**Sönnun.** `server/locales.test.ts` læsir stuðningssett og hafnanir, sjálfgeföld gögn og fallback, target-flæði í `planDesign`/`injectDesignPlan`, Visual Kit stefnu og create-prompt ásamt alt-texta-reglu. Full staðfesting eftir lokabreytingar: `pnpm check`, 552/552 Vitest próf (40 test files) og `pnpm build`.

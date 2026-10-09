@@ -2,6 +2,7 @@ import type { AppSpec } from "../../shared/appSpec";
 import { checkSubmitContract } from "./contract";
 import { resolveDesign, type EffectiveDesign } from "../../shared/designSkills";
 import { runtimeFont } from "../../shared/runtimeFonts";
+import type { SupportedLocale, SupportedMarket } from "../../shared/locales";
 import { compileProject } from "./compile";
 import { CodeOutputError, mergeFiles, parseCodeOutput, type CodeFile } from "./files";
 import { callCodegenModel, CodegenModelError, modelLabel, providerOf, resolveCodegenModels } from "./llm";
@@ -31,6 +32,8 @@ export type CodegenContext = {
   design: EffectiveDesign;
   entities: CodegenEntity[];
   assets: CodegenAsset[];
+  locale: SupportedLocale;
+  market: SupportedMarket;
 };
 
 type Deps = {
@@ -73,6 +76,8 @@ export function codegenContextFromSpec(spec: AppSpec): CodegenContext {
       .filter(asset => asset.src && !asset.archived && asset.src.startsWith("/manus-storage/"))
       .slice(-12)
       .map(asset => ({ url: asset.src as string, label: asset.label, alt: asset.alt, usage: asset.usage, textSafe: asset.crop.textSafe, ...(asset.importedKind ? { imported: asset.importedKind } : {}) })),
+    locale: spec.designSystem.locale,
+    market: spec.designSystem.market,
   };
 }
 
@@ -110,15 +115,17 @@ async function attempt(
     const fixReply = await deps.callModel({
       model,
       system: `${CODEGEN_SYSTEM_PROMPT}\n${CODEGEN_EDIT_RULES}`,
-      user: buildEditPrompt({
-        request: buildFixPrompt([...(compiled.ok ? [] : compiled.errors), ...contractIssues]),
-        originalPrompt: request.originalPrompt,
-        files,
-        theme: request.context.theme,
-        design: request.context.design,
-        entities: request.context.entities,
-        assets: request.context.assets,
-      }),
+        user: buildEditPrompt({
+          request: buildFixPrompt([...(compiled.ok ? [] : compiled.errors), ...contractIssues]),
+          originalPrompt: request.originalPrompt,
+          files,
+          theme: request.context.theme,
+          design: request.context.design,
+          entities: request.context.entities,
+          assets: request.context.assets,
+          locale: request.context.locale,
+          market: request.context.market,
+        }),
       onText: deps.onText ? text => deps.onText?.(text, { step: "fix", model }) : undefined,
     });
     files = mergeFiles(files, parseCodeOutput(fixReply.text));
@@ -185,7 +192,7 @@ export async function generateAppEdit(
   const context = codegenContextFromSpec(input.spec);
   return runWithFallback({
     system: `${CODEGEN_SYSTEM_PROMPT}\n${CODEGEN_EDIT_RULES}`,
-    user: buildEditPrompt({ request: input.request, originalPrompt: input.originalPrompt, files: input.files, theme: context.theme, design: context.design, entities: context.entities, assets: context.assets }),
+    user: buildEditPrompt({ request: input.request, originalPrompt: input.originalPrompt, files: input.files, theme: context.theme, design: context.design, entities: context.entities, assets: context.assets, locale: context.locale, market: context.market }),
     base: input.files,
     originalPrompt: input.originalPrompt,
     context,

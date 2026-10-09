@@ -5,6 +5,7 @@ import { ENV } from "./_core/env";
 import { designPlanSchema, planDesign } from "./design";
 import { PlanningLlmError, planningChat, resolvePlanningModels } from "./planningLlm";
 import { recordAiUsageEvents } from "./db";
+import { DEFAULT_LOCALE, DEFAULT_MARKET, marketLocaleGuidance, type SupportedLocale, type SupportedMarket } from "../shared/locales";
 
 const REQUEST_TIMEOUT_MS = 45_000;
 // GPT-5 models reason before answering; max_tokens would let reasoning consume the whole budget.
@@ -47,11 +48,18 @@ Greindu notendaprompt og textatillögu og skilaðu eingöngu JSON objecti með �
   "appType": "website" (kynningar- eða fyrirtækjavefur), "booking" (bókanir) eða "generic" (gagnaapp),
   "themeId": "amplify-nordic", "amplify-ember" eða "amplify-editorial",
   "locale": "is-IS",
+  "market": "iceland",
   "components": array með 3–12 gildum úr: navbar, hero, card, button, form, table, detail, tabs, modal, alert, empty-state, footer,
   "rationale": stutt skýring á íslensku, mest 400 stafir
 }
-Veldu aðeins gildi úr listunum. Ekki bæta við öðrum lyklum. Hafðu íslenskt locale alltaf.
+Veldu aðeins gildi úr listunum. Ekki bæta við öðrum lyklum. Notaðu það locale og market sem beiðnin tilgreinir; ef ekkert er tilgreint skaltu nota is-IS/iceland.
 `;
+
+type TargetOptions = { locale?: SupportedLocale; market?: SupportedMarket };
+
+function targetInstruction(target: TargetOptions) {
+  return `MARKTUNGUMÁL OG MARKAÐUR: ${marketLocaleGuidance(target.locale ?? DEFAULT_LOCALE, target.market ?? DEFAULT_MARKET)}`;
+}
 
 type RateLimitEntry = { windowStart: number; count: number };
 const rateLimitEntries = new Map<string, RateLimitEntry>();
@@ -102,12 +110,12 @@ function parseJsonObject(value: string) {
 
 type UsageContext = { projectId?: number | null; projectBuildId?: number | null };
 
-async function refineDesignPlan(prompt: string, suggestion: string, fallback: ReturnType<typeof planDesign>, signal: AbortSignal, ownerOpenId: string, usage?: UsageContext) {
+async function refineDesignPlan(prompt: string, suggestion: string, fallback: ReturnType<typeof planDesign>, signal: AbortSignal, ownerOpenId: string, usage?: UsageContext, target: TargetOptions = {}) {
   try {
     const reply = await planningChat({
       purpose: "hönnunaráætlun",
       messages: [
-        { role: "system", content: designPlannerPrompt },
+        { role: "system", content: `${designPlannerPrompt}\n${targetInstruction(target)}` },
         { role: "user", content: `PROMPT:\n${prompt}\n\nTILLAGA:\n${suggestion}` },
       ],
       maxTokens: PLANNER_COMPLETION_TOKENS,
@@ -185,7 +193,7 @@ function suggestionError(error: PlanningLlmError) {
   }
 }
 
-export async function generateBuildSuggestion(prompt: string, ownerOpenId: string, usage?: UsageContext) {
+export async function generateBuildSuggestion(prompt: string, ownerOpenId: string, usage?: UsageContext, target: TargetOptions = {}) {
   if (!resolvePlanningModels().length) {
     throw new TRPCError({
       code: "PRECONDITION_FAILED",
@@ -200,7 +208,7 @@ export async function generateBuildSuggestion(prompt: string, ownerOpenId: strin
     const reply = await planningChat({
       purpose: "Smiðsgreind",
       messages: [
-        { role: "system", content: systemPrompt },
+        { role: "system", content: `${systemPrompt}\n\n${targetInstruction(target)}` },
         { role: "user", content: `Hugmynd notanda:\n${prompt}` },
       ],
       maxTokens: SUGGESTION_COMPLETION_TOKENS,
@@ -211,8 +219,8 @@ export async function generateBuildSuggestion(prompt: string, ownerOpenId: strin
     }, { recordUsage: event => recordAiUsageEvents([event]) });
 
     const suggestion = reply.value;
-    const deterministicPlan = planDesign(prompt, suggestion);
-    const designPlan = await refineDesignPlan(prompt, suggestion, deterministicPlan, controller.signal, ownerOpenId, usage);
+    const deterministicPlan = planDesign(prompt, suggestion, target);
+    const designPlan = await refineDesignPlan(prompt, suggestion, deterministicPlan, controller.signal, ownerOpenId, usage, target);
     return {
       suggestion,
       suggestionToken: createSuggestionToken(ownerOpenId, prompt, suggestion, Date.now(), JSON.stringify(designPlan)),

@@ -12,6 +12,7 @@ import { DRAFT_PROMPT_STORAGE_KEY, formatToday, type Template } from "@/componen
 import { startLogin } from "@/const";
 import { trpc } from "@/lib/trpc";
 import { useModelChoice } from "@/lib/modelChoice";
+import { DEFAULT_LOCALE, DEFAULT_MARKET, type SupportedLocale, type SupportedMarket } from "@shared/locales";
 
 const MIN_PROMPT_LENGTH = 10;
 const REBUILD_URL_STORAGE_KEY = "amplify.rebuildUrl";
@@ -102,6 +103,8 @@ export default function Home() {
   const { choice: modelChoice } = useModelChoice();
   const [designChoice, setDesignChoice] = useState<ComposerDesignChoice>("auto");
   const [visualPack, setVisualPack] = useState<ComposerVisualPack>("none");
+  const [targetLocale, setTargetLocale] = useState<SupportedLocale>(DEFAULT_LOCALE);
+  const [targetMarket, setTargetMarket] = useState<SupportedMarket>(DEFAULT_MARKET);
   const inspectSite = trpc.siteImport.inspect.useMutation({
     onSuccess: result => {
       setSummary(result);
@@ -205,6 +208,8 @@ export default function Home() {
       prompt: wish.length >= MIN_PROMPT_LENGTH ? `${defaultRebuildInstruction(summary.host)}\n\nÓskir: ${wish}` : defaultRebuildInstruction(summary.host),
       idempotencyKey: requestId,
       modelChoice,
+      locale: targetLocale,
+      market: targetMarket,
       designSkillId: designChoice === "auto" ? undefined : designChoice,
       visualPack: "none",
       importId: summary.importId,
@@ -240,6 +245,8 @@ export default function Home() {
       prompt: trimmed,
       idempotencyKey: requestId,
       modelChoice,
+      locale: targetLocale,
+      market: targetMarket,
       designSkillId: designChoice === "auto" ? undefined : designChoice,
       visualPack,
     });
@@ -379,6 +386,10 @@ export default function Home() {
               onDesignChoiceChange={value => { setDesignChoice(value); setRequestId(crypto.randomUUID()); }}
               importImages={importImages}
               onImportImagesChange={value => { setImportImages(value); setRequestId(crypto.randomUUID()); }}
+              targetLocale={targetLocale}
+              targetMarket={targetMarket}
+              onTargetLocaleChange={value => { setTargetLocale(value); setRequestId(crypto.randomUUID()); }}
+              onTargetMarketChange={value => { setTargetMarket(value); setRequestId(crypto.randomUUID()); }}
               onReset={() => { setSummary(null); setSiteUrl(""); setInstruction(""); setRequestId(crypto.randomUUID()); requestAnimationFrame(() => document.getElementById("amplify-rebuild-url")?.focus()); }}
             />
           ) : (
@@ -395,6 +406,10 @@ export default function Home() {
             onDesignChoiceChange={value => { setDesignChoice(value); setRequestId(crypto.randomUUID()); }}
             visualPack={visualPack}
             onVisualPackChange={value => { setVisualPack(value); setRequestId(crypto.randomUUID()); }}
+            targetLocale={targetLocale}
+            targetMarket={targetMarket}
+            onTargetLocaleChange={value => { setTargetLocale(value); setRequestId(crypto.randomUUID()); }}
+            onTargetMarketChange={value => { setTargetMarket(value); setRequestId(crypto.randomUUID()); }}
           />
           )}
           </div>
