@@ -25,6 +25,19 @@ const LOW_REASONING = { effort: "low" } as const;
 export type PlanningMessage = { role: "system" | "user"; content: string };
 export type PlanningUsage = { promptTokens: number | null; completionTokens: number | null; costUsd: number | null };
 export type PlanningReply<T> = { value: T; content: string; model: string; finishReason: string | null; usage: PlanningUsage; ms: number };
+export type PlanningUsageEvent = {
+  ownerOpenId: string;
+  projectId?: number | null;
+  projectBuildId?: number | null;
+  category: "suggestion" | "design_plan" | "architect" | "marketing_copy";
+  provider: "openrouter" | "manus";
+  model: string;
+  promptTokens: number;
+  completionTokens: number;
+  costMicroUsd: number | null;
+  estimated: boolean;
+  durationMs: number;
+};
 
 export type PlanningFailureKind = "not_configured" | "quota" | "openrouter_key_limit" | "rate_limited" | "timeout" | "provider" | "empty" | "invalid";
 export type PlanningAttempt = { model: string; kind: PlanningFailureKind; status?: number; finishReason?: string | null };
@@ -47,11 +60,18 @@ export type PlanningRequest<T> = {
   signal?: AbortSignal;
   /** Upper bound for every attempt except the last, so a slow provider leaves time for the fallback. */
   attemptTimeoutMs?: number;
+  /** Optional accounting context; prompts and replies are never recorded. */
+  usage?: {
+    ownerOpenId: string;
+    projectId?: number | null;
+    projectBuildId?: number | null;
+    category: PlanningUsageEvent["category"];
+  };
 };
 
-export type PlanningDeps = { fetchImpl?: typeof fetch; env?: NodeJS.ProcessEnv; now?: () => number };
+export type PlanningDeps = { fetchImpl?: typeof fetch; env?: NodeJS.ProcessEnv; now?: () => number; recordUsage?: (event: PlanningUsageEvent) => Promise<void> | void };
 
-function providerOf(model: string) {
+function providerOf(model: string): "openrouter" | "manus" {
   return model.startsWith(OPENROUTER_PREFIX) ? "openrouter" : "manus";
 }
 
@@ -211,6 +231,19 @@ export async function planningChat<T>(input: PlanningRequest<T>, deps: PlanningD
       costUsd: providerOf(model) === "openrouter" ? finiteOrNull(payload?.usage?.cost) : null,
     };
     const ms = now() - started;
+    if (input.usage && deps.recordUsage) {
+      const provider = providerOf(model);
+      await Promise.resolve(deps.recordUsage({
+        ...input.usage,
+        provider,
+        model,
+        promptTokens: usage.promptTokens ?? 0,
+        completionTokens: usage.completionTokens ?? 0,
+        costMicroUsd: usage.costUsd === null ? null : Math.round(usage.costUsd * 1_000_000),
+        estimated: usage.costUsd === null,
+        durationMs: Math.max(0, Math.round(ms)),
+      })).catch(error => console.warn("[Planning] Could not record AI usage", error instanceof Error ? error.message : error));
+    }
     console.info(`[Planning] ${input.purpose} via ${model}`, { ms, completionTokens: usage.completionTokens, costUsd: usage.costUsd, fallbackFrom: attempts.map(attempt => attempt.model) });
     return { value, content, model, finishReason, usage, ms };
   }

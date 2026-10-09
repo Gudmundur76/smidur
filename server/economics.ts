@@ -1,12 +1,23 @@
 import { and, desc, eq, gte, ne, sql } from "drizzle-orm";
-import { creditPurchases, projectBuilds, projects } from "../drizzle/schema";
+import { aiUsageEvents, creditPurchases, creditsLedger, marketingImageJobs, projectBuilds, projects } from "../drizzle/schema";
 import {
+  DEFAULT_MANUS_IMAGE_COST_USD,
+  DEFAULT_STRIPE_FEE_RATE,
+  DEFAULT_STRIPE_FIXED_FEE_ISK,
   DEFAULT_USD_ISK,
+  OPENROUTER_CREDIT_FEE_RATE,
   VAT_RATE,
+  buildCost,
   creditValueFromPurchases,
+  marginRatio,
+  netCreditValueIsk,
   summarizeEconomics,
+  summarizeMarketingImages,
+  summarizeUsageEvents,
+  type AiUsageEventRow,
   type BuildEconomicsRow,
   type EconomicsPeriod,
+  type MarketingImageEconomicsRow,
 } from "../shared/economics";
 import { getDb } from "./db";
 
@@ -19,6 +30,27 @@ const OPENROUTER_TIMEOUT_MS = 8_000;
 export function resolveUsdIskRate(env: Record<string, string | undefined> = process.env) {
   const parsed = Number(env.USD_ISK_RATE);
   return Number.isFinite(parsed) && parsed >= 50 && parsed <= 500 ? { rate: parsed, source: "env" as const } : { rate: DEFAULT_USD_ISK, source: "default" as const };
+}
+
+export function resolveStripeFeeConfig(env: Record<string, string | undefined> = process.env) {
+  const rate = Number(env.STRIPE_FEE_RATE);
+  const fixed = Number(env.STRIPE_FIXED_FEE_ISK);
+  return {
+    rate: Number.isFinite(rate) && rate >= 0 && rate <= 0.1 ? rate : DEFAULT_STRIPE_FEE_RATE,
+    fixedIsk: Number.isFinite(fixed) && fixed >= 0 && fixed <= 500 ? fixed : DEFAULT_STRIPE_FIXED_FEE_ISK,
+  };
+}
+
+export function resolveEstimatedImageCostUsd(env: Record<string, string | undefined> = process.env) {
+  if (env.MANUS_IMAGE_ESTIMATED_COST_USD === "null") return null;
+  const parsed = Number(env.MANUS_IMAGE_ESTIMATED_COST_USD);
+  return Number.isFinite(parsed) && parsed >= 0 && parsed <= 10 ? parsed : DEFAULT_MANUS_IMAGE_COST_USD;
+}
+
+/** Estimated Stripe fees on the charged amount (fees apply to gross, not the VAT-exclusive part). */
+export function estimateStripeFeesIsk(purchases: Array<{ amountIsk: number }>, config: { rate: number; fixedIsk: number }) {
+  const amountIsk = purchases.reduce((sum, purchase) => sum + Math.max(0, purchase.amountIsk), 0);
+  return amountIsk * config.rate + purchases.length * config.fixedIsk;
 }
 
 export type OpenRouterKeyStatus = { limitUsd: number | null; remainingUsd: number | null; usageUsd: number };
@@ -63,7 +95,7 @@ export async function loadEconomicsReport(input: { days: EconomicsPeriod; now?: 
   const now = input.now ?? new Date();
   const since = new Date(now.getTime() - input.days * 86_400_000);
 
-  const [rows, [allPaid], [periodPaid], openRouter] = await Promise.all([
+  const [rows, usageRows, marketingRows, [ledger], [allPaid], [allPaidCount], [periodPaid], openRouter] = await Promise.all([
     db
       .select({
         id: projectBuilds.id,
@@ -88,7 +120,50 @@ export async function loadEconomicsReport(input: { days: EconomicsPeriod; now?: 
       .orderBy(desc(projectBuilds.createdAt))
       .limit(MAX_ECONOMICS_ROWS + 1),
     db
+      .select({
+        id: aiUsageEvents.id,
+        projectBuildId: aiUsageEvents.projectBuildId,
+        category: aiUsageEvents.category,
+        provider: aiUsageEvents.provider,
+        model: aiUsageEvents.model,
+        promptTokens: aiUsageEvents.promptTokens,
+        completionTokens: aiUsageEvents.completionTokens,
+        costMicroUsd: aiUsageEvents.costMicroUsd,
+        estimated: aiUsageEvents.estimated,
+        createdAt: aiUsageEvents.createdAt,
+      })
+      .from(aiUsageEvents)
+      .where(gte(aiUsageEvents.createdAt, since))
+      .orderBy(desc(aiUsageEvents.createdAt))
+      .limit(MAX_ECONOMICS_ROWS * 8),
+    db
+      .select({
+        id: marketingImageJobs.id,
+        status: marketingImageJobs.status,
+        quality: marketingImageJobs.quality,
+        model: marketingImageJobs.model,
+        creditsCharged: marketingImageJobs.creditsCharged,
+        costMicroUsd: marketingImageJobs.costMicroUsd,
+        createdAt: marketingImageJobs.createdAt,
+        finishedAt: marketingImageJobs.finishedAt,
+      })
+      .from(marketingImageJobs)
+      .where(gte(marketingImageJobs.createdAt, since))
+      .orderBy(desc(marketingImageJobs.createdAt))
+      .limit(MAX_ECONOMICS_ROWS),
+    db
+      .select({
+        chargedCredits: sql<number>`coalesce(sum(case when ${creditsLedger.amount} < 0 then -${creditsLedger.amount} else 0 end), 0)`,
+        refundedCredits: sql<number>`coalesce(sum(case when ${creditsLedger.amount} > 0 and (${creditsLedger.idempotencyKey} ilike '%refund%' or ${creditsLedger.reason} ilike '%refund%' or ${creditsLedger.reason} ilike '%endurgreið%') then ${creditsLedger.amount} else 0 end), 0)`,
+      })
+      .from(creditsLedger)
+      .where(gte(creditsLedger.createdAt, since)),
+    db
       .select({ amountIsk: sql<number>`coalesce(sum(${creditPurchases.amountIsk}), 0)`, credits: sql<number>`coalesce(sum(${creditPurchases.credits}), 0)` })
+      .from(creditPurchases)
+      .where(eq(creditPurchases.status, "paid")),
+    db
+      .select({ count: sql<number>`count(*)` })
       .from(creditPurchases)
       .where(eq(creditPurchases.status, "paid")),
     db
@@ -106,10 +181,43 @@ export async function loadEconomicsReport(input: { days: EconomicsPeriod; now?: 
   const buildRows: BuildEconomicsRow[] = rows
     .slice(0, MAX_ECONOMICS_ROWS)
     .flatMap(row => (row.kind === "manual" ? [] : [{ ...row, kind: row.kind }]));
+  const usageEventRows: AiUsageEventRow[] = usageRows;
+  const marketingImageRows: MarketingImageEconomicsRow[] = marketingRows;
+
   const usd = resolveUsdIskRate(input.env);
-  const creditValue = creditValueFromPurchases([{ amountIsk: Number(allPaid?.amountIsk ?? 0), credits: Number(allPaid?.credits ?? 0) }]);
-  const summary = summarizeEconomics(buildRows, { usdIsk: usd.rate, creditValueIsk: creditValue.valueIsk });
+  const stripeConfig = resolveStripeFeeConfig(input.env);
+  const allPurchaseRows = [{ amountIsk: Number(allPaid?.amountIsk ?? 0), credits: Number(allPaid?.credits ?? 0) }];
+  const grossCreditValue = creditValueFromPurchases(allPurchaseRows);
+  const allCredits = Number(allPaid?.credits ?? 0);
+  const allPurchaseCount = Number(allPaidCount?.count ?? 0);
+  const allPurchaseFees = allCredits > 0
+    ? estimateStripeFeesIsk(Array.from({ length: allPurchaseCount }, () => ({ amountIsk: Number(allPaid?.amountIsk ?? 0) / Math.max(1, allPurchaseCount) })), stripeConfig)
+    : estimateStripeFeesIsk([{ amountIsk: 4_900 }], stripeConfig);
+  const netCreditValue = netCreditValueIsk(grossCreditValue.valueIsk, allPurchaseFees, allCredits > 0 ? allCredits : 100);
+  const rates = { usdIsk: usd.rate, creditValueIsk: netCreditValue, estimatedImageCostUsd: resolveEstimatedImageCostUsd(input.env) };
+
+  const buildSummary = summarizeEconomics(buildRows, rates, undefined, usageEventRows);
+  const usageSummary = summarizeUsageEvents(usageEventRows, rates);
+  const marketingImageSummary = summarizeMarketingImages(marketingImageRows, rates);
+  const eventBuildIds = new Set(usageEventRows.map(event => event.projectBuildId).filter((id): id is number => id !== null));
+  const legacyBuildCostUsd = buildRows
+    .filter(row => !eventBuildIds.has(row.id) && row.llmCalls > 0)
+    .reduce((sum, row) => sum + buildCost(row, rates).costUsd, 0);
+  const totalCostUsd = usageSummary.costUsd + marketingImageSummary.costUsd + legacyBuildCostUsd;
+  const totalCostIsk = totalCostUsd * usd.rate;
+
+  const chargedCredits = Number(ledger?.chargedCredits ?? 0);
+  const refundedCredits = Number(ledger?.refundedCredits ?? 0);
+  const netConsumedCredits = Math.max(0, chargedCredits - refundedCredits);
+  const revenueBeforePaymentFeesIsk = netConsumedCredits * grossCreditValue.valueIsk;
+  const revenueIsk = netConsumedCredits * netCreditValue;
+  const allocatedPaymentFeesIsk = Math.max(0, revenueBeforePaymentFeesIsk - revenueIsk);
   const periodAmountIsk = Number(periodPaid?.amountIsk ?? 0);
+  const periodPurchaseCount = Number(periodPaid?.count ?? 0);
+  const periodPaymentFeesIsk = estimateStripeFeesIsk(
+    Array.from({ length: periodPurchaseCount }, () => ({ amountIsk: periodAmountIsk / Math.max(1, periodPurchaseCount) })),
+    stripeConfig,
+  );
 
   return {
     periodDays: input.days,
@@ -118,18 +226,45 @@ export async function loadEconomicsReport(input: { days: EconomicsPeriod; now?: 
     assumptions: {
       usdIsk: usd.rate,
       usdIskSource: usd.source,
-      creditValueIsk: creditValue.valueIsk,
-      creditValueSource: creditValue.source,
+      creditValueIsk: netCreditValue,
+      creditValueBeforeFeesIsk: grossCreditValue.valueIsk,
+      creditValueSource: grossCreditValue.source,
       vatRate: VAT_RATE,
+      stripeFeeRate: stripeConfig.rate,
+      stripeFixedFeeIsk: stripeConfig.fixedIsk,
+      stripeFeesEstimated: true,
+      openRouterFeeRate: OPENROUTER_CREDIT_FEE_RATE,
+      openRouterFeeEstimated: true,
+      estimatedImageCostUsd: rates.estimatedImageCostUsd,
     },
     purchases: {
-      count: Number(periodPaid?.count ?? 0),
+      count: periodPurchaseCount,
       amountIsk: periodAmountIsk,
       amountExVatIsk: periodAmountIsk / (1 + VAT_RATE),
+      estimatedStripeFeesIsk: periodPaymentFeesIsk,
+      netAfterFeesIsk: Math.max(0, periodAmountIsk / (1 + VAT_RATE) - periodPaymentFeesIsk),
       credits: Number(periodPaid?.credits ?? 0),
     },
+    credits: {
+      charged: chargedCredits,
+      refunded: refundedCredits,
+      consumed: netConsumedCredits,
+      revenueBeforePaymentFeesIsk,
+      allocatedPaymentFeesIsk,
+    },
+    aiUsage: usageSummary,
+    marketingImages: marketingImageSummary,
     openRouter,
-    ...summary,
+    ...buildSummary,
+    totals: {
+      ...buildSummary.totals,
+      creditsEarned: netConsumedCredits,
+      revenueIsk,
+      costUsd: totalCostUsd,
+      costIsk: totalCostIsk,
+      profitIsk: revenueIsk - totalCostIsk,
+      margin: marginRatio(revenueIsk, totalCostIsk),
+    },
   };
 }
 

@@ -10,6 +10,14 @@ export const feedbackCategoryEnum = pgEnum("feedback_category", ["bug", "idea", 
 export const feedbackStatusEnum = pgEnum("feedback_status", ["new", "reviewed"]);
 export const projectBuildStatusEnum = pgEnum("project_build_status", ["running", "succeeded", "failed"]);
 export const projectBuildKindEnum = pgEnum("project_build_kind", ["create", "edit", "fix", "manual"]);
+export const aiUsageEventCategoryEnum = pgEnum("ai_usage_event_category", [
+  "suggestion",
+  "design_plan",
+  "architect",
+  "codegen",
+  "visual",
+  "marketing_copy",
+]);
 
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
@@ -199,6 +207,35 @@ export const projectBuilds = pgTable("project_builds", {
   ownerIndex: index("project_builds_owner_idx").on(table.ownerOpenId),
   runningUnique: uniqueIndex("project_builds_one_running").on(table.projectId).where(sql`${table.status} = 'running'`),
 }));
+/**
+ * Phase 38: one row per AI provider call. Unlike the aggregate fields on project_builds this
+ * keeps the model/provider of every attempt, so mixed OpenRouter + Manus builds are costed correctly.
+ * Prompts and replies are deliberately not stored.
+ */
+export const aiUsageEvents = pgTable("ai_usage_events", {
+  id: serial("id").primaryKey(),
+  ownerOpenId: varchar("ownerOpenId", { length: 64 }).notNull().references(() => users.openId, { onDelete: "cascade" }),
+  projectId: integer("projectId").references(() => projects.id, { onDelete: "cascade" }),
+  projectBuildId: integer("projectBuildId").references(() => projectBuilds.id, { onDelete: "cascade" }),
+  category: aiUsageEventCategoryEnum("category").notNull(),
+  provider: varchar("provider", { length: 16 }).notNull(),
+  model: varchar("model", { length: 128 }).notNull(),
+  promptTokens: integer("promptTokens").default(0).notNull(),
+  completionTokens: integer("completionTokens").default(0).notNull(),
+  /** Provider-reported cost in micro-USD; null when the provider reports no cost and it must be estimated. */
+  costMicroUsd: integer("costMicroUsd"),
+  /** True when costMicroUsd is an estimate (for example a Manus list-price estimate). */
+  estimated: boolean("estimated").default(false).notNull(),
+  durationMs: integer("durationMs").default(0).notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+}, table => ({
+  createdIndex: index("ai_usage_events_created_idx").on(table.createdAt),
+  buildIndex: index("ai_usage_events_build_idx").on(table.projectBuildId, table.createdAt),
+  projectIndex: index("ai_usage_events_project_idx").on(table.projectId, table.createdAt),
+  ownerIndex: index("ai_usage_events_owner_idx").on(table.ownerOpenId, table.createdAt),
+}));
+export type AiUsageEvent = typeof aiUsageEvents.$inferSelect;
+export type InsertAiUsageEvent = typeof aiUsageEvents.$inferInsert;
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type AuthIdentityRecord = typeof authIdentities.$inferSelect;

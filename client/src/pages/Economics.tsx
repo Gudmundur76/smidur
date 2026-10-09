@@ -21,6 +21,15 @@ import { AdminCredits } from "@/components/admin/AdminCredits";
 
 const KIND_LABEL: Record<string, string> = { create: "Ný smíð", edit: "Breyting", fix: "Lagfæring" };
 const STATUS_LABEL: Record<string, string> = { succeeded: "Tókst", failed: "Mistókst", running: "Í gangi" };
+const CATEGORY_LABEL: Record<string, string> = {
+  suggestion: "Smiðsgreind",
+  design_plan: "Hönnunaráætlun",
+  architect: "App-arkitekt",
+  codegen: "Kóðagerð",
+  visual: "Visual Kit",
+  marketing_copy: "Markaðstexti",
+};
+const PROVIDER_LABEL: Record<string, string> = { openrouter: "OpenRouter", manus: "Manus" };
 
 function marginTone(margin: number | null) {
   if (margin === null) return "";
@@ -101,7 +110,7 @@ export default function Economics() {
             <br />
             <em>framlegð smíða.</em>
           </h1>
-          <p>Raunkostnaður gervigreindar á hverja kóðasmíð borinn saman við inneignirnar sem hún skilar. Misheppnaðar smíðar eru endurgreiddar og skila því engum tekjum.</p>
+          <p>Heildarkostnaður gervigreindar — skipulag, arkitekt, kóði og myndir — borinn saman við nettóverð notaðra inneigna. Endurgreiddar inneignir skila engum tekjum; Stripe- og provider-gjöld eru sýnd sér sem áætlun.</p>
         </div>
         <div className="econ-period" role="group" aria-label="Tímabil">
           {ECONOMICS_PERIODS.map(period => (
@@ -128,19 +137,24 @@ export default function Economics() {
         <>
           <section className="econ-kpis" aria-label="Lykiltölur">
             <article className="econ-kpi">
-              <span>Tekjur af smíðum</span>
+              <span>Nettótekjur af notkun</span>
               <strong>{formatIskAmount(totals.revenueIsk)}</strong>
-              <small>{formatCount(totals.creditsEarned)} inneignir · án vsk</small>
+              <small>{formatCount(totals.creditsEarned)} inneignir · án vsk og áætlaðra Stripe-gjalda</small>
             </article>
             <article className="econ-kpi">
-              <span>Kostnaður gervigreindar</span>
+              <span>AI-kostnaður alls</span>
               <strong>{formatIskAmount(totals.costIsk)}</strong>
-              <small>{formatUsd(totals.costUsd)}{totals.estimated > 0 ? " · að hluta áætlað" : ""}</small>
+              <small>{formatUsd(totals.costUsd)}{data.aiUsage.estimatedEvents + data.marketingImages.estimated > 0 ? " · að hluta áætlað" : ""}</small>
             </article>
             <article className={`econ-kpi is-feature ${marginTone(totals.margin)}`}>
               <span>Framlegð</span>
               <strong>{formatPercent(totals.margin)}</strong>
-              <small>{formatIskAmount(totals.profitIsk)} eftir kostnað</small>
+              <small>{formatIskAmount(totals.profitIsk)} eftir AI og áætluðum greiðslugjöldum</small>
+            </article>
+            <article className="econ-kpi">
+              <span>Inneignir notaðar</span>
+              <strong>{formatCount(data.credits.consumed)}</strong>
+              <small>{formatCount(data.credits.refunded)} endurgreiddar af {formatCount(data.credits.charged)}</small>
             </article>
             <article className="econ-kpi">
               <span>Smíðar</span>
@@ -155,16 +169,17 @@ export default function Economics() {
             <article className="econ-kpi">
               <span>Meðalkostnaður á smíð</span>
               <strong>{totals.avgCostIsk === null ? "—" : formatIskAmount(totals.avgCostIsk)}</strong>
-              <small>meðaltími {formatSeconds(totals.avgSeconds)}</small>
+              <small>allar mældar AI-aðgerðir smíðarinnar · tími {formatSeconds(totals.avgSeconds)}</small>
             </article>
           </section>
 
-          {(totals.unmeasured > 0 || totals.estimated > 0 || data.truncated) && (
+          {(totals.unmeasured > 0 || totals.estimated > 0 || totals.unmeasuredCalls > 0 || data.aiUsage.unmeasuredEvents > 0 || data.marketingImages.unmeasured > 0 || data.truncated) && (
             <div className="credits-notice" role="note">
               <Info size={16} aria-hidden="true" />
               <span>
                 {totals.unmeasured > 0 && <>{formatCount(totals.unmeasured)} smíðar eru frá því fyrir kostnaðarmælingu og eru ekki taldar með. </>}
-                {totals.estimated > 0 && <>Kostnaður {formatCount(totals.estimated)} smíða með Manus-líkönum er áætlaður út frá listaverði; álagning Manus er ekki þekkt. </>}
+                {(totals.estimated > 0 || data.aiUsage.estimatedEvents > 0 || data.marketingImages.estimated > 0) && <>Hluti Manus-kostnaðar er áætlaður út frá listaverði; álagning Manus er ekki þekkt. </>}
+                {(totals.unmeasuredCalls > 0 || data.aiUsage.unmeasuredEvents > 0 || data.marketingImages.unmeasured > 0) && <>{formatCount(totals.unmeasuredCalls + data.aiUsage.unmeasuredEvents + data.marketingImages.unmeasured)} köll hafa engan kostnaðargrunn og eru talin sem 0 kr. </>}
                 {data.truncated && <>Aðeins nýjustu 5.000 smíðarnar eru taldar.</>}
               </span>
             </div>
@@ -232,7 +247,8 @@ export default function Economics() {
                 <h2>Greidd kaup á tímabilinu</h2>
                 <p className="econ-card-figure">{formatIsk(data.purchases.amountIsk)}</p>
                 <p className="econ-card-note">
-                  {formatCount(data.purchases.count)} kaup · {formatCount(data.purchases.credits)} inneignir · {formatIskAmount(data.purchases.amountExVatIsk)} án vsk
+                  {formatCount(data.purchases.count)} kaup · {formatCount(data.purchases.credits)} inneignir<br />
+                  {formatIskAmount(data.purchases.amountExVatIsk)} án vsk · áætluð Stripe-gjöld {formatIskAmount(data.purchases.estimatedStripeFeesIsk)}
                 </p>
               </section>
               <section className="econ-card">
@@ -241,8 +257,15 @@ export default function Economics() {
                   <div>
                     <dt>Virði inneignar</dt>
                     <dd>
-                      {formatIskAmount(data.assumptions.creditValueIsk)} án vsk
+                      {formatIskAmount(data.assumptions.creditValueIsk)} nettó
                       <small>{data.assumptions.creditValueSource === "purchases" ? "meðalverð greiddra kaupa" : "listaverð Grunns"}</small>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Virði fyrir Stripe</dt>
+                    <dd>
+                      {formatIskAmount(data.assumptions.creditValueBeforeFeesIsk)}
+                      <small>án vsk, áður en greiðslugjöld eru dregin frá</small>
                     </dd>
                   </div>
                   <div>
@@ -255,14 +278,78 @@ export default function Economics() {
                   <div>
                     <dt>Gjöld</dt>
                     <dd>
-                      OpenRouter 5,5% · vsk {formatPercent(data.assumptions.vatRate)}
-                      <small>Stripe-gjöld eru ekki dregin frá</small>
+                      Stripe {formatPercent(data.assumptions.stripeFeeRate)} + {formatIskAmount(data.assumptions.stripeFixedFeeIsk)} á kaup · OpenRouter {formatPercent(data.assumptions.openRouterFeeRate)}
+                      <small>OpenRouter-gjaldið er áætlað úthlutun á kaupgjaldi; það er ekki markup á API-notkun</small>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Áætluð Manus-mynd</dt>
+                    <dd>
+                      {data.assumptions.estimatedImageCostUsd === null ? "Ómæld" : formatUsd(data.assumptions.estimatedImageCostUsd)}
+                      <small>listaverðsáætlun; hægt að breyta með MANUS_IMAGE_ESTIMATED_COST_USD</small>
                     </dd>
                   </div>
                 </dl>
               </section>
             </aside>
           </div>
+
+          <section className="credits-history econ-section" aria-labelledby="econ-ai-title">
+            <div className="econ-section-head">
+              <h2 id="econ-ai-title">AI-notkun eftir tegund</h2>
+              <span>{formatCount(data.aiUsage.events)} köll · {formatTokens(data.aiUsage.promptTokens + data.aiUsage.completionTokens)} tákn</span>
+            </div>
+            <div className="econ-usage-grid">
+              <div className="credits-table-wrap">
+                <table>
+                  <thead>
+                    <tr><th>Tegund</th><th>Köll</th><th>Kostnaður</th><th>Áætlun</th></tr>
+                  </thead>
+                  <tbody>
+                    {data.aiUsage.byCategory.map(row => (
+                      <tr key={row.key}>
+                        <td>{CATEGORY_LABEL[row.key] ?? row.key}</td>
+                        <td>{formatCount(row.events)}</td>
+                        <td>{formatIskAmount(row.costIsk)}</td>
+                        <td>{row.unmeasured > 0 ? "Ómælt" : row.estimated ? "Áætlað" : "Mælt"}</td>
+                      </tr>
+                    ))}
+                    {data.marketingImages.jobs > 0 && (
+                      <tr>
+                        <td>Markaðsmyndir</td>
+                        <td>{formatCount(data.marketingImages.jobs)}</td>
+                        <td>{formatIskAmount(data.marketingImages.costIsk)}</td>
+                        <td>{data.marketingImages.unmeasured > 0 ? "Ómælt" : data.marketingImages.estimated > 0 ? "Áætlað" : "Mælt"}</td>
+                      </tr>
+                    )}
+                    {data.aiUsage.byCategory.length === 0 && data.marketingImages.jobs === 0 && (
+                      <tr><td colSpan={4} className="credits-empty">Engin mæld AI-notkun á tímabilinu.</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <div className="credits-table-wrap">
+                <table>
+                  <thead>
+                    <tr><th>Provider</th><th>Köll</th><th>Kostnaður</th><th>Áætlun</th></tr>
+                  </thead>
+                  <tbody>
+                    {data.aiUsage.byProvider.map(row => (
+                      <tr key={row.key}>
+                        <td>{PROVIDER_LABEL[row.key] ?? row.key}</td>
+                        <td>{formatCount(row.events)}</td>
+                        <td>{formatIskAmount(row.costIsk)}</td>
+                        <td>{row.unmeasured > 0 ? "Ómælt" : row.estimated ? "Áætlað" : "Mælt"}</td>
+                      </tr>
+                    ))}
+                    {data.aiUsage.byProvider.length === 0 && (
+                      <tr><td colSpan={4} className="credits-empty">Engin provider-færsla.</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
 
           <section className="credits-history econ-section" aria-labelledby="econ-recent-title">
             <h2 id="econ-recent-title">Nýjustu smíðar</h2>

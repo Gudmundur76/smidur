@@ -4,6 +4,7 @@ import { TRPCError } from "@trpc/server";
 import { ENV } from "./_core/env";
 import { designPlanSchema, planDesign } from "./design";
 import { PlanningLlmError, planningChat, resolvePlanningModels } from "./planningLlm";
+import { recordAiUsageEvents } from "./db";
 
 const REQUEST_TIMEOUT_MS = 45_000;
 // GPT-5 models reason before answering; max_tokens would let reasoning consume the whole budget.
@@ -99,7 +100,9 @@ function parseJsonObject(value: string) {
   return JSON.parse(unfenced.slice(firstBrace, lastBrace + 1));
 }
 
-async function refineDesignPlan(prompt: string, suggestion: string, fallback: ReturnType<typeof planDesign>, signal: AbortSignal) {
+type UsageContext = { projectId?: number | null; projectBuildId?: number | null };
+
+async function refineDesignPlan(prompt: string, suggestion: string, fallback: ReturnType<typeof planDesign>, signal: AbortSignal, ownerOpenId: string, usage?: UsageContext) {
   try {
     const reply = await planningChat({
       purpose: "hönnunaráætlun",
@@ -112,7 +115,8 @@ async function refineDesignPlan(prompt: string, suggestion: string, fallback: Re
       parse: content => designPlanSchema.parse(parseJsonObject(content)),
       signal,
       attemptTimeoutMs: PLANNER_ATTEMPT_TIMEOUT_MS,
-    });
+      usage: usage ? { ...usage, ownerOpenId, category: "design_plan" } : undefined,
+    }, { recordUsage: event => recordAiUsageEvents([event]) });
     return reply.value;
   } catch (error) {
     console.warn("[AI Planner] Refinement failed, using deterministic plan", error instanceof PlanningLlmError ? error.kind : error instanceof Error ? error.name : "unknown");
@@ -181,7 +185,7 @@ function suggestionError(error: PlanningLlmError) {
   }
 }
 
-export async function generateBuildSuggestion(prompt: string, ownerOpenId: string) {
+export async function generateBuildSuggestion(prompt: string, ownerOpenId: string, usage?: UsageContext) {
   if (!resolvePlanningModels().length) {
     throw new TRPCError({
       code: "PRECONDITION_FAILED",
@@ -203,11 +207,12 @@ export async function generateBuildSuggestion(prompt: string, ownerOpenId: strin
       parse: content => content,
       signal: controller.signal,
       attemptTimeoutMs: SUGGESTION_ATTEMPT_TIMEOUT_MS,
-    });
+      usage: usage ? { ...usage, ownerOpenId, category: "suggestion" } : undefined,
+    }, { recordUsage: event => recordAiUsageEvents([event]) });
 
     const suggestion = reply.value;
     const deterministicPlan = planDesign(prompt, suggestion);
-    const designPlan = await refineDesignPlan(prompt, suggestion, deterministicPlan, controller.signal);
+    const designPlan = await refineDesignPlan(prompt, suggestion, deterministicPlan, controller.signal, ownerOpenId, usage);
     return {
       suggestion,
       suggestionToken: createSuggestionToken(ownerOpenId, prompt, suggestion, Date.now(), JSON.stringify(designPlan)),

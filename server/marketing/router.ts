@@ -11,7 +11,7 @@ import {
 } from "../../shared/marketing";
 import { AI_QUOTA_MESSAGE, OPENROUTER_KEY_LIMIT_MESSAGE } from "../aiQuota";
 import { creditShortfallError } from "../creditShortfall";
-import { InsufficientCreditsError } from "../db";
+import { InsufficientCreditsError, recordAiUsageEvents } from "../db";
 import { PlanningLlmError } from "../planningLlm";
 import { protectedProcedure, router } from "../_core/trpc";
 import { generateMarketingCopy } from "./copy";
@@ -115,7 +115,11 @@ export const marketingRouter = router({
     try {
       enforceMarketingRateLimit("copy", ctx.user.openId);
       charge = await chargeCopyGeneration(ctx.user.openId, input.campaignId, cost, randomUUID());
-      const generated = await generateMarketingCopy({ projectName: charge.project.name, projectPrompt: charge.project.prompt, brief: charge.campaign.brief, brand: charge.campaign.brand });
+      const generated = await generateMarketingCopy(
+        { projectName: charge.project.name, projectPrompt: charge.project.prompt, brief: charge.campaign.brief, brand: charge.campaign.brand },
+        { recordUsage: event => recordAiUsageEvents([event]) },
+        { ownerOpenId: ctx.user.openId, projectId: charge.project.id },
+      );
       console.log("[Marketing] Copy generated", { campaignId: input.campaignId, model: generated.model, costUsd: generated.usage.costUsd });
       return await saveGeneratedCopy(ctx.user.openId, input.campaignId, generated.copy, generated.imageIdea);
     } catch (error) {

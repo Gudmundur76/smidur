@@ -2,6 +2,7 @@ import { appSectionSchema, appSpecSchema, inquiryEntity, type AppAction, type Ap
 import { PlanningLlmError, planningChat } from "./planningLlm";
 import { DEFAULT_PROJECT_NAME } from "../shared/const";
 import { inferGeneratedAppType, injectDesignPlan, planDesign, type DesignPlan } from "./design";
+import { recordAiUsageEvents } from "./db";
 
 const ARCHITECT_TIMEOUT_MS = 55_000;
 const ARCHITECT_COMPLETION_TOKENS = 9000;
@@ -299,7 +300,14 @@ function parseJsonObject(value: string): unknown {
 export type ArchitectResult = { spec: AppSpec; source: "llm" | "fallback" };
 
 /** Server-side only: called after the suggestion token has been verified. Never throws for model problems. */
-export async function architectAppSpec(input: { prompt: string; suggestion: string; name: string; designPlan?: DesignPlan }): Promise<ArchitectResult> {
+export async function architectAppSpec(input: {
+  prompt: string;
+  suggestion: string;
+  name: string;
+  designPlan?: DesignPlan;
+  /** Owner/project/build accounting context; content is never stored. */
+  usage?: { ownerOpenId: string; projectId?: number | null; projectBuildId?: number | null };
+}): Promise<ArchitectResult> {
   const plan = input.designPlan ?? planDesign(input.prompt, input.suggestion);
   const fallbackAppType = inferGeneratedAppType(input.prompt, input.suggestion);
   const fallback = (): ArchitectResult => ({ spec: buildFallbackSpec(input.prompt, input.suggestion, input.name, plan), source: "fallback" });
@@ -316,7 +324,8 @@ export async function architectAppSpec(input: { prompt: string; suggestion: stri
       parse: content => normalizeArchitectOutput(parseJsonObject(content), { name: input.name, plan, fallbackAppType }),
       signal: AbortSignal.timeout(ARCHITECT_TIMEOUT_MS),
       attemptTimeoutMs: ARCHITECT_ATTEMPT_TIMEOUT_MS,
-    });
+      ...(input.usage ? { usage: { ...input.usage, category: "architect" } } : {}),
+    }, { recordUsage: event => recordAiUsageEvents([event]) });
     const spec = reply.value;
     console.info("[Architect] Built spec", { ms: Date.now() - started, model: reply.model, appType: spec.appType, pages: spec.pages.length, entities: spec.entities.length });
     return { spec, source: "llm" };

@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { generateTextFreeImage } from "./imageProvider";
 import { storagePut } from "./storage";
-import { visualAssetSchema, visualTemplate, type VisualAssetRole, type VisualTemplateId } from "../shared/visualKit";
+import { visualAssetSchema, visualTemplate, type VisualAsset, type VisualAssetRole, type VisualTemplateId } from "../shared/visualKit";
 import { designPalette, resolveDesign, usageRole, visualRecipe, type VisualUsage } from "../shared/designSkills";
 import type { AppSpec } from "../shared/appSpec";
 
@@ -65,7 +65,7 @@ export async function generateVisualAsset(input: {
   assetId?: string;
   /** Part of a multi-shot cinematic pack: keep one world, grade and light across the shots. */
   sequence?: { index: number; total: number };
-}) {
+}): Promise<{ asset: VisualAsset; usage: { provider: "openrouter" | "manus"; model: string; costUsd: number | null; ms: number } }> {
   const design = resolveDesign(input.spec);
   const recipe = input.recipeId ? visualRecipe(design, input.recipeId) : null;
   const template = visualTemplate(recipe?.templateId ?? input.templateId ?? "realistic-photography");
@@ -94,7 +94,7 @@ export async function generateVisualAsset(input: {
   if (input.signal?.aborted) throw new Error(VISUAL_TIMEOUT_MESSAGE);
   const stored = await storagePut(`visual-kit/${id}.jpg`, generated.buffer, "image/jpeg");
   const label = recipe ? `${recipe.label} · ${design.name}` : template.label;
-  return visualAssetSchema.parse({
+  const asset = visualAssetSchema.parse({
     id,
     role: usage ? usageRole(usage) : template.role,
     templateId: template.id,
@@ -108,6 +108,15 @@ export async function generateVisualAsset(input: {
     usage,
     aspect,
   });
+  return {
+    asset,
+    usage: {
+      provider: generated.model.startsWith("openrouter:") ? "openrouter" : "manus",
+      model: generated.model,
+      costUsd: generated.costUsd,
+      ms: generated.ms,
+    },
+  };
 }
 
 /** Server-side deadline for one Visual Kit image (provider + storage). */

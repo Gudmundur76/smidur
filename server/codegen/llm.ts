@@ -308,6 +308,14 @@ export async function callCodegenModel(
 }
 
 /** Accumulates token usage and provider-reported cost over every model call of one build. */
+export type CodegenUsageEvent = {
+  provider: CodegenProvider;
+  model: string;
+  promptTokens: number;
+  completionTokens: number;
+  costMicroUsd: number | null;
+  estimated: boolean;
+};
 export class UsageMeter {
   promptTokens = 0;
   completionTokens = 0;
@@ -315,13 +323,22 @@ export class UsageMeter {
   calls = 0;
   /** Calls whose provider did not report a cost (Manus proxy); their cost is not included in costUsd. */
   unpricedCalls = 0;
+  events: CodegenUsageEvent[] = [];
 
-  add(usage: ModelUsage | undefined) {
+  add(model: string, usage: ModelUsage | undefined) {
     this.calls += 1;
     this.promptTokens += usage?.promptTokens ?? 0;
     this.completionTokens += usage?.completionTokens ?? 0;
     if (usage?.costUsd == null) this.unpricedCalls += 1;
     else this.costUsd += usage.costUsd;
+    this.events.push({
+      provider: providerOf(model),
+      model,
+      promptTokens: usage?.promptTokens ?? 0,
+      completionTokens: usage?.completionTokens ?? 0,
+      costMicroUsd: usage?.costUsd == null ? null : Math.round(usage.costUsd * 1_000_000),
+      estimated: usage?.costUsd == null,
+    });
   }
 
   /** Wraps a model caller so every successful reply is metered. */
@@ -329,11 +346,11 @@ export class UsageMeter {
     return async (...args) => {
       try {
         const reply = await call(...args);
-        this.add(reply.usage);
+        this.add(args[0].model, reply.usage);
         return reply;
       } catch (error) {
         // Truncated/empty answers are still billed by the provider.
-        if (error instanceof CodegenModelError && error.usage) this.add(error.usage);
+        if (error instanceof CodegenModelError && error.usage) this.add(args[0].model, error.usage);
         throw error;
       }
     };

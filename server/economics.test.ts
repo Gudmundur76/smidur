@@ -2,9 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { TRPCError } from "@trpc/server";
 import { appRouter } from "./routers";
 import type { TrpcContext } from "./_core/context";
-import { getOpenRouterKeyStatus, resetOpenRouterKeyCache, resolveUsdIskRate } from "./economics";
+import { estimateStripeFeesIsk, getOpenRouterKeyStatus, resetOpenRouterKeyCache, resolveEstimatedImageCostUsd, resolveStripeFeeConfig, resolveUsdIskRate } from "./economics";
 import {
-  OPENROUTER_FEE_RATE,
+  OPENROUTER_CREDIT_FEE_RATE,
   buildCost,
   buildRevenueIsk,
   creditValueFromPurchases,
@@ -15,11 +15,15 @@ import {
   formatUsd,
   modelLabel,
   modelProvider,
+  netCreditValueIsk,
   summarizeEconomics,
+  summarizeMarketingImages,
+  summarizeUsageEvents,
+  type AiUsageEventRow,
   type BuildEconomicsRow,
 } from "../shared/economics";
 
-const RATES = { usdIsk: 122, creditValueIsk: 40 };
+const RATES = { usdIsk: 122, creditValueIsk: 40, estimatedImageCostUsd: 0.13 };
 const T0 = new Date("2026-10-07T09:00:00Z");
 
 function row(overrides: Partial<BuildEconomicsRow> = {}): BuildEconomicsRow {
@@ -46,12 +50,12 @@ describe("buildCost", () => {
   it("adds the OpenRouter fee to the provider-reported cost", () => {
     const cost = buildCost(row(), RATES);
     expect(cost).toMatchObject({ measured: true, estimated: false });
-    expect(cost.costUsd).toBeCloseTo(0.1006 * (1 + OPENROUTER_FEE_RATE), 6);
+    expect(cost.costUsd).toBeCloseTo(0.1006 * (1 + OPENROUTER_CREDIT_FEE_RATE), 6);
     expect(cost.costIsk).toBeCloseTo(0.1006 * 1.055 * 122, 4);
   });
 
   it("treats builds from before usage metering as unmeasured", () => {
-    expect(buildCost(row({ llmCalls: 0, costMicroUsd: 0, promptTokens: 0, completionTokens: 0 }), RATES)).toEqual({ measured: false, estimated: false, costUsd: 0, costIsk: 0 });
+    expect(buildCost(row({ llmCalls: 0, costMicroUsd: 0, promptTokens: 0, completionTokens: 0 }), RATES)).toMatchObject({ measured: false, estimated: false, costUsd: 0, costIsk: 0 });
   });
 
   it("estimates Manus calls from the model's list price", () => {
@@ -194,6 +198,81 @@ describe("getOpenRouterKeyStatus", () => {
     resetOpenRouterKeyCache();
     const throwing = vi.fn(async () => { throw new Error("ECONNRESET"); });
     expect(await getOpenRouterKeyStatus(throwing as unknown as typeof fetch, env, 0)).toBeNull();
+  });
+});
+
+describe("AI usage event accounting", () => {
+  function event(overrides: Partial<AiUsageEventRow> = {}): AiUsageEventRow {
+    return {
+      id: 1,
+      projectBuildId: 1,
+      category: "codegen",
+      provider: "openrouter",
+      model: "openrouter:google/gemini-3.8-flash",
+      promptTokens: 1_000,
+      completionTokens: 2_000,
+      costMicroUsd: 50_000,
+      estimated: false,
+      createdAt: T0,
+      ...overrides,
+    };
+  }
+
+  it("costs a mixed-provider build from exact per-call events instead of call-share guesses", () => {
+    const events = [
+      event(),
+      event({ id: 2, provider: "manus", model: "gpt-5-mini", costMicroUsd: null, estimated: true }),
+    ];
+    const cost = buildCost(row({ llmCalls: 2, unpricedCalls: 1, costMicroUsd: 0 }), RATES, events);
+    // $0.0500 OpenRouter + 5.5% purchase-fee allocation + gpt-5-mini list-price estimate ($0.00425).
+    expect(cost.costUsd).toBeCloseTo(0.05 * 1.055 + 0.00425, 8);
+    expect(cost).toMatchObject({ measured: true, estimated: true, unmeasuredCalls: 0 });
+    const report = summarizeEconomics([row()], RATES, 5, events);
+    expect(report.recent[0].models).toEqual(["openrouter:google/gemini-3.8-flash", "gpt-5-mini"]);
+    expect(report.recent[0].llmCalls).toBe(2);
+  });
+
+  it("keeps provider fee, list-price estimate and unmeasured calls separated in usage summaries", () => {
+    const summary = summarizeUsageEvents([
+      event(),
+      event({ id: 2, category: "visual", provider: "manus", model: "manus:openai/gpt-image-2", promptTokens: 0, completionTokens: 0, costMicroUsd: null, estimated: true }),
+      event({ id: 3, provider: "openrouter", model: "openrouter:custom/model", costMicroUsd: null }),
+    ], RATES);
+    expect(summary.events).toBe(3);
+    expect(summary.providerCostUsd).toBeCloseTo(0.05, 8);
+    expect(summary.providerFeeUsd).toBeCloseTo(0.00275, 8);
+    expect(summary.estimatedCostUsd).toBeCloseTo(0.13, 8);
+    expect(summary.unmeasuredEvents).toBe(1);
+    expect(summary.byCategory.find(row => row.key === "visual")).toMatchObject({ events: 1, estimated: true, unmeasured: 0 });
+  });
+
+  it("costs marketing image jobs from reported OpenRouter cost or the explicit Manus image estimate", () => {
+    const summary = summarizeMarketingImages([
+      { id: 1, status: "succeeded", quality: "standard", model: "openrouter:openai/gpt-image-2", creditsCharged: 8, costMicroUsd: 100_000, createdAt: T0, finishedAt: T0 },
+      { id: 2, status: "failed", quality: "standard", model: "manus:openai/gpt-image-2", creditsCharged: 8, costMicroUsd: 0, createdAt: T0, finishedAt: T0 },
+      { id: 3, status: "succeeded", quality: "standard", model: null, creditsCharged: 8, costMicroUsd: 0, createdAt: T0, finishedAt: T0 },
+    ], RATES);
+    expect(summary.costUsd).toBeCloseTo(0.1 * 1.055 + 0.13, 8);
+    expect(summary).toMatchObject({ jobs: 3, estimated: 1, unmeasured: 1, succeeded: 2, failed: 1 });
+  });
+});
+
+describe("payment fee assumptions", () => {
+  it("estimates Stripe fees on gross charged amount and nets them out of credit value", () => {
+    const config = resolveStripeFeeConfig({});
+    expect(config).toEqual({ rate: 0.015, fixedIsk: 10 });
+    const fees = estimateStripeFeesIsk([{ amountIsk: 4900 }, { amountIsk: 14_900 }], config);
+    expect(fees).toBeCloseTo(19_800 * 0.015 + 20, 6);
+    const gross = 4_900 / 1.24 / 100;
+    expect(netCreditValueIsk(gross, 83.5, 100)).toBeCloseTo(gross - 0.835, 6);
+  });
+
+  it("allows explicit fee and image-estimate overrides without accepting nonsense", () => {
+    expect(resolveStripeFeeConfig({ STRIPE_FEE_RATE: "0.018", STRIPE_FIXED_FEE_ISK: "12" })).toEqual({ rate: 0.018, fixedIsk: 12 });
+    expect(resolveStripeFeeConfig({ STRIPE_FEE_RATE: "2", STRIPE_FIXED_FEE_ISK: "-1" })).toEqual({ rate: 0.015, fixedIsk: 10 });
+    expect(resolveEstimatedImageCostUsd({ MANUS_IMAGE_ESTIMATED_COST_USD: "0.08" })).toBe(0.08);
+    expect(resolveEstimatedImageCostUsd({ MANUS_IMAGE_ESTIMATED_COST_USD: "null" })).toBeNull();
+    expect(resolveEstimatedImageCostUsd({ MANUS_IMAGE_ESTIMATED_COST_USD: "banana" })).toBe(0.13);
   });
 });
 

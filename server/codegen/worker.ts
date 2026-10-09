@@ -1,7 +1,7 @@
 import { appSpecSchema, type AppSpec } from "../../shared/appSpec";
 import { generateBuildSuggestion } from "../ai";
 import { architectAppSpec } from "../architect";
-import { InsufficientCreditsError, applyBuildPlan, completeProjectBuild, failProjectBuild, getProjectBuildWork, persistVisualAsset, persistVisualAssets, recordProjectBuildUsage, refundVisualAssetGeneration, reserveVisualAssetGeneration, setProjectBuildProgress, setProjectBuildStage } from "../db";
+import { InsufficientCreditsError, applyBuildPlan, completeProjectBuild, failProjectBuild, getProjectBuildWork, persistVisualAsset, persistVisualAssets, recordAiUsageEvents, recordProjectBuildUsage, refundVisualAssetGeneration, reserveVisualAssetGeneration, setProjectBuildProgress, setProjectBuildStage } from "../db";
 import { applyDesignToSpec, pickDesignSkill, resolveDesign, skillForEngineTheme, type DesignSpec } from "../../shared/designSkills";
 import { generateVisualAsset, visualAssetIdFor, withVisualDeadline } from "../visualKit";
 import { planDesign } from "../design";
@@ -94,14 +94,14 @@ async function planStartedProject(
   let suggestion = work.base.prompt;
   let designPlan = planDesign(prompt, null);
   try {
-    const planned = await generateBuildSuggestion(prompt, work.build.requestedBy);
+    const planned = await generateBuildSuggestion(prompt, work.build.requestedBy, { projectId: work.project.id, projectBuildId: work.build.id });
     suggestion = planned.suggestion;
     designPlan = planned.designPlan;
   } catch (error) {
     console.warn(`[Codegen] build ${work.build.id}: suggestion failed, planning from the prompt`, error instanceof Error ? error.message : "unknown");
   }
   tracker.brief(briefFromSuggestion(suggestion));
-  const built = await architectAppSpec({ prompt, suggestion, name: work.project.name, designPlan });
+  const built = await architectAppSpec({ prompt, suggestion, name: work.project.name, designPlan, usage: { ownerOpenId: work.build.requestedBy, projectId: work.project.id, projectBuildId: work.build.id } });
   // A skill the user picked in the composer wins; otherwise choose from the prompt + plan.
   const baseDesign = appSpecSchema.parse(work.base.spec).design;
   const chosen: DesignSpec = baseDesign && baseDesign.chosenBy !== "auto"
@@ -177,7 +177,7 @@ async function generateStartVisual(work: Work, spec: AppSpec, tracker: ReturnTyp
   }
   await Promise.all(reservations.map(async ({ usage, requestKey, spec: reservedSpec }, index) => {
     try {
-      const asset = await withVisualDeadline(signal => generateVisualAsset({
+      const generatedVisual = await withVisualDeadline(signal => generateVisualAsset({
         signal,
         projectName: spec.name || work.project.name,
         projectPrompt: work.base.prompt,
@@ -186,6 +186,20 @@ async function generateStartVisual(work: Work, spec: AppSpec, tracker: ReturnTyp
         assetId: visualAssetIdFor(projectId, requestKey),
         ...(count > 1 ? { sequence: { index: index + 1, total: count } } : {}),
       }));
+      await recordAiUsageEvents([{
+        ownerOpenId,
+        projectId,
+        projectBuildId: work.build.id,
+        category: "visual",
+        provider: generatedVisual.usage.provider,
+        model: generatedVisual.usage.model,
+        promptTokens: 0,
+        completionTokens: 0,
+        costMicroUsd: generatedVisual.usage.costUsd === null ? null : Math.round(generatedVisual.usage.costUsd * 1_000_000),
+        estimated: generatedVisual.usage.costUsd === null,
+        durationMs: generatedVisual.usage.ms,
+      }]).catch(error => console.warn(`[Codegen] build ${work.build.id}: could not record visual usage`, error instanceof Error ? error.message : error));
+      const asset = generatedVisual.asset;
       const updated = await persistVisualAsset({ ownerOpenId, projectId, asset });
       latest = appSpecSchema.parse(updated.spec);
       if (asset.src) finished.set(usage, asset.src);
@@ -205,9 +219,11 @@ export async function runCodeBuild(buildId: number) {
   const startedAt = Date.now();
   const meter = new UsageMeter();
   const reporter = createProgressReporter(progress => setProjectBuildProgress(buildId, progress));
+  let usageContext: { ownerOpenId: string; projectId: number; projectBuildId: number } | null = null;
   try {
     const work = await getProjectBuildWork(buildId);
     if (!work || work.build.status !== "running") return;
+    usageContext = { ownerOpenId: work.build.requestedBy, projectId: work.project.id, projectBuildId: buildId };
     const needsPlan = work.build.kind === "create" && !(work.base.suggestion ?? "").trim();
     // Keep what the start request recorded (e.g. a requested hero image) in the live progress.
     const recorded = sanitizeProgress(work.build.progress);
@@ -300,6 +316,12 @@ export async function runCodeBuild(buildId: number) {
       await recordProjectBuildUsage(buildId, meter).catch(usageError => {
         console.error(`[Codegen] could not record usage for build ${buildId}:`, usageError instanceof Error ? usageError.message : usageError);
       });
+      const context = usageContext;
+      if (context) {
+        await recordAiUsageEvents(meter.events.map(event => ({ ...event, ...context, category: "codegen" as const, durationMs: 0 }))).catch(usageError => {
+          console.error(`[Codegen] could not record usage events for build ${buildId}:`, usageError instanceof Error ? usageError.message : usageError);
+        });
+      }
     }
     releaseSlot();
   }

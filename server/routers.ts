@@ -9,7 +9,7 @@ import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_
 import { loadEconomicsReport } from "./economics";
 import { enforceAiRateLimit, generateBuildSuggestion, verifySuggestionToken } from "./ai";
 import { architectAppSpec } from "./architect";
-import { StaleBaseVersionError, VisualRequestReplayError, findVisualAsset, createStartedProject, getOwnedSiteImport, getProjectDesignSource, setProjectDesign, listProjectBuildHistory, BUILD_COST, VISUAL_ASSET_COST, MAX_ADMIN_GRANT, grantCredits, listCreditAccounts, BuildInProgressError, BuildLimitError, InsufficientCreditsError, createPublicEntityRecord, getLatestProjectBuild, getProjectCodeFiles, getProjectCodeVersion, startProjectBuild, acceptProjectInvite, archiveVisualAsset, bulkDeleteEntityRecords, createBetaFeedback, createEntityRecord, createProjectDraft, createProjectInvite, createProjectVersion, deleteEntityRecord, ensureProjectVersion, findProjectByIdempotencyKey, getProjectBuildSource, getAuthIdentityForUser, getCreditBalance, getProjectById, getPublishedProjectBySlug, linkNeonIdentity, listAuditEvents, listBetaFeedback, listEntityRecords, listProjectInvites, listProjectMembers, listProjectVersions, listProjects, listUsers, persistVisualAsset, publishProject, refundVisualAssetGeneration, removeProjectMember, resendProjectInvite, reserveVisualAssetGeneration, revokeProjectInvite, rollbackProjectVersion, setUserRole, unlinkNeonIdentity, unpublishProject, updateEntityRecord, updateProjectMemberRole } from "./db";
+import { StaleBaseVersionError, VisualRequestReplayError, findVisualAsset, createStartedProject, getOwnedSiteImport, getProjectDesignSource, setProjectDesign, listProjectBuildHistory, BUILD_COST, VISUAL_ASSET_COST, MAX_ADMIN_GRANT, grantCredits, listCreditAccounts, BuildInProgressError, BuildLimitError, InsufficientCreditsError, createPublicEntityRecord, getLatestProjectBuild, getProjectCodeFiles, getProjectCodeVersion, startProjectBuild, acceptProjectInvite, archiveVisualAsset, bulkDeleteEntityRecords, createBetaFeedback, createEntityRecord, createProjectDraft, createProjectInvite, createProjectVersion, deleteEntityRecord, ensureProjectVersion, findProjectByIdempotencyKey, getProjectBuildSource, getAuthIdentityForUser, getCreditBalance, getProjectById, getPublishedProjectBySlug, linkNeonIdentity, listAuditEvents, listBetaFeedback, listEntityRecords, listProjectInvites, listProjectMembers, listProjectVersions, listProjects, listUsers, persistVisualAsset, publishProject, recordAiUsageEvents, refundVisualAssetGeneration, removeProjectMember, resendProjectInvite, reserveVisualAssetGeneration, revokeProjectInvite, rollbackProjectVersion, setUserRole, unlinkNeonIdentity, unpublishProject, updateEntityRecord, updateProjectMemberRole } from "./db";
 import { designPlanSchema, planDesign } from "./design";
 import { FeedbackRateLimitError, buildFeedbackNotification, enforceFeedbackRateLimit, feedbackInputSchema } from "./feedback";
 import { visualTemplateIdSchema } from "../shared/visualKit";
@@ -184,7 +184,7 @@ export const appRouter = router({
       .input(z.object({ prompt: promptInput }))
       .mutation(({ ctx, input }) => {
         enforceAiRateLimit(ctx.user.openId);
-        return generateBuildSuggestion(input.prompt, ctx.user.openId);
+        return generateBuildSuggestion(input.prompt, ctx.user.openId, {});
       }),
   }),
 
@@ -280,7 +280,20 @@ export const appRouter = router({
           enforceVisualAssetRateLimit(ctx.user.openId);
           const reserved = await reserveVisualAssetGeneration({ ownerOpenId: ctx.user.openId, projectId: input.projectId, requestKey });
           reservation = reserved;
-          const asset = await withVisualDeadline(signal => generateVisualAsset({ signal, projectName: reserved.projectName, projectPrompt: reserved.projectPrompt, spec: reserved.spec, templateId: input.templateId, recipeId: input.recipeId, brief: input.brief, assetId }));
+          const generated = await withVisualDeadline(signal => generateVisualAsset({ signal, projectName: reserved.projectName, projectPrompt: reserved.projectPrompt, spec: reserved.spec, templateId: input.templateId, recipeId: input.recipeId, brief: input.brief, assetId }));
+          await recordAiUsageEvents([{
+            ownerOpenId: ctx.user.openId,
+            projectId: input.projectId,
+            category: "visual",
+            provider: generated.usage.provider,
+            model: generated.usage.model,
+            promptTokens: 0,
+            completionTokens: 0,
+            costMicroUsd: generated.usage.costUsd === null ? null : Math.round(generated.usage.costUsd * 1_000_000),
+            estimated: generated.usage.costUsd === null,
+            durationMs: generated.usage.ms,
+          }]).catch(usageError => console.warn("[VisualKit] Could not record AI usage", usageError instanceof Error ? usageError.message : usageError));
+          const asset = generated.asset;
           await persistVisualAsset({ ownerOpenId: ctx.user.openId, projectId: input.projectId, asset });
           return asset;
         } catch (error) {
@@ -470,7 +483,7 @@ export const appRouter = router({
         if (!project) throw new TRPCError({ code: "NOT_FOUND", message: "Verkefnið fannst ekki eða þú hefur ekki aðgang að því." });
         await assertCanAffordBuild(ctx.user.openId);
         enforceAiRateLimit(`build:${ctx.user.openId}`);
-        const built = await architectAppSpec({ prompt: input.prompt, suggestion: input.suggestion, name: project.name, designPlan: input.designPlan });
+        const built = await architectAppSpec({ prompt: input.prompt, suggestion: input.suggestion, name: project.name, designPlan: input.designPlan, usage: { ownerOpenId: ctx.user.openId, projectId: input.projectId } });
         try {
           return await createProjectVersion({
             ownerOpenId: ctx.user.openId,
@@ -524,7 +537,7 @@ export const appRouter = router({
         enforceAiRateLimit(`build:${ctx.user.openId}`);
         const plan = planDesign(source.version.prompt, source.version.suggestion);
         const designPlan = stored.success ? { ...plan, themeId: stored.data.theme.themeId } : plan;
-        const built = await architectAppSpec({ prompt: source.version.prompt, suggestion: source.version.suggestion, name: source.project.name, designPlan });
+        const built = await architectAppSpec({ prompt: source.version.prompt, suggestion: source.version.suggestion, name: source.project.name, designPlan, usage: { ownerOpenId: ctx.user.openId, projectId: input.projectId } });
         try {
           const version = await createProjectVersion({
             ownerOpenId: ctx.user.openId,
@@ -760,7 +773,7 @@ export const appRouter = router({
         const modelChoice = requireModelChoice(input.modelChoice);
         await assertCanAffordBuild(ctx.user.openId, creditsForChoice(modelChoice));
         enforceAiRateLimit(`build:${ctx.user.openId}`);
-        const built = await architectAppSpec({ prompt: input.prompt, suggestion: input.suggestion, name: input.name, designPlan: input.designPlan });
+        const built = await architectAppSpec({ prompt: input.prompt, suggestion: input.suggestion, name: input.name, designPlan: input.designPlan, usage: { ownerOpenId: ctx.user.openId } });
 
         let project: Awaited<ReturnType<typeof createProjectDraft>>;
         try {

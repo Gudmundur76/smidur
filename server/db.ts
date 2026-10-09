@@ -2,7 +2,7 @@ import { and, count, desc, eq, getTableColumns, gt, inArray, like, lt, ne, sql }
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { auditEvents, authIdentities, betaFeedback, creditsLedger, InsertUser, projectBuilds, projectEntityRecords, projectInvites, projectMemberships, projectVersions, projects, siteImports, users, type ProjectBuild } from "../drizzle/schema";
+import { aiUsageEvents, auditEvents, authIdentities, betaFeedback, creditsLedger, InsertUser, projectBuilds, projectEntityRecords, projectInvites, projectMemberships, projectVersions, projects, siteImports, users, type InsertAiUsageEvent, type ProjectBuild } from "../drizzle/schema";
 import { appSpecSchema, validateEntityRecord, type AppSpec } from "../shared/appSpec";
 import { capVisualAssets, visualAssetSchema, type VisualAsset } from "../shared/visualKit";
 import { applyDesignToSpec, designSpecSchema, type DesignSpec } from "../shared/designSkills";
@@ -1083,6 +1083,22 @@ export async function recordProjectBuildUsage(buildId: number, usage: { calls: n
     costMicroUsd: clamp(usage.costUsd * 1_000_000),
     unpricedCalls: clamp(usage.unpricedCalls),
   }).where(eq(projectBuilds.id, buildId));
+}
+/**
+ * Stores provider-level AI usage without prompts or replies. The event list is the source of
+ * truth for mixed-provider cost accounting; aggregate fields on project_builds remain for older builds.
+ */
+export async function recordAiUsageEvents(events: Array<Omit<InsertAiUsageEvent, "id" | "createdAt">>) {
+  if (!events.length) return;
+  const db = await getDb();
+  if (!db) return;
+  await db.insert(aiUsageEvents).values(events.map(event => ({
+    ...event,
+    promptTokens: Math.max(0, Math.trunc(event.promptTokens ?? 0)),
+    completionTokens: Math.max(0, Math.trunc(event.completionTokens ?? 0)),
+    durationMs: Math.max(0, Math.trunc(event.durationMs ?? 0)),
+    costMicroUsd: event.costMicroUsd === null || event.costMicroUsd === undefined ? null : Math.max(0, Math.round(event.costMicroUsd)),
+  })));
 }
 export async function failProjectBuild(buildId: number, message: string) {
   const db = await getDb();

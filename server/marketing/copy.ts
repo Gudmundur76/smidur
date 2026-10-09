@@ -95,7 +95,11 @@ export function buildCopyMessages(context: CopyContext) {
   ];
 }
 
-export async function generateMarketingCopy(context: CopyContext, deps: PlanningDeps = {}): Promise<GeneratedCopy> {
+export async function generateMarketingCopy(
+  context: CopyContext,
+  deps: PlanningDeps = {},
+  usage?: { ownerOpenId: string; projectId?: number | null },
+): Promise<GeneratedCopy> {
   const reply = await planningChat(
     {
       purpose: "Auglýsingatexti",
@@ -105,6 +109,7 @@ export async function generateMarketingCopy(context: CopyContext, deps: Planning
       parse: parseCopyReply,
       signal: AbortSignal.timeout(75_000),
       attemptTimeoutMs: 40_000,
+      ...(usage ? { usage: { ...usage, category: "marketing_copy" } } : {}),
     },
     deps,
   );
