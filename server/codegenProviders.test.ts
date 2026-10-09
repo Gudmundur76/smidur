@@ -106,6 +106,14 @@ describe("OpenRouter client", () => {
     expect(error.message).not.toContain("secret provider detail");
   });
 
+  it("identifies a per-key monthly limit without exposing the provider response", async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse({ error: { message: "Key limit exceeded (monthly limit)." } }, 403));
+    const error = await callCodegenModel({ model: "openrouter:a/b", system: "s", user: "u" }, fetchImpl as unknown as typeof fetch, OR_ENV).catch(e => e);
+    expect(error).toMatchObject({ issue: "openrouter_key_limit", providerDown: true });
+    expect(error.message).toContain("mánaðartakmörkuninni");
+    expect(error.message).not.toContain("monthly limit");
+  });
+
   it("treats other OpenRouter failures as model-level (try the next model)", async () => {
     const fetchImpl = vi.fn(async () => jsonResponse({ error: "busy" }, 503));
     const error = await callCodegenModel({ model: "openrouter:a/b", system: "s", user: "u" }, fetchImpl as unknown as typeof fetch, OR_ENV).catch(e => e);
@@ -158,6 +166,19 @@ describe("provider fallback in the pipeline", () => {
       models: [CODEGEN_PRIMARY_MODEL, CODEGEN_FALLBACK_MODEL],
     })).rejects.toThrow("Kvóti búinn");
     expect(callModel).toHaveBeenCalledTimes(1);
+  });
+
+  it("surfaces the OpenRouter key-limit cause when the Manus fallback is exhausted", async () => {
+    const limit = new CodegenModelError("OpenRouter-lykillinn hefur náð mánaðartakmörkuninni.", true, true, "openrouter_key_limit");
+    const callModel = vi.fn(async ({ model }: { model: string }) => {
+      if (providerOf(model) === "openrouter") throw limit;
+      throw new CodegenModelError("Kvóti búinn", false, true);
+    });
+    await expect(generateNewApp({ prompt: "p", suggestion: "s", name: "n", spec }, () => undefined, {
+      callModel,
+      compile: vi.fn(),
+      models: ["openrouter:a/one", CODEGEN_PRIMARY_MODEL],
+    })).rejects.toThrow("mánaðartakmörkuninni");
   });
 });
 

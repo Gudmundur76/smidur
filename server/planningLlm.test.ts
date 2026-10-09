@@ -142,6 +142,15 @@ describe("planningChat fallback", () => {
 });
 
 describe("planningChat failure kinds", () => {
+  it("prefers the OpenRouter key-limit explanation when Manus fallback is also exhausted", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const openRouter = new Response(JSON.stringify({ error: { message: "Key limit exceeded (monthly limit)" } }), { status: 403 });
+    const manus = new Response(JSON.stringify({ code: 9, message: "your account has hit a usage exhausted" }), { status: 412 });
+    const error = await planningChat(request(), { fetchImpl: recorder([openRouter, manus]).fetchImpl, env: BOTH }).catch(e => e);
+    expect(error).toMatchObject({ kind: "openrouter_key_limit" });
+    expect(reportAiQuotaExhausted).not.toHaveBeenCalled();
+  });
+
   it("reports an exhausted Manus quota (and notifies the owner) only when it is the final failure", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const quota = () => new Response(JSON.stringify({ code: 9, message: "your account has hit a usage exhausted" }), { status: 412 });

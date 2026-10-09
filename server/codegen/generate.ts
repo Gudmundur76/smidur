@@ -140,6 +140,7 @@ async function runWithFallback(
   const models = deps.models ?? resolveCodegenModels();
   const downProviders = new Set<string>();
   let fatal: CodegenModelError | null = null;
+  let providerIssue: CodegenModelError | null = null;
   for (const model of models) {
     if (downProviders.has(providerOf(model))) continue;
     try {
@@ -147,6 +148,7 @@ async function runWithFallback(
     } catch (error) {
       if (error instanceof CodegenModelError && (error.providerDown || !error.retryable)) {
         downProviders.add(providerOf(model));
+        if (error.issue) providerIssue = error;
         if (!error.retryable) fatal = error;
       }
       const reason = describeFailure(error);
@@ -155,7 +157,8 @@ async function runWithFallback(
     }
   }
   // A fatal error (e.g. exhausted Manus quota) is surfaced as-is when no other provider succeeded.
-  if (fatal) throw fatal;
+  if (fatal) throw providerIssue ?? fatal;
+  if (providerIssue) throw providerIssue;
   throw new CodeOutputError(failures.join(" | ").slice(0, 600));
 }
 

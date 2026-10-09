@@ -2,6 +2,7 @@ import sharp from "sharp";
 import { ENV } from "./_core/env";
 import { generateImage } from "./_core/imageGeneration";
 import { storageGetSignedUrl } from "./storage";
+import { isOpenRouterKeyLimit, OPENROUTER_KEY_LIMIT_MESSAGE } from "./aiQuota";
 import type { ImageQuality } from "../shared/marketing";
 
 /**
@@ -14,7 +15,7 @@ import type { ImageQuality } from "../shared/marketing";
  */
 
 export type ImageAspect = "4:5" | "9:16" | "16:9" | "1:1";
-export type ImageFailureKind = "not_configured" | "quota" | "rate_limited" | "timeout" | "provider" | "invalid";
+export type ImageFailureKind = "not_configured" | "quota" | "openrouter_key_limit" | "rate_limited" | "timeout" | "provider" | "invalid";
 export type ImageAttempt = { model: string; kind: ImageFailureKind; status?: number };
 export class ImageGenerationError extends Error {
   constructor(readonly kind: ImageFailureKind, readonly attempts: ImageAttempt[]) {
@@ -50,7 +51,8 @@ export function openRouterAspect(model: string, aspect: ImageAspect) {
   return profile.fallbackAspect[aspect] ?? "1:1";
 }
 
-function classifyStatus(status: number): ImageFailureKind {
+function classifyStatus(status: number, detail = ""): ImageFailureKind {
+  if (status === 403 && isOpenRouterKeyLimit(detail)) return "openrouter_key_limit";
   if (status === 401 || status === 403) return "not_configured";
   if (status === 402) return "quota";
   if (status === 429) return "rate_limited";
@@ -99,7 +101,10 @@ async function callOpenRouter(model: string, prompt: string, aspect: ImageAspect
       },
       body: JSON.stringify({ model, prompt, aspect_ratio: openRouterAspect(model, aspect), n: 1, ...profile.extra, provider: { data_collection: "deny" } }),
     });
-    if (!response.ok) return { ok: false as const, kind: classifyStatus(response.status), status: response.status };
+    if (!response.ok) {
+      const detail = (await response.text().catch(() => "")).slice(0, 400);
+      return { ok: false as const, kind: classifyStatus(response.status, detail), status: response.status };
+    }
     const json = (await response.json().catch(() => null)) as { data?: Array<{ b64_json?: string }>; usage?: { cost?: number } } | null;
     const b64 = json?.data?.[0]?.b64_json;
     if (!b64) return { ok: false as const, kind: "provider" as const, status: response.status };
@@ -181,13 +186,16 @@ export async function generateTextFreeImage(input: { prompt: string; aspect: Ima
     }
   }
   const kinds = attempts.map(attempt => attempt.kind);
-  const kind: ImageFailureKind = kinds.every(k => k === "quota" || k === "not_configured") ? "quota" : kinds.includes("rate_limited") ? "rate_limited" : kinds.includes("timeout") ? "timeout" : kinds[kinds.length - 1] ?? "provider";
+  const kind: ImageFailureKind = kinds.includes("openrouter_key_limit")
+    ? "openrouter_key_limit"
+    : kinds.every(k => k === "quota" || k === "not_configured") ? "quota" : kinds.includes("rate_limited") ? "rate_limited" : kinds.includes("timeout") ? "timeout" : kinds[kinds.length - 1] ?? "provider";
   console.warn("[Images] All image models failed", attempts);
   throw new ImageGenerationError(kind, attempts);
 }
 
 export function imageFailureMessage(error: unknown) {
   if (error instanceof ImageGenerationError) {
+    if (error.kind === "openrouter_key_limit") return `${OPENROUTER_KEY_LIMIT_MESSAGE} Myndagjaldið var endurgreitt.`;
     if (error.kind === "quota" || error.kind === "not_configured") return "Myndaþjónustan er ekki tiltæk í augnablikinu. Inneignin var endurgreidd.";
     if (error.kind === "rate_limited") return "Myndaþjónustan er upptekin. Inneignin var endurgreidd — prófaðu aftur eftir smástund.";
     if (error.kind === "timeout") return "Myndagerðin tók of langan tíma. Inneignin var endurgreidd — prófaðu aftur eða veldu „Hraðvirk“.";

@@ -9,7 +9,7 @@ import {
   marketingBriefSchema,
   marketingCopySchema,
 } from "../../shared/marketing";
-import { AI_QUOTA_MESSAGE } from "../aiQuota";
+import { AI_QUOTA_MESSAGE, OPENROUTER_KEY_LIMIT_MESSAGE } from "../aiQuota";
 import { creditShortfallError } from "../creditShortfall";
 import { InsufficientCreditsError } from "../db";
 import { PlanningLlmError } from "../planningLlm";
@@ -63,6 +63,7 @@ export function toMarketingError(error: unknown, credits?: number): TRPCError {
   if (error instanceof InsufficientCreditsError) return creditShortfallError(credits ?? MARKETING_IMAGE_COST_CREDITS, "þessi aðgerð");
   if (error instanceof PlanningLlmError) {
     if (error.kind === "quota") return new TRPCError({ code: "PRECONDITION_FAILED", message: AI_QUOTA_MESSAGE });
+    if (error.kind === "openrouter_key_limit") return new TRPCError({ code: "PRECONDITION_FAILED", message: OPENROUTER_KEY_LIMIT_MESSAGE });
     return new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Ekki tókst að skrifa textann núna. Inneignin var endurgreidd; reyndu aftur eftir smástund." });
   }
   if (error instanceof Error && /^Project (access denied|not found)$/.test(error.message)) return new TRPCError({ code: "NOT_FOUND", message: "Verkefnið fannst ekki." });

@@ -1,4 +1,4 @@
-import { isAiQuotaExhausted, reportAiQuotaExhausted } from "./aiQuota";
+import { isAiQuotaExhausted, isOpenRouterKeyLimit, reportAiQuotaExhausted } from "./aiQuota";
 
 /**
  * Chat client for the small planning calls before a build: the Smiðsgreind suggestion, the design
@@ -26,7 +26,7 @@ export type PlanningMessage = { role: "system" | "user"; content: string };
 export type PlanningUsage = { promptTokens: number | null; completionTokens: number | null; costUsd: number | null };
 export type PlanningReply<T> = { value: T; content: string; model: string; finishReason: string | null; usage: PlanningUsage; ms: number };
 
-export type PlanningFailureKind = "not_configured" | "quota" | "rate_limited" | "timeout" | "provider" | "empty" | "invalid";
+export type PlanningFailureKind = "not_configured" | "quota" | "openrouter_key_limit" | "rate_limited" | "timeout" | "provider" | "empty" | "invalid";
 export type PlanningAttempt = { model: string; kind: PlanningFailureKind; status?: number; finishReason?: string | null };
 
 export class PlanningLlmError extends Error {
@@ -130,6 +130,7 @@ function isAbort(error: unknown) {
 }
 
 function failureFromStatus(model: string, status: number, detail: string): PlanningFailureKind {
+  if (providerOf(model) === "openrouter" && status === 403 && isOpenRouterKeyLimit(detail)) return "openrouter_key_limit";
   if (providerOf(model) === "manus" && isAiQuotaExhausted(status, detail)) return "quota";
   if (status === 429) return "rate_limited";
   return "provider";
@@ -178,7 +179,6 @@ export async function planningChat<T>(input: PlanningRequest<T>, deps: PlanningD
       const kind = failureFromStatus(model, response.status, detail);
       attempts.push({ model, kind, status: response.status });
       console.warn(`[Planning] ${input.purpose}: ${model} HTTP ${response.status}`);
-      if (kind === "quota") reportAiQuotaExhausted(input.purpose);
       continue;
     }
     let payload: { choices?: Array<{ finish_reason?: string | null; message?: { content?: unknown } }>; usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number } } | null;
@@ -216,6 +216,11 @@ export async function planningChat<T>(input: PlanningRequest<T>, deps: PlanningD
   }
 
   // The caller's deadline wins; otherwise report why the last provider (the final fallback) failed.
-  const kind: PlanningFailureKind = callerSignal.aborted ? "timeout" : attempts.at(-1)?.kind ?? "provider";
+  const kind: PlanningFailureKind = callerSignal.aborted
+    ? "timeout"
+    : attempts.some(attempt => attempt.kind === "openrouter_key_limit")
+      ? "openrouter_key_limit"
+      : attempts.at(-1)?.kind ?? "provider";
+  if (kind === "quota") reportAiQuotaExhausted(input.purpose);
   throw new PlanningLlmError(kind, attempts);
 }

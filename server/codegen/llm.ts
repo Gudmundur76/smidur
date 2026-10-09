@@ -1,4 +1,4 @@
-import { AI_QUOTA_MESSAGE, isAiQuotaExhausted, reportAiQuotaExhausted } from "../aiQuota";
+import { AI_QUOTA_MESSAGE, isAiQuotaExhausted, isOpenRouterKeyLimit, OPENROUTER_KEY_LIMIT_MESSAGE, reportAiQuotaExhausted } from "../aiQuota";
 /**
  * Chat-completions client for code generation.
  *
@@ -47,7 +47,7 @@ export class CodegenModelError extends Error {
   /** Usage of a call that reached the provider but produced no usable answer (still billed). */
   usage?: ModelUsage;
 
-  constructor(message: string, readonly retryable = true, readonly providerDown = false) {
+  constructor(message: string, readonly retryable = true, readonly providerDown = false, readonly issue?: "openrouter_key_limit") {
     super(message);
     this.name = "CodegenModelError";
   }
@@ -160,6 +160,7 @@ function providerFailure(model: string, status: number, detail: string): Codegen
   if (providerOf(model) === "openrouter") {
     // 401 bad key, 402 no OpenRouter credits, 403 key/guardrail blocked: no OpenRouter model can succeed now.
     if (status === 401 || status === 402 || status === 403) {
+      if (isOpenRouterKeyLimit(detail)) return new CodegenModelError(OPENROUTER_KEY_LIMIT_MESSAGE, true, true, "openrouter_key_limit");
       return new CodegenModelError(`OpenRouter hafnaði beiðninni (${status}).`, true, true);
     }
     return new CodegenModelError(`${label} skilaði villu (${status}).`);

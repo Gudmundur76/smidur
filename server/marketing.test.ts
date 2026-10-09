@@ -285,6 +285,14 @@ describe("image provider", () => {
     expect(imageFailureMessage(error)).toMatch(/endurgreidd/);
     expect(imageFailureMessage(error)).not.toMatch(/402|openrouter|usage/i);
   });
+
+  it("distinguishes an OpenRouter key monthly limit from account quota", async () => {
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ error: { message: "Key limit exceeded (monthly limit)" } }), { status: 403 }));
+    const error = await generateTextFreeImage({ prompt: "x", aspect: "16:9", quality: "fast" }, { fetchImpl: fetchImpl as unknown as typeof fetch, env, manus: async () => { throw new Error("usage exhausted (412)"); } }).catch(caught => caught);
+    expect(error).toMatchObject({ kind: "openrouter_key_limit" });
+    expect(imageFailureMessage(error)).toMatch(/OpenRouter-lykillinn/);
+    expect(imageFailureMessage(error)).not.toMatch(/monthly limit|Key limit exceeded/);
+  });
 });
 
 describe("HTTP helpers", () => {

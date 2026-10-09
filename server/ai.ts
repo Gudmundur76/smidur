@@ -1,4 +1,4 @@
-import { AI_QUOTA_MESSAGE } from "./aiQuota";
+import { AI_QUOTA_MESSAGE, OPENROUTER_KEY_LIMIT_MESSAGE } from "./aiQuota";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { ENV } from "./_core/env";
@@ -167,6 +167,8 @@ function suggestionError(error: PlanningLlmError) {
       return new TRPCError({ code: "PRECONDITION_FAILED", message: "Smiðsgreind er ekki tengd í þessu vinnuumhverfi enn." });
     case "quota":
       return new TRPCError({ code: "PRECONDITION_FAILED", message: AI_QUOTA_MESSAGE });
+    case "openrouter_key_limit":
+      return new TRPCError({ code: "PRECONDITION_FAILED", message: OPENROUTER_KEY_LIMIT_MESSAGE });
     case "rate_limited":
       return new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Smiðsgreind er upptekin í augnablikinu. Prófaðu aftur eftir smástund." });
     case "timeout":
