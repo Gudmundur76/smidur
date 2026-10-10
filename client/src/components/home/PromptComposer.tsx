@@ -5,9 +5,11 @@ import { DESIGN_SKILLS, type DesignSkillId } from "@shared/designSkills";
 import { VISUAL_ASSET_COST_CREDITS } from "@shared/const";
 import { SUPPORTED_LOCALES, SUPPORTED_MARKETS, inferMarketFromLocale, localeLabel, marketLabel, type SupportedLocale, type SupportedMarket } from "@shared/locales";
 import { TargetSelect } from "./TargetSelect";
-import { PROMPT_IDEAS } from "./homeData";
+import { GAME_PROMPT_IDEAS, PROMPT_IDEAS } from "./homeData";
 
 export type ComposerDesignChoice = DesignSkillId | "auto";
+/** Phase 51 — separate command frames: websites/apps vs the game engine. */
+export type ComposerEngine = "web" | "game";
 /** Visual Kit images generated before the first build (none, one hero, or the three-shot cinematic pack). */
 export type ComposerVisualPack = "none" | "hero" | "scenes";
 
@@ -61,10 +63,10 @@ type PromptComposerProps = {
   onVisualPackChange: (value: ComposerVisualPack) => void;
   targetLocale: SupportedLocale;
   targetMarket: SupportedMarket;
-  targetGame: boolean;
+  composerMode: ComposerEngine;
   onTargetLocaleChange: (value: SupportedLocale) => void;
   onTargetMarketChange: (value: SupportedMarket) => void;
-  onTargetGameChange: (value: boolean) => void;
+  onComposerModeChange: (value: ComposerEngine) => void;
   /** Phase 34: a website address was typed — offer to recreate it instead. */
   rebuildHint?: { host: string; onUse: () => void } | null;
 };
@@ -98,14 +100,38 @@ export function DesignSkillChips({ value, onChange, disabled }: { value: Compose
   );
 }
 
-export function PromptComposer({ prompt, onPromptChange, onPickIdea, onBuild, isStarting, isAuthenticated, notice, designChoice, onDesignChoiceChange, visualPack, onVisualPackChange, targetLocale, targetMarket, onTargetLocaleChange, onTargetMarketChange, targetGame, onTargetGameChange, rebuildHint }: PromptComposerProps) {
+export function PromptComposer({ prompt, onPromptChange, onPickIdea, onBuild, isStarting, isAuthenticated, notice, designChoice, onDesignChoiceChange, visualPack, onVisualPackChange, targetLocale, targetMarket, onTargetLocaleChange, onTargetMarketChange, composerMode, onComposerModeChange, rebuildHint }: PromptComposerProps) {
   const { credits } = useModelChoice();
   const total = credits + visualPackImages(visualPack) * VISUAL_ASSET_COST_CREDITS;
+  const isGame = composerMode === "game";
+  const ideas = isGame ? GAME_PROMPT_IDEAS : PROMPT_IDEAS;
   return (
     <div className="composer-wrap">
       <div className={isStarting ? "composer building" : "composer"} aria-busy={isStarting}>
+        <div className="composer-mode-tabs" role="tablist" aria-label="Skipunarrammi">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!isGame}
+            className={isGame ? "composer-mode-tab" : "composer-mode-tab active"}
+            onClick={() => onComposerModeChange("web")}
+            disabled={isStarting}
+          >
+            <Globe2 size={14} aria-hidden="true" /> Vefsíður & öpp
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={isGame}
+            className={isGame ? "composer-mode-tab active" : "composer-mode-tab"}
+            onClick={() => onComposerModeChange("game")}
+            disabled={isStarting}
+          >
+            <Gamepad2 size={14} aria-hidden="true" /> Leikjavél
+          </button>
+        </div>
         <div className="composer-top">
-          <span className="composer-label"><WandSparkles size={15} />Segðu Amplify hvað þú vilt byggja</span>
+          <span className="composer-label"><WandSparkles size={15} />{isGame ? "Lýstu leiknum — Amplify byggir hann spilæanlegan" : "Segðu Amplify hvað þú vilt byggja"}</span>
           <ModelPicker disabled={isStarting} />
         </div>
         <textarea
@@ -119,7 +145,9 @@ export function PromptComposer({ prompt, onPromptChange, onPickIdea, onBuild, is
               onBuild();
             }
           }}
-          placeholder="Til dæmis: Vefsíða fyrir arkitektastofu með verkefnasafni, teymi og fyrirspurnarformi…"
+          placeholder={isGame
+            ? "Til dæmis: 3D FPS í gámahöfn í sólsetri — 8 bylgjur, boss á enda, stigatafla…"
+            : "Til dæmis: Vefsíða fyrir arkitektastofu með verkefnasafni, teymi og fyrirspurnarformi…"}
           rows={3}
           aria-label="Lýstu appinu þínu"
         />
@@ -131,19 +159,14 @@ export function PromptComposer({ prompt, onPromptChange, onPickIdea, onBuild, is
           </div>
         )}
         <div className="composer-modes">
-          <TargetMarketControls locale={targetLocale} market={targetMarket} onLocaleChange={onTargetLocaleChange} onMarketChange={onTargetMarketChange} disabled={isStarting} />
-          <button
-            type="button"
-            className={targetGame ? "composer-game-toggle active" : "composer-game-toggle"}
-            aria-pressed={targetGame}
-            disabled={isStarting}
-            onClick={() => onTargetGameChange(!targetGame)}
-            title={targetGame ? "Leikjahamur virkur — smíðaður sem spilæanlegur leikur" : "Smíða sem spilæanlegan leik (2D/3D) með stigatöflu"}
-          >
-            <Gamepad2 size={14} aria-hidden="true" />
-            Leikur / 3D
-            {targetGame ? <span className="composer-game-on">Kveikt</span> : null}
-          </button>
+          {isGame ? (
+            <div className="composer-game-note" role="note">
+              <Gamepad2 size={13} aria-hidden="true" />
+              Leikjaviðmót er á ensku (leikmenn búast við því) · stigatafla og sjálfvirk leikprófun fylgja
+            </div>
+          ) : (
+            <TargetMarketControls locale={targetLocale} market={targetMarket} onLocaleChange={onTargetLocaleChange} onMarketChange={onTargetMarketChange} disabled={isStarting} />
+          )}
         </div>
         <div className="composer-design">
           <span className="composer-design-label"><Palette size={13} /> Hönnunarskill</span>
@@ -193,7 +216,7 @@ export function PromptComposer({ prompt, onPromptChange, onPickIdea, onBuild, is
         </div>
         <div className="composer-bottom">
           <div className="prompt-chips" aria-label="Hugmyndir að byrjun">
-            {PROMPT_IDEAS.map(item => <button type="button" key={item} onClick={() => onPickIdea(item)}>{item}</button>)}
+            {ideas.map(item => <button type="button" key={item} onClick={() => onPickIdea(item)}>{item}</button>)}
           </div>
           <div className="composer-actions">
             <span className="credit-estimate"><Zap size={13} />{total} inneignir · endurgreitt ef smíðin mistekst</span>
@@ -205,7 +228,9 @@ export function PromptComposer({ prompt, onPromptChange, onPickIdea, onBuild, is
       </div>
 
       <p className="composer-flow" aria-hidden="true">
-        <Code2 size={13} /> Smiðjan opnast strax: þú sérð skipulagið, hverja skrá verða til og lifandi forskoðun — og getur breytt kóðanum sjálf/ur.
+        <Code2 size={13} /> {isGame
+          ? "Leikurinn byggst sem kóði með three.js/@amplify/game — Amplify leikprófar hann sjálfkrafa og lagar boot-villur áður en þú spilar."
+          : "Smiðjan opnast strax: þú sérð skipulagið, hverja skrá verða til og lifandi forskoðun — og getur breytt kóðanum sjálf/ur."}
       </p>
 
       {notice && (

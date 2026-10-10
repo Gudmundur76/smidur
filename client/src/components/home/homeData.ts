@@ -24,7 +24,15 @@ export const PROMPT_IDEAS = [
   "Bókunarkerfi fyrir jógastúdíó",
   "Vefsíða fyrir íslenska arkitektastofu",
   "Einfalt CRM fyrir þjónustufyrirtæki",
+  "Verkefna­yfirlit með stöðuborði fyrir byggingarfyrirtæki",
+];
+
+/** Phase 51 — game-engine composer ideas (the game frame is separate from website/app prompts). */
+export const GAME_PROMPT_IDEAS = [
   "3D leikur — stjórna geimskipi um asteróidasvæði og safna stjörnusteini",
+  "FPS í gámahöfn í sólsetri — 8 bylgjur, boss á enda, stigatafla",
+  "Endless runner — stökkvaðu yfir hindranir, hækkandi hraði, besta stig",
+  "Tårnvarnarleikur — byggðu turna, stöðvaðu bylgjur af óvinum",
 ];
 
 export const DRAFT_PROMPT_STORAGE_KEY = "amplify:draft-prompt";

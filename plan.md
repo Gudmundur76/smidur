@@ -500,3 +500,15 @@ Markmið (beiðni): leikjaviðmót á ensku þó markaðurinn sé Ísland („ga
 - CodeFrame: autoPlaytest prop sendir prófun 0.8s eftir ready; onPlaytest afhendir skýrsluna. BuilderPreview pass-through.
 - Builder: isGameProject (wantsGame á prompt/name — byId skilar ekki spec) kveikir autoPlaytest; villur úr skýrslu fara í handleRuntimeError/decideAutoFix (þ.e. sjálfvirk lagfæring innan 45s gluggans), hrein próf sýnir „Leikprófun tókst — N rammar, engar villur“.
 - RUNTIME_VERSION 41; 9 ný próf (playtest.test.ts). E2E harness: mini-leikur sem hrynur á W → probe sendur → villusöfnun virk (skjámynd: ready → prófan keyrir).
+
+## Phase 51 — Aðskildir skipunarrammar: Vefsíður & öpp vs Leikjavél
+
+Markmið (beiðni): sér skipunarrammi fyrir leikjavélina — vefsíður/öpp í sínum ramma, leikir í sínum. Einfaldara og skýrara.
+
+**Ákvarðanir:**
+- Composer hefur tvo mode-tabs efst: „Vefsíður & öpp“ (Globe2) og „Leikjavél“ (Gamepad2), ComposerEngine = "web" | "game".
+- Vef-rammi: óbreyttur — TargetMarketControls (tungumál + markaður), hönnunarskills, visual pack, PROMPT_IDEAS.
+- Leikja-rammi: engin markhópaval (leikjatexti er enskur samkvæmt Phase 50 — það væri ruglandi að bjóða markaðsval sem á ekki við), leikja-placeholder, GAME_PROMPT_IDEAS (4 leikjahugmyndir), upplýsinganóta „Leikjaviðmót er á ensku · stigatafla og sjálfvirk leikprófun fylgja“, flow-note um three.js/@amplify/game + sjálfvirka leikprófun.
+- Gamla „Leikur / 3D“ toggle-hnappnum fjarlægður (tabbar koma í staðinn); game-flagg leiðir úr composerMode === "game" í runBuild.
+- CSS: .composer-mode-tabs/.composer-mode-tab (pill-tabs í sama stíl og TargetSelect), .composer-game-note (dashed border, muted). Gamla toggle-CSS er ónotað en skilið eftir (óhætt).
+- 623/623 próf græn, build hreint. (Ekkert nýtt próf — UI-einungis endurskipulagning; game-flagg flæði þegar prófað í gameMachine.test.ts.)
