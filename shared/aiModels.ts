@@ -10,7 +10,7 @@ import { BUILD_COST_CREDITS } from "./const";
  */
 export const PREMIUM_SURCHARGE_CREDITS = BUILD_COST_CREDITS;
 
-export const MODEL_CHOICE_IDS = ["auto", "gemini-flash", "gpt-terra", "deepseek-flash", "claude-sonnet"] as const;
+export const MODEL_CHOICE_IDS = ["auto", "gemini-flash", "gpt-terra", "deepseek-flash", "claude-sonnet", "gpt-52", "kimi-k3"] as const;
 export type ModelChoiceId = (typeof MODEL_CHOICE_IDS)[number];
 export type ModelTier = "standard" | "premium";
 
@@ -72,6 +72,24 @@ export const MODEL_CHOICES: readonly ModelChoice[] = [
     speed: "3–4 mín.",
     tier: "premium",
     modelRef: "openrouter:anthropic/claude-sonnet-5.5",
+  },
+  {
+    id: "gpt-52",
+    label: "GPT-5.2",
+    maker: "OpenAI",
+    tagline: "Nýjasta flaggskip OpenAI: skarpur kóði og traust, stöðug niðurstaða.",
+    speed: "2–4 mín.",
+    tier: "premium",
+    modelRef: "openrouter:openai/gpt-5.2",
+  },
+  {
+    id: "kimi-k3",
+    label: "Kimi K3",
+    maker: "Moonshot",
+    tagline: "Risastórt samhengi (1M tóken) og sterk rökhugsun fyrir stór verkefni.",
+    speed: "2–4 mín.",
+    tier: "premium",
+    modelRef: "openrouter:moonshotai/kimi-k3",
   },
 ];
 
