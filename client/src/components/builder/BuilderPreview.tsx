@@ -1,4 +1,4 @@
-import { CodeFrame, type CodeFramePlaytestReport, type CodeFrameRuntimeError, type CodeFrameSubmit } from "@/components/code/CodeFrame";
+import { CodeFrame, type CodeFramePlaytestReport, type CodeFrameRuntimeError, type CodeFrameScreenshot, type CodeFrameSubmit } from "@/components/code/CodeFrame";
 import { AlertTriangle, Loader2, Monitor, RefreshCw, Smartphone, Tablet, Wrench } from "lucide-react";
 import { useState } from "react";
 
@@ -19,6 +19,9 @@ type BuilderPreviewProps = {
   /** Phase 50: game projects auto-playtest each mounted version. */
   autoPlaytest?: boolean;
   onPlaytest?: (report: CodeFramePlaytestReport) => void;
+  /** Phase 52: after a clean playtest the frame is screenshotted for a vision review. */
+  autoReview?: boolean;
+  onScreenshot?: (result: CodeFrameScreenshot) => void;
   onFix: () => void;
   fixing: boolean;
   fixError: string;
@@ -32,7 +35,7 @@ const DEVICES: Array<{ id: Device; label: string; icon: typeof Monitor }> = [
   { id: "mobile", label: "Sími", icon: Smartphone },
 ];
 
-export function BuilderPreview({ title, bundle, loading, firstBuild, firstBuildLabel, viewingOld, version, runtimeError, onRuntimeError, autoPlaytest, onPlaytest, onFix, fixing, fixError, canFix, onSubmit }: BuilderPreviewProps) {
+export function BuilderPreview({ title, bundle, loading, firstBuild, firstBuildLabel, viewingOld, version, runtimeError, onRuntimeError, autoPlaytest, onPlaytest, autoReview, onScreenshot, onFix, fixing, fixError, canFix, onSubmit }: BuilderPreviewProps) {
   const [device, setDevice] = useState<Device>("desktop");
   const [reloadKey, setReloadKey] = useState(0);
   const [route, setRoute] = useState("/");
@@ -89,6 +92,8 @@ export function BuilderPreview({ title, bundle, loading, firstBuild, firstBuildL
               onRuntimeError={onRuntimeError}
               autoPlaytest={autoPlaytest}
               onPlaytest={onPlaytest}
+              autoReview={autoReview}
+              onScreenshot={onScreenshot}
               onRoute={setRoute}
               className="builder-frame"
             />

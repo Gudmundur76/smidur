@@ -7,6 +7,8 @@ export type CodeFrameList = (entityId: string) => Promise<{ ok: boolean; entries
 export type CodeFrameRuntimeError = { message: string; stack?: string };
 /** Phase 50: result of an in-frame playtest (synthetic input + error/frame collection). */
 export type CodeFramePlaytestReport = { errors: string[]; frames: number; canvas: boolean };
+/** Phase 52: result of an in-frame screenshot capture for the visual review loop. */
+export type CodeFrameScreenshot = { ok: boolean; image?: string; error?: string };
 
 type Props = {
   bundle: string;
@@ -19,6 +21,10 @@ type Props = {
   onPlaytest?: (report: CodeFramePlaytestReport) => void;
   /** When true, the frame runs a playtest automatically ~0.8s after it signals ready. */
   autoPlaytest?: boolean;
+  /** Called when the frame answers a screenshot request (Phase 52 visual review). */
+  onScreenshot?: (result: CodeFrameScreenshot) => void;
+  /** When true, a screenshot is requested automatically after a clean playtest report. */
+  autoReview?: boolean;
   onReady?: () => void;
   onRoute?: (path: string) => void;
   className?: string;
@@ -36,6 +42,9 @@ type FrameMessage = {
   errors?: unknown;
   frames?: unknown;
   canvas?: unknown;
+  ok?: unknown;
+  image?: unknown;
+  error?: unknown;
 };
 
 const ENTITY_ID = /^[a-z][a-z0-9-]{1,48}$/;
@@ -44,10 +53,10 @@ const ENTITY_ID = /^[a-z][a-z0-9-]{1,48}$/;
  * Runs a generated app inside `sandbox="allow-scripts allow-forms"` (opaque origin: no cookies, storage or network).
  * The only bridge is postMessage: form submissions are validated here and on the server before anything is stored.
  */
-export function CodeFrame({ bundle, css, title, onSubmit, onList, onRuntimeError, onPlaytest, autoPlaytest, onReady, onRoute, className }: Props) {
+export function CodeFrame({ bundle, css, title, onSubmit, onList, onRuntimeError, onPlaytest, autoPlaytest, onScreenshot, autoReview, onReady, onRoute, className }: Props) {
   const frameRef = useRef<HTMLIFrameElement>(null);
-  const handlers = useRef({ onSubmit, onList, onRuntimeError, onPlaytest, autoPlaytest, onReady, onRoute });
-  handlers.current = { onSubmit, onList, onRuntimeError, onPlaytest, autoPlaytest, onReady, onRoute };
+  const handlers = useRef({ onSubmit, onList, onRuntimeError, onPlaytest, autoPlaytest, onScreenshot, autoReview, onReady, onRoute });
+  handlers.current = { onSubmit, onList, onRuntimeError, onPlaytest, autoPlaytest, onScreenshot, autoReview, onReady, onRoute };
 
   const srcDoc = useMemo(
     () => buildCodeFrameDocument({ bundle, css, origin: window.location.origin, title }),
@@ -108,6 +117,16 @@ export function CodeFrame({ bundle, css, title, onSubmit, onList, onRuntimeError
           ? message.errors.filter((entry): entry is string => typeof entry === "string").slice(0, 3).map(entry => entry.slice(0, 300))
           : [];
         handlers.current.onPlaytest?.({ errors, frames: typeof message.frames === "number" ? message.frames : 0, canvas: message.canvas === true });
+        // Phase 52: a clean playtest triggers the visual review screenshot right away.
+        if (handlers.current.autoReview && errors.length === 0) {
+          window.setTimeout(() => reply({ type: "amplify:screenshot" }), 400);
+        }
+      } else if (message.type === "amplify:screenshot-result") {
+        handlers.current.onScreenshot?.({
+          ok: message.ok === true,
+          image: typeof message.image === "string" ? message.image : undefined,
+          error: typeof message.error === "string" ? message.error : undefined,
+        });
       } else if (message.type === "amplify:ready") {
         handlers.current.onReady?.();
         if (handlers.current.autoPlaytest) window.setTimeout(() => reply({ type: "amplify:playtest" }), 800);

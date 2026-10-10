@@ -6,7 +6,7 @@ import { DesignPanel } from "@/components/builder/DesignPanel";
 import { ExportPanel } from "@/components/builder/ExportPanel";
 import { GitHubPanel } from "@/components/builder/GitHubPanel";
 import type { BuilderBuild } from "@/components/builder/types";
-import type { CodeFramePlaytestReport, CodeFrameRuntimeError, CodeFrameSubmit } from "@/components/code/CodeFrame";
+import type { CodeFramePlaytestReport, CodeFrameRuntimeError, CodeFrameScreenshot, CodeFrameSubmit } from "@/components/code/CodeFrame";
 import { trpc } from "@/lib/trpc";
 import { useModelChoice } from "@/lib/modelChoice";
 import { canonicalOrigin } from "@shared/canonicalHost";
@@ -153,6 +153,7 @@ export default function Builder() {
   }, [notice]);
 
   const codeEdit = trpc.projects.codeEdit.useMutation();
+  const visualReview = trpc.projects.visualReview.useMutation();
   const codeBuild = trpc.projects.codeBuild.useMutation();
   const codeSave = trpc.projects.codeSave.useMutation();
   const rollback = trpc.projects.rollback.useMutation();
@@ -249,7 +250,37 @@ export default function Builder() {
       handleRuntimeError({ message: `Leikprófun fann villu: ${report.errors[0]}`, stack: report.errors.join("\n").slice(0, 2000) });
       return;
     }
-    setNotice(`Leikprófun tókst — ${report.frames} rammar á 6 sekúndum, engar villur.`);
+    setNotice(`Leikprófun tókst — ${report.frames} rammar á 6 sekúndum, engar villur. Sjónræn endurskoðun í gangi…`);
+  };
+
+  // Phase 52: visual feedback loop. After a clean playtest the frame sends a screenshot; a vision
+  // model compares it with the brief. Issues trigger ONE bounded automatic edit per version —
+  // beyond that the user stays in charge (the review verdict is shown either way).
+  const visualFixAttempts = useRef<Map<number, number>>(new Map());
+  const handleScreenshot = async (shot: CodeFrameScreenshot) => {
+    if (!shot.ok || !shot.image || !project) return;
+    const version = shownVersion ?? 0;
+    let review;
+    try {
+      const result = await visualReview.mutateAsync({ projectId: project.id, image: shot.image });
+      review = result.review;
+    } catch {
+      return; // silent: review is an enhancement, never a blocker
+    }
+    if (!review) return;
+    if (review.ok || review.issues.length === 0) {
+      setNotice("Sjónræn endurskoðun: myndin samsvarar bréfinu — engin athugasemd.");
+      return;
+    }
+    const attempts = visualFixAttempts.current.get(version) ?? 0;
+    const critique = review.issues.slice(0, 3).map(issue => `- ${issue}`).join("\n");
+    if (attempts >= 1 || !canEdit || running || viewingOld) {
+      setNotice(`Sjónræn endurskoðun fann ${review.issues.length} atriði til úrbóta — sjáðu spjallið og endurbættu með prompti.`);
+      return;
+    }
+    visualFixAttempts.current.set(version, attempts + 1);
+    setNotice("Sjónræn endurskoðun fann ósamsvörun við bréfið — endurbæti sjálfkrafa…");
+    void sendEdit(`Sjónræn endurskoðun leikjarins fann þessar ósamsvörun við upphaflega bréfið. Lagaðu þær án þess að breyta öðru:\n${critique}`);
   };
 
   const startCodeBuild = async () => {
@@ -404,6 +435,8 @@ export default function Builder() {
               onRuntimeError={handleRuntimeError}
               autoPlaytest={isGameProject}
               onPlaytest={handlePlaytest}
+              autoReview={isGameProject}
+              onScreenshot={handleScreenshot}
               onFix={() => void fixRuntime()}
               fixing={codeEdit.isPending}
               fixError={codeEdit.error?.message ?? ""}

@@ -13,6 +13,35 @@ export type GameLoopCallback = (dt: number, time: number) => void;
  * `dt` is seconds since the previous frame, clamped to 50 ms so tab switches and hitches
  * never teleport entities. The clock resets when the tab becomes visible again.
  */
+/** Max width of the review screenshot; keeps the postMessage + tRPC payload small. */
+const SCREENSHOT_MAX_WIDTH = 960;
+
+/**
+ * Phase 52 — visual feedback loop. Captures the game canvas as a JPEG data URL and posts it to
+ * the host ("amplify:screenshot-result"). Called from inside useGameLoop (see above) so WebGL
+ * frames are still in the drawing buffer; 2D canvases work the same way.
+ */
+function captureGameFrame() {
+  try {
+    const canvas = document.querySelector("canvas");
+    if (!canvas) {
+      window.parent.postMessage({ protocol: "amplify:v1", type: "amplify:screenshot-result", ok: false, error: "no-canvas" }, "*");
+      return;
+    }
+    const scale = Math.min(1, SCREENSHOT_MAX_WIDTH / (canvas.width || SCREENSHOT_MAX_WIDTH));
+    const off = document.createElement("canvas");
+    off.width = Math.max(1, Math.round(canvas.width * scale));
+    off.height = Math.max(1, Math.round(canvas.height * scale));
+    const ctx = off.getContext("2d");
+    if (!ctx) throw new Error("no 2d context");
+    ctx.drawImage(canvas, 0, 0, off.width, off.height);
+    const image = off.toDataURL("image/jpeg", 0.72);
+    window.parent.postMessage({ protocol: "amplify:v1", type: "amplify:screenshot-result", ok: true, image }, "*");
+  } catch (error) {
+    window.parent.postMessage({ protocol: "amplify:v1", type: "amplify:screenshot-result", ok: false, error: error instanceof Error ? error.message : "capture failed" }, "*");
+  }
+}
+
 export function useGameLoop(callback: GameLoopCallback, running = true) {
   const callbackRef = React.useRef(callback);
   callbackRef.current = callback;
@@ -25,8 +54,14 @@ export function useGameLoop(callback: GameLoopCallback, running = true) {
       last = now;
       callbackRef.current(dt, now / 1000);
       // Phase 50: the playtest probe reads this to verify the game loop is actually ticking.
-      const g = globalThis as { __AMPLIFY_FRAME_COUNT__?: number };
+      const g = globalThis as { __AMPLIFY_FRAME_COUNT__?: number; __AMPLIFY_SCREENSHOT_REQUEST__?: boolean };
       g.__AMPLIFY_FRAME_COUNT__ = (g.__AMPLIFY_FRAME_COUNT__ ?? 0) + 1;
+      // Phase 52: visual review — capture inside the loop task, right after the game rendered,
+      // so WebGL canvases (drawing buffer cleared at compositing) still hold the fresh frame.
+      if (g.__AMPLIFY_SCREENSHOT_REQUEST__) {
+        g.__AMPLIFY_SCREENSHOT_REQUEST__ = false;
+        captureGameFrame();
+      }
       raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);

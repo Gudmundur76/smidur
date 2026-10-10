@@ -22,14 +22,18 @@ const DEFAULT_TOTAL_TIMEOUT_MS = 60_000;
 // GPT-5 style reasoning must stay low so it does not consume the completion budget.
 const LOW_REASONING = { effort: "low" } as const;
 
-export type PlanningMessage = { role: "system" | "user"; content: string };
+export type PlanningContentPart =
+  | { type: "text"; text: string }
+  | { type: "image_url"; image_url: { url: string } };
+/** Content is plain text, or multimodal parts (vision calls: text + image_url data URLs). */
+export type PlanningMessage = { role: "system" | "user"; content: string | PlanningContentPart[] };
 export type PlanningUsage = { promptTokens: number | null; completionTokens: number | null; costUsd: number | null };
 export type PlanningReply<T> = { value: T; content: string; model: string; finishReason: string | null; usage: PlanningUsage; ms: number };
 export type PlanningUsageEvent = {
   ownerOpenId: string;
   projectId?: number | null;
   projectBuildId?: number | null;
-  category: "suggestion" | "design_plan" | "architect" | "marketing_copy";
+  category: "suggestion" | "design_plan" | "architect" | "marketing_copy" | "visual";
   provider: "openrouter" | "manus";
   model: string;
   promptTokens: number;

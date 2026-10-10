@@ -19,7 +19,8 @@ type ParentMessage =
   | { type: "amplify:submit-result"; id: string; ok: boolean; error?: string }
   | { type: "amplify:list-result"; id: string; ok: boolean; entries?: ListEntry[]; error?: string }
   | { type: "amplify:navigate"; path: string }
-  | { type: "amplify:playtest"; durationMs?: number };
+  | { type: "amplify:playtest"; durationMs?: number }
+  | { type: "amplify:screenshot" };
 
 const PROTOCOL = "amplify:v1";
 const SUBMIT_TIMEOUT_MS = 20_000;
@@ -186,8 +187,41 @@ window.addEventListener("message", event => {
     navigate(message.path);
   } else if (message.type === "amplify:playtest") {
     runPlaytest(typeof message.durationMs === "number" ? message.durationMs : undefined);
+  } else if (message.type === "amplify:screenshot") {
+    requestScreenshot();
   }
 });
+
+/**
+ * Phase 52: the host asked for a frame capture. The game loop consumes the flag and captures
+ * right after rendering (WebGL-safe). If no loop ticks within 1.2s (e.g. a DOM-only menu),
+ * fall back to a direct capture — 2D canvases keep their content, WebGL may come back blank.
+ */
+function requestScreenshot() {
+  const g = globalThis as { __AMPLIFY_SCREENSHOT_REQUEST__?: boolean };
+  g.__AMPLIFY_SCREENSHOT_REQUEST__ = true;
+  window.setTimeout(() => {
+    if (!g.__AMPLIFY_SCREENSHOT_REQUEST__) return; // the game loop already handled it
+    g.__AMPLIFY_SCREENSHOT_REQUEST__ = false;
+    try {
+      const canvas = document.querySelector("canvas");
+      if (!canvas) {
+        post({ type: "amplify:screenshot-result", ok: false, error: "no-canvas" });
+        return;
+      }
+      const scale = Math.min(1, 960 / (canvas.width || 960));
+      const off = document.createElement("canvas");
+      off.width = Math.max(1, Math.round(canvas.width * scale));
+      off.height = Math.max(1, Math.round(canvas.height * scale));
+      const ctx = off.getContext("2d");
+      if (!ctx) throw new Error("no 2d context");
+      ctx.drawImage(canvas, 0, 0, off.width, off.height);
+      post({ type: "amplify:screenshot-result", ok: true, image: off.toDataURL("image/jpeg", 0.72) });
+    } catch (error) {
+      post({ type: "amplify:screenshot-result", ok: false, error: error instanceof Error ? error.message : "capture failed" });
+    }
+  }, 1200);
+}
 
 /** Keep plain anchors inside the app: "/x" becomes in-app navigation, "#id" scrolls, external links are blocked. */
 document.addEventListener("click", event => {

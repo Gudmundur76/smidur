@@ -136,6 +136,62 @@ async function refineDesignPlan(prompt: string, suggestion: string, fallback: Re
   }
 }
 
+/**
+ * Phase 52 — visual feedback loop for game builds. A vision model compares a live screenshot of
+ * the generated game against the original brief and returns a short fix list (English, since the
+ * game itself is English). Returns null when no vision model is configured — the caller then
+ * skips the loop silently; this is an enhancement, never a blocker.
+ */
+const visualReviewPrompt = `
+You are Amplify's automated game reviewer. You receive a screenshot of a browser game that was
+generated from a brief, plus the brief itself. Compare what you SEE with what was ASKED.
+Answer ONLY with a JSON object:
+{
+  "ok": boolean,           // true if the screenshot broadly matches the brief
+  "issues": string[]       // 0–4 concrete, actionable problems, most important first. Short imperative sentences in English. Empty when ok=true.
+}
+Judge only what is visible: broken rendering, black/empty scene, missing core elements from the
+brief, unreadable UI, wrong language (game UI must be English). Do not invent gameplay opinions.
+`;
+
+export type VisualReview = { ok: boolean; issues: string[] };
+
+export async function reviewGameVisual(
+  brief: string,
+  imageDataUrl: string,
+  ownerOpenId: string,
+  usage?: UsageContext,
+): Promise<VisualReview | null> {
+  try {
+    const reply = await planningChat({
+      purpose: "sjónræn endurskoðun",
+      messages: [
+        { role: "system", content: visualReviewPrompt },
+        {
+          role: "user",
+          content: [
+            { type: "text", text: `BRIEF (what the game should be):\n${brief.slice(0, 1500)}\n\nHere is a live screenshot of the game:` },
+            { type: "image_url", image_url: { url: imageDataUrl } },
+          ],
+        },
+      ],
+      maxTokens: 700,
+      json: true,
+      parse: content => {
+        const raw = parseJsonObject(content) as { ok?: unknown; issues?: unknown };
+        const issues = Array.isArray(raw.issues) ? raw.issues.filter((item): item is string => typeof item === "string").map(item => item.slice(0, 200)).slice(0, 4) : [];
+        return { ok: raw.ok === true, issues };
+      },
+      attemptTimeoutMs: 20_000,
+      usage: usage ? { ...usage, ownerOpenId, category: "visual" } : undefined,
+    }, { recordUsage: event => recordAiUsageEvents([event]) });
+    return reply.value;
+  } catch (error) {
+    console.warn("[Visual review] skipped:", error instanceof PlanningLlmError ? error.kind : error instanceof Error ? error.message : "unknown");
+    return null;
+  }
+}
+
 export function createSuggestionToken(ownerOpenId: string, prompt: string, suggestion: string, now = Date.now(), designPlanPayload = "") {
   const payload = {
     exp: now + SUGGESTION_TOKEN_TTL_MS,

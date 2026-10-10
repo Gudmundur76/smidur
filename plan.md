@@ -512,3 +512,15 @@ Markmið (beiðni): sér skipunarrammi fyrir leikjavélina — vefsíður/öpp �
 - Gamla „Leikur / 3D“ toggle-hnappnum fjarlægður (tabbar koma í staðinn); game-flagg leiðir úr composerMode === "game" í runBuild.
 - CSS: .composer-mode-tabs/.composer-mode-tab (pill-tabs í sama stíl og TargetSelect), .composer-game-note (dashed border, muted). Gamla toggle-CSS er ónotað en skilið eftir (óhætt).
 - 623/623 próf græn, build hreint. (Ekkert nýtt próf — UI-einungis endurskipulagning; game-flagg flæði þegar prófað í gameMachine.test.ts.)
+
+## Phase 52 — Sjónræn endurgjöf (visual feedback loop)
+
+Markmið: loka stærstu eyðunni við Manus-leikjavélina — vélin getur *seð* leikinn, ekki bara greint villur. Eftir hreina leikprófun tekur ramminn sjálfskjámynd, vision-líkan ber hana saman við bréfið og ein bundin úrbæta fer í gang.
+
+**Ákvarðanir:**
+- Skjámyndargripa: game.tsx captureGameFrame keyrir INNI í useGameLoop taskinu (WebGL drawing-buffer lifir bara þar); vendor „amplify:screenshot“ setur flagg + 1.2s fallback án lykkju. JPEG q0.72, max 960px (~2–60 KB).
+- CodeFrame: autoReview prop — hrein leikprófun (0 villur) trigger screenshot 400ms síðar; „amplify:screenshot-result“ fer í onScreenshot.
+- Þjónn: reviewGameVisual í ai.ts — planningChat með image_url content (planningLlm framlengdur með PlanningContentPart); vision-prompt ber saman bréf vs mynd, skilar { ok, issues[0–4] } á ensku (leikir eru enskir); bókhaldsflokkur „visual“ (endurnýtur ledger-flokk).
+- Router: projects.visualReview — protected, enforceAiRateLimit, data-URL validation (max 400 KB).
+- Builder: handleScreenshot — ein sjálfvirk úrbæta per útgáfu (visualFixAttempts map), sendEdit með 3 helstu atriðum; yfir því notice sem segir notandanum frá fundnum atriðum. Hrein mynd: „samsvarar bréfinu“.
+- RUNTIME_VERSION 42; 8 ný próf (visualReview.test.ts). E2E harness: 2D-canvas leikur → screenshot → JPEG data URL með rauða ferningnum sýnilegur (skjámynd sönnuð).

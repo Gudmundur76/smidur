@@ -7,7 +7,7 @@ import { notifyOwner } from "./_core/notification";
 import { systemRouter } from "./_core/systemRouter";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { loadEconomicsReport } from "./economics";
-import { enforceAiRateLimit, generateBuildSuggestion, verifySuggestionToken } from "./ai";
+import { enforceAiRateLimit, generateBuildSuggestion, verifySuggestionToken , reviewGameVisual } from "./ai";
 import { architectAppSpec } from "./architect";
 import { StaleBaseVersionError, VisualRequestReplayError, findVisualAsset, createStartedProject, getOwnedSiteImport, getProjectDesignSource, setProjectDesign, listProjectBuildHistory, BUILD_COST, VISUAL_ASSET_COST, MAX_ADMIN_GRANT, grantCredits, listCreditAccounts, BuildInProgressError, BuildLimitError, InsufficientCreditsError, createPublicEntityRecord, getLatestProjectBuild, getProjectCodeFiles, getProjectCodeVersion, startProjectBuild, acceptProjectInvite, archiveVisualAsset, bulkDeleteEntityRecords, createBetaFeedback, createEntityRecord, createProjectDraft, createProjectInvite, createProjectVersion, deleteEntityRecord, ensureProjectVersion, findProjectByIdempotencyKey, getProjectBuildSource, getAuthIdentityForUser, getCreditBalance, getProjectById, getPublishedProjectBySlug, linkNeonIdentity, listAuditEvents, listBetaFeedback, listEntityRecords, listProjectInvites, listProjectMembers, listProjectVersions, listProjects, listUsers, persistVisualAsset, publishProject, recordAiUsageEvents, refundVisualAssetGeneration, removeProjectMember, resendProjectInvite, reserveVisualAssetGeneration, revokeProjectInvite, rollbackProjectVersion, setUserRole, unlinkNeonIdentity, unpublishProject, updateEntityRecord, updateProjectMemberRole , listPublicEntityRecordsByProject, listPublicEntityRecordsBySlug } from "./db";
 import { designPlanSchema, planDesign } from "./design";
@@ -722,6 +722,22 @@ export const appRouter = router({
         return { buildId: build.id, charged: build.creditsCharged };
       } catch (error) { throw toBuildError(error, credits); }
     }),
+    /**
+     * Phase 52: visual review of a live game screenshot against the original brief (vision model).
+     * Free, rate-limited; used by the automatic feedback loop after a clean playtest.
+     */
+    visualReview: protectedProcedure
+      .input(z.object({
+        projectId: projectIdInput,
+        image: z.string().regex(/^data:image\/(jpeg|png);base64,/, "Myndin verður að vera data URL.").max(400_000, "Myndin er of stór."),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const project = await getProjectById(ctx.user.openId, input.projectId);
+        if (!project) throw new TRPCError({ code: "NOT_FOUND", message: "Verkefnið fannst ekki." });
+        enforceAiRateLimit(`visual:${ctx.user.openId}`);
+        const review = await reviewGameVisual(project.prompt, input.image, ctx.user.openId, { projectId: project.id });
+        return { review };
+      }),
     /** Changes the current code version with a prompt (charged) or fixes a runtime error (free, max 3 per version). */
     codeEdit: protectedProcedure
       .input(z.object({
