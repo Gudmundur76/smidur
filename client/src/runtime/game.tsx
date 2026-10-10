@@ -1,3 +1,4 @@
+import { createPlayerStats, createWeaponRig, createWaveManager, createStyleMeter, createAugmentDeck, createOverdrive } from "./systems";
 /**
  * `@amplify/game` — small hand-written game helpers shipped inside the sandbox runtime (vendor.js).
  * Generated games get a stable, tested API surface: a requestAnimationFrame loop with clamped
@@ -503,4 +504,5 @@ export function useBestScore(): [number, (score: number) => void] {
   return [best, save];
 }
 
-export const game = { useGameLoop, useKeys, usePointer, sfx, music, useBestScore, createFX, createPool, getGamepad, createAnimator };
+export * from "./systems";
+export const game = { useGameLoop, useKeys, usePointer, sfx, music, useBestScore, createFX, createPool, getGamepad, createAnimator, createPlayerStats, createWeaponRig, createWaveManager, createStyleMeter, createAugmentDeck, createOverdrive };

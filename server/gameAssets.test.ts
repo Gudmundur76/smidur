@@ -182,7 +182,7 @@ describe("music — generative bakgrunnstónlist", () => {
 
   it("game-einingin flytur út music ásamt öðrum API-ýtum", async () => {
     const { game } = await import("../client/src/runtime/game");
-    expect(Object.keys(game).sort()).toEqual(["createAnimator", "createFX", "createPool", "getGamepad", "music", "sfx", "useBestScore", "useGameLoop", "useKeys", "usePointer"]);
+    expect(Object.keys(game).sort()).toEqual(["createAnimator", "createAugmentDeck", "createFX", "createOverdrive", "createPlayerStats", "createPool", "createStyleMeter", "createWaveManager", "createWeaponRig", "getGamepad", "music", "sfx", "useBestScore", "useGameLoop", "useKeys", "usePointer"]);
     expect(typeof game.music.start).toBe("function");
     expect(typeof game.music.stop).toBe("function");
     expect(game.music.playing).toBe(false);

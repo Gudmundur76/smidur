@@ -568,3 +568,12 @@ Markmið (beiðni: „halda áfram að byggja að gæðum manus.im“): loka „
 - ÓKEYPIS (engin myndagerðarkostnaður) en rate-limited (enforceVisualAssetRateLimit).
 - Workspace Visual Kit: nýr „Leikjalíkön (GLB)“ hluti — upload-hnappur, listi með klippum; líkön filtruð ÚR myndastrimlum/gallery (ekki <img>-renderanleg).
 - 5 próf (modelUpload.test.ts) + E2E: raun 2,1 MB GLB → 401 auth-gate (route mountaður, raw-body flæði virkt).
+
+## Phase 57 — Gameplay-kerfisvél (@amplify/game systems kit)
+
+Markmið: líkaninn endurnýtar reynt kerfi í stað þess að búa waves/armor/style-rank/vopn til frá grunni í hverjum leik.
+
+- `client/src/runtime/systems.ts` (nýtt): 6 DOM-frjálsg kerfi — `createPlayerStats` (health + hleðjanlegt armor: absorbtion, break, regen-delay 1s, rate), `createWeaponRig` (slots, fireRate/ammo/reload, Q quick-swap, onFire/onEmpty/onSwap), `createWaveManager` (spawn scheduling, intermission, boss-waves, onSpawn/onWaveClear/onAllClear), `createStyleMeter` (D→SSS ladder, kill-style multipliers, decay), `createAugmentDeck` (stackable between-wave val með maxStacks), `createOverdrive` (8s óendanlegra-ammo gluggi með cooldown).
+- game.tsx re-exportar öllu systems.ts í `game`-hlutinn; vendor runtime v43.
+- `shared/games.ts`: LEIKJAKERFI-blokk í GAME_RUNTIME_ADDENDUM með notkunarviðmótum; survival/FPS SKULU nota wave manager + player stats, vopnaleikir SKULU nota createWeaponRig.
+- Próf: `server/gameSystems.test.ts` (10 próf) — atburðarásir fyrir hvert kerfi + compileProject bundling; 652 próf græn í heild.

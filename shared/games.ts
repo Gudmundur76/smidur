@@ -45,6 +45,32 @@ LEIKJA-VIÐBÓT VIÐ KEYRSLUUMHVERFIÐ (á við ÞETTA verkefni):
     const pad = getGamepad();                       // leikjastýring: { connected, axes, buttons } — kallaðu INNI í useGameLoop
     const anim = createAnimator(new AnimationMixer(gltf.scene), gltf.animations);  // Phase 48: riggað líkan — sjá „3D-MÓDEL TIL ÞÁTTA“
     anim.play("Run", 0.2); anim.update(dt);         // crossfade á milli klippa; update(dt) inni í useGameLoop
+
+- LEIKJAKERFI (Phase 57): notaðu tilbúin kerfi í stað þess að smíða þau frá grunni — þau eru DOM-frjáls og reynd:
+    import { createPlayerStats, createWeaponRig, createWaveManager, createStyleMeter, createAugmentDeck, createOverdrive } from "@amplify/game";
+    const stats = createPlayerStats({ maxHealth: 100, maxArmor: 150, armorRegenRate: 55, regenDelay: 1 }, {
+      onArmorBreak: () => { sfx.play("hit"); fx.flash("rgba(255,60,40,0.25)"); },
+      onDeath: () => setPhase("gameover"),
+    });
+    stats.damage(35); stats.update(dt);            // armor absorb → recharge eftir 1s án tjóns; stats.health/stats.armor í HUD
+    const rig = createWeaponRig([{ name: "Rifle", damage: 12, fireRate: 9, magazine: 30, reloadMs: 900, automatic: true },
+                                 { name: "Shotgun", damage: 8, fireRate: 6, magazine: 6, reloadMs: 1400 }], {
+      onFire: (w) => sfx.play(w.name === "Shotgun" ? "shotgun" : "shot"), onEmpty: () => sfx.play("empty"),
+    });
+    rig.fire(); rig.reload(); rig.quickSwap(); rig.update(dt);   // Q-hráðskipti, fireRate/ammo/reload innbyggt
+    const waves = createWaveManager([
+      { spawns: [{ type: "grunt", count: 5, interval: 1.5 }] },
+      { spawns: [{ type: "grunt", count: 8, interval: 1.1 }, { type: "brute", count: 2, interval: 4 }], boss: true },
+    ], {
+      onSpawn: (type) => spawnEnemy(type), onWaveClear: () => openAugmentShop(), onAllClear: () => setPhase("victory"),
+    });
+    waves.start(); waves.update(dt); waves.kill();               // kill() þegar óvinur deyr; waves.phase/alive/pending í HUD
+    const style = createStyleMeter({ onRankUp: (r) => announce("RANK " + r) });
+    style.addKill({ headshot: true, airborne: true }); style.update(dt);  // D→SSS með decay; style.rank í HUD
+    const deck = createAugmentDeck([{ id: "rapid", label: "Rapid Fire", description: "+20% fire rate", maxStacks: 3 }]);
+    deck.offer(3); deck.pick("rapid");                           // stackable between-wave val
+    const od = createOverdrive(8, 30); od.trigger(); od.update(dt);  // 8s óendanlegt ammo-gluggi (Overdrive)
+  Survival/FPS leikir SKULU nota createWaveManager + createPlayerStats; leikir með vopnum SKULU nota createWeaponRig.
 - EÐLISFRÆÐI: þegar leikurinn þarfnast árekstra, fallhlífa, höggvíslegra kúla eða stafla hluta má nota "cannon-es" (pakkar leyfður í leikjaverkefnum):
     import { World, Body, Box, Sphere, Vec3, Material, ContactMaterial } from "cannon-es";
     const world = new World({ gravity: new Vec3(0, -9.82, 0) });
