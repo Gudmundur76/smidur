@@ -5,7 +5,7 @@ import { runtimeFont } from "../../shared/runtimeFonts";
 import type { SupportedLocale, SupportedMarket } from "../../shared/locales";
 import { compileProject } from "./compile";
 import { CodeOutputError, mergeFiles, parseCodeOutput, type CodeFile } from "./files";
-import { buildStagePrompt, isComplexGameBuild, mergeStageFiles, planGameStages } from "./staged";
+import { buildStagePrompt, isComplexGameBuild, mergeStageFiles, planGameStages, requiredGameSystems, systemsCompliance } from "./staged";
 import { callCodegenModel, CodegenModelError, modelLabel, providerOf, resolveCodegenModels } from "./llm";
 import {
   buildCreatePrompt,
@@ -304,6 +304,56 @@ export async function generateStagedGame(
     if (!stageFiles) throw new CodeOutputError(`Áfangi „${stage.title}“ mistókst: ${lastReason}`.slice(0, 300));
     files = stageFiles;
     usedModels.push(lastModel);
+  }
+
+  // Phase 59 — enforce @amplify/game systems: one bounded corrective stage re-wires the
+  // combat/gameplay files when the brief demanded systems the model ignored.
+  const required = requiredGameSystems(input.prompt);
+  const missing = systemsCompliance(files, required);
+  if (missing.length) {
+    console.warn("[Staged] kerfis-samræmi vantar:", missing.join(", "));
+    const correctivePaths = files.filter(f => f.path === "src/game/types.ts" || f.path === "src/game/combat.ts" || f.path === "src/game/GameView.tsx").map(f => f.path);
+    const corrective = [
+      buildCreatePrompt({
+        prompt: input.prompt,
+        suggestion: input.suggestion,
+        name: input.name,
+        theme: context.theme,
+        design: context.design,
+        entities: context.entities,
+        assets: context.assets,
+        locale: context.locale,
+        market: context.market,
+        game: true,
+      }),
+      "",
+      "KERFIS-SAMRÆMI: þessir @amplify/game-kerfi vanta í kóðann sem áfangar skiluðu: " + missing.join(", ") + ".",
+      "- ÞÚ INNLEIDUR EKKI kerfin sjálf/ur — importeraðu þau frá @amplify/game og tengdu rökfræðina þína á þau (bylgjur → createWaveManager, líkami/armor → createPlayerStats, vopn → createWeaponRig, style-rank → createStyleMeter, augments → createAugmentDeck, overdrive → createOverdrive, boss-fasar → createBossPhases, touch → createTouchControls, damage numbers → createDamageNumbers).",
+      "- Eigin bylgjustjórnun/spawn-ítrun, health/armor-reikningur og style-rank inni í eigin kóða eru BÖNNUÐ — kerfin bera þau.",
+      "- ÞESSAR SKRÁR ERU ÞEGAR SKRIFAÐAR (bindandi samningur):",
+      correctivePaths.map(path => { const f = files.find(x => x.path === path)!; return `<contract-file path="${f.path}">\n${f.content}\n</contract-file>`; }).join("\n"),
+      "- Skrifaðu NÁKVÆMlega þær skrár sem verða að breyta (skiptu út eigin innleiðingu fyrir kerfin) — heildar skrár, ekki brot.",
+      "- <plan>-ið þitt lýsir samræmingar-áfanganum.",
+    ].join("\n");
+    for (const model of models) {
+      await onStage("fixing");
+      try {
+        const reply = await deps.callModel({
+          model,
+          system: codegenSystemPrompt(true),
+          user: corrective,
+          onText: deps.onText ? text => deps.onText?.(text, { step: "generate", model }) : undefined,
+        });
+        const merged = mergeStageFiles(files, { id: "gameplay", title: "Kerfis-samræmi", files: correctivePaths, focus: "" }, reply.text);
+        files = merged.files;
+        usedModels.push(model);
+        lastModel = model;
+        console.log("[Staged] kerfis-samræmi sett saman með", model);
+        break;
+      } catch (error) {
+        console.warn(`[Staged] samræmis-úrbót mistókst með ${model}:`, error instanceof Error ? error.message.slice(0, 120) : error);
+      }
+    }
   }
 
   const compiled = await compileAndFix(lastModel, files, { originalPrompt: input.prompt, context }, onStage, deps);

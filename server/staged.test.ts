@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createGeneratedAppSpec } from "../shared/appSpec";
 import { generateNewApp } from "./codegen/generate";
 import { compileProject } from "./codegen/compile";
-import { buildStagePrompt, isComplexGameBuild, mergeStageFiles, planGameStages } from "./codegen/staged";
+import { buildStagePrompt, isComplexGameBuild, mergeStageFiles, planGameStages, requiredGameSystems, systemsCompliance } from "./codegen/staged";
 import { codegenContextFromSpec } from "./codegen/generate";
 import type { CodeFile } from "./codegen/files";
 
@@ -179,7 +179,8 @@ describe("Phase 47 — staged game builds (Áfangi E)", () => {
       () => undefined,
       { callModel: callModel as never, compile: compileProject },
     );
-    expect(callModel).toHaveBeenCalledTimes(5);
+    // 5 stages + 1 Phase 59 compliance corrective call (mock returns no system imports)
+    expect(callModel).toHaveBeenCalledTimes(6);
     expect(result.files.map(file => file.path).sort()).toEqual(["src/App.tsx", "src/game/GameView.tsx", "src/game/audio.ts", "src/game/combat.ts", "src/game/scene.ts", "src/game/types.ts", "src/index.css"]);
     // Minification renames identifiers — assert on the merged source and bundle size instead.
     expect(result.files.find(file => file.path === "src/game/scene.ts")?.content).toContain("buildWorld");
@@ -202,3 +203,69 @@ describe("Phase 47 — staged game builds (Áfangi E)", () => {
 
 const APP_SIMPLE = `export default function App() { return <div className="app">Snake</div>; }
 `;
+describe("Phase 59 — kerfis-framþvingun (compliance)", () => {
+  it("requiredGameSystems les tíkinn í drauma-promptinum", () => {
+    const required = requiredGameSystems(
+      "8 survival waves ending in a three-phase boss, assault rifle, style rank, augments, eight-second overdrive, damage numbers, touch controls",
+    );
+    expect(required).toContain("createWaveManager");
+    expect(required).toContain("createPlayerStats");
+    expect(required).toContain("createWeaponRig");
+    expect(required).toContain("createStyleMeter");
+    expect(required).toContain("createAugmentDeck");
+    expect(required).toContain("createOverdrive");
+    expect(required).toContain("createBossPhases");
+    expect(required).toContain("createTouchControls");
+    expect(required).toContain("createDamageNumbers");
+    expect(requiredGameSystems("einfaldur vefsíða")).toEqual([]);
+  });
+
+  it("systemsCompliance greinir kerfin sem vantar í innflutningum", () => {
+    const files: CodeFile[] = [{ path: "src/game/combat.ts", content: "let waves = 3; function spawnWave() {}\n" }];
+    expect(systemsCompliance(files, ["createWaveManager", "createPlayerStats"])).toEqual(["createWaveManager", "createPlayerStats"]);
+    const compliant: CodeFile[] = [
+      { path: "src/game/combat.ts", content: "import { createWaveManager, createPlayerStats } from \"@amplify/game\";\n" },
+    ];
+    expect(systemsCompliance(compliant, ["createWaveManager", "createPlayerStats"])).toEqual([]);
+  });
+
+  it("combat-áfanginn krefst kerfis-imports í focus-promptnum", () => {
+    const stage = planGameStages().find(s => s.id === "combat")!;
+    expect(stage.focus).toContain("@amplify/game");
+    expect(stage.focus).toContain("createWaveManager");
+    expect(stage.focus).toContain("EKKI eigin bylgjastjórnun");
+  });
+
+  it("fullur flæði: kveðjandi innleiðing leiðir til eins samræmis-kalls sem tengir kerfin (mock líkan, raun esbuild)", async () => {
+    // All stages return the same non-compliant output (no @amplify/game systems in combat).
+    const nonCompliant: Record<string, string> = {
+      "src/game/types.ts": TYPES,
+      "src/App.tsx": APP,
+      "src/index.css": CSS,
+      "src/game/scene.ts": SCENE,
+      "src/game/combat.ts": COMBAT,
+      "src/game/audio.ts": AUDIO,
+      "src/game/GameView.tsx": VIEW,
+    };
+    const callModel = vi.fn(async ({ user }: { model: string; user: string }) => {
+      if (user.includes("KERFIS-SAMRÆMI")) {
+        const combatWithSystems = COMBAT.replace(
+          'import type { CombatOpts, CombatSystem } from "./types";',
+          'import type { CombatOpts, CombatSystem } from "./types";\nimport { createWaveManager, createPlayerStats } from "@amplify/game";\nvoid createWaveManager; void createPlayerStats;',
+        );
+        return { text: reply({ "src/game/combat.ts": combatWithSystems }), model: "m", finishReason: "stop", outputTokens: 10 };
+      }
+      return { text: reply(nonCompliant), model: "m", finishReason: "stop", outputTokens: 10 };
+    });
+    const spec = gameSpec();
+    spec.entities = [{ id: "leikstig", label: "Stigatöfla", fields: [{ id: "name", type: "text" }, { id: "score", type: "number" }] } as never];
+    const result = await generateNewApp(
+      { prompt: "3D FPS lífsleikur með 8 survival waves, boss, vopnum og touch controls", suggestion: "FPS", name: "Stórleikur", spec },
+      () => undefined,
+      { callModel: callModel as never, compile: compileProject },
+    );
+    // 5 stages + 1 compliance corrective call
+    expect(callModel).toHaveBeenCalledTimes(6);
+    expect(result.files.find(f => f.path === "src/game/combat.ts")?.content).toContain("@amplify/game");
+  });
+});

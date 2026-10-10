@@ -49,7 +49,13 @@ const STAGES: GameStage[] = [
     title: "Bardagakerfi",
     files: ["src/game/combat.ts"],
     focus: [
-      "- src/game/combat.ts er HREIN leikjarökfræði án DOM/renderer: vopnaskilgreiningar (damage, fireRate, ammo, spread, recoil), óvinategundir og AI-ákvarðanir (fylgja, ráðast, flýja, boss-fasar), bylgjastjórnun (spawn, escalation), drops (líf/skjöldur/ammo), stig og style-rank, damage-margfaldarar (headshot/weak point).",
+      "- src/game/combat.ts tengir SAMAN leikjakörfurnar úr @amplify/game — þú INNLEIDUR ALDREI þau kerfi sjálf/ur: importeraðu og notaðu kerfin, vertu vopna-skilgreiningar, óvina-AI og drops á þau. Nákvæmlega svona:",
+      "    import { createWaveManager, createPlayerStats, createWeaponRig, createStyleMeter, createAugmentDeck, createOverdrive, createBossPhases } from \"@amplify/game\";",
+      "    Bylgjur: byggðu WaveDef-lista úr óvinategundunum (spawns með type/count/interval) og notaðu createWaveManager — onSpawn býr til óvina, waves.kill() þegar óvinur deyr. Þú skrifar EKKI eigin bylgjastjórnun, spawn-ítraðir eða escalation-reikning.",
+      "    Líkami: createPlayerStats með NÁKVÆMlega tölum promptins (t.d. maxArmor: 150, armorRegenRate: 55, regenDelay: 1) — onArmorBreak/onDeath atburðir fara í fx.flash/HUD.",
+      "    Vopn: WeaponDef-listi (rifle/shotgun/rocket...) fyrir createWeaponRig — fireRate/ammo/reload/quickSwap eru innbyggð.",
+      "    Style-rank: createStyleMeter.addKill({ headshot, airborne, sliding, quickSwap }); augments: createAugmentDeck; overdrive: createOverdrive (tími úr promptinu, t.d. 8s); boss: createBossPhases (þrír fasar með at-þöskum).",
+      "    Óvina-AI (fylgja/ráðast/flýja, boss-hegðun per fas), drops (líf/armor/ammo) og damage-margfaldarar (headshot/weak point ×1.25) eru þín framlag á kerfunum — þar öðlast leikurinn einkenni sitt.",
       "- Útflutnings-samningur: `export function createCombatSystem(opts: CombatOpts): CombatSystem` þar sem CombatOpts/CombatSystem eru skilgreind í ./types (importaðu þaðan). Fallið skilar aðferðir eins og spawnWave(n), update(dt, playerPos), fireWeapon(...), takeDamage(...) — akkúrat þær sem types.ts lofaðu.",
       "- Engin hljóð eða JSX hér; það kemur í síðari áföngum. Ætluð stærð: 25–40 KB.",
     ].join("\n"),
@@ -69,11 +75,34 @@ const STAGES: GameStage[] = [
     files: ["src/game/GameView.tsx"],
     focus: [
       "- src/game/GameView.tsx tengir allt saman: renderer, pointer lock, inntak (WASD/mús/gamepad), useGameLoop-lykkjan, myndavél og vopna-viewmodel — og kallar í createCombatSystem úr ./combat, createAudioDirector úr ./audio og buildWorld úr ./scene. Skrifaðu EKKI leikjarökfræðina hér sjálfur; notaðu samningana úr samningsskránum.",
-      "- Importaðu ALLAR tegundir úr ./types — búðu ALDREI til eigin afrit. Kallar onStateChange til App með HUD-gögnum; fx (burst/shake/hitStop/flash) úr @amplify/game; stigatafla (submit/list ef fyrirlagið er skilgreint). Hreinsaðu listeners og stöðvaðu lykkju í cleanup. Ætluð stærð: 30–45 KB.",
+      "- Importaðu ALLAR tegundir úr ./types — búðu ALDREI til eigin afrit. Kallar onStateChange til App með HUD-gögnum; fx (burst/shake/hitStop/flash) úr @amplify/game; stigatafla (submit/list ef fyrirlagið er skilgreint). Hreinsaðu listeners og stöðvaðu lykkju í cleanup.",
+      "- Skjótsamsetning: right-click aim rennir vísunum á raunverulegt optical-element á vopnamódelinu (kamera-offset, aldrei overlay-merki); createDamageNumbers fyrir floating damage numbers; fx.vignette(level) í lág-heitju (ALDREI blur/chromatic split); createTouchControls (landscape mobile) ásamt lyklaborði/mús/gamepad.",
+      "- Ætluð stærð: 30–45 KB.",
     ].join("\n"),
   },
 ];
 
+
+/** Phase 59 — which @amplify/game systems the brief demands (prompt-signal driven). */
+export function requiredGameSystems(prompt: string): string[] {
+  const text = prompt.toLowerCase();
+  const required: string[] = [];
+  if (/fps|first[- ]person|shooter|bylgju|survival|wave/.test(text)) required.push("createWaveManager", "createPlayerStats");
+  if (/weapon|rifle|shotgun|vopn|gun/.test(text)) required.push("createWeaponRig");
+  if (/style|rank|headshot|combo/.test(text)) required.push("createStyleMeter");
+  if (/augment|perk|upgrade/.test(text)) required.push("createAugmentDeck");
+  if (/overdrive/.test(text)) required.push("createOverdrive");
+  if (/boss/.test(text)) required.push("createBossPhases");
+  if (/touch|mobile/.test(text)) required.push("createTouchControls");
+  if (/damage number|floating number/.test(text)) required.push("createDamageNumbers");
+  return required;
+}
+
+/** Phase 59 — which required systems the merged sources do NOT import from "@amplify/game". */
+export function systemsCompliance(files: CodeFile[], required: string[]): string[] {
+  const all = files.filter(f => f.path.startsWith("src/")).map(f => f.content).join("\n");
+  return required.filter(name => !new RegExp(`[\\s{,]${name}[\\s,}]`).test(all));
+}
 /** The whole deterministic stage plan (currently always three stages). */
 export function planGameStages(): GameStage[] {
   return STAGES;

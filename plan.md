@@ -588,3 +588,13 @@ Markmið: vélin taki á allt í draum-FPS-promptnum sem kerfi geta borið — m
 - `fx.vignette(level, color)` — varanleg rauð brúnt-vignetta (aldrei blur/chromatic split), 0.25s easing
 - FPS-genre-reglur: raunverulegt optical-element (red-dot/iron-sight kamera-offset, aldrei overlay), hitStop/shake við kill, vignette í lág-heitju, createTouchControls fyrir mobile, hleðsluröð (titill + fyrsta bylgja fyrst)
 - Runtime v44; 655/655 próf græn (13 ný í gameSystems.test.ts)
+
+## Phase 59 — Kerfis-framþvingun (compliance loop)
+
+Markmið: líkaninn nýti @amplify/game-kerfin — E2E sýndi að hann kóðaði bylgjur/armor/style frá grunni þrátt fyrir addendum.
+
+- staged.ts: combat-áfangi endurskrifaður — tengir kerfin (createWaveManager/createPlayerStats/createWeaponRig/createStyleMeter/createAugmentDeck/createOverdrive/createBossPhases), bann við eigin bylgjastjórnun; gameplay-áfangi fær optic/damage-numbers/vignette/touch kröfur.
+- Ný export: `requiredGameSystems(prompt)` (prompt-signal → kerfi) og `systemsCompliance(files, required)` (regexp á import).
+- generate.ts: eftir 5 áfanga — ef kerfi vantar, eitt afmarkað samræmis-kall sem endurskrifar combat.ts/GameView.tsx með kerfin innbyggð (contract files verndaðir).
+- E2E sönnun (raun líkanaköll): fyrsta keyrsla — 0/10 kerfi notuð. Eftir framþvingun: 9/10 (waves/stats/style/augments/overdrive/boss/touch/damage-numbers/vignette JÁ; createAnimator eftirstandandi). Titillskjár sýnir nákvæmar tölur promptins (150 armor, 55/s, 8s Overdrive, 1.25×, red-dot) + stigatöflutengingu.
+- 659 próf græn (4 ný í staged.test.ts).
