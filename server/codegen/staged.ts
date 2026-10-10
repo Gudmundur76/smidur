@@ -13,7 +13,7 @@ import { CodeOutputError, parseCodeOutput, type CodeFile } from "./files";
 import type { CodegenContext } from "./generate";
 
 export type GameStage = {
-  id: "core" | "world" | "gameplay";
+  id: "core" | "world" | "combat" | "audio" | "gameplay";
   /** Icelandic stage label for logs/UI. */
   title: string;
   /** The exact files this stage must produce — no more, no fewer. */
@@ -29,7 +29,7 @@ const STAGES: GameStage[] = [
     title: "Kjarni og samningur",
     files: ["src/game/types.ts", "src/App.tsx", "src/index.css"],
     focus: [
-      "- src/game/types.ts er SAMNINGURINN sem næstu áfangar byggja á: skilgreindu þar ALLAR deildar tegundir (leikjaáfangi, leikmannsstöðu, óvini, vopni, bylgju, HUD-gögn) með `export type`/`export interface`. Ekkert annað má skilgreina þessar tegundir.",
+      "- src/game/types.ts er SAMNINGURINN sem næstu áfangar byggja á: skilgreindu þar ALLAR deildar tegundir (leikjaáfangi, leikmannsstöðu, óvini, vopni, bylgju, HUD-gögn) með `export type`/`export interface`, AUK þess að skilgreina samninga fyrir síðari áfanga: `CombatOpts`/`CombatSystem` (bardagakerfi úr combat.ts), `AudioDirector` (hljóðstjóri úr audio.ts) og `WorldHandles` (heimur úr scene.ts). Ekkert annað má skilgreina þessar tegundir.",
       "- src/App.tsx er skelin: menu → playing → over stöðuvél, HUD-grind (stig, líf, skjöldur, bylgja) sem les úr refs, og <GameView .../> frá ./game/GameView (sem kemur í síðari áfanga — vísaðu í hana þó hún sé ekki enn skrifuð).",
       "- src/index.css: allir stílar fyrir menu/HUD/game-over. Rootdiv `#root` hefur position:relative og fulla hæð.",
     ].join("\n"),
@@ -45,13 +45,31 @@ const STAGES: GameStage[] = [
     ].join("\n"),
   },
   {
+    id: "combat",
+    title: "Bardagakerfi",
+    files: ["src/game/combat.ts"],
+    focus: [
+      "- src/game/combat.ts er HREIN leikjarökfræði án DOM/renderer: vopnaskilgreiningar (damage, fireRate, ammo, spread, recoil), óvinategundir og AI-ákvarðanir (fylgja, ráðast, flýja, boss-fasar), bylgjastjórnun (spawn, escalation), drops (líf/skjöldur/ammo), stig og style-rank, damage-margfaldarar (headshot/weak point).",
+      "- Útflutnings-samningur: `export function createCombatSystem(opts: CombatOpts): CombatSystem` þar sem CombatOpts/CombatSystem eru skilgreind í ./types (importaðu þaðan). Fallið skilar aðferðir eins og spawnWave(n), update(dt, playerPos), fireWeapon(...), takeDamage(...) — akkúrat þær sem types.ts lofaðu.",
+      "- Engin hljóð eða JSX hér; það kemur í síðari áföngum. Ætluð stærð: 25–40 KB.",
+    ].join("\n"),
+  },
+  {
+    id: "audio",
+    title: "Hljóð og tónlist",
+    files: ["src/game/audio.ts"],
+    focus: [
+      "- src/game/audio.ts er tónlistar- og hljóðstjórinn: `export function createAudioDirector(): AudioDirector` (AudioDirector úr ./types) með aðferðum eins og playTitleTheme(), playCombatTheme(), playBossTheme(), stopAll(), setMuted(m).",
+      "- Byggðu á music-einingunni úr @amplify/game (laglína + bassi + púls) og sfx fyrir atburði (skot, högg, sprengjur, pickups). Lagið á að skipta rétt um lag á milli menu/combat/boss. Engin three.js hér. Ætluð stærð: 10–20 KB.",
+    ].join("\n"),
+  },
+  {
     id: "gameplay",
     title: "Leikjahermún og lykkja",
     files: ["src/game/GameView.tsx"],
     focus: [
-      "- src/game/GameView.tsx er leikurinn sjálfur: renderer, pointer lock, inntak, useGameLoop-lykkjan, óvinar/boss, vopn og skot, bylgjustjórnun, drops, stig, hljóð (sfx/music), fx (burst/shake/hitStop/flash) og stigatafla (submit/list ef fyrirlagið er skilgreint).",
-      "- Importaðu ALLAR tegundir úr ./types og heimsbyggingu úr ./scene (`buildWorld`) — búðu ALDREI til eigin afrit af þessum tegundum.",
-      "- Kallar onStateChange (eða samsvarandi úr types.ts) til App með HUD-gögnum; hreinsaðu listeners og stöðvaðu lykkju í cleanup.",
+      "- src/game/GameView.tsx tengir allt saman: renderer, pointer lock, inntak (WASD/mús/gamepad), useGameLoop-lykkjan, myndavél og vopna-viewmodel — og kallar í createCombatSystem úr ./combat, createAudioDirector úr ./audio og buildWorld úr ./scene. Skrifaðu EKKI leikjarökfræðina hér sjálfur; notaðu samningana úr samningsskránum.",
+      "- Importaðu ALLAR tegundir úr ./types — búðu ALDREI til eigin afrit. Kallar onStateChange til App með HUD-gögnum; fx (burst/shake/hitStop/flash) úr @amplify/game; stigatafla (submit/list ef fyrirlagið er skilgreint). Hreinsaðu listeners og stöðvaðu lykkju í cleanup. Ætluð stærð: 30–45 KB.",
     ].join("\n"),
   },
 ];

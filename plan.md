@@ -545,3 +545,14 @@ Markmið (beiðni: „höldum áfram að byggja til að ná sömu gæðum og lei
 - **buildVisualFixRequest** í generate.ts: önnur framing en hrunvillur („Sjónræn endurskoðun berð saman… fann ósamsvörun. Lagaðu án þess að breyta öðru sem virkar.“).
 - **Keðju-ítrun í Builder**: visualChain ref — eftir úrbætu mountast ný útgáfa → playtest → skjámynd → review aftur (lykkjan keyrir sjálf), en max 2 visual-fix í röð; síðan fær notandinn gagnrýnin í notice. Endurstillist þegar review segir ok.
 - 9 próf græn (visualReview.test.ts uppfært: visualChain, fixKind, buildVisualFixRequest).
+
+## Phase 55 — Stærri leikir: 5-áfanga smíðipípa
+
+Markmið (beiðni: „já höldum áfram" — hækka stærðartakmörk leikja): risa-GameView.tsx í Phase 47 bar renderer + inntak + óvini + vopn + hljóð + fx í EINU líkankalli og gæði hrörnuðu með stærð. Nú: sér áfangi fyrir hvert kerfi.
+
+**Ákvarðanir:**
+- 5 áfangar (DAG-raðaðir, hver sér fyrri skrár verbatim sem bindandi samning): core (types+App+css) → world (scene.ts) → **combat** (combat.ts: vopn, óvina-AI, bylgjur, drops, stig — hrein rökfræði án DOM) → **audio** (audio.ts: createAudioDirector með music/sfx úr @amplify/game) → gameplay (GameView.tsx: renderer+input+lykkja sem tengir allt).
+- GameStage id stækkað ("combat" | "audio" viðbót); core-áfangi skilgreinir nú líka CombatOpts/CombatSystem/AudioDirector samninga í types.ts.
+- Ætluð per-áfanga stærð í focus-línum (combat 25–40 KB, gameplay 30–45 KB) — heildarleikur ~2x stærri en áður án gæðahrýrnunar á neinu einu kalli.
+- mergeStageFiles óbreytt: síðari áfangi getur aldrei yfirskrifað samningsskrá (warning + hunsuð).
+- staged.test.ts uppfært: 5 áfangar, COMBAT/AUDIO mocks, 5 köll í fullum flæðiprófi (raun esbuild).

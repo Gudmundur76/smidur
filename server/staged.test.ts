@@ -18,6 +18,9 @@ const reply = (files: Record<string, string>, plan = "áfangi") =>
 const TYPES = `export type GamePhase = "menu" | "playing" | "over";
 export interface HudState { score: number; lives: number }
 export interface WorldHandles { ready: boolean }
+export interface CombatOpts { difficulty: number }
+export interface CombatSystem { spawnWave: (n: number) => void; update: (dt: number) => void; score: () => number }
+export interface AudioDirector { playTitleTheme: () => void; stopAll: () => void }
 `;
 
 const APP = `import { useCallback, useState } from "react";
@@ -86,6 +89,29 @@ export default function GameView({ phase, onHud }: { phase: GamePhase; onHud: (h
 }
 `;
 
+const COMBAT = `import type { CombatOpts, CombatSystem } from "./types";
+
+export function createCombatSystem(opts: CombatOpts): CombatSystem {
+  let score = 0;
+  return {
+    spawnWave: (n: number) => { score += n * 10 * opts.difficulty; },
+    update: (dt: number) => { score += dt; },
+    score: () => Math.floor(score),
+  };
+}
+`;
+
+const AUDIO = `import type { AudioDirector } from "./types";
+import { music, sfx } from "@amplify/game";
+
+export function createAudioDirector(): AudioDirector {
+  return {
+    playTitleTheme: () => { void music.play({ tempo: 90 }); },
+    stopAll: () => { music.stop(); void sfx; },
+  };
+}
+`;
+
 describe("Phase 47 — staged game builds (Áfangi E)", () => {
   it("greinir flókna leikjahugmynd, en ekki einfaldan arkadíu eða vef", () => {
     expect(isComplexGameBuild("3D FPS skotleikur með bylgjum, vopnum og stjóra", true)).toBe(true);
@@ -96,7 +122,7 @@ describe("Phase 47 — staged game builds (Áfangi E)", () => {
 
   it("áfangaáætlunin er ákveðin: kjarni → heimur → hermún, án skarana", () => {
     const stages = planGameStages();
-    expect(stages.map(stage => stage.id)).toEqual(["core", "world", "gameplay"]);
+    expect(stages.map(stage => stage.id)).toEqual(["core", "world", "combat", "audio", "gameplay"]);
     const all = stages.flatMap(stage => stage.files);
     expect(new Set(all).size).toBe(all.length);
     expect(all).toContain("src/App.tsx");
@@ -109,9 +135,9 @@ describe("Phase 47 — staged game builds (Áfangi E)", () => {
     const context = codegenContextFromSpec(spec);
     const stages = planGameStages();
     const prior: CodeFile[] = [{ path: "src/game/types.ts", content: TYPES }];
-    const prompt = buildStagePrompt({ prompt: "FPS í höfn með bylgjum og stjóra, " + "stórt og flókint ".repeat(10), suggestion: "s", name: "Stórleikur", context, stage: stages[1], index: 1, total: 3, prior });
+    const prompt = buildStagePrompt({ prompt: "FPS í höfn með bylgjum og stjóra, " + "stórt og flókint ".repeat(10), suggestion: "s", name: "Stórleikur", context, stage: stages[1], index: 1, total: 5, prior });
     expect(prompt).toContain("ÁFANGASMIÐI");
-    expect(prompt).toContain("ÁFANGA 2/3");
+    expect(prompt).toContain("ÁFANGA 2/5");
     expect(prompt).toContain("src/game/scene.ts");
     expect(prompt).toContain('<contract-file path="src/game/types.ts">');
     expect(prompt).toContain("export interface WorldHandles");
@@ -134,13 +160,18 @@ describe("Phase 47 — staged game builds (Áfangi E)", () => {
     expect(() => mergeStageFiles([], stages[0], reply({ "src/App.tsx": APP }))).toThrow("skilaði ekki");
   });
 
-  it("fullur áfangsflæði: 3 líkanköll sameinast í þýðanlegan leik (mock líkan, raun esbuild)", async () => {
+  it("fullur áfangsflæði: 5 líkanköll sameinast í þýðanlegan leik (mock líkan, raun esbuild)", async () => {
     const callModel = vi.fn(async ({ user }: { model: string; user: string }) => {
-      if (user.includes("ÁFANGA 1/3")) return { text: reply({ "src/game/types.ts": TYPES, "src/App.tsx": APP, "src/index.css": CSS }, "kjarni"), model: "m", finishReason: "stop", outputTokens: 10 };
-      if (user.includes("ÁFANGA 2/3")) {
+      if (user.includes("ÁFANGA 1/5")) return { text: reply({ "src/game/types.ts": TYPES, "src/App.tsx": APP, "src/index.css": CSS }, "kjarni"), model: "m", finishReason: "stop", outputTokens: 10 };
+      if (user.includes("ÁFANGA 2/5")) {
         expect(user).toContain("<contract-file path=\"src/game/types.ts\">");
         return { text: reply({ "src/game/scene.ts": SCENE }, "heimur"), model: "m", finishReason: "stop", outputTokens: 10 };
       }
+      if (user.includes("ÁFANGA 3/5")) {
+        expect(user).toContain("<contract-file path=\"src/game/types.ts\">");
+        return { text: reply({ "src/game/combat.ts": COMBAT }, "bardagi"), model: "m", finishReason: "stop", outputTokens: 10 };
+      }
+      if (user.includes("ÁFANGA 4/5")) return { text: reply({ "src/game/audio.ts": AUDIO }, "hljóð"), model: "m", finishReason: "stop", outputTokens: 10 };
       return { text: reply({ "src/game/GameView.tsx": VIEW }, "hermún"), model: "m", finishReason: "stop", outputTokens: 10 };
     });
     const result = await generateNewApp(
@@ -148,8 +179,8 @@ describe("Phase 47 — staged game builds (Áfangi E)", () => {
       () => undefined,
       { callModel: callModel as never, compile: compileProject },
     );
-    expect(callModel).toHaveBeenCalledTimes(3);
-    expect(result.files.map(file => file.path).sort()).toEqual(["src/App.tsx", "src/game/GameView.tsx", "src/game/scene.ts", "src/game/types.ts", "src/index.css"]);
+    expect(callModel).toHaveBeenCalledTimes(5);
+    expect(result.files.map(file => file.path).sort()).toEqual(["src/App.tsx", "src/game/GameView.tsx", "src/game/audio.ts", "src/game/combat.ts", "src/game/scene.ts", "src/game/types.ts", "src/index.css"]);
     // Minification renames identifiers — assert on the merged source and bundle size instead.
     expect(result.files.find(file => file.path === "src/game/scene.ts")?.content).toContain("buildWorld");
     expect(result.bundle.length).toBeGreaterThan(100_000); // three.js bundle
