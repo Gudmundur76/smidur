@@ -1524,9 +1524,33 @@ a { color:inherit; text-decoration:none; }
 .composer-design { display:flex; flex-direction:column; gap:9px; padding:12px 16px 0; border-top:1px solid var(--line); }
 .composer-design-label, .composer-target-label { display:inline-flex; align-items:center; gap:6px; color:var(--muted); font-size:11px; letter-spacing:.06em; text-transform:uppercase; }
 .composer-target { display:flex; flex-wrap:wrap; align-items:flex-end; gap:9px 12px; padding:12px 16px 0; border-top:1px solid var(--line); }
-.composer-target label { display:grid; gap:4px; min-width:132px; flex:1 1 132px; color:var(--muted); font-size:11px; }
-.composer-target select { width:100%; min-height:32px; border:1px solid var(--line); border-radius:8px; background:#12150f; color:var(--ink); font:12px var(--sans); padding:6px 30px 6px 9px; outline:none; }
-.composer-target select:focus { border-color:var(--lime); box-shadow:0 0 0 3px rgba(201,246,107,.14); }
+.composer-target-label { padding-bottom:8px; }
+.composer-target-label svg { color:var(--lime); }
+.composer-target-field { display:flex; flex-direction:column; gap:6px; min-width:172px; }
+.composer-target-field-label { color:#687066; font:9px var(--mono); letter-spacing:.12em; text-transform:uppercase; }
+.target-select { position:relative; }
+.target-select-trigger { display:flex; align-items:center; gap:8px; width:100%; min-height:34px; padding:7px 10px; border:1px solid var(--line); border-radius:8px; background:rgba(255,255,255,.035); color:var(--ink); font:500 12px var(--sans); text-align:left; transition:border-color .2s, box-shadow .2s, background .2s; }
+.target-select-trigger:hover:not(:disabled) { border-color:rgba(201,246,107,.4); background:rgba(255,255,255,.055); }
+.target-select-trigger:focus-visible { outline:none; border-color:rgba(201,246,107,.62); box-shadow:0 0 0 3px rgba(201,246,107,.14); }
+.target-select-trigger[aria-expanded="true"] { border-color:rgba(201,246,107,.62); box-shadow:0 0 0 3px rgba(201,246,107,.12); }
+.target-select-trigger:disabled { opacity:.55; cursor:not-allowed; }
+.target-select-value { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.target-select-hint { flex:none; padding:2px 5px; border:1px solid var(--lime-dim); border-radius:4px; color:var(--ink); font:9px var(--mono); letter-spacing:.04em; }
+.target-select-chevron { flex:none; color:#79817a; transition:transform .2s ease; }
+.target-select-trigger[aria-expanded="true"] .target-select-chevron { transform:rotate(180deg); color:var(--lime); }
+.target-select-menu { position:fixed; z-index:220; margin:0; padding:5px; max-height:320px; overflow-y:auto; list-style:none; border:1px solid rgba(242,241,234,.16); border-radius:10px; background:rgba(13,15,13,.96); backdrop-filter:blur(16px); box-shadow:0 24px 60px rgba(0,0,0,.55); animation:targetMenuIn .16s ease both; }
+.target-select-menu.drop-up { animation-name:targetMenuInUp; }
+.target-select-menu::-webkit-scrollbar { width:8px; }
+.target-select-menu::-webkit-scrollbar-thumb { background:#2a2f28; border-radius:8px; }
+.target-select-option { display:flex; align-items:center; gap:9px; padding:8px 10px; border-radius:7px; color:#b7beb0; font:500 12px var(--sans); cursor:pointer; transition:background .15s, color .15s; }
+.target-select-option[data-active] { background:rgba(201,246,107,.09); color:var(--ink); }
+.target-select-option[aria-selected="true"] { color:var(--ink); }
+.target-select-option-label { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.target-select-option-hint { flex:none; color:#6d7568; font:9px var(--mono); letter-spacing:.04em; }
+.target-select-option svg { flex:none; color:var(--lime); }
+@keyframes targetMenuIn { from { opacity:0; transform:translateY(-4px) scale(.98); } to { opacity:1; transform:none; } }
+@keyframes targetMenuInUp { from { opacity:0; transform:translateY(calc(-100% + 4px)) scale(.98); } to { opacity:1; transform:translateY(-100%); } }
+@media (max-width:560px) { .composer-target { flex-direction:column; align-items:stretch; gap:10px; } .composer-target-label { padding-bottom:0; } .composer-target-field { min-width:0; width:100%; } }
 .composer-skills { display:flex; gap:6px; overflow-x:auto; padding-bottom:4px; scrollbar-width:thin; }
 .composer-skills button { flex:none; display:inline-flex; align-items:center; gap:7px; padding:6px 10px; border:1px solid var(--line); border-radius:999px; background:transparent; color:#a6ad9f; font-size:11.5px; white-space:nowrap; cursor:pointer; transition:color .2s, border-color .2s, background .2s; }
 .composer-skills button:hover:not(:disabled) { color:var(--ink); border-color:#727d68; }

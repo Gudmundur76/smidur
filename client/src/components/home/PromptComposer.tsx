@@ -4,6 +4,7 @@ import { useModelChoice } from "@/lib/modelChoice";
 import { DESIGN_SKILLS, type DesignSkillId } from "@shared/designSkills";
 import { VISUAL_ASSET_COST_CREDITS } from "@shared/const";
 import { SUPPORTED_LOCALES, SUPPORTED_MARKETS, inferMarketFromLocale, localeLabel, marketLabel, type SupportedLocale, type SupportedMarket } from "@shared/locales";
+import { TargetSelect } from "./TargetSelect";
 import { PROMPT_IDEAS } from "./homeData";
 
 export type ComposerDesignChoice = DesignSkillId | "auto";
@@ -14,31 +15,25 @@ export function TargetMarketControls({ locale, market, onLocaleChange, onMarketC
   return (
     <div className="composer-target" role="group" aria-label="Tungumál og markaður">
       <span className="composer-target-label"><Globe2 size={13} aria-hidden="true" /> Markhópur</span>
-      <label>
-        <span>Tungumál</span>
-        <select
-          value={locale}
-          disabled={disabled}
-          onChange={event => {
-            const next = event.target.value as SupportedLocale;
-            const previousMarket = inferMarketFromLocale(locale);
-            onLocaleChange(next);
-            // Follow the language's likely market unless the user had deliberately picked another one.
-            if (market === previousMarket) onMarketChange(inferMarketFromLocale(next));
-          }}
-        >
-          {SUPPORTED_LOCALES.map(option => <option key={option} value={option}>{localeLabel(option)}</option>)}
-        </select>
-      </label>
-      <label>
-        <span>Markaður</span>
-        <select value={market} disabled={disabled} onChange={event => onMarketChange(event.target.value as SupportedMarket)}>
-          {SUPPORTED_MARKETS.map(option => <option key={option} value={option}>{marketLabel(option)}</option>)}
-        </select>
-      </label>
+      <TargetSelect
+        label="Tungumál"
+        options={LOCALE_OPTIONS}
+        value={locale}
+        disabled={disabled}
+        onChange={next => {
+          const previousMarket = inferMarketFromLocale(locale);
+          onLocaleChange(next);
+          // Follow the language's likely market unless the user had deliberately picked another one.
+          if (market === previousMarket) onMarketChange(inferMarketFromLocale(next));
+        }}
+      />
+      <TargetSelect label="Markaður" options={MARKET_OPTIONS} value={market} disabled={disabled} onChange={onMarketChange} />
     </div>
   );
 }
+
+const LOCALE_OPTIONS = SUPPORTED_LOCALES.map(option => ({ value: option, label: localeLabel(option), hint: option }));
+const MARKET_OPTIONS = SUPPORTED_MARKETS.map(option => ({ value: option, label: marketLabel(option), hint: option }));
 
 const VISUAL_PACKS: ReadonlyArray<{ id: ComposerVisualPack; label: string; hint: string; images: number }> = [
   { id: "none", label: "Engar myndir", hint: "Kóðinn notar áferð og liti", images: 0 },
