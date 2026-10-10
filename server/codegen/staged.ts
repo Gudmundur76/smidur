@@ -1,0 +1,158 @@
+/**
+ * Phase 47 — staged game builds (Áfangi E). A large game spec does not fit one model call:
+ * quality collapses past ~60 KB of fresh code. For complex games the build is split into
+ * deterministic stages (core contract → world → gameplay), each a separate model call that
+ * receives the earlier stage files verbatim as the shared contract. The merged project is
+ * compiled and fixed once at the end by the normal pipeline (generate.ts).
+ *
+ * Deliberately deterministic: no planner LLM call, no dynamic file sets — a fixed, tested
+ * split that the prompts can rely on.
+ */
+import { buildCreatePrompt } from "./prompt";
+import { CodeOutputError, parseCodeOutput, type CodeFile } from "./files";
+import type { CodegenContext } from "./generate";
+
+export type GameStage = {
+  id: "core" | "world" | "gameplay";
+  /** Icelandic stage label for logs/UI. */
+  title: string;
+  /** The exact files this stage must produce — no more, no fewer. */
+  files: string[];
+  /** Stage-specific building instructions (Icelandic, appended to the prompt). */
+  focus: string;
+};
+
+/** Extra instruction lines per stage, in Icelandic (kept short; the create prompt carries the vision). */
+const STAGES: GameStage[] = [
+  {
+    id: "core",
+    title: "Kjarni og samningur",
+    files: ["src/game/types.ts", "src/App.tsx", "src/index.css"],
+    focus: [
+      "- src/game/types.ts er SAMNINGURINN sem næstu áfangar byggja á: skilgreindu þar ALLAR deildar tegundir (leikjaáfangi, leikmannsstöðu, óvini, vopni, bylgju, HUD-gögn) með `export type`/`export interface`. Ekkert annað má skilgreina þessar tegundir.",
+      "- src/App.tsx er skelin: menu → playing → over stöðuvél, HUD-grind (stig, líf, skjöldur, bylgja) sem les úr refs, og <GameView .../> frá ./game/GameView (sem kemur í síðari áfanga — vísaðu í hana þó hún sé ekki enn skrifuð).",
+      "- src/index.css: allir stílar fyrir menu/HUD/game-over. Rootdiv `#root` hefur position:relative og fulla hæð.",
+    ].join("\n"),
+  },
+  {
+    id: "world",
+    title: "Heimur og umhverfi",
+    files: ["src/game/scene.ts"],
+    focus: [
+      "- src/game/scene.ts byggir three.js senuna: himin/sólsetur, þoka, lýsing, jarðflötur og öll umhverfishlutir (gámar, kranar — GLB-líkönin úr „3D-MÓDEL TIL ÞÁTTA“ ef listuð, annars primitives).",
+      "- Útflutnings-samningur: `export function buildWorld(scene: Scene): WorldHandles` þar sem WorldHandles (skilgreint í types.ts!) er hlutur með t.d. hindrunum fyrir árekstrapróf og spawn-punktum. Importaðu tegundir úr ./types.",
+      "- Allt skalanlegt: stilltu hlutir af viewport-stærð í gegnum föll, ekki harðkóðaða pixla.",
+    ].join("\n"),
+  },
+  {
+    id: "gameplay",
+    title: "Leikjahermún og lykkja",
+    files: ["src/game/GameView.tsx"],
+    focus: [
+      "- src/game/GameView.tsx er leikurinn sjálfur: renderer, pointer lock, inntak, useGameLoop-lykkjan, óvinar/boss, vopn og skot, bylgjustjórnun, drops, stig, hljóð (sfx/music), fx (burst/shake/hitStop/flash) og stigatafla (submit/list ef fyrirlagið er skilgreint).",
+      "- Importaðu ALLAR tegundir úr ./types og heimsbyggingu úr ./scene (`buildWorld`) — búðu ALDREI til eigin afrit af þessum tegundum.",
+      "- Kallar onStateChange (eða samsvarandi úr types.ts) til App með HUD-gögnum; hreinsaðu listeners og stöðvaðu lykkju í cleanup.",
+    ].join("\n"),
+  },
+];
+
+/** The whole deterministic stage plan (currently always three stages). */
+export function planGameStages(): GameStage[] {
+  return STAGES;
+}
+
+const COMPLEXITY_SIGNALS = /fps|first[- ]?person|bylgj|wave|boss|stjór|vopn|weapon|skjöld|shield|augment|mercenar/i;
+
+/**
+ * A game build goes staged when the spec signals systems that cannot fit one call
+ * (waves/boss/weapons/shields — these always need several systems) or is simply long.
+ * Simple arcade games stay single-shot.
+ */
+export function isComplexGameBuild(prompt: string, game: boolean): boolean {
+  if (!game) return false;
+  const text = prompt.trim();
+  return text.length >= 260 || COMPLEXITY_SIGNALS.test(text);
+}
+
+/** Files from earlier stages are inlined verbatim as the binding contract for the next stage. */
+function contractBlock(prior: CodeFile[]): string {
+  if (!prior.length) return "";
+  const blocks = prior
+    .map(file => `<contract-file path="${file.path}">\n${file.content}\n</contract-file>`)
+    .join("\n");
+  return [
+    "- ÞESSAR SKRÁR ERU ÞEGAR SKRIFAÐAR (bindandi samningur — EKKI skrifa þær aftur, EKKI breyta þeim, notaðu importaðu það sem þær flytja út):",
+    blocks,
+  ].join("\n");
+}
+
+/**
+ * Stage user prompt: the full create prompt (vision, rules, assets, genre guidance) plus a
+ * stage block naming the exact files to emit now and the contract files from earlier stages.
+ */
+export function buildStagePrompt(input: {
+  prompt: string;
+  suggestion: string;
+  name: string;
+  context: CodegenContext;
+  stage: GameStage;
+  index: number;
+  total: number;
+  prior: CodeFile[];
+}): string {
+  const base = buildCreatePrompt({
+    prompt: input.prompt,
+    suggestion: input.suggestion,
+    name: input.name,
+    theme: input.context.theme,
+    design: input.context.design,
+    entities: input.context.entities,
+    assets: input.context.assets,
+    locale: input.context.locale,
+    market: input.context.market,
+    game: true,
+  });
+  const stage = input.stage;
+  return [
+    base,
+    "",
+    `ÁFANGASMIÐI — leikurinn er of stór fyrir eitt svar og er byggður í ${input.total} áföngum. ÞÚ ÁTT ÁFANGA ${input.index + 1}/${input.total}: „${stage.title}“.`,
+    `- Skrifaðu AÐEINS þessar skrár (engar aðrar): ${stage.files.join(", ")}.`,
+    stage.focus,
+    contractBlock(input.prior),
+    "- <plan>-ið þitt á að lýsa þessum áfanga (ekki heildarleiknum). Ekki skrifa neina skrá utan listans; vantar þér eitthvað úr samningnum, notaðu það sem stendur.",
+  ].join("\n");
+}
+
+/**
+ * Merge one stage's output into the accumulated project. Earlier stages own their files:
+ * a later stage that re-emits a contract file is ignored (and reported), so stage N can never
+ * silently break the contract it was given.
+ */
+export function mergeStageFiles(
+  accumulated: CodeFile[],
+  stage: GameStage,
+  rawModelOutput: string,
+): { files: CodeFile[]; warnings: string[] } {
+  const parsed = parseCodeOutput(rawModelOutput);
+  const warnings: string[] = [];
+  const merged = new Map(accumulated.map(file => [file.path, file.content]));
+  const owned = new Set(stage.files);
+  for (const file of parsed.files) {
+    if (!owned.has(file.path)) {
+      if (merged.has(file.path)) {
+        warnings.push(`Áfangi „${stage.title}“ reyndi að yfirskrifa samningsskrá ${file.path} — hunsuð.`);
+        continue;
+      }
+      warnings.push(`Áfangi „${stage.title}“ skilaði óvæntri skrá ${file.path} — hunsuð.`);
+      continue;
+    }
+    merged.set(file.path, file.content);
+  }
+  const missing = stage.files.filter(path => !merged.has(path));
+  if (missing.length) {
+    throw new CodeOutputError(`Áfangi „${stage.title}“ skilaði ekki: ${missing.join(", ")}`);
+  }
+  const files = Array.from(merged, ([path, content]) => ({ path, content })).sort((a, b) => a.path.localeCompare(b.path));
+  return { files, warnings };
+}

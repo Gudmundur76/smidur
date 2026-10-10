@@ -5,6 +5,7 @@ import { runtimeFont } from "../../shared/runtimeFonts";
 import type { SupportedLocale, SupportedMarket } from "../../shared/locales";
 import { compileProject } from "./compile";
 import { CodeOutputError, mergeFiles, parseCodeOutput, type CodeFile } from "./files";
+import { buildStagePrompt, isComplexGameBuild, mergeStageFiles, planGameStages } from "./staged";
 import { callCodegenModel, CodegenModelError, modelLabel, providerOf, resolveCodegenModels } from "./llm";
 import {
   buildCreatePrompt,
@@ -109,8 +110,20 @@ async function attempt(
   });
   const parsed = parseCodeOutput(reply.text);
   if (!parsed.files.length) throw new CodeOutputError("Líkanið skilaði engum skrám.");
-  let files = mergeFiles(request.base, parsed);
+  const files = mergeFiles(request.base, parsed);
+  const compiledResult = await compileAndFix(model, files, request, onStage, deps);
+  return { files: compiledResult.files, bundle: compiledResult.bundle, css: compiledResult.css, plan: parsed.plan, model };
+}
 
+/** Compile + one fix round, shared by single-shot and staged builds. */
+async function compileAndFix(
+  model: string,
+  initialFiles: CodeFile[],
+  request: { originalPrompt: string; context: CodegenContext },
+  onStage: (stage: CodegenStage) => Promise<void> | void,
+  deps: Deps,
+): Promise<{ files: CodeFile[]; bundle: string; css: string }> {
+  let files = initialFiles;
   await onStage("compiling");
   let compiled = await deps.compile(files);
   const contractIssues = checkSubmitContract(files, request.context.entities);
@@ -140,7 +153,7 @@ async function attempt(
     const remaining = checkSubmitContract(files, request.context.entities);
     if (remaining.length) throw new CodeOutputError(`Form passa ekki við gagnalíkanið eftir lagfæringu: ${remaining[0]}`);
   }
-  return { files, bundle: compiled.bundle, css: compiled.css, plan: parsed.plan, model };
+  return { files, bundle: compiled.bundle, css: compiled.css };
 }
 
 async function runWithFallback(
@@ -180,6 +193,11 @@ export async function generateNewApp(
   deps: Deps = defaultDeps,
 ) {
   const context = codegenContextFromSpec(input.spec);
+  // Phase 47 (Áfangi E): complex game specs are built in deterministic stages — each stage is
+  // a separate model call that receives the earlier files as a binding contract.
+  if (!input.source && isComplexGameBuild(input.prompt, context.game)) {
+    return generateStagedGame(input, context, onStage, deps);
+  }
   return runWithFallback({
     system: codegenSystemPrompt(context.game),
     user: buildCreatePrompt({ prompt: input.prompt, suggestion: input.suggestion, name: input.name, ...context, ...(input.source ? { source: input.source } : {}), game: context.game }),
@@ -209,4 +227,82 @@ export function buildRuntimeFixRequest(message: string, stack?: string) {
   const cleanMessage = message.replace(/\s+/g, " ").slice(0, 400);
   const cleanStack = (stack ?? "").split("\n").slice(0, 6).join("\n").slice(0, 800);
   return `Appið hrundi í keyrslu með villunni: „${cleanMessage}“.${cleanStack ? `\nStack:\n${cleanStack}` : ""}\nFinndu orsökina og lagaðu hana án þess að breyta hönnun eða efni að óþörfu.`;
+}
+
+/**
+ * Staged game build (Phase 47): core contract → world → gameplay, one model call per stage.
+ * Stages run on the model chain head; a stage that fails structurally retries once with a
+ * correction note, then the next model in the chain takes over that stage. The merged project
+ * goes through the shared compile+fix round at the end.
+ */
+export async function generateStagedGame(
+  input: { prompt: string; suggestion: string; name: string; spec: AppSpec },
+  context: CodegenContext,
+  onStage: (stage: CodegenStage) => Promise<void> | void = () => undefined,
+  deps: Deps = defaultDeps,
+): Promise<CodegenResult> {
+  const stages = planGameStages();
+  const models = deps.models ?? resolveCodegenModels();
+  if (!models.length) throw new CodeOutputError("Engin kóðagerðarlíkön eru uppsett.");
+  let files: CodeFile[] = [];
+  const plans: string[] = [];
+  const usedModels: string[] = [];
+  let lastModel = models[0];
+
+  for (const [index, stage] of stages.entries()) {
+    const user = buildStagePrompt({
+      prompt: input.prompt,
+      suggestion: input.suggestion,
+      name: input.name,
+      context,
+      stage,
+      index,
+      total: stages.length,
+      prior: files,
+    });
+    let stageFiles: CodeFile[] | null = null;
+    let lastReason = "";
+    for (const model of models) {
+      for (let retry = 0; retry < 2; retry += 1) {
+        await onStage("generating");
+        let reply;
+        try {
+          reply = await deps.callModel({
+            model,
+            system: codegenSystemPrompt(true),
+            user: retry === 0 ? user : `${user}\n\nLAGFÆRING: síðasta tilraun skilaði ekki öllum skrám áfangans (${lastReason}). Skrifaðu NÁKVÆMILEGA skrárnar: ${stage.files.join(", ")}.`,
+            onText: deps.onText ? text => deps.onText?.(text, { step: "generate", model }) : undefined,
+          });
+        } catch (error) {
+          lastReason = describeFailure(error);
+          if (error instanceof CodegenModelError && !error.retryable) break; // next model
+          continue; // retry same stage once
+        }
+        try {
+          const merged = mergeStageFiles(files, stage, reply.text);
+          if (merged.warnings.length) console.warn("[Staged]", merged.warnings.join(" "));
+          stageFiles = merged.files;
+          plans.push(reply.text.match(/<plan>([\s\S]*?)<\/plan>/)?.[1]?.trim().slice(0, 300) ?? "");
+          lastModel = model;
+          break;
+        } catch (error) {
+          lastReason = error instanceof Error ? error.message.slice(0, 160) : "óþekkt";
+        }
+      }
+      if (stageFiles) break;
+      console.warn(`[Staged] ${model} failed stage ${stage.id}: ${lastReason}`);
+    }
+    if (!stageFiles) throw new CodeOutputError(`Áfangi „${stage.title}“ mistókst: ${lastReason}`.slice(0, 300));
+    files = stageFiles;
+    usedModels.push(lastModel);
+  }
+
+  const compiled = await compileAndFix(lastModel, files, { originalPrompt: input.prompt, context }, onStage, deps);
+  return {
+    files: compiled.files,
+    bundle: compiled.bundle,
+    css: compiled.css,
+    plan: plans.filter(Boolean).join(" — ") || "Áfangsbygging lokið.",
+    model: usedModels.join(" + "),
+  };
 }

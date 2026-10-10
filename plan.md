@@ -455,3 +455,14 @@ Markmið: færa hit-stop, particles, camera-shake, flash, object-pool og gamepad
 - Ný SFX: shot/shotgun/explosion (suðuhaf í gegnum bandpass + lágt þrykk), reload/empty/heal — allt smíðað án skráa.
 - GAME_RUNTIME_ADDENDUM skjalfestir allt með notkunarmynstri; RUNTIME_VERSION 38.
 - Vegur fram á: Áfangi E = margra-álaga smíðipípa (vélargrunnur → vopn → óvinir → bylgjur → HUD) fyrir stóra specs; Áfangi F = animated-GLB (AnimationMixer) asset-safn; Áfangi G = headless sjálfskoðun.
+
+## Phase 47 — Leikjavél Áfangi E: margra-álaga smíðipípa (staged builds)
+
+Markmið: stórir leikjaspecs (FPS/bylgjur/vopn/boss) passa ekki í eitt líkankall — gæði hrynja eftir ~60KB nýs kóða. Lausn: ákveðin (ekki LLM-áætluð) 3-áfanga pípa.
+
+**Ákvarðanir:**
+- `isComplexGameBuild(prompt, game)`: signals (fps/first-person/bylgjur/waves/boss/vopn/skjöldur/augment) eða prompt ≥ 260 stafir → áfangsmdíð. Einfaldir leikir (snake o.s.frv.) halda einföldu einu-kalls leið.
+- `planGameStages()`: 3 fastir áfangar — Kjarni (types.ts samningur + App.tsx skel + index.css), Heimur (scene.ts með buildWorld-samningi), Leikjahermún (GameView.tsx: lykkja, inntak, óvinir, bylgjur, vopn, HUD, stigatafla).
+- Samnings-flæði: hver áfangi fær fyrri skrár ORÐRÉTT inn í prompt sem `<contract-file>`; mergeStageFiles læsir þeim (síðari áfangi getur EKKI yfirskrifað, bara viðbætt sínum skrám); vantar skrá → retry með lagfæringarnótu → næsta líkan í keðju.
+- generate.ts: compileAndFix dreginn út úr attempt() og endurnýttur af bæði single-shot og staged; generateStagedGame() í generate.ts; worker óbreyttur (sama generateNewApp API), kostnaður skráist per kall eins og áður.
+- Próf: server/staged.test.ts — heuristic, áætlun, samnings-inline, merge-reglur, fullur flæði með mock líkani + raun esbuild, og single-shot varðveisla fyrir einfalda leiki.
