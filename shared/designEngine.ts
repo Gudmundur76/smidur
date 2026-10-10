@@ -23,6 +23,8 @@ export type ComponentId = z.infer<typeof componentIdSchema>;
 export const designSystemSchema = z.object({
   locale: localeSchema.default(DEFAULT_LOCALE),
   market: marketSchema.default(DEFAULT_MARKET),
+  /** Phase 42: the project is a playable game/3D experience — codegen uses the game contract. */
+  game: z.boolean().optional(),
   components: z.array(componentIdSchema).min(1).max(30).default([
     "navbar",
     "hero",

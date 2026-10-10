@@ -120,7 +120,11 @@ async function refineDesignPlan(prompt: string, suggestion: string, fallback: Re
       ],
       maxTokens: PLANNER_COMPLETION_TOKENS,
       json: true,
-      parse: content => designPlanSchema.parse(parseJsonObject(content)),
+      parse: content => {
+        const plan = designPlanSchema.parse(parseJsonObject(content));
+        // The planner model never emits `game`; keep the deterministic detection from planDesign.
+        return { ...plan, game: plan.game || fallback.game };
+      },
       signal,
       attemptTimeoutMs: PLANNER_ATTEMPT_TIMEOUT_MS,
       usage: usage ? { ...usage, ownerOpenId, category: "design_plan" } : undefined,

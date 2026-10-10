@@ -4,6 +4,7 @@ import { fontWeightsLabel, type EffectiveDesign } from "../../shared/designSkill
 import { CRAFT_RULES } from "../../shared/craft";
 import { CINEMATIC_RULES, isCinematicRequest, wantsCinematic } from "../../shared/cinematic";
 import { DEFAULT_LOCALE, DEFAULT_MARKET, marketLocaleGuidance, type SupportedLocale, type SupportedMarket } from "../../shared/locales";
+import { GAME_CREATE_DIRECTIVE, GAME_RULES, GAME_RUNTIME_ADDENDUM, GAME_SIZE_GUIDANCE } from "../../shared/games";
 
 /**
  * Runtime contract shared by the prompt, the compiler and the sandboxed frame.
@@ -92,6 +93,11 @@ ${QUALITY_BAR}
 ${CRAFT_RULES}
 ${OUTPUT_FORMAT}`;
 
+/** Phase 42: game builds get the @amplify/game + three runtime addendum appended to the contract. */
+export function codegenSystemPrompt(game: boolean) {
+  return game ? `${CODEGEN_SYSTEM_PROMPT}\n${GAME_RUNTIME_ADDENDUM}` : CODEGEN_SYSTEM_PROMPT;
+}
+
 export const CODEGEN_EDIT_RULES = `
 BREYTINGAR Á NÚVERANDI KÓÐA:
 - Þú færð allar núverandi skrár. Gerðu umbeðnar breytingar og haltu öllu öðru óbreyttu (hönnun, efni, virkni).
@@ -162,27 +168,37 @@ export function buildCreatePrompt(input: {
   assets: CodegenAsset[];
   locale?: SupportedLocale;
   market?: SupportedMarket;
+  /** Phase 42: playable game/3D experience instead of a multi-page site. */
+  game?: boolean;
   /** Phase 34: content block of the website being recreated (server/siteImport/prompt.ts). */
   source?: string;
 }) {
+  const game = input.game === true && !input.source;
   return [
     targetBlock(input.locale, input.market),
     input.source
       ? `VERKEFNI: Endurgerðu núverandi vef „${input.name}“ sem fullbúið, nútímalegt app/vefsíðu.`
-      : `VERKEFNI: Byggðu fullbúið app/vefsíðu frá grunni fyrir „${input.name}“.`,
+      : game
+        ? `VERKEFNI: Byggðu fullbúinn, spilæanlegan leik frá grunni fyrir „${input.name}“.`
+        : `VERKEFNI: Byggðu fullbúið app/vefsíðu frá grunni fyrir „${input.name}“.`,
     `HUGMYND NOTANDA:\n${input.prompt}`,
     `SAMÞYKKT TILLAGA (fylgdu henni):\n${input.suggestion}`,
     ...(input.source ? [input.source] : []),
     input.design ? describeDesign(input.design) : `ÞEMA:\n${describeTheme(input.theme)}`,
     ...(input.design?.cinematic || wantsCinematic(input.prompt) ? [CINEMATIC_RULES.trim()] : []),
-    `GAGNALÍKAN (fyrir submit):\n${describeEntities(input.entities)}`,
+    ...(game ? [GAME_RULES.trim()] : []),
+    `GAGNALÍKAN (fyrir submit):\n${game ? "Ekkert gagnalíkan — leikurinn notar ekki submit()." : describeEntities(input.entities)}`,
     describeAssets(input.assets, "create"),
-    input.source
-      ? "Byggðu ALLAR síður upprunalega vefsins með virkri valmynd, raunverulegu efni og formi ef gagnalíkan er til."
-      : "Byggðu að minnsta kosti forsíðu og þær undirsíður sem tillagan nefnir, með virkri valmynd og formi ef gagnalíkan er til.",
-    input.source
-      ? "STÆRÐARMÖRK (ströng): allt úttakið undir 60 KB, um 1.500 línur og í mesta lagi 14 skrár. Allur texti vefsins fer í src/data.ts; síðuhlutar eru endurnýttir (einn Section-hluti, eitt kort) og birta efnið með .map(). Of langt úttak er skorið af og smíðin mistekst."
-      : "STÆRÐARMÖRK (ströng): allt úttakið undir 60 KB, um 1.500 línur og í mesta lagi 14 skrár. Forsíðan má vera ítarleg; undirsíður eru hnitmiðaðar (2–3 hlutar hver). Settu endurtekið efni í eina src/data.ts og birtu með .map(). Of langt úttak er skorið af og smíðin mistekst.",
+    game
+      ? GAME_CREATE_DIRECTIVE
+      : input.source
+        ? "Byggðu ALLAR síður upprunalega vefsins með virkri valmynd, raunverulegu efni og formi ef gagnalíkan er til."
+        : "Byggðu að minnsta kosti forsíðu og þær undirsíður sem tillagan nefnir, með virkri valmynd og formi ef gagnalíkan er til.",
+    game
+      ? GAME_SIZE_GUIDANCE
+      : input.source
+        ? "STÆRÐARMÖRK (ströng): allt úttakið undir 60 KB, um 1.500 línur og í mesta lagi 14 skrár. Allur texti vefsins fer í src/data.ts; síðuhlutar eru endurnýttir (einn Section-hluti, eitt kort) og birta efnið með .map(). Of langt úttak er skorið af og smíðin mistekst."
+        : "STÆRÐARMÖRK (ströng): allt úttakið undir 60 KB, um 1.500 línur og í mesta lagi 14 skrár. Forsíðan má vera ítarleg; undirsíður eru hnitmiðaðar (2–3 hlutar hver). Settu endurtekið efni í eina src/data.ts og birtu með .map(). Of langt úttak er skorið af og smíðin mistekst.",
   ].join("\n\n");
 }
 
@@ -196,6 +212,8 @@ export function buildEditPrompt(input: {
   assets?: CodegenAsset[];
   locale?: SupportedLocale;
   market?: SupportedMarket;
+  /** Phase 42: keeps game rules present across edits of a game project. */
+  game?: boolean;
 }) {
   const fileDump = input.files.map(file => `<file path="${file.path}">\n${file.content}\n</file>`).join("\n");
   return [
@@ -203,7 +221,8 @@ export function buildEditPrompt(input: {
     `UPPRUNALEG HUGMYND:\n${input.originalPrompt}`,
     input.design ? describeDesign(input.design) : `ÞEMA:\n${describeTheme(input.theme)}`,
     ...(input.design?.cinematic || isCinematicRequest(input.request) ? [CINEMATIC_RULES.trim()] : []),
-    `GAGNALÍKAN (fyrir submit):\n${describeEntities(input.entities)}`,
+    ...(input.game ? [GAME_RULES.trim()] : []),
+    `GAGNALÍKAN (fyrir submit):\n${input.game ? "Ekkert gagnalíkan — leikurinn notar ekki submit()." : describeEntities(input.entities)}`,
     describeAssets(input.assets ?? [], "edit"),
     `NÚVERANDI SKRÁR:\n${fileDump}`,
     `BREYTINGABEIÐNI NOTANDA:\n${input.request}`,

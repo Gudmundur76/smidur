@@ -10,6 +10,7 @@ import * as React from "react";
 import * as jsxRuntime from "react/jsx-runtime";
 import { createRoot } from "react-dom/client";
 import { motion } from "./motion";
+import { game } from "./game";
 
 type SubmitResult = { ok: boolean; error?: string };
 type ParentMessage =
@@ -191,5 +192,6 @@ const sdk = { Link, navigate, useRoute, submit };
   jsxRuntime,
   sdk,
   motion,
+  game,
   mount,
 };

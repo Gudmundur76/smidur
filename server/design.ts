@@ -3,6 +3,7 @@ import { appSpecSchema, createGeneratedAppSpec, type AppSpec } from "../shared/a
 import { componentIdSchema, designThemeIdSchema, getDesignTheme, type ComponentId, type DesignThemeId } from "../shared/designEngine";
 import { visualKitPalette, type VisualKit } from "../shared/visualKit";
 import { DEFAULT_LOCALE, DEFAULT_MARKET, localeLanguageName, localeSchema, marketSchema, type SupportedLocale, type SupportedMarket } from "../shared/locales";
+import { wantsGame } from "../shared/games";
 
 type GeneratedAppType = "booking" | "generic" | "website";
 
@@ -26,6 +27,8 @@ export const designPlanSchema = z.object({
   themeId: designThemeIdSchema,
   locale: localeSchema,
   market: marketSchema.default(DEFAULT_MARKET),
+  /** Phase 42: the idea asks for a playable game/3D experience (keyword detection in planDesign). */
+  game: z.boolean().default(false),
   components: z.array(componentIdSchema).min(3).max(12),
   rationale: z.string().min(1).max(400),
 });
@@ -63,6 +66,7 @@ function chooseComponents(text: string, appType: GeneratedAppType): ComponentId[
 export function planDesign(prompt: string, suggestion: string | null = null, target: { locale?: SupportedLocale; market?: SupportedMarket } = {}): DesignPlan {
   const text = `${prompt} ${suggestion ?? ""}`.toLowerCase();
   const appType = inferGeneratedAppType(prompt, suggestion);
+  const game = wantsGame(text);
   const themeId = chooseTheme(text, appType);
   const components = chooseComponents(text, appType);
   const theme = getDesignTheme(themeId);
@@ -71,6 +75,7 @@ export function planDesign(prompt: string, suggestion: string | null = null, tar
     themeId,
     locale: target.locale ?? DEFAULT_LOCALE,
     market: target.market ?? DEFAULT_MARKET,
+    game,
     components,
     rationale: `${theme.label} valið út frá notkunartilviki og orðalagi promptsins; rendererinn notar aðeins ${components.length} sannreynda íhluti.`,
   });
@@ -91,6 +96,7 @@ export function injectDesignPlan(plan: DesignPlan, name: string): AppSpec {
     designSystem: {
       locale: parsedPlan.locale,
       market: parsedPlan.market,
+      ...(parsedPlan.game ? { game: true } : {}),
       components: parsedPlan.components,
     },
     visualKit: buildVisualKit(parsedPlan),

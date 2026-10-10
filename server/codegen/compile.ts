@@ -9,6 +9,7 @@ const EXTERNAL_GLOBALS: Record<string, string> = {
   "react/jsx-runtime": "jsxRuntime",
   "@amplify/sdk": "sdk",
   "@amplify/motion": "motion",
+  "@amplify/game": "game",
 };
 
 /** lucide-react is bundled from the installed ESM build so only the icons a generated app uses are shipped. */
@@ -21,6 +22,20 @@ function resolveLucideEntry() {
     lucideEntry = path.join(path.dirname(manifestPath), manifest.module ?? "dist/esm/lucide-react.js");
   }
   return lucideEntry;
+}
+
+/**
+ * three.js (game projects) is bundled per-app from the installed ESM build, exactly like
+ * lucide-react: only games pay the bytes. require.resolve("three/package.json") is blocked by
+ * the package's exports map, so resolve the CJS main and swap it for the sibling ESM module.
+ */
+let threeEntry: string | null = null;
+function resolveThreeEntry() {
+  if (!threeEntry) {
+    const cjsMain = require.resolve("three");
+    threeEntry = path.join(path.dirname(cjsMain), "three.module.js");
+  }
+  return threeEntry;
 }
 
 const RESOLVE_EXTENSIONS = ["", ".tsx", ".ts", "/index.tsx", "/index.ts"];
@@ -43,10 +58,11 @@ function virtualFiles(files: CodeFile[]): Plugin {
         if (args.kind === "entry-point") return { path: args.path, namespace: "virtual" };
         if (Object.hasOwn(EXTERNAL_GLOBALS, args.path)) return { path: args.path, namespace: "amplify-dep" };
         if (args.path === "lucide-react") return { path: resolveLucideEntry(), namespace: "file" };
+        if (args.path === "three") return { path: resolveThreeEntry(), namespace: "file" };
         // Inside the real lucide-react package: let esbuild resolve its own relative modules.
         if (args.namespace === "file") return undefined;
         if (!args.path.startsWith(".")) {
-          return { errors: [{ text: `Pakkinn „${args.path}“ er ekki leyfður. Leyfðir pakkar: react, lucide-react, @amplify/sdk, @amplify/motion.` }] };
+          return { errors: [{ text: `Pakkinn „${args.path}“ er ekki leyfður. Leyfðir pakkar: react, lucide-react, @amplify/sdk, @amplify/motion (í leikjaverkefnum einnig three og @amplify/game).` }] };
         }
         const base = path.posix.normalize(path.posix.join(path.posix.dirname(args.importer), args.path));
         if (base.endsWith(".css")) return { path: base, namespace: "amplify-empty" };

@@ -24,6 +24,7 @@ export const PROMPT_IDEAS = [
   "Bókunarkerfi fyrir jógastúdíó",
   "Vefsíða fyrir íslenska arkitektastofu",
   "Einfalt CRM fyrir þjónustufyrirtæki",
+  "3D leikur — stjórna geimskipi um asteróidasvæði og safna stjörnusteini",
 ];
 
 export const DRAFT_PROMPT_STORAGE_KEY = "amplify:draft-prompt";

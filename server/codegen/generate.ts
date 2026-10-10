@@ -12,6 +12,7 @@ import {
   buildFixPrompt,
   CODEGEN_EDIT_RULES,
   CODEGEN_SYSTEM_PROMPT,
+  codegenSystemPrompt,
   type CodegenAsset,
   type CodegenEntity,
   type CodegenTheme,
@@ -34,6 +35,8 @@ export type CodegenContext = {
   assets: CodegenAsset[];
   locale: SupportedLocale;
   market: SupportedMarket;
+  /** Phase 42: game contract (three + @amplify/game) and game prompt rules. */
+  game: boolean;
 };
 
 type Deps = {
@@ -78,6 +81,7 @@ export function codegenContextFromSpec(spec: AppSpec): CodegenContext {
       .map(asset => ({ url: asset.src as string, label: asset.label, alt: asset.alt, usage: asset.usage, textSafe: asset.crop.textSafe, ...(asset.importedKind ? { imported: asset.importedKind } : {}) })),
     locale: spec.designSystem.locale,
     market: spec.designSystem.market,
+    game: spec.designSystem.game === true,
   };
 }
 
@@ -114,7 +118,7 @@ async function attempt(
     await onStage("fixing");
     const fixReply = await deps.callModel({
       model,
-      system: `${CODEGEN_SYSTEM_PROMPT}\n${CODEGEN_EDIT_RULES}`,
+      system: `${codegenSystemPrompt(request.context.game)}\n${CODEGEN_EDIT_RULES}`,
         user: buildEditPrompt({
           request: buildFixPrompt([...(compiled.ok ? [] : compiled.errors), ...contractIssues]),
           originalPrompt: request.originalPrompt,
@@ -125,6 +129,7 @@ async function attempt(
           assets: request.context.assets,
           locale: request.context.locale,
           market: request.context.market,
+          game: request.context.game,
         }),
       onText: deps.onText ? text => deps.onText?.(text, { step: "fix", model }) : undefined,
     });
@@ -176,8 +181,8 @@ export async function generateNewApp(
 ) {
   const context = codegenContextFromSpec(input.spec);
   return runWithFallback({
-    system: CODEGEN_SYSTEM_PROMPT,
-    user: buildCreatePrompt({ prompt: input.prompt, suggestion: input.suggestion, name: input.name, ...context, ...(input.source ? { source: input.source } : {}) }),
+    system: codegenSystemPrompt(context.game),
+    user: buildCreatePrompt({ prompt: input.prompt, suggestion: input.suggestion, name: input.name, ...context, ...(input.source ? { source: input.source } : {}), game: context.game }),
     base: [],
     originalPrompt: input.prompt,
     context,
@@ -191,8 +196,8 @@ export async function generateAppEdit(
 ) {
   const context = codegenContextFromSpec(input.spec);
   return runWithFallback({
-    system: `${CODEGEN_SYSTEM_PROMPT}\n${CODEGEN_EDIT_RULES}`,
-    user: buildEditPrompt({ request: input.request, originalPrompt: input.originalPrompt, files: input.files, theme: context.theme, design: context.design, entities: context.entities, assets: context.assets, locale: context.locale, market: context.market }),
+    system: `${codegenSystemPrompt(context.game)}\n${CODEGEN_EDIT_RULES}`,
+    user: buildEditPrompt({ request: input.request, originalPrompt: input.originalPrompt, files: input.files, theme: context.theme, design: context.design, entities: context.entities, assets: context.assets, locale: context.locale, market: context.market, game: context.game }),
     base: input.files,
     originalPrompt: input.originalPrompt,
     context,
