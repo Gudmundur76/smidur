@@ -107,16 +107,34 @@ export function usePointer() {
   return pointerRef;
 }
 
-export type SfxName = "jump" | "coin" | "hit" | "score" | "lose" | "click";
+export type SfxName = "jump" | "coin" | "hit" | "score" | "lose" | "click" | "shot" | "shotgun" | "explosion" | "reload" | "empty" | "heal";
 
-const SFX_DEFS: Record<SfxName, { from: number; to: number; type: OscillatorType; duration: number; gain: number }> = {
+type SfxDef = { from: number; to: number; type: OscillatorType; duration: number; gain: number; noise?: boolean };
+const SFX_DEFS: Record<SfxName, SfxDef> = {
   jump: { from: 220, to: 520, type: "square", duration: 0.16, gain: 0.05 },
   coin: { from: 880, to: 1320, type: "sine", duration: 0.12, gain: 0.05 },
   hit: { from: 200, to: 60, type: "sawtooth", duration: 0.18, gain: 0.06 },
   score: { from: 660, to: 990, type: "triangle", duration: 0.14, gain: 0.05 },
   lose: { from: 320, to: 70, type: "sawtooth", duration: 0.5, gain: 0.06 },
   click: { from: 520, to: 480, type: "sine", duration: 0.05, gain: 0.04 },
+  // Phase 46: layered combat sounds — noise burst through a bandpass filter (no asset files).
+  shot: { from: 900, to: 300, type: "square", duration: 0.1, gain: 0.05, noise: true },
+  shotgun: { from: 480, to: 120, type: "square", duration: 0.28, gain: 0.07, noise: true },
+  explosion: { from: 150, to: 45, type: "sawtooth", duration: 0.7, gain: 0.08, noise: true },
+  reload: { from: 240, to: 140, type: "square", duration: 0.1, gain: 0.04 },
+  empty: { from: 900, to: 640, type: "square", duration: 0.04, gain: 0.03 },
+  heal: { from: 440, to: 880, type: "sine", duration: 0.25, gain: 0.04 },
 };
+
+let noiseBuffer: AudioBuffer | null = null;
+function getNoiseBuffer(audio: AudioContext): AudioBuffer {
+  if (!noiseBuffer) {
+    noiseBuffer = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
+    const data = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < data.length; i += 1) data[i] = Math.random() * 2 - 1;
+  }
+  return noiseBuffer;
+}
 
 let audioContext: AudioContext | null = null;
 
@@ -148,6 +166,32 @@ export const sfx = {
     if (!audio || audio.state !== "running") return;
     const def = SFX_DEFS[name] ?? SFX_DEFS.click;
     const now = audio.currentTime;
+    if (def.noise) {
+      // Noise burst through a sweeping bandpass filter, with a low sine "thump" underneath.
+      const source = audio.createBufferSource();
+      source.buffer = getNoiseBuffer(audio);
+      const filter = audio.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.Q.value = 0.9;
+      filter.frequency.setValueAtTime(def.from, now);
+      filter.frequency.exponentialRampToValueAtTime(Math.max(def.to, 1), now + def.duration);
+      const gain = audio.createGain();
+      gain.gain.setValueAtTime(def.gain * 1.6, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + def.duration);
+      source.connect(filter).connect(gain).connect(audio.destination);
+      source.start(now);
+      source.stop(now + def.duration + 0.02);
+      const thump = audio.createOscillator();
+      const thumpGain = audio.createGain();
+      thump.type = "sine";
+      thump.frequency.setValueAtTime(Math.max(def.to, 60), now);
+      thumpGain.gain.setValueAtTime(def.gain, now);
+      thumpGain.gain.exponentialRampToValueAtTime(0.0001, now + def.duration * 0.6);
+      thump.connect(thumpGain).connect(audio.destination);
+      thump.start(now);
+      thump.stop(now + def.duration * 0.6 + 0.02);
+      return;
+    }
     const oscillator = audio.createOscillator();
     const gain = audio.createGain();
     oscillator.type = def.type;
@@ -259,6 +303,123 @@ export const music = {
   },
 };
 
+/** Phase 46 — FX factory: particle bursts, trauma camera shake, hit-stop and screen flashes.
+ * Lives in the vendor runtime so every game gets juice without spending its size budget.
+ * Usage: `import * as THREE from "three"; const fx = createFX(scene, THREE);` then
+ * `fx.update(dt)` at the end of useGameLoop and `const sdt = dt * fx.timeScale()` for game time. */
+type ThreeLike = {
+  BufferGeometry: new () => any;
+  BufferAttribute: new (array: Float32Array, itemSize: number) => any;
+  PointsMaterial: new (opts: Record<string, unknown>) => any;
+  Points: new (geometry: any, material: any) => any;
+};
+type FxScene = { add(obj: unknown): void; remove(obj: unknown): void };
+type Burst = { points: any; velocity: Float32Array; life: number; maxLife: number; gravity: number };
+
+export function createFX(scene: FxScene, THREE: ThreeLike) {
+  const bursts: Burst[] = [];
+  let trauma = 0;
+  let hitStopUntil = 0;
+  return {
+    /** Spawns a GPU point-burst (debris, sparks, impact puffs). Auto-removed after `life` seconds. */
+    burst(opts: { x: number; y: number; z: number; color?: number; count?: number; speed?: number; size?: number; life?: number; gravity?: number }) {
+      const { x, y, z, color = 0xffcc88, count = 24, speed = 6, size = 0.07, life = 0.55, gravity = -9 } = opts;
+      const positions = new Float32Array(count * 3);
+      const velocity = new Float32Array(count * 3);
+      for (let i = 0; i < count; i += 1) {
+        positions[i * 3] = x; positions[i * 3 + 1] = y; positions[i * 3 + 2] = z;
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(2 * Math.random() - 1);
+        const v = speed * (0.4 + Math.random() * 0.6);
+        velocity[i * 3] = Math.sin(phi) * Math.cos(theta) * v;
+        velocity[i * 3 + 1] = Math.cos(phi) * v;
+        velocity[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * v;
+      }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+      const material = new THREE.PointsMaterial({ color, size, transparent: true, opacity: 1, depthWrite: false });
+      const points = new THREE.Points(geometry, material);
+      scene.add(points);
+      bursts.push({ points, velocity, life, maxLife: life, gravity });
+    },
+    /** Adds camera trauma (0–1). Read the offset with getShake() and apply to the camera each frame. */
+    shake(amount = 0.3) {
+      trauma = Math.min(1, trauma + amount);
+    },
+    /** Rotational camera offset from the current trauma (decays quadratically). */
+    getShake() {
+      const t = trauma * trauma;
+      return { yaw: (Math.random() * 2 - 1) * t * 0.06, pitch: (Math.random() * 2 - 1) * t * 0.06, roll: (Math.random() * 2 - 1) * t * 0.04 };
+    },
+    /** Brief world freeze after a kill/hit. Multiply dt by fx.timeScale() inside the loop. */
+    hitStop(seconds = 0.06) {
+      hitStopUntil = Math.max(hitStopUntil, performance.now() + seconds * 1000);
+    },
+    timeScale() {
+      return performance.now() < hitStopUntil ? 0.05 : 1;
+    },
+    /** Full-screen color flash (damage vignette, pickup glow). Pure DOM, no WebGL cost. */
+    flash(color = "rgba(255,60,40,0.22)", ms = 110) {
+      if (typeof document === "undefined") return;
+      const el = document.createElement("div");
+      el.style.cssText = `position:fixed;inset:0;pointer-events:none;z-index:9999;background:${color};opacity:1;transition:opacity ${ms}ms ease-out;`;
+      document.body.appendChild(el);
+      requestAnimationFrame(() => { el.style.opacity = "0"; });
+      window.setTimeout(() => el.remove(), ms + 80);
+    },
+    /** Call at the end of useGameLoop: advances particles and decays trauma. */
+    update(dt: number) {
+      trauma = Math.max(0, trauma - dt * 1.6);
+      for (let i = bursts.length - 1; i >= 0; i -= 1) {
+        const burst = bursts[i];
+        burst.life -= dt;
+        const attr = burst.points.geometry.attributes.position as { array: Float32Array; count: number; needsUpdate: boolean };
+        for (let j = 0; j < attr.count; j += 1) {
+          burst.velocity[j * 3 + 1] += burst.gravity * dt;
+          attr.array[j * 3] += burst.velocity[j * 3] * dt;
+          attr.array[j * 3 + 1] += burst.velocity[j * 3 + 1] * dt;
+          attr.array[j * 3 + 2] += burst.velocity[j * 3 + 2] * dt;
+        }
+        attr.needsUpdate = true;
+        burst.points.material.opacity = Math.max(burst.life / burst.maxLife, 0);
+        if (burst.life <= 0) {
+          scene.remove(burst.points);
+          burst.points.geometry.dispose();
+          burst.points.material.dispose();
+          bursts.splice(i, 1);
+        }
+      }
+    },
+  };
+}
+export type GameFX = ReturnType<typeof createFX>;
+
+/** Phase 46 — tiny object pool for bullets/enemies/particles: no per-frame allocation spikes. */
+export function createPool<T>(create: () => T, reset: (item: T) => void, size = 32) {
+  const free: T[] = [];
+  return {
+    take(): T {
+      return free.pop() ?? create();
+    },
+    release(item: T) {
+      reset(item);
+      if (free.length < size) free.push(item);
+    },
+    get freeCount() {
+      return free.length;
+    },
+  };
+}
+
+/** Phase 46 — gamepad snapshot for the current frame; call inside useGameLoop (not a hook). */
+export type GamepadSnapshot = { connected: boolean; axes: number[]; buttons: boolean[] };
+export function getGamepad(): GamepadSnapshot {
+  if (typeof navigator === "undefined" || typeof navigator.getGamepads !== "function") return { connected: false, axes: [], buttons: [] };
+  const pad = navigator.getGamepads().find(candidate => candidate && candidate.connected);
+  if (!pad) return { connected: false, axes: [], buttons: [] };
+  return { connected: true, axes: Array.from(pad.axes), buttons: pad.buttons.map(button => button.pressed) };
+}
+
 /** Best score of the session (the sandboxed frame cannot persist anything). */
 export function useBestScore(): [number, (score: number) => void] {
   const [best, setBest] = React.useState(0);
@@ -268,4 +429,4 @@ export function useBestScore(): [number, (score: number) => void] {
   return [best, save];
 }
 
-export const game = { useGameLoop, useKeys, usePointer, sfx, music, useBestScore };
+export const game = { useGameLoop, useKeys, usePointer, sfx, music, useBestScore, createFX, createPool, getGamepad };

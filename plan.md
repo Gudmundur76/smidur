@@ -444,3 +444,14 @@ Markmið: spilæanlegur 3D FPS lifnaðarleikur í Amplify-ramma (ekki AAA-spec �
 - CODE_FRAME_SANDBOX fékk `allow-pointer-lock` (virkjast aðeins á notendasmell inni í ramma; ekkert nýtt traust).
 - E2E: scripts/test-fps-gen.mts keyrir FPS-hugmynd í gegnum raunpípuna með GLB-líkönum (gámur + krani) skráðum sem kind=model í spec.visualKit.
 - Ekki innan viðmiða: rigged/hyper-realistic karakterar, raunveruleg streymi af bökkum, gamepad/mobile-touch, 8 bylgjur með þrífas boss — utan 60KB ramma.
+
+## Phase 46 — Leikjavél Áfangi D: „juice“- og inntakseiningar í @amplify/game
+
+Markmið: færa hit-stop, particles, camera-shake, flash, object-pool og gamepad úr hverjum leik yfir í vendor-runtime (stækkar ekki leikjabudget), plús lögðuð bardaga-SFX.
+
+**Ákvarðanir:**
+- `createFX(scene, THREE)` — particle-bursts (Points + eigin líftími/þyngd), trauma-shake (kvadratísk dofnun), hitStop/timeScale, DOM flash; `fx.update(dt)` í lykkju. THREE kemur frá leiknum sjálfum (engin tvöföld three í vendor).
+- `createPool(create, reset, size)` — hlutapottur fyrir skot/óvini; `getGamepad()` — snapshot inni í lykkju (ekki hook).
+- Ný SFX: shot/shotgun/explosion (suðuhaf í gegnum bandpass + lágt þrykk), reload/empty/heal — allt smíðað án skráa.
+- GAME_RUNTIME_ADDENDUM skjalfestir allt með notkunarmynstri; RUNTIME_VERSION 38.
+- Vegur fram á: Áfangi E = margra-álaga smíðipípa (vélargrunnur → vopn → óvinir → bylgjur → HUD) fyrir stóra specs; Áfangi F = animated-GLB (AnimationMixer) asset-safn; Áfangi G = headless sjálfskoðun.

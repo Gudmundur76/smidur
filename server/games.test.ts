@@ -108,7 +108,7 @@ describe("@amplify/game runtime og three-þýðing", () => {
 
   it("game-einingin býður upp á skjalfesta API-ýta", async () => {
     const { game } = await import("../client/src/runtime/game");
-    expect(Object.keys(game).sort()).toEqual(["music", "sfx", "useBestScore", "useGameLoop", "useKeys", "usePointer"]);
+    expect(Object.keys(game).sort()).toEqual(["createFX", "createPool", "getGamepad", "music", "sfx", "useBestScore", "useGameLoop", "useKeys", "usePointer"]);
     expect(GAME_RULES).toContain("useGameLoop");
     expect(GAME_RUNTIME_ADDENDUM).toContain("useBestScore");
   });

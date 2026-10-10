@@ -61,6 +61,19 @@ describe("tegundavélin (gameGenres)", () => {
     expect(prompt).toContain("STIGATAFLA");
   });
 
+  it("Phase 46: FX/gamepad API er skjalfest í addendum og runtime hefur það", () => {
+    const games = readFileSync(join(process.cwd(), "shared/games.ts"), "utf8");
+    expect(games).toContain("createFX(scene, THREE)");
+    expect(games).toContain("fx.burst");
+    expect(games).toContain("fx.hitStop");
+    expect(games).toContain("getGamepad()");
+    expect(games).toContain("createPool(");
+    const runtime = readFileSync(join(process.cwd(), "client/src/runtime/game.tsx"), "utf8");
+    for (const member of ["export function createFX", "export function createPool", "export function getGamepad", '"shot"', '"shotgun"', '"explosion"', '"reload"', '"heal"']) {
+      expect(runtime).toContain(member);
+    }
+  });
+
   it("ramminn leyfir pointer lock (FPS músaskoðun)", () => {
     const codeFrame = readFileSync(join(process.cwd(), "shared/codeFrame.ts"), "utf8");
     expect(codeFrame).toContain("allow-pointer-lock");
