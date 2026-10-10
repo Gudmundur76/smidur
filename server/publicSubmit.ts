@@ -53,3 +53,21 @@ export const publicSubmitInputSchema = z.object({
   data: z.record(z.string().max(64), z.union([z.string().max(2000), z.number().finite(), z.boolean(), z.null()]))
     .refine(data => Object.keys(data).length <= 30, "Formið má hafa að hámarki 30 reiti."),
 });
+
+export class PublicReadRateLimitError extends Error {
+  constructor() {
+    super("Of margar leitir á stuttum tíma. Reyndu aftur eftir nokkrar mínútur.");
+    this.name = "PublicReadRateLimitError";
+  }
+}
+const READ_MAX_PER_VISITOR = 30;
+const READ_MAX_PER_APP = 300;
+/** Looser read limiter for public leaderboards (GET /api/public/entries); same windows as submits. */
+export function enforcePublicReadRateLimit(visitor: string, slug: string, now = Date.now()) {
+  prune(now);
+  const appKey = `read-app:${slug}`;
+  const appEntry = entries.get(appKey);
+  if (appEntry && now - appEntry.windowStart < WINDOW_MS && appEntry.count >= READ_MAX_PER_APP) throw new PublicReadRateLimitError();
+  if (!hit(`read-visitor:${visitor}:${slug}`, READ_MAX_PER_VISITOR, now)) throw new PublicReadRateLimitError();
+  hit(appKey, READ_MAX_PER_APP, now);
+}

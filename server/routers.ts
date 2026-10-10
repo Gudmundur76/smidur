@@ -9,7 +9,7 @@ import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_
 import { loadEconomicsReport } from "./economics";
 import { enforceAiRateLimit, generateBuildSuggestion, verifySuggestionToken } from "./ai";
 import { architectAppSpec } from "./architect";
-import { StaleBaseVersionError, VisualRequestReplayError, findVisualAsset, createStartedProject, getOwnedSiteImport, getProjectDesignSource, setProjectDesign, listProjectBuildHistory, BUILD_COST, VISUAL_ASSET_COST, MAX_ADMIN_GRANT, grantCredits, listCreditAccounts, BuildInProgressError, BuildLimitError, InsufficientCreditsError, createPublicEntityRecord, getLatestProjectBuild, getProjectCodeFiles, getProjectCodeVersion, startProjectBuild, acceptProjectInvite, archiveVisualAsset, bulkDeleteEntityRecords, createBetaFeedback, createEntityRecord, createProjectDraft, createProjectInvite, createProjectVersion, deleteEntityRecord, ensureProjectVersion, findProjectByIdempotencyKey, getProjectBuildSource, getAuthIdentityForUser, getCreditBalance, getProjectById, getPublishedProjectBySlug, linkNeonIdentity, listAuditEvents, listBetaFeedback, listEntityRecords, listProjectInvites, listProjectMembers, listProjectVersions, listProjects, listUsers, persistVisualAsset, publishProject, recordAiUsageEvents, refundVisualAssetGeneration, removeProjectMember, resendProjectInvite, reserveVisualAssetGeneration, revokeProjectInvite, rollbackProjectVersion, setUserRole, unlinkNeonIdentity, unpublishProject, updateEntityRecord, updateProjectMemberRole } from "./db";
+import { StaleBaseVersionError, VisualRequestReplayError, findVisualAsset, createStartedProject, getOwnedSiteImport, getProjectDesignSource, setProjectDesign, listProjectBuildHistory, BUILD_COST, VISUAL_ASSET_COST, MAX_ADMIN_GRANT, grantCredits, listCreditAccounts, BuildInProgressError, BuildLimitError, InsufficientCreditsError, createPublicEntityRecord, getLatestProjectBuild, getProjectCodeFiles, getProjectCodeVersion, startProjectBuild, acceptProjectInvite, archiveVisualAsset, bulkDeleteEntityRecords, createBetaFeedback, createEntityRecord, createProjectDraft, createProjectInvite, createProjectVersion, deleteEntityRecord, ensureProjectVersion, findProjectByIdempotencyKey, getProjectBuildSource, getAuthIdentityForUser, getCreditBalance, getProjectById, getPublishedProjectBySlug, linkNeonIdentity, listAuditEvents, listBetaFeedback, listEntityRecords, listProjectInvites, listProjectMembers, listProjectVersions, listProjects, listUsers, persistVisualAsset, publishProject, recordAiUsageEvents, refundVisualAssetGeneration, removeProjectMember, resendProjectInvite, reserveVisualAssetGeneration, revokeProjectInvite, rollbackProjectVersion, setUserRole, unlinkNeonIdentity, unpublishProject, updateEntityRecord, updateProjectMemberRole , listPublicEntityRecordsByProject, listPublicEntityRecordsBySlug } from "./db";
 import { designPlanSchema, planDesign } from "./design";
 import { FeedbackRateLimitError, buildFeedbackNotification, enforceFeedbackRateLimit, feedbackInputSchema } from "./feedback";
 import { visualTemplateIdSchema } from "../shared/visualKit";
@@ -401,6 +401,22 @@ export const appRouter = router({
       try { return await listEntityRecords(ctx.user.openId, input.projectId, input.entityId, input); }
       catch (error) { throw new TRPCError({ code: "NOT_FOUND", message: "Entity fannst ekki í þessu verkefni.", cause: error }); }
     }),
+    /** Phase 43: public read for in-app leaderboards (visitor-submitted data, spec-declared fields only). */
+    publicList: publicProcedure
+      .input(z.object({
+        projectId: z.coerce.number().int().positive().optional(),
+        slug: z.string().regex(/^[a-z0-9-]{3,80}$/).optional(),
+        entityId: z.string().regex(/^[a-z][a-z0-9-]{1,48}$/),
+      }).refine(value => value.projectId !== undefined || value.slug !== undefined, { message: "Vantar verkefni eða slóð." }))
+      .query(async ({ input }) => {
+        try {
+          return input.slug
+            ? await listPublicEntityRecordsBySlug(input.slug, input.entityId)
+            : await listPublicEntityRecordsByProject(input.projectId as number, input.entityId);
+        } catch (error) {
+          throw new TRPCError({ code: "NOT_FOUND", message: error instanceof Error ? error.message : "Listi fannst ekki.", cause: error });
+        }
+      }),
     create: protectedProcedure.input(z.object({ projectId: z.coerce.number().int().positive(), entityId: z.string().regex(/^[a-z][a-z0-9-]{1,48}$/), data: entityDataInput })).mutation(async ({ ctx, input }) => {
       try { return await createEntityRecord({ ownerOpenId: ctx.user.openId, ...input }); }
       catch (error) { throw new TRPCError({ code: "BAD_REQUEST", message: error instanceof Error ? error.message : "Ekki tókst að stofna færslu.", cause: error }); }
@@ -579,6 +595,8 @@ export const appRouter = router({
         /** Phase 41: visitor-facing language and market context for generated content. */
         locale: localeSchema.optional().default(DEFAULT_LOCALE),
         market: marketSchema.optional().default(DEFAULT_MARKET),
+        /** Phase 43: explicit game mode from the composer toggle. */
+        game: z.boolean().optional(),
       }))
       .mutation(async ({ ctx, input }) => {
         const modelChoice = requireModelChoice(input.modelChoice);
@@ -611,6 +629,7 @@ export const appRouter = router({
             sourceImportId: source?.id ?? null,
             locale: input.locale,
             market: input.market,
+            game: input.game === true,
             progress: {
               ...emptyProgress("planning"),
               ...(imageCount > 0 ? { visual: { status: "waiting" as const, label: startVisualLabel(imageCount), count: imageCount } } : {}),

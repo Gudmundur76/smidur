@@ -104,6 +104,8 @@ export type StaticExportInput = {
   title: string;
   bundle: string;
   css: string;
+  /** Phase 43: public slug of the published project; enables submits + leaderboards in exports. */
+  publicSlug?: string | null;
 };
 
 /** Builds the standalone index.html for a compiled code version. */
@@ -117,6 +119,8 @@ export function buildExportDocument(input: StaticExportInput & { submitBase: str
   }
   const title = input.title.replace(/[<>&"]/g, "").slice(0, 120);
   const submit = input.submitBase ? JSON.stringify(`${input.submitBase}/api/public/submit`) : "null";
+  const slug = input.publicSlug ? JSON.stringify(input.publicSlug) : "null";
+  const list = input.submitBase && input.publicSlug ? JSON.stringify(`${input.submitBase}/api/public/entries?slug=${encodeURIComponent(input.publicSlug)}`) : "null";
   // Static CSP: scripts/styles self-contained, images and fonts local, form submits reach Amplify only.
   const csp = [
     "default-src 'none'",
@@ -138,6 +142,7 @@ export function buildExportDocument(input: StaticExportInput & { submitBase: str
 <title>${title}</title>
 <style>${runtimeFontFaceCss("fonts")}</style>
 <script>globalThis.__AMPLIFY_EXPORT_SUBMIT_URL__ = ${submit};</script>
+<script>globalThis.__AMPLIFY_EXPORT_SLUG__ = ${slug};globalThis.__AMPLIFY_EXPORT_LIST_URL__ = ${list};</script>
 <script src="runtime/tailwind.js?v=${RUNTIME_VERSION}"></script>
 <style type="text/tailwindcss">${escapeInlineStyle(css)}</style>
 <script src="runtime/vendor.js?v=${RUNTIME_VERSION}"></script>

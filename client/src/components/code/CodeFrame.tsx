@@ -2,6 +2,8 @@ import { buildCodeFrameDocument, CODE_FRAME_PROTOCOL, CODE_FRAME_SANDBOX } from 
 import { useEffect, useMemo, useRef } from "react";
 
 export type CodeFrameSubmit = (entityId: string, data: Record<string, unknown>) => Promise<{ ok: boolean; error?: string }>;
+export type CodeFrameListEntry = { data: Record<string, unknown>; createdAt: string };
+export type CodeFrameList = (entityId: string) => Promise<{ ok: boolean; entries?: CodeFrameListEntry[]; error?: string }>;
 export type CodeFrameRuntimeError = { message: string; stack?: string };
 
 type Props = {
@@ -9,6 +11,7 @@ type Props = {
   css: string;
   title: string;
   onSubmit: CodeFrameSubmit;
+  onList?: CodeFrameList;
   onRuntimeError?: (error: CodeFrameRuntimeError) => void;
   onReady?: () => void;
   onRoute?: (path: string) => void;
@@ -32,10 +35,10 @@ const ENTITY_ID = /^[a-z][a-z0-9-]{1,48}$/;
  * Runs a generated app inside `sandbox="allow-scripts allow-forms"` (opaque origin: no cookies, storage or network).
  * The only bridge is postMessage: form submissions are validated here and on the server before anything is stored.
  */
-export function CodeFrame({ bundle, css, title, onSubmit, onRuntimeError, onReady, onRoute, className }: Props) {
+export function CodeFrame({ bundle, css, title, onSubmit, onList, onRuntimeError, onReady, onRoute, className }: Props) {
   const frameRef = useRef<HTMLIFrameElement>(null);
-  const handlers = useRef({ onSubmit, onRuntimeError, onReady, onRoute });
-  handlers.current = { onSubmit, onRuntimeError, onReady, onRoute };
+  const handlers = useRef({ onSubmit, onList, onRuntimeError, onReady, onRoute });
+  handlers.current = { onSubmit, onList, onRuntimeError, onReady, onRoute };
 
   const srcDoc = useMemo(
     () => buildCodeFrameDocument({ bundle, css, origin: window.location.origin, title }),
@@ -66,6 +69,26 @@ export function CodeFrame({ bundle, css, title, onSubmit, onRuntimeError, onRead
           .onSubmit(entityId, data)
           .then(result => reply({ type: "amplify:submit-result", id, ok: result.ok, error: result.error }))
           .catch(() => reply({ type: "amplify:submit-result", id, ok: false, error: "Ekki tókst að senda formið. Reyndu aftur." }));
+      } else if (message.type === "amplify:list") {
+        const id = typeof message.id === "string" ? message.id.slice(0, 64) : "";
+        const entityId = typeof message.entityId === "string" ? message.entityId : "";
+        if (!id) return;
+        if (!ENTITY_ID.test(entityId) || !handlers.current.onList) {
+          reply({ type: "amplify:list-result", id, ok: false, error: "Stigataflan er ekki tengd." });
+          return;
+        }
+        handlers.current
+          .onList(entityId)
+          .then(result => {
+            const entries = Array.isArray(result.entries)
+              ? result.entries.slice(0, 25).map(entry => ({
+                  data: entry.data && typeof entry.data === "object" ? JSON.parse(JSON.stringify(entry.data)) : {},
+                  createdAt: String(entry.createdAt ?? ""),
+                }))
+              : undefined;
+            reply({ type: "amplify:list-result", id, ok: result.ok, entries, error: result.error });
+          })
+          .catch(() => reply({ type: "amplify:list-result", id, ok: false, error: "Ekki tókst að sækja listann." }));
       } else if (message.type === "amplify:error") {
         handlers.current.onRuntimeError?.({
           message: typeof message.message === "string" ? message.message.slice(0, 500) : "Óþekkt villa",

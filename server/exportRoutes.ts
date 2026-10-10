@@ -10,9 +10,9 @@
  */
 import type { Express, Request, Response } from "express";
 import { z } from "zod";
-import { requireProjectAccess, createPublicEntityRecord, getProjectCodeVersion, getDb } from "./db";
+import { requireProjectAccess, createPublicEntityRecord, listPublicEntityRecordsBySlug, getProjectCodeVersion, getDb } from "./db";
 import { amplifySubmitBase, buildStaticExport } from "./exportStatic";
-import { PublicSubmitRateLimitError, enforcePublicSubmitRateLimit, publicSubmitInputSchema, visitorKey } from "./publicSubmit";
+import { PublicSubmitRateLimitError, PublicReadRateLimitError, enforcePublicSubmitRateLimit, enforcePublicReadRateLimit, publicSubmitInputSchema, visitorKey } from "./publicSubmit";
 import { createContext } from "./_core/context";
 
 const bodySchema = publicSubmitInputSchema;
@@ -80,6 +80,29 @@ export function registerExportRoutes(app: Express) {
     }
   });
 
+  /** Phase 43: public leaderboard reads for exported/published apps (25 newest, spec fields only). */
+  app.get("/api/public/entries", async (req, res) => {
+    cors(res);
+    res.setHeader("Cache-Control", "no-store");
+    const slug = String(req.query.slug ?? "");
+    const entity = String(req.query.entity ?? "");
+    if (!/^[a-z0-9-]{3,80}$/.test(slug) || !/^[a-z][a-z0-9-]{1,48}$/.test(entity)) {
+      res.status(400).json({ ok: false, error: "Ógild fyrirspurn." });
+      return;
+    }
+    try {
+      enforcePublicReadRateLimit(visitorKey(req), slug);
+      const result = await listPublicEntityRecordsBySlug(slug, entity);
+      res.json({ ok: true, entries: result.entries });
+    } catch (error) {
+      if (error instanceof PublicReadRateLimitError) {
+        res.status(429).json({ ok: false, error: error.message });
+        return;
+      }
+      res.status(404).json({ ok: false, error: "Listinn fannst ekki." });
+    }
+  });
+
   app.get("/api/export/:projectId", async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     try {
@@ -108,6 +131,7 @@ export function registerExportRoutes(app: Express) {
         bundle: version.bundle,
         css: version.css ?? "",
         submitBase,
+        publicSlug: access.project.publicSlug ?? null,
       });
       res.setHeader("Content-Type", "application/zip");
       res.setHeader("Content-Disposition", `attachment; filename="${result.fileName}"`);

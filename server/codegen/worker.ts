@@ -105,6 +105,10 @@ async function planStartedProject(
   } catch (error) {
     console.warn(`[Codegen] build ${work.build.id}: suggestion failed, planning from the prompt`, error instanceof Error ? error.message : "unknown");
   }
+  // Phase 43: an explicit game choice from the composer (stored on the creation spec) survives re-planning.
+  try {
+    if (appSpecSchema.parse(work.base.spec).designSystem.game) designPlan = { ...designPlan, game: true };
+  } catch { /* keep the detected plan */ }
   tracker.brief(briefFromSuggestion(suggestion));
   const built = await architectAppSpec({ prompt, suggestion, name: work.project.name, designPlan, usage: { ownerOpenId: work.build.requestedBy, projectId: work.project.id, projectBuildId: work.build.id } });
   // A skill the user picked in the composer wins; otherwise choose from the prompt + plan.

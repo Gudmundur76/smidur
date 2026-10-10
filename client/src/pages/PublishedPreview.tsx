@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { CircleHelp, Sparkles } from "lucide-react";
 import { useParams } from "wouter";
 import GeneratedAppRenderer from "@/components/GeneratedAppRenderer";
-import { CodeFrame, type CodeFrameSubmit } from "@/components/code/CodeFrame";
+import { CodeFrame, type CodeFrameList, type CodeFrameSubmit } from "@/components/code/CodeFrame";
 import { trpc } from "@/lib/trpc";
 import { appSpecSchema } from "@shared/appSpec";
 import { toEntityData } from "@shared/entityData";
@@ -14,6 +14,7 @@ export default function PublishedPreview() {
   const [activePageId, setActivePageId] = useState<string>();
   const query = trpc.projects.shared.useQuery({ slug }, { enabled: SLUG_PATTERN.test(slug), retry: false });
   const submit = trpc.projects.sharedSubmit.useMutation();
+  const utils = trpc.useUtils();
   const recordView = trpc.projects.sharedView.useMutation();
   const loaded = query.isSuccess;
   // Count one visit per browser session for the owner's Innsýn page. Only a daily total is stored.
@@ -45,6 +46,15 @@ export default function PublishedPreview() {
     }
   };
 
+  const listFromFrame: CodeFrameList = async entityId => {
+    try {
+      const result = await utils.entities.publicList.fetch({ slug, entityId });
+      return { ok: true, entries: result.entries };
+    } catch {
+      return { ok: false, error: "Stigataflan er ekki aðgengileg." };
+    }
+  };
+
   if (query.isLoading) {
     return <div className="preview-loading"><div className="loading-orbit" /><span>Hleð appinu…</span></div>;
   }
@@ -67,7 +77,7 @@ export default function PublishedPreview() {
       </header>
       <main className="published-main">
         {isCode && version?.bundle
-          ? <CodeFrame bundle={version.bundle} css={version.css ?? ""} title={projectName} onSubmit={submitFromFrame} className="code-frame published-code-frame" />
+          ? <CodeFrame bundle={version.bundle} css={version.css ?? ""} title={projectName} onSubmit={submitFromFrame} onList={listFromFrame} className="code-frame published-code-frame" />
           : spec && <GeneratedAppRenderer spec={spec} projectId={0} projectName={projectName} activePageId={activePageId} onPageChange={setActivePageId} readOnly />}
       </main>
       <footer className="published-footer">Byggt með Amplify · Opinber útgáfa</footer>

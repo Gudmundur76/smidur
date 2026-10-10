@@ -1122,7 +1122,7 @@ export class StaleBaseVersionError extends Error {
  * Version 1 has an empty suggestion: the worker plans it (suggestion + architect spec) before writing code.
  * A retried call with the same idempotency key returns the existing project and its first build.
  */
-export async function createStartedProject(input: { ownerOpenId: string; idempotencyKey: string; prompt: string; name: string; credits: number; modelChoice?: ModelChoiceId | null; progress: unknown; design?: DesignSpec; sourceImportId?: number | null; locale?: SupportedLocale; market?: SupportedMarket }) {
+export async function createStartedProject(input: { ownerOpenId: string; idempotencyKey: string; prompt: string; name: string; credits: number; modelChoice?: ModelChoiceId | null; progress: unknown; design?: DesignSpec; sourceImportId?: number | null; locale?: SupportedLocale; market?: SupportedMarket; game?: boolean }) {
   const cost = Math.max(0, Math.trunc(input.credits));
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
@@ -1143,6 +1143,7 @@ export async function createStartedProject(input: { ownerOpenId: string; idempot
     const spec = input.design ? appSpecSchema.parse(applyDesignToSpec(generated, input.design)) : generated;
     spec.designSystem.locale = locale;
     spec.designSystem.market = market;
+    if (input.game) spec.designSystem.game = true;
     spec.visualKit.locale = locale;
     await tx.insert(projectVersions).values({ projectId: project.id, ownerOpenId: input.ownerOpenId, version: 1, prompt: input.prompt, suggestion: "", appType: spec.appType, spec });
     const [build] = await tx.insert(projectBuilds).values({
@@ -1360,6 +1361,44 @@ export async function createPublicEntityRecord(input: { publicSlug: string; enti
     await writeAuditEvent(tx, { projectId: published.project.id, actorOpenId: published.project.ownerOpenId, eventType: "entity.public_submitted", entityType: input.entityId, entityId: String(record.id), metadata: { public: true, slug: input.publicSlug } });
     return { id: record.id, projectName: published.project.name, ownerOpenId: published.project.ownerOpenId };
   });
+}
+
+/**
+ * Phase 43: newest entries of a spec-declared entity for in-app leaderboards. Returns only the
+ * entity's declared fields (visitor-contributed data, e.g. player name + score) — never internal
+ * columns — and never more than 25 rows. No owner check: the builder frame and published pages
+ * both call this for any project id; the entity must exist in the project's current spec.
+ */
+export async function listPublicEntityRecordsByProject(projectId: number, entityId: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const [project] = await db.select().from(projects).where(eq(projects.id, projectId)).limit(1);
+  if (!project) throw new Error("Verkefnið fannst ekki.");
+  const [version] = await db.select({ spec: projectVersions.spec }).from(projectVersions)
+    .where(and(eq(projectVersions.projectId, projectId), eq(projectVersions.version, project.currentVersion))).limit(1);
+  if (!version?.spec) throw new Error("Verkefnið er ekki tilbúið.");
+  const spec = appSpecSchema.parse(version.spec);
+  const entity = spec.entities.find(item => item.id === entityId);
+  if (!entity) throw new Error("Entity fannst ekki í þessu verkefni.");
+  const rows = await db.select({ data: projectEntityRecords.data, createdAt: projectEntityRecords.createdAt })
+    .from(projectEntityRecords)
+    .where(and(eq(projectEntityRecords.projectId, projectId), eq(projectEntityRecords.entityId, entityId)))
+    .orderBy(desc(projectEntityRecords.id))
+    .limit(25);
+  const declared = new Set(entity.fields.map(field => field.id));
+  return {
+    entries: rows.map(row => ({
+      data: Object.fromEntries(Object.entries(row.data && typeof row.data === "object" ? (row.data as Record<string, unknown>) : {}).filter(([key]) => declared.has(key))),
+      createdAt: row.createdAt.toISOString(),
+    })),
+  };
+}
+
+/** Slug variant for exported sites (GET /api/public/entries); only published projects resolve. */
+export async function listPublicEntityRecordsBySlug(publicSlug: string, entityId: string) {
+  const published = await getPublishedProjectBySlug(publicSlug);
+  if (!published) throw new Error("Útgefna appið fannst ekki.");
+  return listPublicEntityRecordsByProject(published.project.id, entityId);
 }
 
 /** Phase 34: stores an inspected website snapshot for its owner; referenced later by its public UUID. */

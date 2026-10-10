@@ -1,4 +1,4 @@
-import { ArrowUpRight, Clapperboard, Code2, Globe2, ImageOff, ImagePlus, Loader2, Palette, Sparkles, WandSparkles, Zap } from "lucide-react";
+import { ArrowUpRight, Clapperboard, Code2, Globe2, ImageOff, ImagePlus, Loader2, Palette, Sparkles, WandSparkles, Zap, Gamepad2 } from "lucide-react";
 import { ModelPicker } from "@/components/ModelPicker";
 import { useModelChoice } from "@/lib/modelChoice";
 import { DESIGN_SKILLS, type DesignSkillId } from "@shared/designSkills";
@@ -61,8 +61,10 @@ type PromptComposerProps = {
   onVisualPackChange: (value: ComposerVisualPack) => void;
   targetLocale: SupportedLocale;
   targetMarket: SupportedMarket;
+  targetGame: boolean;
   onTargetLocaleChange: (value: SupportedLocale) => void;
   onTargetMarketChange: (value: SupportedMarket) => void;
+  onTargetGameChange: (value: boolean) => void;
   /** Phase 34: a website address was typed — offer to recreate it instead. */
   rebuildHint?: { host: string; onUse: () => void } | null;
 };
@@ -96,7 +98,7 @@ export function DesignSkillChips({ value, onChange, disabled }: { value: Compose
   );
 }
 
-export function PromptComposer({ prompt, onPromptChange, onPickIdea, onBuild, isStarting, isAuthenticated, notice, designChoice, onDesignChoiceChange, visualPack, onVisualPackChange, targetLocale, targetMarket, onTargetLocaleChange, onTargetMarketChange, rebuildHint }: PromptComposerProps) {
+export function PromptComposer({ prompt, onPromptChange, onPickIdea, onBuild, isStarting, isAuthenticated, notice, designChoice, onDesignChoiceChange, visualPack, onVisualPackChange, targetLocale, targetMarket, onTargetLocaleChange, onTargetMarketChange, targetGame, onTargetGameChange, rebuildHint }: PromptComposerProps) {
   const { credits } = useModelChoice();
   const total = credits + visualPackImages(visualPack) * VISUAL_ASSET_COST_CREDITS;
   return (
@@ -128,7 +130,21 @@ export function PromptComposer({ prompt, onPromptChange, onPickIdea, onBuild, is
             <button type="button" onClick={rebuildHint.onUse} disabled={isStarting}>Endurgera vef</button>
           </div>
         )}
-        <TargetMarketControls locale={targetLocale} market={targetMarket} onLocaleChange={onTargetLocaleChange} onMarketChange={onTargetMarketChange} disabled={isStarting} />
+        <div className="composer-modes">
+          <TargetMarketControls locale={targetLocale} market={targetMarket} onLocaleChange={onTargetLocaleChange} onMarketChange={onTargetMarketChange} disabled={isStarting} />
+          <button
+            type="button"
+            className={targetGame ? "composer-game-toggle active" : "composer-game-toggle"}
+            aria-pressed={targetGame}
+            disabled={isStarting}
+            onClick={() => onTargetGameChange(!targetGame)}
+            title={targetGame ? "Leikjahamur virkur — smíðaður sem spilæanlegur leikur" : "Smíða sem spilæanlegan leik (2D/3D) með stigatöflu"}
+          >
+            <Gamepad2 size={14} aria-hidden="true" />
+            Leikur / 3D
+            {targetGame ? <span className="composer-game-on">Kveikt</span> : null}
+          </button>
+        </div>
         <div className="composer-design">
           <span className="composer-design-label"><Palette size={13} /> Hönnunarskill</span>
           <DesignSkillChips value={designChoice} onChange={onDesignChoiceChange} disabled={isStarting} />

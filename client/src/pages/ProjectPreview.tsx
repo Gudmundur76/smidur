@@ -28,7 +28,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import GeneratedAppRenderer from "@/components/GeneratedAppRenderer";
 import { FeedbackDialog } from "@/components/FeedbackDialog";
-import { CodeFrame, type CodeFrameRuntimeError, type CodeFrameSubmit } from "@/components/code/CodeFrame";
+import { CodeFrame, type CodeFrameList, type CodeFrameRuntimeError, type CodeFrameSubmit } from "@/components/code/CodeFrame";
 import { CodeBuildCta, CodeBuildFailed, CodeBuildProgress, CodeRuntimeError } from "@/components/code/CodeBuildBanner";
 import { CodeSourceDialog } from "@/components/code/CodeSourceDialog";
 import { toEntityData } from "@shared/entityData";
@@ -228,6 +228,15 @@ export default function ProjectPreview() {
       return { ok: false, error: error instanceof Error ? error.message : "Ekki tókst að vista formið." };
     }
   };
+
+  const listFromFrame: CodeFrameList = async entityId => {
+    try {
+      const result = await utils.entities.publicList.fetch({ projectId: project.id, entityId });
+      return { ok: true, entries: result.entries };
+    } catch {
+      return { ok: false, error: "Stigataflan er ekki aðgengileg." };
+    }
+  };
   const copyPublicLink = async () => {
     try {
       await navigator.clipboard?.writeText(`${canonicalOrigin(window.location.href)}${publishMessage}`);
@@ -291,7 +300,7 @@ export default function ProjectPreview() {
           </div>}
           {isCodeVersion
             ? codeBundleQuery.data?.bundle
-              ? <CodeFrame key={activeVersion?.id} bundle={codeBundleQuery.data.bundle} css={codeBundleQuery.data.css ?? ""} title={project.name} onSubmit={submitFromFrame} onRuntimeError={setRuntimeError} className="code-frame" />
+              ? <CodeFrame key={activeVersion?.id} bundle={codeBundleQuery.data.bundle} css={codeBundleQuery.data.css ?? ""} title={project.name} onSubmit={submitFromFrame} onList={listFromFrame} onRuntimeError={setRuntimeError} className="code-frame" />
               : <div className="code-frame-state">{codeBundleQuery.isLoading ? <><Loader2 size={16} className="spin" /> Hleð appinu…</> : "Kóði þessarar útgáfu fannst ekki."}</div>
             : dynamicSpec
             ? <GeneratedAppRenderer spec={dynamicSpec} projectId={project.id} projectName={project.name} activePageId={currentPageId} onPageChange={setActivePageId} onViewSuggestion={openSuggestion} onRequestEdit={openEditor} />

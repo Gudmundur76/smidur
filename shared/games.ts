@@ -56,3 +56,28 @@ export const GAME_CREATE_DIRECTIVE =
 /** Size guidance for games (the hard limits in files.ts still apply: 30 files, 250 KB total). */
 export const GAME_SIZE_GUIDANCE =
   "STÆRÐARMÖRK: allt úttakið undir 120 KB, um 2.500 línur og í mesta lagi 20 skrár. Haltu leiknum í 3–8 componentum/skrám (t.d. App.tsx, game/Game.tsx, game/scene.ts, game/ui.tsx). Of langt úttak er skorið af og smíðin mistekst.";
+
+/**
+ * Phase 43 — persistent leaderboard for generated games, built on the existing entity system.
+ * Game specs without a data model get this entity (see injectDesignPlan), so every game can
+ * submit scores and list the top players without any extra backend work.
+ */
+export const GAME_LEADERBOARD_ENTITY = {
+  id: "leikstig",
+  label: "Stigatafla",
+  pluralLabel: "Stigatöflur",
+  fields: [
+    { id: "leikmadur", label: "Leikmaður", type: "text", required: true },
+    { id: "stig", label: "Stig", type: "number", required: true },
+  ],
+} as const;
+
+/** Prompt block describing how a game uses its leaderboard entity (submit + list from @amplify/sdk). */
+export function leaderboardRules(entityId: string, playerField: string, scoreField: string) {
+  return `
+STIGATAFLA (gagnalíkan „${entityId}“ — varanleg, sameiginleg):
+- Við game over: biðdu leikmanninn um nafn eða upphengi (stuttur textareitur) og vistaðu með \`await submit("${entityId}", { ${playerField}: nafn, ${scoreField}: stig })\` — \`import { submit, list } from "@amplify/sdk"\`. Sýndu hleðslustöðu, staðfestingu og villuboð á marktungumálinu. Leyfðu líka að sleppa („Halda áfram án skráningar“).
+- Á menu- og game-over-skjám: sæktu töfluna með \`const result = await list("${entityId}")\` inni í useEffect (ALDREI í leikjalykkjunni). \`result.ok === true\` → \`result.entries\` er fylki af \`{ data, createdAt }\`; raðaðu í lækkandi röð eftir \`Number(data.${scoreField})\` og sýndu topp 5–10 með \`data.${playerField}\`. Ef \`result.ok\` er false eða listinn tómur: sýndu vingjarnlegan tóman texta (t.d. „Engin stig skráð enn — vertu fyrst/ur!“). Stigataflan má ALDREI brjóta leikinn.
+- Birtu bestu útkomu leikmannsins (useBestScore) við hlið heildarlistans.
+`;
+}

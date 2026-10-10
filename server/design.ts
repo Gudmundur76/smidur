@@ -3,7 +3,7 @@ import { appSpecSchema, createGeneratedAppSpec, type AppSpec } from "../shared/a
 import { componentIdSchema, designThemeIdSchema, getDesignTheme, type ComponentId, type DesignThemeId } from "../shared/designEngine";
 import { visualKitPalette, type VisualKit } from "../shared/visualKit";
 import { DEFAULT_LOCALE, DEFAULT_MARKET, localeLanguageName, localeSchema, marketSchema, type SupportedLocale, type SupportedMarket } from "../shared/locales";
-import { wantsGame } from "../shared/games";
+import { GAME_LEADERBOARD_ENTITY, wantsGame } from "../shared/games";
 
 type GeneratedAppType = "booking" | "generic" | "website";
 
@@ -100,6 +100,10 @@ export function injectDesignPlan(plan: DesignPlan, name: string): AppSpec {
       components: parsedPlan.components,
     },
     visualKit: buildVisualKit(parsedPlan),
+    // Games always get a persistent leaderboard when no other data model was planned.
+    ...(parsedPlan.game && base.entities.length === 0
+      ? { entities: [{ ...GAME_LEADERBOARD_ENTITY, fields: GAME_LEADERBOARD_ENTITY.fields.map(field => ({ ...field })) }] }
+      : {}),
   });
 }
 

@@ -4,7 +4,8 @@ import { fontWeightsLabel, type EffectiveDesign } from "../../shared/designSkill
 import { CRAFT_RULES } from "../../shared/craft";
 import { CINEMATIC_RULES, isCinematicRequest, wantsCinematic } from "../../shared/cinematic";
 import { DEFAULT_LOCALE, DEFAULT_MARKET, marketLocaleGuidance, type SupportedLocale, type SupportedMarket } from "../../shared/locales";
-import { GAME_CREATE_DIRECTIVE, GAME_RULES, GAME_RUNTIME_ADDENDUM, GAME_SIZE_GUIDANCE } from "../../shared/games";
+import { GAME_CREATE_DIRECTIVE, GAME_RULES, GAME_RUNTIME_ADDENDUM, GAME_SIZE_GUIDANCE, leaderboardRules } from "../../shared/games";
+import { detectGenre } from "../../shared/gameGenres";
 
 /**
  * Runtime contract shared by the prompt, the compiler and the sandboxed frame.
@@ -117,6 +118,17 @@ function describeEntities(entities: CodegenEntity[]) {
     .join("\n");
 }
 
+/** Game mode data block: leaderboard rules when the spec has an entity, otherwise no submit at all. */
+function describeGameEntities(entities: CodegenEntity[]) {
+  if (!entities.length) return "GAGNALÍKAN: ekkert — leikurinn notar ekki submit() eða list().";
+  const entity = entities[0];
+  const playerField = entity.fields.find(field => field.type === "text")?.id ?? entity.fields[0].id;
+  const scoreField = entity.fields.find(field => field.type === "number")?.id ?? entity.fields[entity.fields.length - 1].id;
+  return `GAGNALÍKAN (stigatafla):
+${describeEntities(entities)}
+${leaderboardRules(entity.id, playerField, scoreField).trim()}`;
+}
+
 function describeDesign(design: EffectiveDesign) {
   const { tokens, fonts, guidance } = design;
   const radius = design.radius === "sharp" ? "hvöss horn (rounded-none / rounded-sm)" : design.radius === "round" ? "rúnuð form (rounded-2xl–3xl á spjöldum, rounded-full á hnöppum)" : "mjúk horn (rounded-lg–xl)";
@@ -186,8 +198,8 @@ export function buildCreatePrompt(input: {
     ...(input.source ? [input.source] : []),
     input.design ? describeDesign(input.design) : `ÞEMA:\n${describeTheme(input.theme)}`,
     ...(input.design?.cinematic || wantsCinematic(input.prompt) ? [CINEMATIC_RULES.trim()] : []),
-    ...(game ? [GAME_RULES.trim()] : []),
-    `GAGNALÍKAN (fyrir submit):\n${game ? "Ekkert gagnalíkan — leikurinn notar ekki submit()." : describeEntities(input.entities)}`,
+    ...(game ? [GAME_RULES.trim(), ...(detectGenre(input.prompt) ? [detectGenre(input.prompt)!.guidance] : [])] : []),
+    game ? describeGameEntities(input.entities) : `GAGNALÍKAN (fyrir submit):\n${describeEntities(input.entities)}`,
     describeAssets(input.assets, "create"),
     game
       ? GAME_CREATE_DIRECTIVE
@@ -222,7 +234,7 @@ export function buildEditPrompt(input: {
     input.design ? describeDesign(input.design) : `ÞEMA:\n${describeTheme(input.theme)}`,
     ...(input.design?.cinematic || isCinematicRequest(input.request) ? [CINEMATIC_RULES.trim()] : []),
     ...(input.game ? [GAME_RULES.trim()] : []),
-    `GAGNALÍKAN (fyrir submit):\n${input.game ? "Ekkert gagnalíkan — leikurinn notar ekki submit()." : describeEntities(input.entities)}`,
+    input.game ? describeGameEntities(input.entities) : `GAGNALÍKAN (fyrir submit):\n${describeEntities(input.entities)}`,
     describeAssets(input.assets ?? [], "edit"),
     `NÚVERANDI SKRÁR:\n${fileDump}`,
     `BREYTINGABEIÐNI NOTANDA:\n${input.request}`,

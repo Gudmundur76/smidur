@@ -413,3 +413,14 @@ Markmið: notandi getur beðið um 3D leik/upplifun („búðu til 3D leik“, �
 - **Leikja-prompt:** `codegenSystemPrompt(game)` bætir LEIKJA-VIÐBÓT við keyrslusamninginn; create-prompt fær leikjagerð (stöðuvél menu/playing/over, HUD, lyklabord+snerti, endurræsing) í stað síðu-kröfu; gagnalíkan/submit er slökkt á í leikjum; stærðarleiðbeining ~2.500 línur / 20 skrár (harðmörk 30 skrár/250 KB óbreytt). Edit-prompt fær sömu reglur þegar verkefnið er leikur.
 - **RUNTIME_VERSION bump** (nýtt vendor-export) og contract/próf: compile-próf sem þýðir lítinn three-leik; wantsGame-mynsturpróf; designPlan.game próf.
 - Verð/inneign óbreytt í Áfanga A (standard smíð); GLB-módel og hljóð-assets koma í Áfanga B.
+
+## Phase 43 — Tölvuleikjavélin (Áfangi B): stigatöflur, tegundir, composer-togg
+
+Markmið: Amplify-leikir eru „fullbúin vél“ — varanleg stigatöfla, tegundarvísar leiðbeiningar og sýnilegur Leikur/3D-hamur í composer.
+
+**Ákvarðanir:**
+- **Stigatafla án nýs bakenda:** leikjaspec fær alltaf `leikstig`-fyrirlag (leikmaður: text, stig: number) ef ekkert gagnalíkan er til. Nýtt `list(entityId)` í `@amplify/sdk` (postMessage `amplify:list` → CodeFrame → tRPC `entities.publicList` → Neon, 25 nýjustu, aðeins skilgreindir reitir). Opinber leseindapunktur `GET /api/public/entries?slug&entity` fyrir útflutna vefi, með read-rate-limit (30/heimamaður, 300/app á 10 mín glugga).
+- **Export-lagfæring:** útflutnings HTML fær `__AMPLIFY_EXPORT_SLUG__` og `__AMPLIFY_EXPORT_LIST_URL__`; vendor submit sendir slug (lagaði gölu export-submit leið) og list() virkar í útflutningi þegar verkefnið er útgefið.
+- **Tegundavél:** shared/gameGenres.ts — geimur, runner, platformer, puzzle, kappakstur, vörn; detectGenre(prompt) velur eina og bætir vélbúnum leikjareglum (myndavél, stýring, lykkja, erfiðleikastig) við create-prompt.
+- **Composer-togg:** „Leikur / 3D“ hnappur í PromptComposer → `game: true` í projects.start → `spec.designSystem.game = true` við stofnun; worker varðveitir flaggið úr creation-spec þegar architect endurbyggir planið. Greining (wantsGame) virkar áfram sem fallback.
+- RUNTIME_VERSION 36 (nýtt sdk-export `list`).

@@ -104,6 +104,7 @@ export default function Home() {
   const [designChoice, setDesignChoice] = useState<ComposerDesignChoice>("auto");
   const [visualPack, setVisualPack] = useState<ComposerVisualPack>("none");
   const [targetLocale, setTargetLocale] = useState<SupportedLocale>(DEFAULT_LOCALE);
+  const [targetGame, setTargetGame] = useState(false);
   const [targetMarket, setTargetMarket] = useState<SupportedMarket>(DEFAULT_MARKET);
   const inspectSite = trpc.siteImport.inspect.useMutation({
     onSuccess: result => {
@@ -249,6 +250,7 @@ export default function Home() {
       market: targetMarket,
       designSkillId: designChoice === "auto" ? undefined : designChoice,
       visualPack,
+      game: targetGame || undefined,
     });
   };
 
@@ -408,8 +410,10 @@ export default function Home() {
             onVisualPackChange={value => { setVisualPack(value); setRequestId(crypto.randomUUID()); }}
             targetLocale={targetLocale}
             targetMarket={targetMarket}
+            targetGame={targetGame}
             onTargetLocaleChange={value => { setTargetLocale(value); setRequestId(crypto.randomUUID()); }}
             onTargetMarketChange={value => { setTargetMarket(value); setRequestId(crypto.randomUUID()); }}
+            onTargetGameChange={value => { setTargetGame(value); setRequestId(crypto.randomUUID()); }}
           />
           )}
           </div>

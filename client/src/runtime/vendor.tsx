@@ -13,8 +13,11 @@ import { motion } from "./motion";
 import { game } from "./game";
 
 type SubmitResult = { ok: boolean; error?: string };
+type ListEntry = { data: Record<string, unknown>; createdAt: string };
+type ListResult = { ok: boolean; entries?: ListEntry[]; error?: string };
 type ParentMessage =
   | { type: "amplify:submit-result"; id: string; ok: boolean; error?: string }
+  | { type: "amplify:list-result"; id: string; ok: boolean; entries?: ListEntry[]; error?: string }
   | { type: "amplify:navigate"; path: string };
 
 const PROTOCOL = "amplify:v1";
@@ -30,6 +33,24 @@ function exportSubmitUrl(): string | null {
   } catch {
     return null;
   }
+}
+
+/** Public entries endpoint for exported sites (leaderboards etc.); null inside the builder frame. */
+function exportListUrl(): string | null {
+  const value = (globalThis as { __AMPLIFY_EXPORT_LIST_URL__?: unknown }).__AMPLIFY_EXPORT_LIST_URL__;
+  if (typeof value !== "string") return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Public slug injected into exported sites so submits/leaderboards reach the right project. */
+function exportSlug(): string | null {
+  const value = (globalThis as { __AMPLIFY_EXPORT_SLUG__?: unknown }).__AMPLIFY_EXPORT_SLUG__;
+  return typeof value === "string" && /^[a-z0-9-]{3,80}$/.test(value) ? value : null;
 }
 
 function post(message: Record<string, unknown>) {
@@ -98,7 +119,7 @@ export function submit(entityId: string, data: Record<string, unknown>): Promise
     return fetch(exportUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ entityId: String(entityId).slice(0, 128), data: payload }),
+      body: JSON.stringify({ slug: exportSlug(), entityId: String(entityId).slice(0, 128), data: payload }),
       signal: AbortSignal.timeout(SUBMIT_TIMEOUT_MS),
     })
       .then(response => {
@@ -120,6 +141,35 @@ export function submit(entityId: string, data: Record<string, unknown>): Promise
   });
 }
 
+const pendingLists = new Map<string, (result: ListResult) => void>();
+
+/** Lists the newest public entries of an entity (leaderboards): postMessage in the builder, fetch in exports. */
+export function list(entityId: string): Promise<ListResult> {
+  const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  const exportUrl = exportListUrl();
+  if (exportUrl) {
+    const url = `${exportUrl}${exportUrl.includes("?") ? "&" : "?"}entity=${encodeURIComponent(String(entityId).slice(0, 64))}`;
+    return fetch(url, { signal: AbortSignal.timeout(SUBMIT_TIMEOUT_MS) })
+      .then(response => response.json().catch(() => null))
+      .then(body => {
+        if (!body || body.ok !== true || !Array.isArray(body.entries)) return { ok: false, error: "Stigataflan er ekki aðgengileg." } as ListResult;
+        return { ok: true, entries: body.entries.slice(0, 25) } as ListResult;
+      })
+      .catch(() => ({ ok: false, error: "Tenging rofnaði. Reyndu aftur." }) as ListResult);
+  }
+  return new Promise(resolve => {
+    const timer = window.setTimeout(() => {
+      pendingLists.delete(id);
+      resolve({ ok: false, error: "Tenging rofnaði. Reyndu aftur." });
+    }, SUBMIT_TIMEOUT_MS);
+    pendingLists.set(id, result => {
+      window.clearTimeout(timer);
+      resolve(result);
+    });
+    post({ type: "amplify:list", id, entityId: String(entityId) });
+  });
+}
+
 window.addEventListener("message", event => {
   if (event.source !== window.parent) return;
   const message = event.data as (ParentMessage & { protocol?: string }) | null;
@@ -127,6 +177,10 @@ window.addEventListener("message", event => {
   if (message.type === "amplify:submit-result") {
     pendingSubmits.get(message.id)?.({ ok: Boolean(message.ok), error: message.error });
     pendingSubmits.delete(message.id);
+  } else if (message.type === "amplify:list-result") {
+    const entries = Array.isArray(message.entries) ? message.entries.slice(0, 25) : undefined;
+    pendingLists.get(message.id)?.({ ok: Boolean(message.ok), entries, error: message.error });
+    pendingLists.delete(message.id);
   } else if (message.type === "amplify:navigate") {
     navigate(message.path);
   }
@@ -185,7 +239,7 @@ function mount(App: React.ComponentType | undefined) {
   post({ type: "amplify:ready", path: currentRoute });
 }
 
-const sdk = { Link, navigate, useRoute, submit };
+const sdk = { Link, navigate, useRoute, submit, list };
 
 (globalThis as unknown as { __AMPLIFY_DEPS__: Record<string, unknown> }).__AMPLIFY_DEPS__ = {
   react: React,
