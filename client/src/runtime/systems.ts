@@ -416,3 +416,211 @@ export function createOverdrive(durationSec = 8, cooldownSec = 30) {
 }
 
 export type Overdrive = ReturnType<typeof createOverdrive>;
+
+// ─── Boss phases (multi-phase boss by health threshold) ─────────────────────
+
+export type BossPhaseDef = {
+  /** Phase begins when boss health falls below this fraction (0–1). */
+  at: number;
+  label?: string;
+};
+
+export type BossPhasesEvents = {
+  onPhaseEnter?: (index: number, phase: BossPhaseDef) => void;
+  onBossDefeated?: () => void;
+};
+
+export function createBossPhases(
+  phases: BossPhaseDef[],
+  events: BossPhasesEvents = {},
+) {
+  if (phases.length === 0) throw new Error("createBossPhases: þarf að minnsta kosti eitt skrif");
+  const sorted = phases.slice().sort((a, b) => b.at - a.at); // descending
+  let current = -1;
+  const api = {
+    get phaseIndex() { return current; },
+    get phase(): BossPhaseDef | null { return current >= 0 ? sorted[current] : null; },
+    get defeated() { return current >= sorted.length; },
+    /** Feed boss health (0–1 fraction); advances phases downward. */
+    update(healthFrac: number) {
+      if (api.defeated) return;
+      // deepest (highest-index) phase whose threshold still exceeds current health
+      const target = sorted.reduce((acc, p, i) => (healthFrac < p.at ? i : acc), -1);
+      if (target > current) {
+        current = target;
+        events.onPhaseEnter?.(current, sorted[current]);
+      }
+      if (healthFrac <= 0) {
+        current = sorted.length; // beaten
+        events.onBossDefeated?.();
+      }
+    },
+    reset() { current = -1; },
+  };
+  return api;
+}
+
+export type BossPhases = ReturnType<typeof createBossPhases>;
+
+// ─── Touch controls (landscape mobile: move stick + look pad + buttons) ─────
+
+export type TouchControlsOptions = {
+  /** Buttons rendered bottom-right, e.g. [{ name: "fire", label: "FIRE" }] */
+  buttons?: Array<{ name: string; label: string }>;
+  showMoveStick?: boolean;
+  showLookPad?: boolean;
+};
+
+export type TouchState = { moveX: number; moveY: number; lookX: number; lookY: number; pressed: Set<string> };
+
+export function createTouchControls(opts: TouchControlsOptions = {}) {
+  const state: TouchState = { moveX: 0, moveY: 0, lookX: 0, lookY: 0, pressed: new Set() };
+  if (typeof document === "undefined") return { state, get disabled() { return true; }, dispose() {} };
+  const root = document.createElement("div");
+  root.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:9998;font-family:system-ui,sans-serif;touch-action:none;display:none;";
+  document.body.appendChild(root);
+
+  function makeButton(label: string, name: string) {
+    const b = document.createElement("div");
+    b.textContent = label;
+    b.dataset.name = name;
+    b.style.cssText = "position:absolute;pointer-events:auto;width:64px;height:64px;border-radius:50%;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.35);color:#fff;font-size:11px;display:flex;align-items:center;justify-content:center;user-select:none;";
+    return b;
+  }
+  const buttons = (opts.buttons ?? []).map((b, i) => {
+    const el = makeButton(b.label, b.name);
+    el.style.right = `${12 + i * 76}px`;
+    el.style.bottom = "88px";
+    root.appendChild(el);
+    return { el, name: b.name, held: false };
+  });
+  const moveStick: { el: HTMLDivElement | null; knob: HTMLDivElement | null; active: boolean; ox: number; oy: number } = { el: null, knob: null, active: false, ox: 0, oy: 0 };
+  const lookPad: { active: boolean; x: number; y: number; el?: HTMLDivElement | null } = { active: false, x: 0, y: 0 };
+
+  if (opts.showMoveStick !== false) {
+    const base = document.createElement("div");
+    base.style.cssText = "position:absolute;left:24px;bottom:48px;width:120px;height:120px;border-radius:50%;border:1px solid rgba(255,255,255,0.25);background:rgba(255,255,255,0.04);pointer-events:auto;";
+    const knob = document.createElement("div");
+    knob.style.cssText = "position:absolute;left:40px;top:40px;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,0.35);";
+    base.appendChild(knob);
+    root.appendChild(base);
+    moveStick.el = base; moveStick.knob = knob;
+  }
+  if (opts.showLookPad !== false) {
+    const pad = document.createElement("div");
+    pad.style.cssText = "position:absolute;left:0;top:0;width:100%;height:70%;pointer-events:auto;";
+    root.appendChild(pad);
+    lookPad.el = pad;
+  }
+
+  function stickPoint(t: Touch) {
+    const r = moveStick.el!.getBoundingClientRect();
+    moveStick.ox = r.left + r.width / 2;
+    moveStick.oy = r.top + r.height / 2;
+    stickMove(t.clientX, t.clientY);
+  }
+  function stickMove(x: number, y: number) {
+    const dx = x - moveStick.ox;
+    const dy = y - moveStick.oy;
+    const max = 52;
+    const cl = Math.hypot(dx, dy);
+    const nx = cl > max ? dx / cl * max : dx;
+    const ny = cl > max ? dy / cl * max : dy;
+    moveStick.knob!.style.left = `${40 + nx}px`;
+    moveStick.knob!.style.top = `${40 + ny}px`;
+    state.moveX = nx / max;
+    state.moveY = ny / max;
+  }
+  const onTouchStart = (e: TouchEvent) => {
+    for (const t of Array.from(e.changedTouches)) {
+      const target = t.target as HTMLElement;
+      const btn = buttons.find((b) => b.el.contains(target));
+      if (btn) { btn.held = true; state.pressed.add(btn.name); continue; }
+      if (moveStick.el && moveStick.el.contains(target)) { moveStick.active = true; stickPoint(t); continue; }
+      if (lookPad.el && lookPad.el.contains(target)) { lookPad.active = true; lookPad.x = t.clientX; lookPad.y = t.clientY; }
+    }
+  };
+  const onTouchMove = (e: TouchEvent) => {
+    for (const t of Array.from(e.changedTouches)) {
+      const target = t.target as HTMLElement;
+      if (btnHeldTouch(target)) continue;
+      if (moveStick.active) stickMove(t.clientX, t.clientY);
+      else if (lookPad.active) {
+        state.lookX += (t.clientX - lookPad.x) / 300;
+        state.lookY += (t.clientY - lookPad.y) / 300;
+        lookPad.x = t.clientX; lookPad.y = t.clientY;
+      }
+    }
+  };
+  function btnHeldTouch(target: HTMLElement) { return buttons.some((b) => b.el.contains(target)); }
+  const onTouchEnd = (e: TouchEvent) => {
+    for (const t of Array.from(e.changedTouches)) {
+      const target = t.target as HTMLElement;
+      const btn = buttons.find((b) => b.el.contains(target));
+      if (btn) { btn.held = false; state.pressed.delete(btn.name); continue; }
+      if (moveStick.el && moveStick.el.contains(target)) { moveStick.active = false; moveStick.knob!.style.left = "40px"; moveStick.knob!.style.top = "40px"; state.moveX = 0; state.moveY = 0; }
+      if (lookPad.el && lookPad.el.contains(target)) lookPad.active = false;
+    }
+  };
+  document.addEventListener("touchstart", onTouchStart, { passive: false });
+  document.addEventListener("touchmove", onTouchMove, { passive: false });
+  document.addEventListener("touchend", onTouchEnd);
+  document.addEventListener("touchcancel", onTouchEnd);
+
+  const api = {
+    state,
+    /** Show/hide the overlay (call once on title screen vs play). */
+    set visible(v: boolean) { root.style.display = v ? "block" : "none"; },
+    get visible() { return root.style.display !== "none"; },
+    dispose() {
+      document.removeEventListener("touchstart", onTouchStart);
+      document.removeEventListener("touchmove", onTouchMove);
+      document.removeEventListener("touchend", onTouchEnd);
+      document.removeEventListener("touchcancel", onTouchEnd);
+      root.remove();
+    },
+  };
+  api.visible = false;
+  return api;
+}
+
+export type TouchControls = ReturnType<typeof createTouchControls>;
+
+// ─── Damage numbers (floating hit feedback, pooled DOM) ─────────────────────
+
+export function createDamageNumbers(font = "bold 14px system-ui") {
+  if (typeof document === "undefined") return { spawn(_x: number, _y: number, _text: string) {}, dispose() {} };
+  const pool: HTMLDivElement[] = [];
+  let idx = 0;
+  function get() {
+    if (pool.length < 24) {
+      const el = document.createElement("div");
+      el.style.cssText = `position:fixed;pointer-events:none;z-index:9997;font:${font};color:#ffcf6b;text-shadow:0 1px 3px rgba(0,0,0,0.9);will-change:transform,opacity;`;
+      document.body.appendChild(el);
+      pool.push(el);
+      return el;
+    }
+    idx = (idx + 1) % 24;
+    return pool[idx];
+  }
+  return {
+    /** Spawn a floating number at screen coords. */
+    spawn(x: number, y: number, text: string, color = "#ffcf6b") {
+      const el = get();
+      el.textContent = text;
+      el.style.color = color;
+      el.style.left = `${x}px`;
+      el.style.top = `${y}px`;
+      el.style.transition = "none";
+      el.style.opacity = "1";
+      el.style.transform = "translateY(0)";
+      void el.offsetWidth; // restart transition
+      el.style.transition = "transform 0.7s ease-out, opacity 0.7s ease-out";
+      el.style.transform = "translateY(-34px)";
+      el.style.opacity = "0";
+    },
+    dispose() { for (const el of pool) el.remove(); pool.length = 0; },
+  };
+}
+
+export type DamageNumbers = ReturnType<typeof createDamageNumbers>;

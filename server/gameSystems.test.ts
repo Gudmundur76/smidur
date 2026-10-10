@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  createPlayerStats,
+  createPlayerStats, createBossPhases, createTouchControls, createDamageNumbers,
   createWeaponRig,
   createWaveManager,
   createStyleMeter,
@@ -180,3 +180,34 @@ describe("Phase 57 — gameplay systems kit", () => {
     expect(result.ok).toBe(true);
   });
 });
+
+  it("boss phases: advances by health fraction and reports defeat", () => {
+    const log: string[] = [];
+    const boss = createBossPhases(
+      [{ at: 0.66, label: "Enrage" }, { at: 0.33, label: "Desperate" }],
+      { onPhaseEnter: (i, ph) => log.push(`${i}:${ph.label}`), onBossDefeated: () => log.push("defeated") },
+    );
+    boss.update(1);
+    expect(boss.phaseIndex).toBe(-1);
+    boss.update(0.6);
+    expect(boss.phase?.label).toBe("Enrage");
+    boss.update(0.2);
+    expect(boss.phase?.label).toBe("Desperate");
+    boss.update(0);
+    expect(boss.defeated).toBe(true);
+    expect(log).toEqual(["0:Enrage", "1:Desperate", "defeated"]);
+  });
+
+  it("touch controls: disabled without DOM, state defaults sane", () => {
+    const touch = createTouchControls({ buttons: [{ name: "fire", label: "FIRE" }] });
+    expect(touch.state.moveX).toBe(0);
+    expect(touch.state.moveY).toBe(0);
+    expect(touch.state.pressed.has("fire")).toBe(false);
+    expect(touch.state.lookX).toBe(0);
+    expect(typeof touch.dispose).toBe("function");
+  });
+
+  it("damage numbers: no-DOM safe spawn", () => {
+    const dmg = createDamageNumbers();
+    expect(() => dmg.spawn(10, 20, "12")).not.toThrow();
+  });

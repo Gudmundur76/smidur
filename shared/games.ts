@@ -70,6 +70,15 @@ LEIKJA-VIÐBÓT VIÐ KEYRSLUUMHVERFIÐ (á við ÞETTA verkefni):
     const deck = createAugmentDeck([{ id: "rapid", label: "Rapid Fire", description: "+20% fire rate", maxStacks: 3 }]);
     deck.offer(3); deck.pick("rapid");                           // stackable between-wave val
     const od = createOverdrive(8, 30); od.trigger(); od.update(dt);  // 8s óendanlegt ammo-gluggi (Overdrive)
+    const boss = createBossPhases([{ at: 0.66, label: "Enrage" }, { at: 0.33, label: "Desperate" }], {
+      onPhaseEnter: (i, ph) => { music.setMood("dokkur"); announce(ph.label ?? ""); },
+      onBossDefeated: () => victory(),
+    });
+    boss.update(bossHealth / bossMaxHealth);      // Phase 58: þríf-fasa boss-bygging
+    const touch = createTouchControls({ buttons: [{ name: "fire", label: "FIRE" }, { name: "jump", label: "JUMP" }] });
+    touch.visible = true;                         // Phase 58: landscape mobile — state.moveX/moveY/lookX/lookY/pressed
+    const dmg = createDamageNumbers(); dmg.spawn(x, y, "12");   // Phase 58: floating damage numbers
+    fx.vignette(lowHealth ? 0.8 : 0);             // Phase 58: blood-red edge vignette — EKKI blur/chromatic split
   Survival/FPS leikir SKULU nota createWaveManager + createPlayerStats; leikir með vopnum SKULU nota createWeaponRig.
 - EÐLISFRÆÐI: þegar leikurinn þarfnast árekstra, fallhlífa, höggvíslegra kúla eða stafla hluta má nota "cannon-es" (pakkar leyfður í leikjaverkefnum):
     import { World, Body, Box, Sphere, Vec3, Material, ContactMaterial } from "cannon-es";

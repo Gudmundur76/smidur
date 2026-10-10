@@ -84,7 +84,12 @@ export const GAME_GENRES: GameGenre[] = [
 - Bylgjur: 4–6 nægja. „Bylgja N“ spawnar N+2 óvini í hólfum frá föstum spawn-punktum; kláruð bylgja → 4s hlé með texta; síðasta bylgja hefur einn sterkann „stjóra" (meiri HP, stærri, hægari).
 - Umhverfi: gámahöfn í sólsetri — appelsínugul himinbólga (stór sky-sphere eða bakgrunnslitur + Fog), dökk jarðflötur, gámar og kranar sem hindranir — NOTAÐU GLB-líkönin undir „3D-MÓDEL TIL ÞÁTTA“ ef listuð, annars BoxGeometry-gámar með lit. Raunsæi er EKKI markmiðið — stíl og stemning (sólsetursglóð, þoka, skuggar).
 - HUD: crosshair (2 litlir div), HP-bar, skjöldur-bar (hleðst upp ~55/s eftir 1s án skaða, skýr armor-break flash), ammó-teljari, bylgju-teljari, „Headshot!“ flash-texti.
-- Hljóð: sfx.play við skot/hit/pickup; music.start("dokkur") á menu, music.setMood("spennu") í baráttu.`,
+- Hljóð: sfx.play við skot/hit/pickup; music.start("dokkur") á menu, music.setMood("spennu") í baráttu.
+- Visir: right-click IRIS (aim) rennir vísunum á RAUNVERULEGT optical-element (kamera-offset við vopnamódelið með red-dot/iron-sight alignment) — aldrei overlay-merki.
+- Aðfaldar: tegundar-hreyfingar (sprint/jump/slide/crouch), kill-horningu (damage-numbers + fx.burst við árekstri), háspennu-kominn: fx.hitStop + fx.shake.
+- Lág-heitja-athugas: þegar health er lágt mýktu EKKI myndina — notaðu fx.vignette(0.6-1.0) með dökkrauðum enni.
+- Snjallstýring: createTouchControls (landscape) fyrir mobile; leikjastýring (gamepad) virk inni í useGameLoop.
+- Hleðslu-röð: titil-hljóð og fyrsta bylgju-assets fyrst; seinni bylgjur síðar — pause background loading í háspennu-baráttu.`,
   },
 ];
 

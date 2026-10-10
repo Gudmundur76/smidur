@@ -1,4 +1,4 @@
-import { createPlayerStats, createWeaponRig, createWaveManager, createStyleMeter, createAugmentDeck, createOverdrive } from "./systems";
+import { createPlayerStats, createWeaponRig, createWaveManager, createStyleMeter, createAugmentDeck, createOverdrive, createBossPhases, createTouchControls, createDamageNumbers } from "./systems";
 /**
  * `@amplify/game` — small hand-written game helpers shipped inside the sandbox runtime (vendor.js).
  * Generated games get a stable, tested API surface: a requestAnimationFrame loop with clamped
@@ -359,6 +359,7 @@ export function createFX(scene: FxScene, THREE: ThreeLike) {
   const bursts: Burst[] = [];
   let trauma = 0;
   let hitStopUntil = 0;
+  let vignetteEl: HTMLDivElement | null = null;
   return {
     /** Spawns a GPU point-burst (debris, sparks, impact puffs). Auto-removed after `life` seconds. */
     burst(opts: { x: number; y: number; z: number; color?: number; count?: number; speed?: number; size?: number; life?: number; gravity?: number }) {
@@ -396,6 +397,18 @@ export function createFX(scene: FxScene, THREE: ThreeLike) {
     },
     timeScale() {
       return performance.now() < hitStopUntil ? 0.05 : 1;
+    },
+    /** Persistent screen-edge vignette (0–1): sharp combat feedback, never blur/chromatic split. */
+    vignette(level = 0, color = "rgba(140,10,10,1)") {
+      if (typeof document === "undefined") return;
+      let el = vignetteEl;
+      if (!el) {
+        el = document.createElement("div");
+        el.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:9996;transition:box-shadow 0.25s ease-out;";
+        document.body.appendChild(el);
+        vignetteEl = el;
+      }
+      el.style.boxShadow = level > 0 ? `inset 0 0 ${Math.round(60 + level * 120)}px ${Math.round(level * 70)}px ${color}` : "none";
     },
     /** Full-screen color flash (damage vignette, pickup glow). Pure DOM, no WebGL cost. */
     flash(color = "rgba(255,60,40,0.22)", ms = 110) {
@@ -505,4 +518,4 @@ export function useBestScore(): [number, (score: number) => void] {
 }
 
 export * from "./systems";
-export const game = { useGameLoop, useKeys, usePointer, sfx, music, useBestScore, createFX, createPool, getGamepad, createAnimator, createPlayerStats, createWeaponRig, createWaveManager, createStyleMeter, createAugmentDeck, createOverdrive };
+export const game = { useGameLoop, useKeys, usePointer, sfx, music, useBestScore, createFX, createPool, getGamepad, createAnimator, createPlayerStats, createWeaponRig, createWaveManager, createStyleMeter, createAugmentDeck, createOverdrive, createBossPhases, createTouchControls, createDamageNumbers };

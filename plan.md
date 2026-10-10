@@ -577,3 +577,14 @@ Markmið: líkaninn endurnýtar reynt kerfi í stað þess að búa waves/armor/
 - game.tsx re-exportar öllu systems.ts í `game`-hlutinn; vendor runtime v43.
 - `shared/games.ts`: LEIKJAKERFI-blokk í GAME_RUNTIME_ADDENDUM með notkunarviðmótum; survival/FPS SKULU nota wave manager + player stats, vopnaleikir SKULU nota createWeaponRig.
 - Próf: `server/gameSystems.test.ts` (10 próf) — atburðarásir fyrir hvert kerfi + compileProject bundling; 652 próf græn í heild.
+
+## Phase 58 — FPS-dýpt: boss-phases, touch-stýringar, damage-numbers, vignette
+
+Markmið: vélin taki á allt í draum-FPS-promptnum sem kerfi geta borið — marg-fasa boss, landscape mobile stýringar, floating damage numbers og hörð lág-heitja viðbrögð.
+
+- `createBossPhases` (threshold-descending: at 0.66/0.33, onPhaseEnter/onBossDefeated, defeat bei heilsu ≤ 0)
+- `createTouchControls` (landscape mobile: move-stick + look-pad + custom buttons; DOM-hjúpuð, dispose, engar kröfur í Node)
+- `createDamageNumbers` (24-staka pool, rise+fade, litur per kall)
+- `fx.vignette(level, color)` — varanleg rauð brúnt-vignetta (aldrei blur/chromatic split), 0.25s easing
+- FPS-genre-reglur: raunverulegt optical-element (red-dot/iron-sight kamera-offset, aldrei overlay), hitStop/shake við kill, vignette í lág-heitju, createTouchControls fyrir mobile, hleðsluröð (titill + fyrsta bylgja fyrst)
+- Runtime v44; 655/655 próf græn (13 ný í gameSystems.test.ts)
