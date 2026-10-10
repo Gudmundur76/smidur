@@ -46,6 +46,26 @@ describe("tegundavélin (gameGenres)", () => {
     expect(detectGenre(null)).toBeNull();
   });
 
+  it("greinir FPS-hugmyndir og veitir pointer-lock leiðbeiningar", () => {
+    const fps = detectGenre("3D FPS skotleikur í gámahöfn");
+    expect(fps?.id).toBe("fps");
+    expect(fps?.guidance).toContain("pointer lock");
+    expect(fps?.guidance).toContain("Raycaster");
+    expect(fps?.guidance).toContain("Bylgja");
+    expect(detectGenre("first-person shooter with mercenaries")?.id).toBe("fps");
+  });
+
+  it("create-prompt fyrir FPS inniheldur tegundareglurnar", () => {
+    const prompt = buildCreatePrompt({ prompt: "FPS skotleikur í höfn", suggestion: "x", name: "Höfnin", theme: THEME, entities: [LEADERBOARD_ENTITY], assets: [], game: true });
+    expect(prompt).toContain("TEGUND — FPS SKOTLEIKUR");
+    expect(prompt).toContain("STIGATAFLA");
+  });
+
+  it("ramminn leyfir pointer lock (FPS músaskoðun)", () => {
+    const codeFrame = readFileSync(join(process.cwd(), "shared/codeFrame.ts"), "utf8");
+    expect(codeFrame).toContain("allow-pointer-lock");
+  });
+
   it("allar tegundir hafa íslenskar leikjaleiðbeiningar með stýringu og lykkju", () => {
     for (const genre of GAME_GENRES) {
       expect(genre.guidance).toContain(`TEGUND — ${genre.label.toUpperCase()}`);

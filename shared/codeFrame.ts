@@ -4,7 +4,7 @@
  */
 import { runtimeFontFaceCss } from "./runtimeFonts";
 
-export const CODE_FRAME_SANDBOX = "allow-scripts allow-forms";
+export const CODE_FRAME_SANDBOX = "allow-scripts allow-forms allow-pointer-lock";
 export const CODE_FRAME_PROTOCOL = "amplify:v1";
 /**
  * Bump whenever the runtime API changes (new vendor exports such as @amplify/motion). Production caches

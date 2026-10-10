@@ -4,7 +4,7 @@
  * generated version already plays well.
  */
 
-export type GameGenreId = "space" | "runner" | "platformer" | "puzzle" | "racing" | "defense";
+export type GameGenreId = "space" | "runner" | "platformer" | "puzzle" | "racing" | "defense" | "fps";
 
 export type GameGenre = {
   id: GameGenreId;
@@ -72,6 +72,19 @@ export const GAME_GENRES: GameGenre[] = [
 - Byggðu/staðsettu einingar á reiti; bylgjur af óvinum koma með hækkandi styrk.
 - Auðlind (gull/orka) fæst af sigri; verð á einingum; skýr „Bylgja N“ framvinda.
 - Leikmaður tapar þegar bylgjur brjótast í gegn; sýndu líf/heimaborg í HUD.`,
+  },
+  {
+    id: "fps",
+    label: "FPS skotleikur",
+    match: /fps|first[- ]?person|skotleik|skot(ur|a)?leik|tactical|herm(a|e|i)nn|mercenar|vopn/i,
+    guidance: `TEGUND — FPS SKOTLEIKUR (first-person):
+- Myndavél: first-person með pointer lock — \`renderer.domElement.requestPointerLock()\` við „Byrja"-smell (ramminn leyfir allow-pointer-lock). \`mousemove\` með \`e.movementX/Y\` snýr útsýni (yaw + pitch, pitch klemd ±85°), WASD hreyfir í sýnisátt, Shift = sprettur, Space = hopp, mousedown = skot. \`pointerlockchange\` → pásuðu leik þegar hætt er úr lock.
+- Skotskurður: hitscan með Raycaster úr myndavélas miðju; tracer-lína sem dofnar, muzzle-flash (brosi/punktljós í 1–2 ramma), lítill skjáskjálfi við skot. Skammbyssa/riffill sem einfaldir procedural hlutir neðst í horni (ekki reyna raunsæ arms).
+- Óvinir: stílfærðar humanoid-gerðir úr primitives (líkamskassi + höfuð + grímu-litur) sem sækja að leikmanni (einföld vegsleðsla: beina stefnu, forðast gáma með radius-athugun) og meiða í nánd; HP, höfuðskot = tvöfaldt skaða; dauði = detta + hverfa; drop líf/ammó-kassi sem leikmaður tekur upp í nánd.
+- Bylgjur: 4–6 nægja. „Bylgja N“ spawnar N+2 óvini í hólfum frá föstum spawn-punktum; kláruð bylgja → 4s hlé með texta; síðasta bylgja hefur einn sterkann „stjóra" (meiri HP, stærri, hægari).
+- Umhverfi: gámahöfn í sólsetri — appelsínugul himinbólga (stór sky-sphere eða bakgrunnslitur + Fog), dökk jarðflötur, gámar og kranar sem hindranir — NOTAÐU GLB-líkönin undir „3D-MÓDEL TIL ÞÁTTA“ ef listuð, annars BoxGeometry-gámar með lit. Raunsæi er EKKI markmiðið — stíl og stemning (sólsetursglóð, þoka, skuggar).
+- HUD: crosshair (2 litlir div), HP-bar, skjöldur-bar (hleðst upp ~55/s eftir 1s án skaða, skýr armor-break flash), ammó-teljari, bylgju-teljari, „Headshot!“ flash-texti.
+- Hljóð: sfx.play við skot/hit/pickup; music.start("dokkur") á menu, music.setMood("spennu") í baráttu.`,
   },
 ];
 

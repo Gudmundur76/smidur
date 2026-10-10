@@ -434,3 +434,13 @@ Markmið: leikir geta notað raunveruleg 3D-módel (GLB) úr Visual Kit og fengi
 - **Tónlistarvél:** `music` í @amplify/game — generative bakgrunnshlykkja (bassapúð + arpeggio, pentatonic) með skapi („rolegur“/„spennu“/“dökkur“), byggð á sama WebAudio-context og sfx. Engar skrár, CSP-öruggt.
 - **Agent-ferli:** scripts/add-game-model.mts skráir GLB (uppalaðið með manus-upload-file --webdev) í visualKit verkefnis. Server býr ekki sjálfur til GLB (Tripo3D API er agent-hlið); eigandi eða agent útvegar líkön.
 - RUNTIME_VERSION 37.
+
+## Phase 45 — FPS-tegund + pointer lock (gámahafnar-FPS)
+
+Markmið: spilæanlegur 3D FPS lifnaðarleikur í Amplify-ramma (ekki AAA-spec — stílfærð útgáfa).
+
+**Ákvarðanir:**
+- Ný tegund `fps` í gameGenres: pointer-lock músaskoðun (movementX/Y), hitscan Raycaster skot með tracer/muzzle-flash, primitive-humanoid óvinir með HP + höfuðskot-x2 + drop-kössum, 4–6 bylgjur með stjóra í lokin, gámahafnar-umhverfi (sólsetur, þoka, GLB-líkön ef listuð), HUD með skjöld sem endurhleðst, music-skipti dokkur/spennu.
+- CODE_FRAME_SANDBOX fékk `allow-pointer-lock` (virkjast aðeins á notendasmell inni í ramma; ekkert nýtt traust).
+- E2E: scripts/test-fps-gen.mts keyrir FPS-hugmynd í gegnum raunpípuna með GLB-líkönum (gámur + krani) skráðum sem kind=model í spec.visualKit.
+- Ekki innan viðmiða: rigged/hyper-realistic karakterar, raunveruleg streymi af bökkum, gamepad/mobile-touch, 8 bylgjur með þrífas boss — utan 60KB ramma.
