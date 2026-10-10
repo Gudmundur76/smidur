@@ -30,7 +30,7 @@ export type CodegenTheme = {
 };
 
 /** A Visual Kit image the generated code may use (exact project-storage URL). */
-export type CodegenAsset = { url: string; label: string; alt?: string; usage?: "hero" | "atmosphere" | "detail" | "social"; textSafe?: string; imported?: "logo" | "photo" | "partner" | "icon"; kind?: "model" };
+export type CodegenAsset = { url: string; label: string; alt?: string; usage?: "hero" | "atmosphere" | "detail" | "social"; textSafe?: string; imported?: "logo" | "photo" | "partner" | "icon"; kind?: "model"; clips?: string[] };
 
 function targetBlock(locale?: SupportedLocale, market?: SupportedMarket) {
   return `MARKTUNGUMÁL OG MARKAÐUR: ${marketLocaleGuidance(locale ?? DEFAULT_LOCALE, market ?? DEFAULT_MARKET)}`;
@@ -122,7 +122,20 @@ function describeEntities(entities: CodegenEntity[]) {
 function describeGameModels(assets: CodegenAsset[]) {
   const models = assets.filter(asset => asset.kind === "model");
   if (!models.length) return null;
-  const lines = models.map(asset => `- „${asset.label}": ${asset.url}`);
+  const lines = models.map(asset =>
+    asset.clips?.length
+      ? `- „${asset.label}" (HREYFT — klippur: ${asset.clips.join(", ")}): ${asset.url}`
+      : `- „${asset.label}": ${asset.url}`
+  );
+  const animated = models.filter(asset => asset.clips?.length);
+  const animationRules = animated.length
+    ? [
+        `- „${animated[0].label}" er RIGGAÐ líkan með klippum (${animated[0].clips!.join(", ")}). Eftir parse:`,
+        '  `const anim = createAnimator(new AnimationMixer(gltf.scene), gltf.animations);` (AnimationMixer úr "three", createAnimator úr "@amplify/game")',
+        '  `anim.play("NafnÁKlippu", 0.2)` — crossfade á milli klippa; `anim.update(dt)` síðast í useGameLoop. Vísaðu í klippuheiti NÁKVÆMLEGA eins og þau eru listuð.',
+        "- Endurklónaðu riggaða hluti með SkeletonUtils.clone() (úr three/examples/jsm/utils/SkeletonUtils.js), ALDREI .clone() — annars frystir hreyfingin.",
+      ]
+    : [];
   return [
     "3D-MÓDEL TIL ÞÁTTA (GLB úr Visual Kit):",
     ...lines,
@@ -131,7 +144,8 @@ function describeGameModels(assets: CodegenAsset[]) {
     '  `const gltf = await new Promise((ok, err) => new GLTFLoader().parse(buf, "", ok, err));` — síðan `gltf.scene`',
     '  (`loadAsync(url)` má EKKI: hann sendir fyrirspurnina með credentials, sem rammabyggði sandkassinn hafnar.)',
     "- SKYNDIBITI: umbúðu hleðsluna í try/catch — ef hún bregst, notaðu procedural-fallback (BoxGeometry/ConeGeometry o.s.frv.) í staðinn. Leikurinn má ALDREI bregðast vegna líkans.",
-    "- Skalaðu og miðsettu líkanið (Box3().setFromObject + scale.setScalar) áður en það fer í senuna; endurnýttu sama hlaðna hlut með .clone().",
+    "- Skalaðu og miðsettu líkanið (Box3().setFromObject + scale.setScalar) áður en það fer í senuna; endurnýttu sama hlaðna hlut með .clone() (nema riggað — sjá hér að neðan).",
+    ...animationRules,
   ].join("\n");
 }
 

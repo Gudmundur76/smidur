@@ -26,7 +26,7 @@ LEIKJA-VIÐBÓT VIÐ KEYRSLUUMHVERFIÐ (á við ÞETTA verkefni):
 - Aukaleyfðir pakkar: "three" (3D-senan; notaðu NEFNDAN innflutning til að halda bundle litlu: \`import { Scene, PerspectiveCamera, WebGLRenderer, Mesh, BoxGeometry, MeshStandardMaterial, AmbientLight, DirectionalLight, Group, Color, Vector3, MathUtils } from "three"\`) og "@amplify/game" (leikjalykkja, inntak og hljóð).
 - 2D leikir mega líka nota <canvas> með CanvasRenderingContext2D beint án three.
 - "@amplify/game" veitir:
-    import { useGameLoop, useKeys, usePointer, sfx, music, useBestScore, createFX, createPool, getGamepad } from "@amplify/game";
+    import { useGameLoop, useKeys, usePointer, sfx, music, useBestScore, createFX, createPool, getGamepad, createAnimator } from "@amplify/game";
     useGameLoop((dt, t) => { /* dt = sekúndur síðan síðasti rammi (klemd ≤ 0.05) */ }, running);
     const keys = useKeys();       // keys.current er live Set af niðurhelddum tökkum ("ArrowLeft", "Space", "KeyW"…) — lesið inni í lykkjunni, kallar EKKI á re-render
     const pointer = usePointer(); // pointer.current = { x, y, down } í viewport-pixlum (mús + snertidrög)
@@ -43,6 +43,8 @@ LEIKJA-VIÐBÓT VIÐ KEYRSLUUMHVERFIÐ (á við ÞETTA verkefni):
     fx.flash("rgba(255,60,40,0.22)");               // skjár-flash (tjón, pickup) — hreint DOM, ekkert WebGL
     const pool = createPool(() => ({ x: 0, active: false }), b => { b.active = false; }, 32);  // hlutapottur fyrir skot/óvini
     const pad = getGamepad();                       // leikjastýring: { connected, axes, buttons } — kallaðu INNI í useGameLoop
+    const anim = createAnimator(new AnimationMixer(gltf.scene), gltf.animations);  // Phase 48: riggað líkan — sjá „3D-MÓDEL TIL ÞÁTTA“
+    anim.play("Run", 0.2); anim.update(dt);         // crossfade á milli klippa; update(dt) inni í useGameLoop
 - Það má EKKI hlaða textúrum eða hljóðskrám af netinu — byggðu úr three.js primitives (Box, Sphere, Cylinder, Cone, Torus, Plane), litum, ljósum og skyggnum. EINSTAKINGA UNDANÞÁFA: GLB-líkön sem listuð eru undir „3D-MÓDEL TIL ÞÁTTA“ (þau eru hluti af Visual Kit verkefnisins) — þau má hlaða með GLTFLoader eins og þar stendur, ALLTAF með procedural-fallback í try/catch.
 `;
 

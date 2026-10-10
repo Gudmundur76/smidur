@@ -466,3 +466,15 @@ Markmið: stórir leikjaspecs (FPS/bylgjur/vopn/boss) passa ekki í eitt líkank
 - Samnings-flæði: hver áfangi fær fyrri skrár ORÐRÉTT inn í prompt sem `<contract-file>`; mergeStageFiles læsir þeim (síðari áfangi getur EKKI yfirskrifað, bara viðbætt sínum skrám); vantar skrá → retry með lagfæringarnótu → næsta líkan í keðju.
 - generate.ts: compileAndFix dreginn út úr attempt() og endurnýttur af bæði single-shot og staged; generateStagedGame() í generate.ts; worker óbreyttur (sama generateNewApp API), kostnaður skráist per kall eins og áður.
 - Próf: server/staged.test.ts — heuristic, áætlun, samnings-inline, merge-reglur, fullur flæði með mock líkani + raun esbuild, og single-shot varðveisla fyrir einfalda leiki.
+
+## Phase 48 — Leikjavél Áfangi F: hreyfð (rigged) GLB-líkön með AnimationMixer
+
+Markmið: „natural rigged animation“ — Visual Kit líkön með beinum og klippum skuli spilast hreyfð í leikjum, með klippunöfnum lesnum beint úr GLB.
+
+**Ákvarðanir:**
+- shared/glbClips.ts: parseGlbClips les animations[].name úr GLB JSON-chunk (magic + chunk-gerð staðfest, þolir ógilda gögn). add-game-model.mts notar hana og skráir clips á assetið.
+- visualKit: asset.clips?: string[] (aðeins merkingarbært fyrir kind=model).
+- prompt.ts 3D-MÓDEL blokk: rigguð líkön merkt „HREYFT — klippur: …“ + reglur: createAnimator(new AnimationMixer(gltf.scene), gltf.animations), anim.play("Nafn", fade), anim.update(dt) í lykkju, SkeletonUtils.clone() (ALDREI .clone() á rigguð).
+- game.tsx: createAnimator(mixer, clips) — crossfade stöðuvél í vendor (leikurinn býr sjálfur til mixer af sínu THREE — engin tvöföld three í vendor); óþekkt klippuheiti = no-op sem hrunar ekki.
+- compile.ts: alhæfður three-examples leysari (GLTFLoader + SkeletonUtils), villuboð uppfærð.
+- RUNTIME_VERSION 39; gameAssets.test.ts +5 próf (schema, prompt-reglur, SkeletonUtils-þýðing, GLB-klippu-lesari).

@@ -47,6 +47,8 @@ export const visualAssetSchema = z.object({
   archived: z.boolean().default(false),
   /** Phase 44: GLB 3D models live alongside images; renderers must check kind before <img>. */
   kind: z.enum(["image", "model"]).default("image"),
+  /** Phase 48: animation clip names for rigged GLB models (parsed from the GLB at registration). */
+  clips: z.array(z.string().max(64)).max(16).optional(),
   /** Non-storage sources are dropped on parse (defence in depth for every renderer). */
   src: z.string().max(2048).optional().transform(value => safeStorageSrc(value)),
   /** Phase 31: where the asset is meant to be used in the app (design skill recipe). */

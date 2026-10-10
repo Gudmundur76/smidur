@@ -420,6 +420,42 @@ export function getGamepad(): GamepadSnapshot {
   return { connected: true, axes: Array.from(pad.axes), buttons: pad.buttons.map(button => button.pressed) };
 }
 
+/** Phase 48 — animation state machine for rigged GLB models. The game builds the mixer
+ * (`new AnimationMixer(gltf.scene)` — it owns THREE), then hands it here with gltf.animations.
+ * `anim.play("Run", 0.2)` crossfades; `anim.update(dt)` at the end of useGameLoop. */
+type MixerLike = { clipAction(clip: unknown): { reset(): { fadeIn(s: number): { play(): void }; play(): void }; fadeOut(s: number): void; play(): void }; update(dt: number): void };
+export function createAnimator(mixer: MixerLike, clips: ReadonlyArray<{ name: string }>) {
+  const byName = new Map(clips.map(clip => [clip.name, clip]));
+  let currentName: string | null = null;
+  let currentAction: ReturnType<MixerLike["clipAction"]> | null = null;
+  return {
+    /** Crossfade to a clip (no-op for unknown names — never crashes the game). Returns success. */
+    play(name: string, fadeSeconds = 0.2): boolean {
+      if (name === currentName) return true;
+      const clip = byName.get(name);
+      if (!clip) return false;
+      const next = mixer.clipAction(clip) as { reset(): { fadeIn(s: number): { play(): void } }; fadeOut(s: number): void };
+      const restarted = next.reset();
+      restarted.fadeIn(fadeSeconds).play();
+      if (currentAction) currentAction.fadeOut(fadeSeconds);
+      currentAction = next as ReturnType<MixerLike["clipAction"]>;
+      currentName = name;
+      return true;
+    },
+    /** Advance the mixer — call every frame inside useGameLoop. */
+    update(dt: number) {
+      mixer.update(dt);
+    },
+    get current(): string | null {
+      return currentName;
+    },
+    get clipNames(): string[] {
+      return [...byName.keys()];
+    },
+  };
+}
+export type Animator = ReturnType<typeof createAnimator>;
+
 /** Best score of the session (the sandboxed frame cannot persist anything). */
 export function useBestScore(): [number, (score: number) => void] {
   const [best, setBest] = React.useState(0);
@@ -429,4 +465,4 @@ export function useBestScore(): [number, (score: number) => void] {
   return [best, save];
 }
 
-export const game = { useGameLoop, useKeys, usePointer, sfx, music, useBestScore, createFX, createPool, getGamepad };
+export const game = { useGameLoop, useKeys, usePointer, sfx, music, useBestScore, createFX, createPool, getGamepad, createAnimator };

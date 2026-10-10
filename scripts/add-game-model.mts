@@ -14,6 +14,7 @@ import { projects } from "../drizzle/schema";
 import { storagePut } from "../server/storage";
 import { persistVisualAssets } from "../server/db";
 import { visualAssetSchema } from "../shared/visualKit";
+import { parseGlbClips } from "../shared/glbClips";
 
 const [projectIdRaw, filePath, label, alt] = process.argv.slice(2);
 const projectId = Number(projectIdRaw);
@@ -24,6 +25,9 @@ if (!Number.isInteger(projectId) || projectId <= 0 || !filePath?.endsWith(".glb"
 
 const id = basename(filePath, ".glb").toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "") || "model";
 const buffer = readFileSync(filePath);
+
+// Phase 48: rigged models get createAnimator guidance in the prompt (clips parsed from the GLB).
+const clips = parseGlbClips(buffer);
 if (buffer.length > 20 * 1024 * 1024) {
   console.error("GLB er of stór (>20 MB). Keyrðu smart_low_poly / lægra face_limit við gerð.");
   process.exit(1);
@@ -47,8 +51,9 @@ const asset = visualAssetSchema.parse({
   status: "generated",
   src: `/manus-storage/${stored.key}`,
   kind: "model",
+  ...(clips.length ? { clips } : {}),
 });
 
 const updated = await persistVisualAssets({ ownerOpenId: project.ownerOpenId, projectId, assets: [asset] });
-console.log(updated ? `Skráð: „${asset.label}" (${asset.src}, ${(buffer.length / 1024).toFixed(0)} KB) í verkefni ${projectId} — „${project.name}"` : "Ekkert breytt.");
+console.log(updated ? `Skráð: „${asset.label}" (${asset.src}, ${(buffer.length / 1024).toFixed(0)} KB${clips.length ? `, klippur: ${clips.join(", ")}` : ""}) í verkefni ${projectId} — „${project.name}"` : "Ekkert breytt.");
 process.exit(0);

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { visualAssetSchema } from "../shared/visualKit";
+import { parseGlbClips } from "../shared/glbClips";
 import { buildCodeFrameDocument, RUNTIME_VERSION } from "../shared/codeFrame";
 import { GAME_RUNTIME_ADDENDUM } from "../shared/games";
 import { compileProject } from "./codegen/compile";
@@ -94,6 +95,81 @@ describe("GLB-módel í Visual Kit", () => {
   });
 });
 
+describe("Phase 48 — hreyfð (rigged) GLB-líkön", () => {
+  it("visualAssetSchema tekur clips á model-asset", () => {
+    const asset = visualAssetSchema.parse({
+      id: "soldur", role: "product", templateId: "game-3d-model", label: "Hermann",
+      prompt: "riggaður hermaður", alt: "hermaður", crop: { desktop: "center", mobile: "center", textSafe: "center" },
+      variationBudget: "eitt líkan", status: "generated", src: "/manus-storage/visual-kit/soldur.glb",
+      kind: "model", clips: ["Idle", "Walk", "Run"],
+    });
+    expect(asset.clips).toEqual(["Idle", "Walk", "Run"]);
+  });
+
+  it("leikja-prompt fær hreyfireglur (createAnimator + SkeletonUtils) þegar líkan hefur klippur", () => {
+    const prompt = buildCreatePrompt({
+      prompt: "3D leikur með hermanni",
+      suggestion: "Skotleikur",
+      name: "Hermenn",
+      theme: THEME,
+      entities: [],
+      assets: [{ url: "/manus-storage/visual-kit/soldur.glb", label: "Hermann", kind: "model", clips: ["Idle", "Run"] }],
+      game: true,
+    });
+    expect(prompt).toContain("HREYFT");
+    expect(prompt).toContain("Idle, Run");
+    expect(prompt).toContain("createAnimator");
+    expect(prompt).toContain("SkeletonUtils.clone()");
+    expect(prompt).toContain("anim.update(dt)");
+  });
+
+  it("engar hreyfireglur fyrir kyrrstæð líkan (án clips)", () => {
+    const prompt = buildCreatePrompt({
+      prompt: "3D leikur með geimskipi",
+      suggestion: "Geimskotaleikur",
+      name: "Geimurinn",
+      theme: THEME,
+      entities: [],
+      assets: [{ url: "/manus-storage/visual-kit/geimskip.glb", label: "Geimskip", kind: "model" }],
+      game: true,
+    });
+    expect(prompt).not.toContain("HREYFT");
+    expect(prompt).not.toContain("SkeletonUtils");
+  });
+
+  it("SkeletonUtils-import þýðist og deilir three-afriti", async () => {
+    const result = await compileProject([
+      {
+        path: "src/App.tsx",
+        content: [
+          'import { useEffect } from "react";',
+          'import { Scene } from "three";',
+          'import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";',
+          "export default function App() {",
+          "  useEffect(() => { const scene = new Scene(); void clone(scene); }, []);",
+          '  return <div>ok</div>;',
+          "}",
+        ].join("\n"),
+      },
+    ]);
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.bundle.length).toBeGreaterThan(100_000);
+  });
+
+  it("GLB-klippu-lesari: les animations úr JSON-chunk, þolir ógilda gögn", () => {
+    const json = JSON.stringify({ animations: [{ name: "Idle" }, { name: "Run" }, {}] });
+    const jsonBuf = Buffer.from(json, "utf8");
+    const glb = Buffer.alloc(20 + jsonBuf.length);
+    glb.writeUInt32LE(0x46546c67, 0); // "glTF"
+    glb.writeUInt32LE(jsonBuf.length, 12);
+    glb.writeUInt32LE(0x4e4f534a, 16); // "JSON"
+    jsonBuf.copy(glb, 20);
+    expect(parseGlbClips(glb)).toEqual(["Idle", "Run"]);
+    expect(parseGlbClips(Buffer.from("not a glb"))).toEqual([]);
+    expect(parseGlbClips(Buffer.alloc(4))).toEqual([]);
+  });
+});
+
 describe("music — generative bakgrunnstónlist", () => {
   it("er partur af @amplify/game API og skjalfest í promptinum", () => {
     const runtime = readFileSync(join(process.cwd(), "client/src/runtime/game.tsx"), "utf8");
@@ -106,7 +182,7 @@ describe("music — generative bakgrunnstónlist", () => {
 
   it("game-einingin flytur út music ásamt öðrum API-ýtum", async () => {
     const { game } = await import("../client/src/runtime/game");
-    expect(Object.keys(game).sort()).toEqual(["createFX", "createPool", "getGamepad", "music", "sfx", "useBestScore", "useGameLoop", "useKeys", "usePointer"]);
+    expect(Object.keys(game).sort()).toEqual(["createAnimator", "createFX", "createPool", "getGamepad", "music", "sfx", "useBestScore", "useGameLoop", "useKeys", "usePointer"]);
     expect(typeof game.music.start).toBe("function");
     expect(typeof game.music.stop).toBe("function");
     expect(game.music.playing).toBe(false);

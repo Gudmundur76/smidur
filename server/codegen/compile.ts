@@ -38,14 +38,21 @@ function resolveThreeEntry() {
   return threeEntry;
 }
 /** Phase 44: GLTFLoader for Visual Kit GLB models; bundled once, shares the single three instance. */
-let gltfLoaderEntry: string | null = null;
-function resolveGltfLoaderEntry() {
-  if (!gltfLoaderEntry) {
+const THREE_EXAMPLES_ALLOWED: Record<string, string> = {
+  "three/examples/jsm/loaders/GLTFLoader.js": path.join("examples", "jsm", "loaders", "GLTFLoader.js"),
+  /** Phase 48: cloning rigged GLB models keeps skeletons animated (plain .clone() freezes them). */
+  "three/examples/jsm/utils/SkeletonUtils.js": path.join("examples", "jsm", "utils", "SkeletonUtils.js"),
+};
+const threeExampleEntries = new Map<string, string>();
+function resolveThreeExampleEntry(specifier: string) {
+  let entry = threeExampleEntries.get(specifier);
+  if (!entry) {
     const cjsMain = require.resolve("three");
     // require.resolve("three") → three/build/three.module.js; examples/ is a sibling of build/.
-    gltfLoaderEntry = path.join(path.dirname(cjsMain), "..", "examples", "jsm", "loaders", "GLTFLoader.js");
+    entry = path.join(path.dirname(cjsMain), "..", THREE_EXAMPLES_ALLOWED[specifier]);
+    threeExampleEntries.set(specifier, entry);
   }
-  return gltfLoaderEntry;
+  return entry;
 }
 
 const RESOLVE_EXTENSIONS = ["", ".tsx", ".ts", "/index.tsx", "/index.ts"];
@@ -69,11 +76,11 @@ function virtualFiles(files: CodeFile[]): Plugin {
         if (Object.hasOwn(EXTERNAL_GLOBALS, args.path)) return { path: args.path, namespace: "amplify-dep" };
         if (args.path === "lucide-react") return { path: resolveLucideEntry(), namespace: "file" };
         if (args.path === "three") return { path: resolveThreeEntry(), namespace: "file" };
-        if (args.path === "three/examples/jsm/loaders/GLTFLoader.js") return { path: resolveGltfLoaderEntry(), namespace: "file" };
+        if (THREE_EXAMPLES_ALLOWED[args.path]) return { path: resolveThreeExampleEntry(args.path), namespace: "file" };
         // Inside the real lucide-react package: let esbuild resolve its own relative modules.
         if (args.namespace === "file") return undefined;
         if (!args.path.startsWith(".")) {
-          return { errors: [{ text: `Pakkinn „${args.path}“ er ekki leyfður. Leyfðir pakkar: react, lucide-react, @amplify/sdk, @amplify/motion (í leikjaverkefnum einnig three, three/examples/jsm/loaders/GLTFLoader.js og @amplify/game).` }] };
+          return { errors: [{ text: `Pakkinn „${args.path}“ er ekki leyfður. Leyfðir pakkar: react, lucide-react, @amplify/sdk, @amplify/motion (í leikjaverkefnum einnig three, three/examples/jsm/loaders/GLTFLoader.js, three/examples/jsm/utils/SkeletonUtils.js og @amplify/game).` }] };
         }
         const base = path.posix.normalize(path.posix.join(path.posix.dirname(args.importer), args.path));
         if (base.endsWith(".css")) return { path: base, namespace: "amplify-empty" };
