@@ -6,11 +6,12 @@ import { DesignPanel } from "@/components/builder/DesignPanel";
 import { ExportPanel } from "@/components/builder/ExportPanel";
 import { GitHubPanel } from "@/components/builder/GitHubPanel";
 import type { BuilderBuild } from "@/components/builder/types";
-import type { CodeFrameRuntimeError, CodeFrameSubmit } from "@/components/code/CodeFrame";
+import type { CodeFramePlaytestReport, CodeFrameRuntimeError, CodeFrameSubmit } from "@/components/code/CodeFrame";
 import { trpc } from "@/lib/trpc";
 import { useModelChoice } from "@/lib/modelChoice";
 import { canonicalOrigin } from "@shared/canonicalHost";
 import { AUTO_FIX_NOTICE, decideAutoFix } from "@shared/selfCheck";
+import { wantsGame } from "@shared/games";
 import { toEntityData } from "@shared/entityData";
 import { ArrowLeft, BarChart3, Check, Download, Code2, Copy, ExternalLink, Eye, Github, LayoutGrid, Loader2, Megaphone, MessageSquare, Palette, Rocket, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -239,6 +240,18 @@ export default function Builder() {
     setRuntimeError(error);
   };
 
+  // Phase 50: game projects auto-playtest every mounted version; errors feed the same
+  // bounded auto-fix path as runtime errors, a clean run just confirms quietly.
+  // projects.byId skilar ekki spec — endurtökum sömu lykilorðagreiningu og hönnunaráætlunin.
+  const isGameProject = wantsGame(projectQuery.data?.prompt) || wantsGame(projectQuery.data?.name);
+  const handlePlaytest = (report: CodeFramePlaytestReport) => {
+    if (report.errors.length > 0) {
+      handleRuntimeError({ message: `Leikprófun fann villu: ${report.errors[0]}`, stack: report.errors.join("\n").slice(0, 2000) });
+      return;
+    }
+    setNotice(`Leikprófun tókst — ${report.frames} rammar á 6 sekúndum, engar villur.`);
+  };
+
   const startCodeBuild = async () => {
     if (!project) return;
     setSendError("");
@@ -389,6 +402,8 @@ export default function Builder() {
               version={shownVersion}
               runtimeError={runtimeError}
               onRuntimeError={handleRuntimeError}
+              autoPlaytest={isGameProject}
+              onPlaytest={handlePlaytest}
               onFix={() => void fixRuntime()}
               fixing={codeEdit.isPending}
               fixError={codeEdit.error?.message ?? ""}

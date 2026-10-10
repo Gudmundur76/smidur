@@ -5,6 +5,8 @@ export type CodeFrameSubmit = (entityId: string, data: Record<string, unknown>) 
 export type CodeFrameListEntry = { data: Record<string, unknown>; createdAt: string };
 export type CodeFrameList = (entityId: string) => Promise<{ ok: boolean; entries?: CodeFrameListEntry[]; error?: string }>;
 export type CodeFrameRuntimeError = { message: string; stack?: string };
+/** Phase 50: result of an in-frame playtest (synthetic input + error/frame collection). */
+export type CodeFramePlaytestReport = { errors: string[]; frames: number; canvas: boolean };
 
 type Props = {
   bundle: string;
@@ -13,6 +15,10 @@ type Props = {
   onSubmit: CodeFrameSubmit;
   onList?: CodeFrameList;
   onRuntimeError?: (error: CodeFrameRuntimeError) => void;
+  /** Called when the frame finishes an automated playtest (Phase 50). */
+  onPlaytest?: (report: CodeFramePlaytestReport) => void;
+  /** When true, the frame runs a playtest automatically ~0.8s after it signals ready. */
+  autoPlaytest?: boolean;
   onReady?: () => void;
   onRoute?: (path: string) => void;
   className?: string;
@@ -27,6 +33,9 @@ type FrameMessage = {
   message?: unknown;
   stack?: unknown;
   path?: unknown;
+  errors?: unknown;
+  frames?: unknown;
+  canvas?: unknown;
 };
 
 const ENTITY_ID = /^[a-z][a-z0-9-]{1,48}$/;
@@ -35,10 +44,10 @@ const ENTITY_ID = /^[a-z][a-z0-9-]{1,48}$/;
  * Runs a generated app inside `sandbox="allow-scripts allow-forms"` (opaque origin: no cookies, storage or network).
  * The only bridge is postMessage: form submissions are validated here and on the server before anything is stored.
  */
-export function CodeFrame({ bundle, css, title, onSubmit, onList, onRuntimeError, onReady, onRoute, className }: Props) {
+export function CodeFrame({ bundle, css, title, onSubmit, onList, onRuntimeError, onPlaytest, autoPlaytest, onReady, onRoute, className }: Props) {
   const frameRef = useRef<HTMLIFrameElement>(null);
-  const handlers = useRef({ onSubmit, onList, onRuntimeError, onReady, onRoute });
-  handlers.current = { onSubmit, onList, onRuntimeError, onReady, onRoute };
+  const handlers = useRef({ onSubmit, onList, onRuntimeError, onPlaytest, autoPlaytest, onReady, onRoute });
+  handlers.current = { onSubmit, onList, onRuntimeError, onPlaytest, autoPlaytest, onReady, onRoute };
 
   const srcDoc = useMemo(
     () => buildCodeFrameDocument({ bundle, css, origin: window.location.origin, title }),
@@ -94,8 +103,14 @@ export function CodeFrame({ bundle, css, title, onSubmit, onList, onRuntimeError
           message: typeof message.message === "string" ? message.message.slice(0, 500) : "Óþekkt villa",
           stack: typeof message.stack === "string" ? message.stack.slice(0, 2000) : undefined,
         });
+      } else if (message.type === "amplify:playtest-report") {
+        const errors = Array.isArray(message.errors)
+          ? message.errors.filter((entry): entry is string => typeof entry === "string").slice(0, 3).map(entry => entry.slice(0, 300))
+          : [];
+        handlers.current.onPlaytest?.({ errors, frames: typeof message.frames === "number" ? message.frames : 0, canvas: message.canvas === true });
       } else if (message.type === "amplify:ready") {
         handlers.current.onReady?.();
+        if (handlers.current.autoPlaytest) window.setTimeout(() => reply({ type: "amplify:playtest" }), 800);
       } else if (message.type === "amplify:route" && typeof message.path === "string") {
         handlers.current.onRoute?.(message.path.slice(0, 200));
       }

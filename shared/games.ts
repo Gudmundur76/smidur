@@ -58,7 +58,7 @@ LEIKJAREGLUR (þetta er spilandi leikur, EKKI vefsíða með síðum):
 - Afköst: stilltu renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); endurnýttu geometriur/efni (engin new í lykkjunni); hafðu fáar senur/teninga í gangi; hreinsaðu upp (dispose) þegar component unmount-ar.
 - three.js: búðu til Scene/Camera/Renderer einu sinni í useEffect með canvas-ref; hlustðu á resize; notaðu litaspil og ljós úr HÖNNUNARSKILLI fyrir heildarútlit. 2D leikir mega nota eitt <canvas> með 2D-context í staðinn.
 - Hljóð: sfx.play() við atburði (stökk, stig, árekstur, tap) — en aldrei fyrr en notandinn hefur ýtt.
-- Allur UI-texti á marktungumálinu sem tilgreint er í MARKTUNGUMÁL OG MARKAÐUR.
+- MÁL: Allur texti INNI Í leiknum (valmyndir, HUD, stig, leiðbeiningar, game over, hnappar) er á ENSKU — leikmenn búast við ensku umhverfi, líka á íslenskum markaði. Þetta yfirskrifar MARKTUNGUMÁL-regluna fyrir leikjaefnið sjálft.
 `;
 
 /** Create-prompt directive replacing the multi-page website requirement in game mode. */
@@ -88,8 +88,8 @@ export const GAME_LEADERBOARD_ENTITY = {
 export function leaderboardRules(entityId: string, playerField: string, scoreField: string) {
   return `
 STIGATAFLA (gagnalíkan „${entityId}“ — varanleg, sameiginleg):
-- Við game over: biðdu leikmanninn um nafn eða upphengi (stuttur textareitur) og vistaðu með \`await submit("${entityId}", { ${playerField}: nafn, ${scoreField}: stig })\` — \`import { submit, list } from "@amplify/sdk"\`. Sýndu hleðslustöðu, staðfestingu og villuboð á marktungumálinu. Leyfðu líka að sleppa („Halda áfram án skráningar“).
-- Á menu- og game-over-skjám: sæktu töfluna með \`const result = await list("${entityId}")\` inni í useEffect (ALDREI í leikjalykkjunni). \`result.ok === true\` → \`result.entries\` er fylki af \`{ data, createdAt }\`; raðaðu í lækkandi röð eftir \`Number(data.${scoreField})\` og sýndu topp 5–10 með \`data.${playerField}\`. Ef \`result.ok\` er false eða listinn tómur: sýndu vingjarnlegan tóman texta (t.d. „Engin stig skráð enn — vertu fyrst/ur!“). Stigataflan má ALDREI brjóta leikinn.
+- Við game over: biðdu leikmanninn um nafn eða upphengi (stuttur textareitur) og vistaðu með \`await submit("${entityId}", { ${playerField}: nafn, ${scoreField}: stig })\` — \`import { submit, list } from "@amplify/sdk"\`. Sýndu hleðslustöðu, staðfestingu og villuboð á ensku (allur leikjatexti er enskur). Leyfðu líka að sleppa („Skip“).
+- Á menu- og game-over-skjám: sæktu töfluna með \`const result = await list("${entityId}")\` inni í useEffect (ALDREI í leikjalykkjunni). \`result.ok === true\` → \`result.entries\` er fylki af \`{ data, createdAt }\`; raðaðu í lækkandi röð eftir \`Number(data.${scoreField})\` og sýndu topp 5–10 með \`data.${playerField}\`. Ef \`result.ok\` er false eða listinn tómur: sýndu vingjarnlegan tóman texta á ensku (t.d. „No scores yet — be the first!“). Stigataflan má ALDREI brjóta leikinn.
 - Birtu bestu útkomu leikmannsins (useBestScore) við hlið heildarlistans.
 `;
 }

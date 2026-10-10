@@ -18,7 +18,8 @@ type ListResult = { ok: boolean; entries?: ListEntry[]; error?: string };
 type ParentMessage =
   | { type: "amplify:submit-result"; id: string; ok: boolean; error?: string }
   | { type: "amplify:list-result"; id: string; ok: boolean; entries?: ListEntry[]; error?: string }
-  | { type: "amplify:navigate"; path: string };
+  | { type: "amplify:navigate"; path: string }
+  | { type: "amplify:playtest"; durationMs?: number };
 
 const PROTOCOL = "amplify:v1";
 const SUBMIT_TIMEOUT_MS = 20_000;
@@ -183,6 +184,8 @@ window.addEventListener("message", event => {
     pendingLists.delete(message.id);
   } else if (message.type === "amplify:navigate") {
     navigate(message.path);
+  } else if (message.type === "amplify:playtest") {
+    runPlaytest(typeof message.durationMs === "number" ? message.durationMs : undefined);
   }
 });
 
@@ -199,8 +202,54 @@ document.addEventListener("click", event => {
   else if (href.startsWith("/")) navigate(href);
 });
 
+/**
+ * Phase 50 playtest probe: on "amplify:playtest" the frame exercises itself with synthetic
+ * input (WASD/Space/arrows + a pointer click) for ~6s, collects runtime errors and game-loop
+ * frames, then posts "amplify:playtest-report" so the Builder can auto-fix boot/gameplay bugs.
+ */
+const playtest = { active: false, errors: [] as string[] };
+
 function reportError(message: string, stack?: string) {
+  if (playtest.active) playtest.errors.push(String(message).slice(0, 300));
   post({ type: "amplify:error", message: String(message).slice(0, 500), stack: String(stack ?? "").slice(0, 2000) });
+}
+
+function dispatchKey(type: "keydown" | "keyup", code: string, key: string) {
+  window.dispatchEvent(new KeyboardEvent(type, { code, key, bubbles: true, cancelable: true }));
+}
+
+function runPlaytest(durationMs?: number) {
+  if (playtest.active) return;
+  // Bounded 3–10s; the host may ask for a shorter probe (quick re-checks after a fix).
+  const duration = Math.min(10_000, Math.max(3_000, typeof durationMs === "number" ? durationMs : 6_000));
+  playtest.active = true;
+  playtest.errors = [];
+  const g = globalThis as { __AMPLIFY_FRAME_COUNT__?: number };
+  const framesAtStart = g.__AMPLIFY_FRAME_COUNT__ ?? 0;
+  const canvas = document.querySelector("canvas");
+  const keys: Array<[string, string]> = [["KeyW", "w"], ["KeyA", "a"], ["KeyS", "s"], ["KeyD", "d"], ["Space", " "], ["ArrowLeft", "ArrowLeft"], ["ArrowRight", "ArrowRight"]];
+  keys.forEach(([code, key], index) => {
+    window.setTimeout(() => dispatchKey("keydown", code, key), 400 + index * 350);
+    window.setTimeout(() => dispatchKey("keyup", code, key), 520 + index * 350);
+  });
+  window.setTimeout(() => {
+    const target = (canvas ?? document.body) as HTMLElement;
+    const rect = target.getBoundingClientRect();
+    const x = (rect.left || 0) + (rect.width || window.innerWidth) / 2;
+    const y = (rect.top || 0) + (rect.height || window.innerHeight) / 2;
+    for (const type of ["pointermove", "pointerdown", "pointerup", "click"]) {
+      target.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, bubbles: true, cancelable: true, pointerType: "mouse" }));
+    }
+  }, 1200);
+  window.setTimeout(() => {
+    playtest.active = false;
+    post({
+      type: "amplify:playtest-report",
+      errors: playtest.errors.slice(0, 3),
+      frames: Math.max(0, (g.__AMPLIFY_FRAME_COUNT__ ?? 0) - framesAtStart),
+      canvas: Boolean(canvas),
+    });
+  }, duration);
 }
 
 window.addEventListener("error", event => reportError(event.message, event.error?.stack));

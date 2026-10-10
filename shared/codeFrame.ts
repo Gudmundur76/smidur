@@ -10,7 +10,7 @@ export const CODE_FRAME_PROTOCOL = "amplify:v1";
  * Bump whenever the runtime API changes (new vendor exports such as @amplify/motion). Production caches
  * /runtime/ files for hours, so the version query makes every frame load the matching vendor build.
  */
-export const RUNTIME_VERSION = "40";
+export const RUNTIME_VERSION = "41";
 
 /** Prevent generated text from closing the surrounding element early. */
 export function escapeInlineScript(source: string) {

@@ -489,3 +489,14 @@ Markmið: leikur sem hrynur eða rendrar tóman skjá skal aldrei bíða eftir a
 - Builder.tsx + ProjectPreview.tsx: handleRuntimeError fer í gegnum decideAutoFix; auto-fix sýnir „Sjálfskoðun fann keyrsluvillu — Amplify lagar hana sjálfkrafa…“ og kallar sama codeEdit(mode:"fix") og hnappurinn.
 - Próf: server/selfCheck.test.ts (7 próf — gluggi, hámark, seint mót, réttindi, wiring, varðhundur, útgáfa).
 - E2E: harness með vísvitandi hrynjvillu → error boundary → amplify:error berst til hosts (skjámynd sönnun).
+
+## Phase 50 — Enskur leikjatexti + leikprófunarrás (iteration loop v1)
+
+Markmið (beiðni): leikjaviðmót á ensku þó markaðurinn sé Ísland („gamers eru vanir ensku umhverfi“), og fyrsta ítrunarlykkjan: build → playtest → villur aftur í auto-fix.
+
+**Ákvarðanir:**
+- Enskur leikjatexti: GAME_RULES krefur ENSKAN texta inni í leik (valmyndir, HUD, game over) og yfirskrifar MARKTUNGUMÁL-regluna fyrir leikjaefni; stigatöflureglur líka enskar („No scores yet — be the first!“).
+- Playtest-rás (vendor): „amplify:playtest“ (durationMs 3–10s, sjálfgefið 6s) keyrir hermd inntak (WASD/Space/örvar + pointer-smell á canvas), safnar runtime-villum og les __AMPLIFY_FRAME_COUNT__ (useGameLoop telur), sendir „amplify:playtest-report“ { errors, frames, canvas }. Dedupe á samtímis prófum.
+- CodeFrame: autoPlaytest prop sendir prófun 0.8s eftir ready; onPlaytest afhendir skýrsluna. BuilderPreview pass-through.
+- Builder: isGameProject (wantsGame á prompt/name — byId skilar ekki spec) kveikir autoPlaytest; villur úr skýrslu fara í handleRuntimeError/decideAutoFix (þ.e. sjálfvirk lagfæring innan 45s gluggans), hrein próf sýnir „Leikprófun tókst — N rammar, engar villur“.
+- RUNTIME_VERSION 41; 9 ný próf (playtest.test.ts). E2E harness: mini-leikur sem hrynur á W → probe sendur → villusöfnun virk (skjámynd: ready → prófan keyrir).

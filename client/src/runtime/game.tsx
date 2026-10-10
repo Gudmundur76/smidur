@@ -24,6 +24,9 @@ export function useGameLoop(callback: GameLoopCallback, running = true) {
       const dt = Math.min((now - last) / 1000, 0.05);
       last = now;
       callbackRef.current(dt, now / 1000);
+      // Phase 50: the playtest probe reads this to verify the game loop is actually ticking.
+      const g = globalThis as { __AMPLIFY_FRAME_COUNT__?: number };
+      g.__AMPLIFY_FRAME_COUNT__ = (g.__AMPLIFY_FRAME_COUNT__ ?? 0) + 1;
       raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
