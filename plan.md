@@ -524,3 +524,14 @@ Markmið: loka stærstu eyðunni við Manus-leikjavélina — vélin getur *seð
 - Router: projects.visualReview — protected, enforceAiRateLimit, data-URL validation (max 400 KB).
 - Builder: handleScreenshot — ein sjálfvirk úrbæta per útgáfu (visualFixAttempts map), sendEdit með 3 helstu atriðum; yfir því notice sem segir notandanum frá fundnum atriðum. Hrein mynd: „samsvarar bréfinu“.
 - RUNTIME_VERSION 42; 8 ný próf (visualReview.test.ts). E2E harness: 2D-canvas leikur → screenshot → JPEG data URL með rauða ferningnum sýnilegur (skjámynd sönnuð).
+
+## Phase 53 — Eðlisfræðivél: cannon-es í leikjaverkefnum
+
+Markmið (beiðni: „halda áfram að byggja til að ná sömu gæðum og leikjavél manus.im“): loka eðlisfræði-eyðunni — leikir geta haft árekstra, fallhlífa, höggvísa kúlur og stafla án handvirkrar stærðfræði í hverjum leik.
+
+**Ákvarðanir:**
+- cannon-es 0.20 sett upp; compile.ts leysir „cannon-es“ úr dist/cannon-es.js (ESM) nákvæmlega eins og three — bundin per-app inn í leikja-bundluna, ALDREI í vendor.js (aðeins leikir bera bætana, ~60 KB minnifkað).
+- Leyfislista-villuboð uppfært með cannon-es.
+- GAME_RUNTIME_ADDENDUM: EÐLISFRÆÐI blokk með API-stub (World/Body/Box/Sphere/Vec3, world.step(1/60, dt, 3) í useGameLoop, afritun position/quaternion yfir í three) og perf-reglum (< 40 líkamar, endurnýja Body, sleep-stillingar, einfaldar hreyfingar án cannon-es).
+- 5 ný próf (physics.test.ts): leyfi, raunþýðing með world.step, öryggismörk óbreytt (axios hafnað), prompt-blokk, vendor ósnortinn.
+- E2E harness: hoppkúla með cannon-es — ball.y félzt stöðugt á 0.50 (= kúlugeisli) eftir fall á ground-planið; skjámynd sönnuð (debug-sýndúlleikurinn leiddi í ljós að harness-iframe var of stutt, ekki vandamál í vélinni).

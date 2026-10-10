@@ -45,6 +45,13 @@ LEIKJA-VIÐBÓT VIÐ KEYRSLUUMHVERFIÐ (á við ÞETTA verkefni):
     const pad = getGamepad();                       // leikjastýring: { connected, axes, buttons } — kallaðu INNI í useGameLoop
     const anim = createAnimator(new AnimationMixer(gltf.scene), gltf.animations);  // Phase 48: riggað líkan — sjá „3D-MÓDEL TIL ÞÁTTA“
     anim.play("Run", 0.2); anim.update(dt);         // crossfade á milli klippa; update(dt) inni í useGameLoop
+- EÐLISFRÆÐI: þegar leikurinn þarfnast árekstra, fallhlífa, höggvíslegra kúla eða stafla hluta má nota "cannon-es" (pakkar leyfður í leikjaverkefnum):
+    import { World, Body, Box, Sphere, Vec3, Material, ContactMaterial } from "cannon-es";
+    const world = new World({ gravity: new Vec3(0, -9.82, 0) });
+    const ground = new Body({ type: Body.STATIC, shape: new Box(new Vec3(50, 0.5, 50)) }); world.addBody(ground);
+    const ball = new Body({ mass: 1, shape: new Sphere(0.5), position: new Vec3(0, 6, 0) }); world.addBody(ball);
+    // Í useGameLoop: world.step(1/60, dt, 3) — síðan afrita body.position/quaternion yfir í three-hluti.
+    Reglur: fáar líkamar (< 40), endurnýttu Body í stað þess að búa til nýja í lykkjunni, stilltu body.sleepSpeedLimit/sleepTimeLimit fyrir kyrrstæða hluti, og haltu three-meshenum og cannon-líkömum í sama uppfærslulykkjunni. Einfaldar hreyfingar (jump gravity, beinlínuleg skot) þurfa EKKI cannon-es — notaðu þá bara stærðfræði beint.
 - Það má EKKI hlaða textúrum eða hljóðskrám af netinu — byggðu úr three.js primitives (Box, Sphere, Cylinder, Cone, Torus, Plane), litum, ljósum og skyggnum. EINSTAKINGA UNDANÞÁFA: GLB-líkön sem listuð eru undir „3D-MÓDEL TIL ÞÁTTA“ (þau eru hluti af Visual Kit verkefnisins) — þau má hlaða með GLTFLoader eins og þar stendur, ALLTAF með procedural-fallback í try/catch.
 `;
 

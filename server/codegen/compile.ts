@@ -43,6 +43,15 @@ const THREE_EXAMPLES_ALLOWED: Record<string, string> = {
   /** Phase 48: cloning rigged GLB models keeps skeletons animated (plain .clone() freezes them). */
   "three/examples/jsm/utils/SkeletonUtils.js": path.join("examples", "jsm", "utils", "SkeletonUtils.js"),
 };
+/** Phase 53: cannon-es physics (game projects) — bundled per-app like three, never in vendor. */
+let cannonEntry: string | null = null;
+function resolveCannonEntry() {
+  if (!cannonEntry) {
+    // require.resolve("cannon-es") → dist/cannon-es.cjs.js; the ESM build sits next to it.
+    cannonEntry = path.join(path.dirname(require.resolve("cannon-es")), "cannon-es.js");
+  }
+  return cannonEntry;
+}
 const threeExampleEntries = new Map<string, string>();
 function resolveThreeExampleEntry(specifier: string) {
   let entry = threeExampleEntries.get(specifier);
@@ -76,11 +85,12 @@ function virtualFiles(files: CodeFile[]): Plugin {
         if (Object.hasOwn(EXTERNAL_GLOBALS, args.path)) return { path: args.path, namespace: "amplify-dep" };
         if (args.path === "lucide-react") return { path: resolveLucideEntry(), namespace: "file" };
         if (args.path === "three") return { path: resolveThreeEntry(), namespace: "file" };
+        if (args.path === "cannon-es") return { path: resolveCannonEntry(), namespace: "file" };
         if (THREE_EXAMPLES_ALLOWED[args.path]) return { path: resolveThreeExampleEntry(args.path), namespace: "file" };
         // Inside the real lucide-react package: let esbuild resolve its own relative modules.
         if (args.namespace === "file") return undefined;
         if (!args.path.startsWith(".")) {
-          return { errors: [{ text: `Pakkinn „${args.path}“ er ekki leyfður. Leyfðir pakkar: react, lucide-react, @amplify/sdk, @amplify/motion (í leikjaverkefnum einnig three, three/examples/jsm/loaders/GLTFLoader.js, three/examples/jsm/utils/SkeletonUtils.js og @amplify/game).` }] };
+          return { errors: [{ text: `Pakkinn „${args.path}“ er ekki leyfður. Leyfðir pakkar: react, lucide-react, @amplify/sdk, @amplify/motion (í leikjaverkefnum einnig three, three/examples/jsm/loaders/GLTFLoader.js, three/examples/jsm/utils/SkeletonUtils.js, cannon-es og @amplify/game).` }] };
         }
         const base = path.posix.normalize(path.posix.join(path.posix.dirname(args.importer), args.path));
         if (base.endsWith(".css")) return { path: base, namespace: "amplify-empty" };
