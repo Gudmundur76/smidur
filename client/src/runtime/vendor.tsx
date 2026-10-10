@@ -237,6 +237,17 @@ function mount(App: React.ComponentType | undefined) {
   }
   createRoot(container).render(React.createElement(AppErrorBoundary, null, React.createElement(App)));
   post({ type: "amplify:ready", path: currentRoute });
+  // Phase 49 self-check watchdog: a bundle that mounts nothing (silent blank screen) is a boot
+  // failure — report it so the host page can auto-fix instead of showing an empty frame.
+  window.setTimeout(() => {
+    try {
+      if (container.isConnected && container.childElementCount === 0) {
+        reportError("Appið rendraði ekkert (tómur #root 3 sekúndur eftir ræsingu). Líklegt brotið render — athugaðu hvort App skili JSX undir öllum skilyrðum.");
+      }
+    } catch {
+      // never break the app because of the watchdog
+    }
+  }, 3000);
 }
 
 const sdk = { Link, navigate, useRoute, submit, list };

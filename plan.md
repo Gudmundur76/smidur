@@ -478,3 +478,14 @@ Markmið: „natural rigged animation“ — Visual Kit líkön með beinum og k
 - game.tsx: createAnimator(mixer, clips) — crossfade stöðuvél í vendor (leikurinn býr sjálfur til mixer af sínu THREE — engin tvöföld three í vendor); óþekkt klippuheiti = no-op sem hrunar ekki.
 - compile.ts: alhæfður three-examples leysari (GLTFLoader + SkeletonUtils), villuboð uppfærð.
 - RUNTIME_VERSION 39; gameAssets.test.ts +5 próf (schema, prompt-reglur, SkeletonUtils-þýðing, GLB-klippu-lesari).
+
+## Phase 49 — Leikjavél Áfangi G: sjálfskoðun og sjálfvirk lagfæringarlykkja
+
+Markmið: leikur sem hrynur eða rendrar tóman skjá skal aldrei bíða eftir að notandinn ýti á „Laga villu“ — boot-villur greinast og lagfærast sjálfkrafa (bounded), handvirkur hnappur er varaleið.
+
+**Ákvarðanir:**
+- shared/selfCheck.ts: decideAutoFix — auto-fix aðeins ef (a) villa kemur innan 45s frá frame-mount (boot-villa, ekki miðjan leik), (b) ≤2 tilraunir per útgáfa, (c) canFix (réttindi, engin smíði í gangi, núverandi útgáfa). Allt annað → handvirkur hnappur eins og áður.
+- vendor mount(): tóms-skjá varðhundur — ef #root er tómur 3s eftir render → reportError (hljóð bilan sem áður bara sást sem svartur rammi). RUNTIME_VERSION 40.
+- Builder.tsx + ProjectPreview.tsx: handleRuntimeError fer í gegnum decideAutoFix; auto-fix sýnir „Sjálfskoðun fann keyrsluvillu — Amplify lagar hana sjálfkrafa…“ og kallar sama codeEdit(mode:"fix") og hnappurinn.
+- Próf: server/selfCheck.test.ts (7 próf — gluggi, hámark, seint mót, réttindi, wiring, varðhundur, útgáfa).
+- E2E: harness með vísvitandi hrynjvillu → error boundary → amplify:error berst til hosts (skjámynd sönnun).

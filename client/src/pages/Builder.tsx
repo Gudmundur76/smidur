@@ -10,6 +10,7 @@ import type { CodeFrameRuntimeError, CodeFrameSubmit } from "@/components/code/C
 import { trpc } from "@/lib/trpc";
 import { useModelChoice } from "@/lib/modelChoice";
 import { canonicalOrigin } from "@shared/canonicalHost";
+import { AUTO_FIX_NOTICE, decideAutoFix } from "@shared/selfCheck";
 import { toEntityData } from "@shared/entityData";
 import { ArrowLeft, BarChart3, Check, Download, Code2, Copy, ExternalLink, Eye, Github, LayoutGrid, Loader2, Megaphone, MessageSquare, Palette, Rocket, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -136,7 +137,14 @@ export default function Builder() {
     if (dirty && !window.confirm("Óvistaðar kóðabreytingar tapast ef þú ferð af síðunni. Halda áfram?")) event.preventDefault();
   };
 
-  useEffect(() => setRuntimeError(null), [shownVersion]);
+  // Phase 49 self-check: track when the shown version's frame mounted and how many
+  // automatic fix attempts it has used, so boot errors can be fixed without user action.
+  const frameMountedAt = useRef(0);
+  const autoFixAttempts = useRef(new Map<number, number>());
+  useEffect(() => {
+    setRuntimeError(null);
+    frameMountedAt.current = Date.now();
+  }, [shownVersion]);
   useEffect(() => {
     if (!notice) return;
     const timer = window.setTimeout(() => setNotice(""), 5000);
@@ -191,15 +199,16 @@ export default function Builder() {
     }
   };
 
-  const fixRuntime = async () => {
-    if (!project || !runtimeError) return;
-    const message = runtimeError.message.trim();
+  const fixRuntime = async (override?: CodeFrameRuntimeError) => {
+    const error = override ?? runtimeError;
+    if (!project || !error) return;
+    const message = error.message.trim();
     try {
       await codeEdit.mutateAsync({
         projectId: project.id,
         mode: "fix",
         request: (message.length >= 3 ? message : `Villa í keyrslu: ${message || "óþekkt"}`).slice(0, 4000),
-        stack: runtimeError.stack?.slice(0, 4000),
+        stack: error.stack?.slice(0, 4000),
         modelChoice: "auto",
       });
       setRuntimeError(null);
@@ -208,6 +217,26 @@ export default function Builder() {
     } catch {
       // The error is shown in the preview banner.
     }
+  };
+
+  // Phase 49: boot-time runtime errors on the freshly shown version trigger an automatic fix
+  // (bounded per version); later or repeated errors keep the manual „Laga villu" button.
+  const handleRuntimeError = (error: CodeFrameRuntimeError) => {
+    const version = shownVersion ?? 0;
+    const attempts = autoFixAttempts.current.get(version) ?? 0;
+    const decision = decideAutoFix({
+      errorAt: Date.now(),
+      mountedAt: frameMountedAt.current,
+      attempts,
+      canFix: canEdit && !running && !viewingOld,
+    });
+    if (decision.action === "auto-fix") {
+      autoFixAttempts.current.set(version, attempts + 1);
+      setNotice(AUTO_FIX_NOTICE);
+      void fixRuntime(error);
+      return;
+    }
+    setRuntimeError(error);
   };
 
   const startCodeBuild = async () => {
@@ -359,7 +388,7 @@ export default function Builder() {
               viewingOld={viewingOld}
               version={shownVersion}
               runtimeError={runtimeError}
-              onRuntimeError={setRuntimeError}
+              onRuntimeError={handleRuntimeError}
               onFix={() => void fixRuntime()}
               fixing={codeEdit.isPending}
               fixError={codeEdit.error?.message ?? ""}

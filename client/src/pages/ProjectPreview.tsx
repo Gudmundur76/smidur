@@ -32,6 +32,7 @@ import { CodeFrame, type CodeFrameList, type CodeFrameRuntimeError, type CodeFra
 import { CodeBuildCta, CodeBuildFailed, CodeBuildProgress, CodeRuntimeError } from "@/components/code/CodeBuildBanner";
 import { CodeSourceDialog } from "@/components/code/CodeSourceDialog";
 import { toEntityData } from "@shared/entityData";
+import { AUTO_FIX_NOTICE, decideAutoFix } from "@shared/selfCheck";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { appSpecSchema, isPlaceholderSpec } from "@shared/appSpec";
 import { composeChangePrompt, isApprovalOnly } from "@shared/changeRequest";
@@ -128,6 +129,10 @@ export default function ProjectPreview() {
   const buildRunning = latestBuild?.status === "running";
   const [dismissedBuildId, setDismissedBuildId] = useState<number | null>(null);
   const [runtimeError, setRuntimeError] = useState<CodeFrameRuntimeError | null>(null);
+  // Phase 49 self-check: mount time + bounded auto-fix attempts per version.
+  const frameMountedAt = useRef(0);
+  const autoFixAttempts = useRef(new Map<number, number>());
+  const [autoFixNotice, setAutoFixNotice] = useState(false);
   const [sourceOpen, setSourceOpen] = useState(false);
   const previousBuild = useRef<{ id: number; status: string } | null>(null);
   useEffect(() => {
@@ -160,10 +165,31 @@ export default function ProjectPreview() {
       await afterBuildStart();
     },
   });
+  // Phase 49: boot-time errors auto-fix once (bounded); later errors keep the manual button.
+  const handleRuntimeError = (error: CodeFrameRuntimeError) => {
+    const versionId = activeVersion?.id ?? 0;
+    const attempts = autoFixAttempts.current.get(versionId) ?? 0;
+    const decision = decideAutoFix({ errorAt: Date.now(), mountedAt: frameMountedAt.current, attempts, canFix: !buildRunning });
+    if (decision.action === "auto-fix") {
+      autoFixAttempts.current.set(versionId, attempts + 1);
+      setAutoFixNotice(true);
+      codeEdit.mutate(
+        { projectId: project.id, mode: "fix", request: error.message, stack: error.stack },
+        { onError: () => { setAutoFixNotice(false); setRuntimeError(error); } },
+      );
+      return;
+    }
+    setRuntimeError(error);
+  };
   const createRecord = trpc.entities.create.useMutation();
   const activeVersion = versionsQuery.data?.find(version => version.id === activeVersionId)
     ?? versionsQuery.data?.find(version => version.version === projectQuery.data?.currentVersion)
     ?? versionsQuery.data?.[0];
+  useEffect(() => {
+    setRuntimeError(null);
+    frameMountedAt.current = Date.now();
+  }, [activeVersion?.id]);
+
   const isCodeVersion = activeVersion?.kind === "code";
   const currentIsCode = versionsQuery.data?.find(version => version.version === projectQuery.data?.currentVersion)?.kind === "code";
   const codeBundleQuery = trpc.projects.codeBundle.useQuery(
@@ -286,6 +312,7 @@ export default function ProjectPreview() {
           {publishMessage && <div className="publish-message"><Globe2 size={13} /> Opinber slóð: <button type="button" className="text-button" onClick={() => void copyPublicLink()}>{canonicalOrigin(window.location.href)}{publishMessage}</button><span aria-live="polite">{linkCopied ? <><Check size={12} /> Afritað</> : <Copy size={12} aria-hidden="true" />}</span></div>}
           {latestBuild && buildRunning && <CodeBuildProgress build={latestBuild} />}
           {latestBuild && latestBuild.status === "failed" && dismissedBuildId !== latestBuild.id && <CodeBuildFailed build={latestBuild} onDismiss={() => setDismissedBuildId(latestBuild.id)} retryPending={codeBuild.isPending} onRetry={() => (latestBuild.kind === "create" ? codeBuild.mutate({ projectId: project.id, modelChoice }) : (setDismissedBuildId(latestBuild.id), openEditor()))} />}
+          {autoFixNotice && !runtimeError && <div className="rollback-message" role="status"><Loader2 size={13} className="spin" /> {AUTO_FIX_NOTICE}</div>}
           {isCodeVersion && runtimeError && !buildRunning && <CodeRuntimeError message={runtimeError.message} pending={codeEdit.isPending} error={codeEdit.error?.message} onFix={() => codeEdit.mutate({ projectId: project.id, mode: "fix", request: runtimeError.message, stack: runtimeError.stack })} />}
           {!buildRunning && !currentIsCode && !isCodeVersion && activeVersion?.version === project.currentVersion && dynamicSpec && !isPlaceholderSpec(dynamicSpec) && <CodeBuildCta onBuild={() => codeBuild.mutate({ projectId: project.id, modelChoice })} pending={codeBuild.isPending} error={codeBuild.error?.message} />}
           {activeVersion && !isCodeVersion && (!dynamicSpec || isPlaceholderSpec(dynamicSpec)) && <div className="rebuild-banner" role="region" aria-label="Byggja síðurnar">
@@ -300,7 +327,7 @@ export default function ProjectPreview() {
           </div>}
           {isCodeVersion
             ? codeBundleQuery.data?.bundle
-              ? <CodeFrame key={activeVersion?.id} bundle={codeBundleQuery.data.bundle} css={codeBundleQuery.data.css ?? ""} title={project.name} onSubmit={submitFromFrame} onList={listFromFrame} onRuntimeError={setRuntimeError} className="code-frame" />
+              ? <CodeFrame key={activeVersion?.id} bundle={codeBundleQuery.data.bundle} css={codeBundleQuery.data.css ?? ""} title={project.name} onSubmit={submitFromFrame} onList={listFromFrame} onRuntimeError={handleRuntimeError} className="code-frame" />
               : <div className="code-frame-state">{codeBundleQuery.isLoading ? <><Loader2 size={16} className="spin" /> Hleð appinu…</> : "Kóði þessarar útgáfu fannst ekki."}</div>
             : dynamicSpec
             ? <GeneratedAppRenderer spec={dynamicSpec} projectId={project.id} projectName={project.name} activePageId={currentPageId} onPageChange={setActivePageId} onViewSuggestion={openSuggestion} onRequestEdit={openEditor} />
