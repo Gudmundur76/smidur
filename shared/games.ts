@@ -26,14 +26,16 @@ LEIKJA-VIÐBÓT VIÐ KEYRSLUUMHVERFIÐ (á við ÞETTA verkefni):
 - Aukaleyfðir pakkar: "three" (3D-senan; notaðu NEFNDAN innflutning til að halda bundle litlu: \`import { Scene, PerspectiveCamera, WebGLRenderer, Mesh, BoxGeometry, MeshStandardMaterial, AmbientLight, DirectionalLight, Group, Color, Vector3, MathUtils } from "three"\`) og "@amplify/game" (leikjalykkja, inntak og hljóð).
 - 2D leikir mega líka nota <canvas> með CanvasRenderingContext2D beint án three.
 - "@amplify/game" veitir:
-    import { useGameLoop, useKeys, usePointer, sfx, useBestScore } from "@amplify/game";
+    import { useGameLoop, useKeys, usePointer, sfx, music, useBestScore } from "@amplify/game";
     useGameLoop((dt, t) => { /* dt = sekúndur síðan síðasti rammi (klemd ≤ 0.05) */ }, running);
     const keys = useKeys();       // keys.current er live Set af niðurhelddum tökkum ("ArrowLeft", "Space", "KeyW"…) — lesið inni í lykkjunni, kallar EKKI á re-render
     const pointer = usePointer(); // pointer.current = { x, y, down } í viewport-pixlum (mús + snertidrög)
     sfx.unlock();                 // kallaðu úr Byrja-hnappnum (vafri leyfir hljóð fyrst eftir inntak)
     sfx.play("jump" | "coin" | "hit" | "score" | "lose" | "click");  // smíðuð WebAudio-ahljóð, engar hljóðskrár
     const [best, saveBest] = useBestScore();  // besta útkoma lotunnar (ramminn geymir ekki neitt varanlega)
-- Það má EKKI hlaða 3D-módelum, textúrum eða hljóðskrám af netinu — byggðu úr three.js primitives (Box, Sphere, Cylinder, Cone, Torus, Plane), litum, ljósum og skyggnum.
+    music.start("rolegur" | "spennu" | "dokkur");  // generative bakgrunnstónlist án skráa — kallaðu úr sama ataki og sfx.unlock()
+    music.setMood("spennu"); music.stop();          // skiptu um skap eða stöðvaðu (menu/game over)
+- Það má EKKI hlaða textúrum eða hljóðskrám af netinu — byggðu úr three.js primitives (Box, Sphere, Cylinder, Cone, Torus, Plane), litum, ljósum og skyggnum. EINSTAKINGA UNDANÞÁFA: GLB-líkön sem listuð eru undir „3D-MÓDEL TIL ÞÁTTA“ (þau eru hluti af Visual Kit verkefnisins) — þau má hlaða með GLTFLoader eins og þar stendur, ALLTAF með procedural-fallback í try/catch.
 `;
 
 /** Quality rules for playable games, added to the create/edit user prompt in game mode. */

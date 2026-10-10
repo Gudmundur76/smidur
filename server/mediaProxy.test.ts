@@ -63,4 +63,33 @@ describe("media proxy (Visual Kit images in the sandbox)", () => {
     expect(doc).not.toContain("/manus-storage/visual-kit/");
     expect(doc).toMatch(/img-src https:\/\/amplify\.test data: blob:/);
   });
+
+  it("Phase 44: serves .glb models (gltf-binary or octet-stream) with CORS for opaque-origin fetch", async () => {
+    clearMediaProxyCache();
+    const sign = vi.fn(async (key: string) => `https://cdn.example/${key}?sig=1`);
+    const fetchImpl = vi.fn(async () => new Response(new Uint8Array([1, 2, 3, 4]), { status: 200, headers: { "content-type": "model/gltf-binary", "content-length": "4" } }));
+    const handler = createMediaProxyHandler({ sign, fetchImpl: fetchImpl as unknown as typeof fetch });
+    const { res, headers } = fakeRes();
+    await handler({ method: "HEAD", path: "/visual-kit/ship_a1b2c3d4.glb" } as never, res as never);
+    expect(res.statusCode).toBe(200);
+    expect(headers["content-type"]).toBe("model/gltf-binary");
+    expect(headers["access-control-allow-origin"]).toBe("*");
+    expect(headers["cross-origin-resource-policy"]).toBe("cross-origin");
+    expect(headers["cache-control"]).toContain("immutable");
+  });
+
+  it("Phase 44: still rejects non-glb model types and glb with a wrong content type", async () => {
+    clearMediaProxyCache();
+    const sign = vi.fn(async (key: string) => `https://cdn.example/${key}?sig=1`);
+    // html content under a .glb key must not pass (extension alone is not enough)
+    const badType = createMediaProxyHandler({ sign, fetchImpl: vi.fn(async () => new Response("<html>", { status: 200, headers: { "content-type": "text/html" } })) as unknown as typeof fetch });
+    const a = fakeRes();
+    await badType({ method: "GET", path: "/visual-kit/ship_a1b2c3d4.glb" } as never, a.res as never);
+    expect(a.res.statusCode).toBe(404);
+    // gltf-binary content under a non-glb key must not pass
+    const badKey = createMediaProxyHandler({ sign, fetchImpl: vi.fn(async () => new Response("x", { status: 200, headers: { "content-type": "model/gltf-binary" } })) as unknown as typeof fetch });
+    const b = fakeRes();
+    await badKey({ method: "GET", path: "/visual-kit/notes_a1b2c3d4.txt" } as never, b.res as never);
+    expect(b.res.statusCode).toBe(404);
+  });
 });

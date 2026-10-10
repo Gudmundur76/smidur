@@ -30,7 +30,7 @@ export type CodegenTheme = {
 };
 
 /** A Visual Kit image the generated code may use (exact project-storage URL). */
-export type CodegenAsset = { url: string; label: string; alt?: string; usage?: "hero" | "atmosphere" | "detail" | "social"; textSafe?: string; imported?: "logo" | "photo" | "partner" | "icon" };
+export type CodegenAsset = { url: string; label: string; alt?: string; usage?: "hero" | "atmosphere" | "detail" | "social"; textSafe?: string; imported?: "logo" | "photo" | "partner" | "icon"; kind?: "model" };
 
 function targetBlock(locale?: SupportedLocale, market?: SupportedMarket) {
   return `MARKTUNGUMÁL OG MARKAÐUR: ${marketLocaleGuidance(locale ?? DEFAULT_LOCALE, market ?? DEFAULT_MARKET)}`;
@@ -118,6 +118,23 @@ function describeEntities(entities: CodegenEntity[]) {
     .join("\n");
 }
 
+/** Phase 44: GLB models from the Visual Kit for game builds (loaded with GLTFLoader, fallback required). */
+function describeGameModels(assets: CodegenAsset[]) {
+  const models = assets.filter(asset => asset.kind === "model");
+  if (!models.length) return null;
+  const lines = models.map(asset => `- „${asset.label}": ${asset.url}`);
+  return [
+    "3D-MÓDEL TIL ÞÁTTA (GLB úr Visual Kit):",
+    ...lines,
+    '- Hlaðaðu þeim inni í useEffect (ALDREI í leikjalykkjunni) með `import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js"` og þessu mynstri:',
+    '  `const buf = await fetch("<url>", { credentials: "omit" }).then(r => { if (!r.ok) throw new Error("glb"); return r.arrayBuffer(); });`',
+    '  `const gltf = await new Promise((ok, err) => new GLTFLoader().parse(buf, "", ok, err));` — síðan `gltf.scene`',
+    '  (`loadAsync(url)` má EKKI: hann sendir fyrirspurnina með credentials, sem rammabyggði sandkassinn hafnar.)',
+    "- SKYNDIBITI: umbúðu hleðsluna í try/catch — ef hún bregst, notaðu procedural-fallback (BoxGeometry/ConeGeometry o.s.frv.) í staðinn. Leikurinn má ALDREI bregðast vegna líkans.",
+    "- Skalaðu og miðsettu líkanið (Box3().setFromObject + scale.setScalar) áður en það fer í senuna; endurnýttu sama hlaðna hlut með .clone().",
+  ].join("\n");
+}
+
 /** Game mode data block: leaderboard rules when the spec has an entity, otherwise no submit at all. */
 function describeGameEntities(entities: CodegenEntity[]) {
   if (!entities.length) return "GAGNALÍKAN: ekkert — leikurinn notar ekki submit() eða list().";
@@ -198,7 +215,7 @@ export function buildCreatePrompt(input: {
     ...(input.source ? [input.source] : []),
     input.design ? describeDesign(input.design) : `ÞEMA:\n${describeTheme(input.theme)}`,
     ...(input.design?.cinematic || wantsCinematic(input.prompt) ? [CINEMATIC_RULES.trim()] : []),
-    ...(game ? [GAME_RULES.trim(), ...(detectGenre(input.prompt) ? [detectGenre(input.prompt)!.guidance] : [])] : []),
+    ...(game ? [GAME_RULES.trim(), ...(detectGenre(input.prompt) ? [detectGenre(input.prompt)!.guidance] : []), ...(describeGameModels(input.assets) ? [describeGameModels(input.assets)!] : [])] : []),
     game ? describeGameEntities(input.entities) : `GAGNALÍKAN (fyrir submit):\n${describeEntities(input.entities)}`,
     describeAssets(input.assets, "create"),
     game

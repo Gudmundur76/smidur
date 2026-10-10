@@ -424,3 +424,13 @@ Markmið: Amplify-leikir eru „fullbúin vél“ — varanleg stigatöfla, tegu
 - **Tegundavél:** shared/gameGenres.ts — geimur, runner, platformer, puzzle, kappakstur, vörn; detectGenre(prompt) velur eina og bætir vélbúnum leikjareglum (myndavél, stýring, lykkja, erfiðleikastig) við create-prompt.
 - **Composer-togg:** „Leikur / 3D“ hnappur í PromptComposer → `game: true` í projects.start → `spec.designSystem.game = true` við stofnun; worker varðveitir flaggið úr creation-spec þegar architect endurbyggir planið. Greining (wantsGame) virkar áfram sem fallback.
 - RUNTIME_VERSION 36 (nýtt sdk-export `list`).
+
+## Phase 44 — Tölvuleikjavél Áfangi C: GLB-3D-módel, lagleg hljóðvél
+
+Markmið: leikir geta notað raunveruleg 3D-módel (GLB) úr Visual Kit og fengið bakgrunnstónlist án hljóðskráa.
+
+**Ákvarðanir:**
+- **GLB-stuðningur:** visualKit.assets fá `kind: "image" | "model"` (sjálfgefið image) og nýtt templateId `game-3d-model`. GLB geymd í `visual-kit/*` storage; media-proxy þjónar þeim (content-type frá CDN). CSP rammans fær `connect-src <origin>` (aðeins same-origin; ramminn er opaque-origin án lykja). compile.ts leyfir `three/examples/jsm/loaders/GLTFLoader.js` (esbuild boundlar, three deilt). Prompt fær „3D-MÓDEL TIL ÞÁTTA“ blokk með nákvæmum URL + GLTFLoader-mynstri + skyldu-fallback í procedural-líkan.
+- **Tónlistarvél:** `music` í @amplify/game — generative bakgrunnshlykkja (bassapúð + arpeggio, pentatonic) með skapi („rolegur“/„spennu“/“dökkur“), byggð á sama WebAudio-context og sfx. Engar skrár, CSP-öruggt.
+- **Agent-ferli:** scripts/add-game-model.mts skráir GLB (uppalaðið með manus-upload-file --webdev) í visualKit verkefnis. Server býr ekki sjálfur til GLB (Tripo3D API er agent-hlið); eigandi eða agent útvegar líkön.
+- RUNTIME_VERSION 37.

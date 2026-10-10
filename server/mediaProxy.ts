@@ -58,7 +58,11 @@ export function createMediaProxyHandler(deps: { sign?: (key: string) => Promise<
     try {
       const upstream = await fetchImpl(await signedUrlFor(key, sign), { signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
       const type = upstream.headers.get("content-type") ?? "";
-      if (!upstream.ok || !upstream.body || !/^image\/(jpeg|png|webp|avif|gif)$/i.test(type.split(";")[0].trim())) {
+      const mediaType = type.split(";")[0].trim().toLowerCase();
+      const isImage = /^image\/(jpeg|png|webp|avif|gif)$/.test(mediaType);
+      // Phase 44: GLB 3D models for game builds (extension-pinned; the CDN does not always keep the type).
+      const isModel = key.endsWith(".glb") && (mediaType === "model/gltf-binary" || mediaType === "application/octet-stream");
+      if (!upstream.ok || !upstream.body || (!isImage && !isModel)) {
         if (!upstream.ok) signedUrls.delete(key);
         res.status(404).end();
         return;
@@ -70,6 +74,9 @@ export function createMediaProxyHandler(deps: { sign?: (key: string) => Promise<
       res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
       // The opaque-origin sandbox loads these as no-cors images.
       res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+      // Phase 44: GLB models are fetched (CORS mode) from the opaque-origin sandbox, whose Origin
+      // header is "null". These are public, unauthenticated assets, so a credential-less wildcard is safe.
+      res.setHeader("Access-Control-Allow-Origin", "*");
       if (req.method === "HEAD") {
         res.status(200).end();
         await upstream.body.cancel().catch(() => undefined);

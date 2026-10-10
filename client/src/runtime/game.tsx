@@ -161,6 +161,104 @@ export const sfx = {
   },
 };
 
+/** Phase 44 — procedural background music. No audio files: a bass drone plus a generative
+ * pentatonic arpeggio scheduled on the same AudioContext as sfx. Call music.start() from the
+ * same user gesture that unlocks sfx (e.g. the start button). */
+export type MusicMood = "rolegur" | "spennu" | "dokkur";
+
+const MUSIC_MOODS: Record<MusicMood, { bpm: number; bassFreq: number; bassType: OscillatorType; bassGain: number; arpType: OscillatorType; arpGain: number; arpEvery: number }> = {
+  rolegur: { bpm: 60, bassFreq: 55, bassType: "sine", bassGain: 0.045, arpType: "sine", arpGain: 0.028, arpEvery: 2 },
+  spennu: { bpm: 128, bassFreq: 82.4, bassType: "sawtooth", bassGain: 0.03, arpType: "triangle", arpGain: 0.034, arpEvery: 1 },
+  dokkur: { bpm: 84, bassFreq: 41.2, bassType: "sine", bassGain: 0.05, arpType: "sawtooth", arpGain: 0.02, arpEvery: 2 },
+};
+// A-minor pentatonic over two octaves.
+const MUSIC_SCALE = [220, 261.63, 293.66, 329.63, 392, 440, 523.25, 587.33, 659.25, 784];
+
+type MusicState = { mood: MusicMood; bass: OscillatorNode[]; bassGain: GainNode; timer: number; beat: number; step: number };
+let musicState: MusicState | null = null;
+
+function startBass(audio: AudioContext, mood: MusicMood) {
+  const def = MUSIC_MOODS[mood];
+  const gain = audio.createGain();
+  gain.gain.setValueAtTime(0.0001, audio.currentTime);
+  gain.gain.exponentialRampToValueAtTime(def.bassGain, audio.currentTime + 1.2);
+  gain.connect(audio.destination);
+  const lfo = audio.createOscillator();
+  const lfoGain = audio.createGain();
+  lfo.frequency.value = 0.12;
+  lfoGain.gain.value = def.bassGain * 0.4;
+  lfo.connect(lfoGain).connect(gain.gain);
+  lfo.start();
+  const bass = [0, 1.5].map(detune => {
+    const osc = audio.createOscillator();
+    osc.type = def.bassType;
+    osc.frequency.value = def.bassFreq;
+    osc.detune.value = detune;
+    osc.connect(gain);
+    osc.start();
+    return osc;
+  });
+  return { bass: [...bass, lfo], bassGain: gain };
+}
+
+function scheduleArpNote(audio: AudioContext, mood: MusicMood, beat: number, step: number) {
+  const def = MUSIC_MOODS[mood];
+  if (step % def.arpEvery !== 0) return;
+  // Walk semi-randomly through the scale; deterministic enough to feel composed.
+  const index = (beat * 3 + ((beat * 7) % 5)) % MUSIC_SCALE.length;
+  const osc = audio.createOscillator();
+  const gain = audio.createGain();
+  osc.type = def.arpType;
+  osc.frequency.value = MUSIC_SCALE[index];
+  const now = audio.currentTime;
+  const len = 60 / def.bpm;
+  gain.gain.setValueAtTime(def.arpGain, now);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + len * 0.9);
+  osc.connect(gain).connect(audio.destination);
+  osc.start(now);
+  osc.stop(now + len);
+}
+
+export const music = {
+  get playing() {
+    return musicState !== null;
+  },
+  start(mood: MusicMood = "rolegur") {
+    const audio = ensureAudioContext();
+    if (!audio) return;
+    if (musicState) {
+      if (musicState.mood !== mood) music.setMood(mood);
+      return;
+    }
+    const { bass, bassGain } = startBass(audio, mood);
+    const def = MUSIC_MOODS[mood];
+    const state: MusicState = { mood, bass, bassGain, beat: 0, step: 0, timer: 0 };
+    state.timer = window.setInterval(() => {
+      if (!audioContext) return;
+      scheduleArpNote(audio, state.mood, state.beat, state.step);
+      state.step += 1;
+      if (state.step % 4 === 0) state.beat += 1;
+    }, (60 / def.bpm) * 250);
+    musicState = state;
+  },
+  setMood(mood: MusicMood) {
+    if (!musicState) return;
+    music.stop();
+    music.start(mood);
+  },
+  stop() {
+    if (!musicState) return;
+    window.clearInterval(musicState.timer);
+    const audio = audioContext;
+    if (audio) {
+      musicState.bassGain.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + 0.4);
+      const nodes = musicState.bass;
+      window.setTimeout(() => nodes.forEach(node => { try { node.stop(); } catch { /* already stopped */ } }), 500);
+    }
+    musicState = null;
+  },
+};
+
 /** Best score of the session (the sandboxed frame cannot persist anything). */
 export function useBestScore(): [number, (score: number) => void] {
   const [best, setBest] = React.useState(0);
@@ -170,4 +268,4 @@ export function useBestScore(): [number, (score: number) => void] {
   return [best, save];
 }
 
-export const game = { useGameLoop, useKeys, usePointer, sfx, useBestScore };
+export const game = { useGameLoop, useKeys, usePointer, sfx, music, useBestScore };

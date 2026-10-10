@@ -1,0 +1,118 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { visualAssetSchema } from "../shared/visualKit";
+import { buildCodeFrameDocument, RUNTIME_VERSION } from "../shared/codeFrame";
+import { GAME_RUNTIME_ADDENDUM } from "../shared/games";
+import { compileProject } from "./codegen/compile";
+import { buildCreatePrompt } from "./codegen/prompt";
+
+const THEME = { name: "x", background: "#000000", surface: "#000000", text: "#ffffff", muted: "#cccccc", accent: "#ffffff", displayFont: "serif" } as const;
+
+const MODEL_ASSET = {
+  id: "geimskip",
+  role: "product" as const,
+  templateId: "game-3d-model" as const,
+  label: "Geimskip",
+  prompt: "Lápólý geimskip",
+  alt: "Lápólý geimskip í grænu",
+  crop: { desktop: "center", mobile: "center", textSafe: "center" },
+  variationBudget: "eitt líkan",
+  status: "generated" as const,
+  src: "/manus-storage/visual-kit/geimskip.glb",
+  kind: "model" as const,
+};
+
+describe("GLB-módel í Visual Kit", () => {
+  it("visualAssetSchema tekur kind=model með game-3d-model templateId", () => {
+    const parsed = visualAssetSchema.parse(MODEL_ASSET);
+    expect(parsed.kind).toBe("model");
+    expect(parsed.templateId).toBe("game-3d-model");
+    expect(parsed.src).toBe("/manus-storage/visual-kit/geimskip.glb");
+  });
+
+  it("kind sjálfgefið image — gömul gögn þurfa enga breytingu", () => {
+    const { kind, ...withoutKind } = MODEL_ASSET as Record<string, unknown>;
+    expect(visualAssetSchema.parse(withoutKind).kind).toBe("image");
+  });
+
+  it("ramma-CSP leyfir same-origin fetch (GLB í gegnum /api/media) en ekki út á við", () => {
+    const html = buildCodeFrameDocument({ bundle: "", css: "", origin: "https://example.com" });
+    expect(html).toContain("connect-src 'self' https://example.com");
+    expect(html).not.toMatch(/connect-src[^;]*\*/);
+  });
+
+  it("leikja-prompt fær 3D-MÓDEL blokk með URL og fallback-reglu þegar líkan er til", () => {
+    const prompt = buildCreatePrompt({
+      prompt: "3D leikur með geimskipi",
+      suggestion: "Geimskotaleikur",
+      name: "Geimurinn",
+      theme: THEME,
+      entities: [],
+      assets: [{ url: "/manus-storage/visual-kit/geimskip.glb", label: "Geimskip", kind: "model" }],
+      game: true,
+    });
+    expect(prompt).toContain("3D-MÓDEL TIL ÞÁTTA");
+    expect(prompt).toContain("/manus-storage/visual-kit/geimskip.glb");
+    expect(prompt).toContain("GLTFLoader");
+    expect(prompt).toContain("procedural-fallback");
+  });
+
+  it("engin 3D-MÓDEL blokk án líkana eða utan leikjahams", () => {
+    const noModels = buildCreatePrompt({ prompt: "3D leikur", suggestion: "x", name: "x", theme: THEME, entities: [], assets: [], game: true });
+    expect(noModels).not.toContain("3D-MÓDEL TIL ÞÁTTA");
+    const site = buildCreatePrompt({ prompt: "Vefur", suggestion: "x", name: "x", theme: THEME, entities: [], assets: [{ url: "/manus-storage/visual-kit/geimskip.glb", label: "Geimskip", kind: "model" }] });
+    expect(site).not.toContain("3D-MÓDEL TIL ÞÁTTA");
+  });
+
+  it("GLTFLoader-import þýðist og deilir three-afriti", async () => {
+    const result = await compileProject([
+      {
+        path: "src/App.tsx",
+        content: [
+          'import { useEffect, useRef } from "react";',
+          'import { Group } from "three";',
+          'import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";',
+          "export default function App() {",
+          "  const model = useRef<Group | null>(null);",
+          "  useEffect(() => {",
+          "    let live = true;",
+          '    new GLTFLoader().loadAsync("/manus-storage/visual-kit/geimskip.glb").then(g => { if (live) model.current = g.scene; }).catch(() => { model.current = new Group(); });',
+          "    return () => { live = false; };",
+          "  }, []);",
+          "  return <main>Leikur</main>;",
+          "}",
+          "",
+        ].join("\n"),
+      },
+    ]);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.bundle).not.toMatch(/from\s*["']three\/examples/);
+    // one bundled three instance only
+    expect(result.bundle.match(/three\.module/g)?.length ?? 0).toBeLessThanOrEqual(1);
+  });
+});
+
+describe("music — generative bakgrunnstónlist", () => {
+  it("er partur af @amplify/game API og skjalfest í promptinum", () => {
+    const runtime = readFileSync(join(process.cwd(), "client/src/runtime/game.tsx"), "utf8");
+    expect(runtime).toContain("export const music");
+    expect(runtime).toContain("setMood");
+    expect(GAME_RUNTIME_ADDENDUM).toContain("music.start");
+    const { game } = { game: null as never };
+    void game; // runtime import er prófaður í games.test.ts
+  });
+
+  it("game-einingin flytur út music ásamt öðrum API-ýtum", async () => {
+    const { game } = await import("../client/src/runtime/game");
+    expect(Object.keys(game).sort()).toEqual(["music", "sfx", "useBestScore", "useGameLoop", "useKeys", "usePointer"]);
+    expect(typeof game.music.start).toBe("function");
+    expect(typeof game.music.stop).toBe("function");
+    expect(game.music.playing).toBe(false);
+  });
+
+  it("RUNTIME_VERSION var hækkuð fyrir nýja vendor-útgáfu", () => {
+    expect(Number(RUNTIME_VERSION)).toBeGreaterThanOrEqual(37);
+  });
+});

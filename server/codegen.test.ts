@@ -82,10 +82,12 @@ describe("codegen compiler", () => {
 });
 
 describe("sandboxed code frame document", () => {
-  it("uses an opaque-origin sandbox and a CSP without network access", () => {
+  it("uses an opaque-origin sandbox and a CSP limited to same-origin media fetches", () => {
     expect(CODE_FRAME_SANDBOX).not.toMatch(/allow-same-origin/);
     const html = buildCodeFrameDocument({ bundle: "console.log(1)", css: "", origin: "https://amplify.example" });
-    expect(html).toContain("connect-src 'none'");
+    // Phase 44: same-origin fetch is allowed for Visual Kit GLB models via /api/media (opaque origin, no cookies).
+    expect(html).toContain("connect-src 'self' https://amplify.example");
+    expect(html).not.toMatch(/connect-src[^;]*('none'|\*)/);
     expect(html).toContain("https://amplify.example/runtime/");
   });
 
