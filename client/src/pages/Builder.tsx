@@ -253,13 +253,16 @@ export default function Builder() {
     setNotice(`Leikprófun tókst — ${report.frames} rammar á 6 sekúndum, engar villur. Sjónræn endurskoðun í gangi…`);
   };
 
-  // Phase 52: visual feedback loop. After a clean playtest the frame sends a screenshot; a vision
-  // model compares it with the brief. Issues trigger ONE bounded automatic edit per version —
-  // beyond that the user stays in charge (the review verdict is shown either way).
-  const visualFixAttempts = useRef<Map<number, number>>(new Map());
+  // Phase 52+54: visual feedback loop with bounded iteration. After a clean playtest the frame
+  // sends a screenshot; a vision model compares it with the brief. Issues trigger a FREE quality
+  // fix (mode "fix", fixKind "visual" — never silently charges credits). Each fixed version mounts
+  // → playtest → screenshot → review again, so the loop iterates by itself, but a chain bound
+  // (max 2 consecutive visual fixes) hands control back to the user with the critique when the
+  // vision model keeps finding new issues.
+  const visualChain = useRef<{ fixes: number }>({ fixes: 0 });
+  const MAX_VISUAL_CHAIN_FIXES = 2;
   const handleScreenshot = async (shot: CodeFrameScreenshot) => {
     if (!shot.ok || !shot.image || !project) return;
-    const version = shownVersion ?? 0;
     let review;
     try {
       const result = await visualReview.mutateAsync({ projectId: project.id, image: shot.image });
@@ -269,18 +272,24 @@ export default function Builder() {
     }
     if (!review) return;
     if (review.ok || review.issues.length === 0) {
+      visualChain.current.fixes = 0;
       setNotice("Sjónræn endurskoðun: myndin samsvarar bréfinu — engin athugasemd.");
       return;
     }
-    const attempts = visualFixAttempts.current.get(version) ?? 0;
     const critique = review.issues.slice(0, 3).map(issue => `- ${issue}`).join("\n");
-    if (attempts >= 1 || !canEdit || running || viewingOld) {
-      setNotice(`Sjónræn endurskoðun fann ${review.issues.length} atriði til úrbóta — sjáðu spjallið og endurbættu með prompti.`);
+    if (visualChain.current.fixes >= MAX_VISUAL_CHAIN_FIXES || !canEdit || running || viewingOld) {
+      setNotice(`Sjónræn endurskoðun fann ${review.issues.length} atriði til úrbóta — endurbættu með prompti í spjallinu.`);
       return;
     }
-    visualFixAttempts.current.set(version, attempts + 1);
-    setNotice("Sjónræn endurskoðun fann ósamsvörun við bréfið — endurbæti sjálfkrafa…");
-    void sendEdit(`Sjónræn endurskoðun leikjarins fann þessar ósamsvörun við upphaflega bréfið. Lagaðu þær án þess að breyta öðru:\n${critique}`);
+    visualChain.current.fixes += 1;
+    setNotice(`Sjónræn endurskoðun fann ósamsvörun við bréfið — laga sjálfkrafa (ókeypis gæðalagfæring ${visualChain.current.fixes}/${MAX_VISUAL_CHAIN_FIXES})…`);
+    void codeEdit.mutateAsync({
+      projectId: project.id,
+      mode: "fix",
+      fixKind: "visual",
+      request: critique,
+      modelChoice: "auto",
+    }).then(() => historyQuery.refetch()).catch(error => setSendError(errorMessage(error, "Sjálfvirk gæðalagfæring mistókst.")));
   };
 
   const startCodeBuild = async () => {

@@ -49,13 +49,24 @@ describe("Phase 52 — sjónræn endurgjöf (visual feedback loop)", () => {
     expect(frame).toContain('reply({ type: "amplify:screenshot" })');
   });
 
-  it("Builder tengir sjónræna endurskoðun: ein sjálfvirk úrbæta per útgáfu, annars notice", () => {
+  it("Builder tengir sjónræna endurskoðun með bundinni keðju (Phase 54)", () => {
     const builder = read("client/src/pages/Builder.tsx");
     expect(builder).toContain("handleScreenshot");
-    expect(builder).toContain("visualFixAttempts");
+    expect(builder).toContain("visualChain");
+    expect(builder).toContain("MAX_VISUAL_CHAIN_FIXES");
     expect(builder).toContain("autoReview={isGameProject}");
     expect(builder).toContain("Sjónræn endurskoðun");
     expect(builder).toContain("visualReview.mutateAsync");
+    expect(builder).toContain('fixKind: "visual"');
+  });
+
+  it("Phase 54: sjónræn úrbæta er ÓKEYPIS (mode fix, fixKind visual) og bundin á þjóni", () => {
+    const routers = read("server/routers.ts");
+    expect(routers).toContain('z.enum(["runtime", "visual"])');
+    expect(routers).toContain("buildVisualFixRequest");
+    const generate = read("server/codegen/generate.ts");
+    expect(generate).toContain("buildVisualFixRequest");
+    expect(generate).toContain("ósamsvörun");
   });
 
   it("RUNTIME_VERSION hækkaði fyrir skjámyndarrásina", () => {

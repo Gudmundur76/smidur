@@ -16,7 +16,7 @@ import { visualTemplateIdSchema } from "../shared/visualKit";
 import { designSkillIdSchema, designToDesignMd, resolveDesign, visualUsageSchema } from "../shared/designSkills";
 import { DESIGN_MD_MAX_CHARS, DesignMdError, enforceDesignImportRateLimit, parseDesignMd } from "./designMd";
 import { enforceVisualAssetRateLimit, generateVisualAsset, visualAssetIdFor, withVisualDeadline } from "./visualKit";
-import { buildRuntimeFixRequest } from "./codegen/generate";
+import { buildRuntimeFixRequest, buildVisualFixRequest } from "./codegen/generate";
 import { enqueueCodeBuild } from "./codegen/worker";
 import { DeployNotConnectedError, DeployRateLimitError, NoExportError, attachCustomDomain, connectDeployToken, deployProjectToNetlify, disconnectDeploy, refreshDeployState } from "./deploy/service";
 import { ManualSaveRateLimitError, enforceManualSaveRateLimit, manualSaveInputSchema, saveManualCode } from "./codegen/manualSave";
@@ -743,6 +743,8 @@ export const appRouter = router({
       .input(z.object({
         projectId: projectIdInput,
         mode: z.enum(["edit", "fix"]).default("edit"),
+        /** Phase 54: "visual" = free quality fix from the screenshot review loop (same 3/version budget). */
+        fixKind: z.enum(["runtime", "visual"]).default("runtime"),
         request: z.string().trim().min(3, "Lýstu breytingunni aðeins nánar.").max(4000, "Lýsingin má vera að hámarki 4.000 stafir."),
         stack: z.string().max(4000).optional(),
         modelChoice: modelChoiceInput,
@@ -758,7 +760,11 @@ export const appRouter = router({
             actorOpenId: ctx.user.openId,
             projectId: input.projectId,
             kind: fix ? "fix" : "edit",
-            request: fix ? buildRuntimeFixRequest(input.request, input.stack) : input.request,
+            request: fix
+              ? input.fixKind === "visual"
+                ? buildVisualFixRequest(input.request)
+                : buildRuntimeFixRequest(input.request, input.stack)
+              : input.request,
             charge: !fix,
             credits,
             modelChoice,

@@ -535,3 +535,13 @@ Markmið (beiðni: „halda áfram að byggja til að ná sömu gæðum og leikj
 - GAME_RUNTIME_ADDENDUM: EÐLISFRÆÐI blokk með API-stub (World/Body/Box/Sphere/Vec3, world.step(1/60, dt, 3) í useGameLoop, afritun position/quaternion yfir í three) og perf-reglum (< 40 líkamar, endurnýja Body, sleep-stillingar, einfaldar hreyfingar án cannon-es).
 - 5 ný próf (physics.test.ts): leyfi, raunþýðing með world.step, öryggismörk óbreytt (axios hafnað), prompt-blokk, vendor ósnortinn.
 - E2E harness: hoppkúla með cannon-es — ball.y félzt stöðugt á 0.50 (= kúlugeisli) eftir fall á ground-planið; skjámynd sönnuð (debug-sýndúlleikurinn leiddi í ljós að harness-iframe var of stutt, ekki vandamál í vélinni).
+
+## Phase 54 — Ítranardýpt: ókeypis sjónræn úrbótukeðja
+
+Markmið (beiðni: „höldum áfram að byggja til að ná sömu gæðum og leikjavél manus.im“): gæða-lykkjan ítrar sig sjálf eins og Manus, án þess að gleyma hagkvæmni.
+
+**Ákvarðanir:**
+- **Lagfæring á inneignar-galli úr Phase 52**: sjónræn sjálfvirk úrbæta notaði sendEdit (mode „edit“ = charged) — sjálfvirk lykkja má ALDREI eyða inneign notandans. Nú: mode „fix“ með nýju fixKind „visual“ (z.enum runtime|visual) → ókeypis, bundin af sama MAX_FIXES_PER_VERSION=3 og runtime-lagfæringar.
+- **buildVisualFixRequest** í generate.ts: önnur framing en hrunvillur („Sjónræn endurskoðun berð saman… fann ósamsvörun. Lagaðu án þess að breyta öðru sem virkar.“).
+- **Keðju-ítrun í Builder**: visualChain ref — eftir úrbætu mountast ný útgáfa → playtest → skjámynd → review aftur (lykkjan keyrir sjálf), en max 2 visual-fix í röð; síðan fær notandinn gagnrýnin í notice. Endurstillist þegar review segir ok.
+- 9 próf græn (visualReview.test.ts uppfært: visualChain, fixKind, buildVisualFixRequest).

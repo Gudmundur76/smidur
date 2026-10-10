@@ -230,6 +230,15 @@ export function buildRuntimeFixRequest(message: string, stack?: string) {
 }
 
 /**
+ * Phase 54: a free visual-quality fix (the vision review found the build deviating from the
+ * brief). Same bounded budget as runtime fixes; framed as deviation correction, not a crash.
+ */
+export function buildVisualFixRequest(critique: string) {
+  const clean = critique.replace(/\s+\n/g, "\n").slice(0, 1200);
+  return `Sjónræn endurskoðun (vision-líkan) berð saman lifandi mynd af verkefninu við upphaflega bréfið og fann þessar ósamsvörun. Lagaðu þær nákvæmlega án þess að breyta öðru sem virkar:\n${clean}`;
+}
+
+/**
  * Staged game build (Phase 47): core contract → world → gameplay, one model call per stage.
  * Stages run on the model chain head; a stage that fails structurally retries once with a
  * correction note, then the next model in the chain takes over that stage. The merged project
