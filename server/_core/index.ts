@@ -18,6 +18,7 @@ import { failOrphanedImageJobs } from "../marketing/store";
 import { startVisualChargeRecovery } from "../visualRecovery";
 import { isTrustedBrowserOrigin } from "./origin";
 import { registerMediaProxy } from "../mediaProxy";
+import { registerModelUpload } from "../modelUpload";
 
 async function startServer() {
   validateRuntimeEnv();
@@ -41,6 +42,9 @@ async function startServer() {
       res.status(500).json({ error: "Webhook processing failed" });
     }
   });
+  // Phase 56: GLB model upload (Visual Kit) — raw binary body, must precede the JSON parser.
+  app.use("/api/visual-model-upload", express.raw({ type: () => true, limit: "12mb" }));
+  registerModelUpload(app);
   // Hand-edited code (up to 250 kB of source) is the only large JSON body; everything else stays at 100 kB.
   const defaultJson = express.json({ limit: "100kb" });
   const codeSaveJson = express.json({ limit: "800kb" });

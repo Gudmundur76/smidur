@@ -127,6 +127,44 @@ a { color:inherit; text-decoration:none; }
 .visual-template small { margin-top:3px; color:var(--lime); font:9px var(--mono); text-transform:uppercase; letter-spacing:.08em; }
 .visual-template em { margin-top:5px; color:#838d7e; font-size:10px; font-style:normal; line-height:1.45; }
 .visual-template.selected strong { color:var(--ink); }
+/* Phase 56: GLB model section inside Visual Kit */
+.visual-models {
+  margin-top: 18px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 20px;
+  background: color-mix(in srgb, var(--ink) 92%, #0c0f0c 8%);
+}
+.visual-models .workspace-muted { margin: 6px 0 12px; max-width: 640px; }
+.visual-model-list {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.visual-model-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--paper) 4%, transparent);
+  font-size: 14px;
+}
+.visual-model-list li svg { color: var(--lime); flex-shrink: 0; }
+.visual-model-clips { color: var(--muted); font-size: 12.5px; margin-left: auto; }
+.visual-model-upload {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.visual-model-upload.disabled { opacity: 0.6; pointer-events: none; }
+.visual-model-upload input[hidden] { display: none; }
+
 .visual-kit-footer { display:flex; align-items:center; justify-content:space-between; gap:14px; margin-top:13px; padding:13px 2px 0; color:#849080; font:10px var(--mono); }
 .visual-kit-footer > span { display:flex; align-items:center; gap:7px; }
 .visual-kit-footer svg { color:var(--lime); }

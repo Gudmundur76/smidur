@@ -556,3 +556,15 @@ Markmið (beiðni: „já höldum áfram" — hækka stærðartakmörk leikja): 
 - Ætluð per-áfanga stærð í focus-línum (combat 25–40 KB, gameplay 30–45 KB) — heildarleikur ~2x stærri en áður án gæðahrýrnunar á neinu einu kalli.
 - mergeStageFiles óbreytt: síðari áfangi getur aldrei yfirskrifað samningsskrá (warning + hunsuð).
 - staged.test.ts uppfært: 5 áfangar, COMBAT/AUDIO mocks, 5 köll í fullum flæðiprófi (raun esbuild).
+
+## Phase 56 — Líkön í appinu: sjálfsafgreiðslu GLB-upload í Visual Kit
+
+Markmið (beiðni: „halda áfram að byggja að gæðum manus.im“): loka „handvirk skripta“ eyðunni — leikjapípan neyðir þegar kind:"model" einingar (Phase 44) með klippuleiðbeiningum (Phase 48), en eina leiðin inn var operator-skripta. Service API hefur engan 3D-endapunkt (athugað), Data API er sandbox-scoped — því er sjálfsafgreiðslu-upload rétta skrefið.
+
+**Ákvarðanir:**
+- Nýr raw route `POST /api/visual-model-upload` (express.raw 12 MB, FYRIR JSON-parser — annars borðar 100kb parserinn GLB-ið). Auth: Neon + Manus sdk (sama og tRPC).
+- Validation: projectId+label skylda, glTF-magic (0x46546c67), hámark 10 MB, skýr íslensk villuboð (400/401/404/413/429).
+- Flæði: parseGlbClips (klippur úr rigguðum líkönum) → storagePut (model/gltf-binary) → persistVisualAssets kind:"model" með advisory-lock — sama ferli og sannað í Phase 44/48.
+- ÓKEYPIS (engin myndagerðarkostnaður) en rate-limited (enforceVisualAssetRateLimit).
+- Workspace Visual Kit: nýr „Leikjalíkön (GLB)“ hluti — upload-hnappur, listi með klippum; líkön filtruð ÚR myndastrimlum/gallery (ekki <img>-renderanleg).
+- 5 próf (modelUpload.test.ts) + E2E: raun 2,1 MB GLB → 401 auth-gate (route mountaður, raw-body flæði virkt).

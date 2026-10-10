@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { formatIsDateLong, formatIsDateTime } from "@shared/icelandicDate";
-import { Archive, ArrowLeft, ArrowUpRight, Check, CircleHelp, Clock3, Code2, Image, LayoutDashboard, LineChart, Link2, LogOut, Menu, MessageCircle, Monitor, ShieldCheck, Smartphone, Sparkles, UserPlus, WandSparkles, X, Zap } from "lucide-react";
+import { Archive, ArrowLeft, ArrowUpRight, Box, Check, CircleHelp, Clock3, Code2, Image, LayoutDashboard, LineChart, Link2, LogOut, Menu, MessageCircle, Monitor, ShieldCheck, Smartphone, Sparkles, UserPlus, WandSparkles, X, Zap } from "lucide-react";
 import { useLocation, useParams } from "wouter";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { linkCurrentNeonIdentity } from "@/lib/neonLinking";
@@ -64,6 +64,22 @@ export default function Workspace() {
   const removeMember = trpc.collaborators.remove.useMutation({ onSuccess: () => { void members.refetch(); void activity.refetch(); } });
   const generateVisual = trpc.visualAssets.generate.useMutation({ onSuccess: asset => { setNotice(`${asset.label} er tilbúið og vistað í storage.`); void versions.refetch(); void credits.refetch(); }, onError: error => setNotice(error.message) });
   const archiveVisual = trpc.visualAssets.archive.useMutation({ onSuccess: () => { setSelectedAssetId(""); setNotice("Asset falið úr Visual Kit gallery. Storage-gögnunum var ekki eytt."); void versions.refetch(); } });
+  const [modelUploading, setModelUploading] = useState(false);
+  const uploadModel = async (file: File) => {
+    setModelUploading(true);
+    try {
+      const params = new URLSearchParams({ projectId: String(projectId), label: file.name.replace(/\.glb$/i, "").slice(0, 80) });
+      const res = await fetch(`/api/visual-model-upload?${params}`, { method: "POST", body: file, credentials: "include", headers: { "Content-Type": "application/octet-stream" } });
+      const data = (await res.json()) as { ok?: boolean; asset?: { label: string; clips: string[] }; error?: string };
+      if (!res.ok || !data.ok) throw new Error(data.error ?? "Upphleðsla mistókst.");
+      setNotice(`${data.asset?.label ?? "Líkan"} skráð í Visual Kit${data.asset?.clips.length ? ` — klippur: ${data.asset.clips.join(", ")}` : ""}. Bætist í „3D-MÓDEL TIL ÞÁTTA“ í næstu leikjasmíð.`);
+      void versions.refetch();
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Upphleðsla mistókst.");
+    } finally {
+      setModelUploading(false);
+    }
+  };
 
   const projectDate = useMemo(() => formatDate(project?.createdAt ?? null), [project?.createdAt]);
   const visualKit = useMemo(() => {
@@ -72,7 +88,9 @@ export default function Workspace() {
     return parsed?.success ? parsed.data.visualKit : undefined;
   }, [project?.currentVersion, versions.data]);
   const selectedTemplate = visualTemplate(selectedTemplateId);
-  const visibleAssets = visualKit?.assets.filter(asset => !asset.archived && asset.status === "generated" && asset.src) ?? [];
+  const visibleAssets = visualKit?.assets.filter(asset => asset.kind !== "model" && !asset.archived && asset.status === "generated" && asset.src) ?? [];
+  // Phase 56: GLB models live in the same Visual Kit but are not <img>-renderable — own section.
+  const modelAssets = visualKit?.assets.filter(asset => asset.kind === "model" && !asset.archived && asset.src) ?? [];
   const selectedAsset = visibleAssets.find(asset => asset.id === selectedAssetId) ?? visibleAssets[0];
 
   const handleNeonLink = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -183,11 +201,20 @@ export default function Workspace() {
               <p>{visualKit?.direction ?? "Nordic editorial: rólegt ljós, skýr hierarchy og ein ríkjandi sjónræn áhersla."}</p>
               <div className="visual-palette" aria-label="Litaspjald Visual Kit">{(visualKit?.palette ?? ["#f4f6ef", "#273125", "#9fbe5c"]).map(color => <span key={color} style={{ backgroundColor: color }} title={color} />)}</div>
               <div className="visual-kit-meta"><span><Image size={13} />{visualKit?.assets.length ?? 0} myndir vistaðar</span><span>{VISUAL_ASSET_COST_CREDITS} inneignir / mynd</span></div>
-              {(visualKit?.assets.length ?? 0) > 0 && <div className="visual-asset-strip">{visualKit?.assets.slice(-3).map(asset => asset.src ? <img key={asset.id} src={asset.src} alt={asset.alt} /> : null)}</div>}
+              {(visualKit?.assets.filter(asset => asset.kind !== "model").length ?? 0) > 0 && <div className="visual-asset-strip">{visualKit?.assets.filter(asset => asset.kind !== "model").slice(-3).map(asset => asset.src ? <img key={asset.id} src={asset.src} alt={asset.alt} /> : null)}</div>}
             </article>
             <div className="visual-template-rail" aria-label="Visual Kit sniðmát">{VISUAL_TEMPLATES.map(template => <button key={template.id} className={selectedTemplateId === template.id ? "visual-template selected" : "visual-template"} onClick={() => setSelectedTemplateId(template.id)}><span className="visual-template-index">0{VISUAL_TEMPLATES.indexOf(template) + 1}</span><span><strong>{template.label}</strong><small>{template.category}</small><em>{template.description}</em></span></button>)}</div>
           </div>
           {visibleAssets.length > 0 && <div className="visual-gallery" aria-labelledby="visual-gallery-title"><div className="visual-gallery-heading"><div><span className="eyebrow">Asset gallery</span><h3 id="visual-gallery-title">Valin sjónræn kerfiseining</h3></div><span>{visibleAssets.length} virk {visibleAssets.length === 1 ? "mynd" : "myndir"}</span></div><div className="visual-gallery-grid">{visibleAssets.map(asset => <button key={asset.id} className={selectedAsset?.id === asset.id ? "visual-gallery-card selected" : "visual-gallery-card"} onClick={() => setSelectedAssetId(asset.id)}><img src={asset.src} alt={asset.alt} /><span><strong>{asset.label}</strong><small>{visualRoleLabel(asset.role)}</small></span></button>)}</div>{selectedAsset && <div className="visual-crop-panel"><div><span className="eyebrow">Crop contract</span><h4>{selectedAsset.label}</h4><p>{selectedAsset.variationBudget}</p></div><div className="crop-previews"><div><span><Monitor size={12} />Desktop</span><img src={selectedAsset.src} alt={`${selectedAsset.alt} desktop crop`} /></div><div><span><Smartphone size={12} />Mobile</span><img src={selectedAsset.src} alt={`${selectedAsset.alt} mobile crop`} /></div></div><button className="text-button danger" onClick={() => archiveVisual.mutate({ projectId, assetId: selectedAsset.id })} disabled={archiveVisual.isPending}><Archive size={14} /> Fela úr gallery</button></div>}</div>}
+          <div className="visual-models" aria-labelledby="visual-models-title">
+            <div className="visual-gallery-heading"><div><span className="eyebrow">3D-líkön</span><h3 id="visual-models-title">Leikjalíkön (GLB)</h3></div><span>{modelAssets.length} skráð</span></div>
+            <p className="workspace-muted">Líkön sem þú hleður upp birtast í leikjasmíðinni undir „3D-MÓDEL TIL ÞÁTTA“ — leikurinn hleður þeim inn með GLTFLoader og hreyfir klippur með createAnimator.</p>
+            {modelAssets.length > 0 && <ul className="visual-model-list">{modelAssets.map(asset => <li key={asset.id}><Box size={14} /><strong>{asset.label}</strong><span className="visual-model-clips">{asset.clips?.length ? asset.clips.join(" · ") : "engar hreyfikleppur"}</span></li>)}</ul>}
+            <label className={`build-btn visual-model-upload${modelUploading ? " disabled" : ""}`}>
+              <input type="file" accept=".glb,model/gltf-binary" hidden disabled={modelUploading} onChange={event => { const file = event.target.files?.[0]; if (file) void uploadModel(file); event.target.value = ""; }} />
+              <Box size={14} /> {modelUploading ? "Hleð upp líkani…" : "Hlaða upp GLB-líkani · ókeypis"}
+            </label>
+          </div>
           <div className="visual-kit-footer"><span><Sparkles size={14} />{selectedTemplate.label} · {selectedTemplate.crop.textSafe}</span><button className="build-btn" onClick={() => generateVisual.mutate({ projectId, templateId: selectedTemplate.id, requestId: crypto.randomUUID() })} disabled={generateVisual.isPending}>{generateVisual.isPending ? "Býr til mynd…" : `Búa til mynd · ${VISUAL_ASSET_COST_CREDITS} inneignir`} <ArrowUpRight size={14} /></button></div>
         </section>
         <section className="workspace-ops-grid">
