@@ -80,7 +80,7 @@ export function codegenContextFromSpec(spec: AppSpec): CodegenContext {
     assets: spec.visualKit.assets
       .filter(asset => asset.src && !asset.archived && asset.src.startsWith("/manus-storage/"))
       .slice(-12)
-      .map(asset => ({ url: asset.src as string, label: asset.label, alt: asset.alt, usage: asset.usage, textSafe: asset.crop.textSafe, ...(asset.kind === "model" ? { kind: "model" as const } : {}), ...(asset.importedKind ? { imported: asset.importedKind } : {}), ...(asset.clips?.length ? { clips: asset.clips } : {}) })),
+      .map(asset => ({ url: asset.src as string, label: asset.label, alt: asset.alt, usage: asset.usage, textSafe: asset.crop.textSafe, ...(asset.kind === "model" || asset.kind === "texture" ? { kind: asset.kind } : {}), ...(asset.importedKind ? { imported: asset.importedKind } : {}), ...(asset.clips?.length ? { clips: asset.clips } : {}) })),
     locale: spec.designSystem.locale,
     market: spec.designSystem.market,
     game: spec.designSystem.game === true,

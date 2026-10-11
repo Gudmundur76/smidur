@@ -87,7 +87,7 @@ LEIKJA-VIÐBÓT VIÐ KEYRSLUUMHVERFIÐ (á við ÞETTA verkefni):
     const ball = new Body({ mass: 1, shape: new Sphere(0.5), position: new Vec3(0, 6, 0) }); world.addBody(ball);
     // Í useGameLoop: world.step(1/60, dt, 3) — síðan afrita body.position/quaternion yfir í three-hluti.
     Reglur: fáar líkamar (< 40), endurnýttu Body í stað þess að búa til nýja í lykkjunni, stilltu body.sleepSpeedLimit/sleepTimeLimit fyrir kyrrstæða hluti, og haltu three-meshenum og cannon-líkömum í sama uppfærslulykkjunni. Einfaldar hreyfingar (jump gravity, beinlínuleg skot) þurfa EKKI cannon-es — notaðu þá bara stærðfræði beint.
-- Það má EKKI hlaða textúrum eða hljóðskrám af netinu — byggðu úr three.js primitives (Box, Sphere, Cylinder, Cone, Torus, Plane), litum, ljósum og skyggnum. EINSTAKINGA UNDANÞÁFA: GLB-líkön sem listuð eru undir „3D-MÓDEL TIL ÞÁTTA“ (þau eru hluti af Visual Kit verkefnisins) — þau má hlaða með GLTFLoader eins og þar stendur, ALLTAF með procedural-fallback í try/catch.
+- Það má EKKI hlaða textúrum eða hljóðskrám af netinu — byggðu úr three.js primitives (Box, Sphere, Cylinder, Cone, Torus, Plane), litum, ljósum og skyggnum. EINSTAKINGA UNDANÞÁGUR: (1) GLB-líkön sem listuð eru undir „3D-MÓDEL TIL ÞÁTTA“ (þau eru hluti af Visual Kit verkefnisins) — má hlaða með GLTFLoader eins og þar stendur; (2) vefja-myndirnar undir „VEFJUR“ (TextureLoader með RepeatWrapping, sjá þá blokk) — bæði ALLTAF með procedural-fallback í try/catch.
 `;
 
 /** Quality rules for playable games, added to the create/edit user prompt in game mode. */

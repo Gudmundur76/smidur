@@ -630,3 +630,13 @@ Markmið (beiðni: „graphísk hönnun er afar slök… spurning um að röng l
 - Gæðapússun: ein afmarkað pússunarkall eftir samningageymslu — líkanið metur leikinn gegn GAME_QUALITY_CHECKLIST (7 mælanleg stig) og endurskrifar aðeins pússanlegar skrár (App/combat/GameView/scene/audio); merge-taki við hlutmengi (mergePolishFiles); bilun í pússun brýtur aldrei bygginguna (fail-soft).
 - E2E sönnun: draum-FPS gegn raunpípu — 828 KB bundle, 5/5 kerfi, pússun keyrð; títill-skjár með hönnunarskilum, Hall of Fame stigatöflu, Ensk UI og stýriskýringum.
 - 666 próf græn (4 ný).
+
+## Phase 62 — AI-texture-pakki fyrir leikjavélar
+
+Markmið (beiðni: „seadance eða önnur frábær grafík models“): grafík-líkönin (Seedream 4.5 / GPT-Image-2 / Flux 2 Pro — þegar í myndakeðjunni) tengd inn í leikina sjálfa.
+
+- visualKit: kind/role „texture" + template „game-texture"; generateGameTexture() — seamless tileable efni (1:1) úr efsta myndakeðjunni, vistuð í Visual Kit.
+- worker: leikjasmíðir fá texture-pakka (4 efni — steypa, ryðgaður málmur, þema-tiltekið efnisyfirlit úr promptinum, blautur asfalt) áður en kóði skrifast; fail-soft per efni, mælt í ai_usage_events.
+- codegen: VEFJUR-blokk í leikja-promptum — TextureLoader með RepeatWrapping/repeat/colorSpace og skyldubundin MeshStandardMaterial-notkun (flatur litur bannaður þar sem vefja er til); texture-kind fer gegnum CodegenContext.
+- games.ts: textúru-bannið fellt að nýjum undanþágum (GLB + VEFJUR).
+- Sönnun: raun-E2E — 1024×1024 texture mynduð, vistuð og þjónuð í gegnum /api/media proxy; 3 ný próf; 669/669 græn.

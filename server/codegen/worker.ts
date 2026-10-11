@@ -3,7 +3,7 @@ import { generateBuildSuggestion } from "../ai";
 import { architectAppSpec } from "../architect";
 import { InsufficientCreditsError, applyBuildPlan, completeProjectBuild, failProjectBuild, getProjectBuildWork, persistVisualAsset, persistVisualAssets, recordAiUsageEvents, recordProjectBuildUsage, refundVisualAssetGeneration, reserveVisualAssetGeneration, setProjectBuildProgress, setProjectBuildStage } from "../db";
 import { applyDesignToSpec, pickDesignSkill, resolveDesign, skillForEngineTheme, type DesignSpec } from "../../shared/designSkills";
-import { generateVisualAsset, visualAssetIdFor, withVisualDeadline } from "../visualKit";
+import { generateGameTexture, generateVisualAsset, visualAssetIdFor, withVisualDeadline } from "../visualKit";
 import { planDesign } from "../design";
 import { compileProject } from "./compile";
 import { CodeOutputError } from "./files";
@@ -135,6 +135,8 @@ async function planStartedProject(
   // Imported images are stored after the plan (applyBuildPlan replaces the spec) and before the code is written.
   if (imported?.images) spec = await persistImportedImages(work, spec, imported.images, tracker);
   if (tracker.current.visual?.status === "waiting") spec = await generateStartVisual(work, spec, tracker);
+  // Phase 62: game builds get an AI texture pack so the first world is textured, not flat colors.
+  if (spec.designSystem.game === true) spec = await generateGameTextures(work, spec, tracker);
   return { suggestion, spec };
 }
 async function persistImportedImages(work: Work, spec: AppSpec, images: Promise<ImageImportResult>, tracker: ReturnType<typeof createProgressTracker>): Promise<AppSpec> {
@@ -229,6 +231,55 @@ async function generateStartVisual(work: Work, spec: AppSpec, tracker: ReturnTyp
   }));
   report(finished.size > 0 ? "done" : shortOfCredits ? "skipped" : "failed");
   return latest;
+}
+
+/** Phase 62 material keywords: one themed texture is picked from the game prompt. */
+const TEXTURE_THEMES: Array<[RegExp, string]> = [
+  [/höfn|harbor|skip|ship|tanker|verksté|industr|paharn|vannahafn/i, "wet cracked harbor concrete with seawater stains"],
+  [/skógur|forest|trjá|tree|mós|jungle/i, "mossy forest floor with bark fragments"],
+  [/eyðimörk|desert|sand|wüst|öskur/i, "wind-rippled desert sand"],
+  [/snjór|snow|ís|ice|vinter|frost/i, "packed snow with ice cracks"],
+  [/mars|space|geim|rúst|planet|moon/i, "rusty red planet regolith"],
+  [/borg|city|göt|street|asphalt|urban/i, "wet city asphalt with painted markings"],
+];
+export const GAME_TEXTURE_COUNT = 4;
+/**
+ * Phase 62: the texture pack — AI-generated tileable materials the generated world maps onto
+ * its meshes. Free (part of the build cost), fail-soft: a missing texture never blocks a build.
+ */
+async function generateGameTextures(work: Work, spec: AppSpec, tracker: ReturnType<typeof createProgressTracker>): Promise<AppSpec> {
+  const ownerOpenId = work.build.requestedBy ?? work.build.ownerOpenId;
+  const projectId = work.project.id;
+  const themed = TEXTURE_THEMES.find(([re]) => re.test(work.base.prompt))?.[1];
+  const subjects = [
+    "weathered rough concrete",
+    "rusted corrugated metal panels",
+    ...(themed ? [themed] : ["worn wooden planks"]),
+    "wet dark asphalt with puddle reflections",
+  ].slice(0, GAME_TEXTURE_COUNT);
+  const report = (status: NonNullable<BuildProgress["visual"]>["status"], done: number) =>
+    tracker.visual({ status, label: "Vefja-pakki leiksins", count: subjects.length, ...(done ? { imported: done } : {}) });
+  report("generating", 0);
+  const generated = await Promise.all(subjects.map(async (subject, index) => {
+    try {
+      const asset = await withVisualDeadline(signal => generateGameTexture({ subject, assetId: visualAssetIdFor(projectId, `texture-${index}`), signal }));
+      return { asset, ms: 0 };
+    } catch (error) {
+      console.warn(`[Codegen] build ${work.build.id}: texture "${subject}" skipped`, error instanceof Error ? error.message : "unknown");
+      return null;
+    }
+  }));
+  const assets = generated.filter((entry): entry is NonNullable<typeof entry> => Boolean(entry)).map(entry => entry.asset);
+  if (!assets.length) {
+    report("failed", 0);
+    return spec;
+  }
+  const updated = await persistVisualAssets({ ownerOpenId, projectId, assets }).catch(error => {
+    console.warn(`[Codegen] build ${work.build.id}: textures not stored`, error instanceof Error ? error.message : "unknown");
+    return null;
+  });
+  report("done", assets.length);
+  return updated ? appSpecSchema.parse(updated.spec) : spec;
 }
 
 /** Runs one build to completion. Never throws: failures are recorded on the build row (and refunded). */

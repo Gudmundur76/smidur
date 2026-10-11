@@ -192,3 +192,34 @@ describe("music — generative bakgrunnstónlist", () => {
     expect(Number(RUNTIME_VERSION)).toBeGreaterThanOrEqual(37);
   });
 });
+
+describe("Phase 62 — AI texture-pakki leikja", () => {
+  it("schema samþykkir kind=texture / role=texture / game-texture template", () => {
+    const asset = visualAssetSchema.parse({
+      id: "tex1", role: "texture", templateId: "game-texture", label: "Blettar", prompt: "p",
+      alt: "a", crop: { desktop: "center", mobile: "center", textSafe: "center" },
+      variationBudget: "eitt líkan", status: "generated", archived: false, kind: "texture", src: "/manus-storage/visual-kit/tex1.png", aspect: "1:1",
+    });
+    expect(asset.kind).toBe("texture");
+    expect(asset.role).toBe("texture");
+  });
+
+  it("gameTextureBlock listar vefjur með TextureLoader-reglum (model-hunsaðar)", async () => {
+    const { gameTextureBlock } = await import("./codegen/prompt");
+    const block = gameTextureBlock([
+      { url: "/manus-storage/visual-kit/tex-concrete.png", label: "gróft steypu" },
+      { url: "/manus-storage/visual-kit/gamur.glb", label: "gámur", kind: "model" },
+      { url: "/manus-storage/visual-kit/tex-metal.png", label: "ryðgaður málmur", kind: "texture" },
+    ]);
+    expect(block).toBeTruthy();
+    expect(block).toContain("RepeatWrapping");
+    expect(block).toContain("tex-metal.png");
+    expect(block).not.toContain("gámur.glb");
+  });
+
+  it("leikja-prompturinn fær VEFJUR-blokkina þegar texture-asset eru til (game=", async () => {
+    const { buildCreatePrompt } = await import("./codegen/prompt");
+    const prompt = buildCreatePrompt({ prompt: "3D FPS í gámahöfn", suggestion: "s", name: "L", theme: THEME, entities: [], assets: [{ url: "/manus-storage/visual-kit/tex-concrete.png", label: "steypa", kind: "texture" }], game: true });
+    expect(prompt).toContain("VEFJUR");
+  });
+});

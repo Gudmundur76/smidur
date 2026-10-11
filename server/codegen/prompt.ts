@@ -30,7 +30,7 @@ export type CodegenTheme = {
 };
 
 /** A Visual Kit image the generated code may use (exact project-storage URL). */
-export type CodegenAsset = { url: string; label: string; alt?: string; usage?: "hero" | "atmosphere" | "detail" | "social"; textSafe?: string; imported?: "logo" | "photo" | "partner" | "icon"; kind?: "model"; clips?: string[] };
+export type CodegenAsset = { url: string; label: string; alt?: string; usage?: "hero" | "atmosphere" | "detail" | "social"; textSafe?: string; imported?: "logo" | "photo" | "partner" | "icon"; kind?: "model" | "texture"; clips?: string[] };
 
 function targetBlock(locale?: SupportedLocale, market?: SupportedMarket) {
   return `MARKTUNGUMÁL OG MARKAÐUR: ${marketLocaleGuidance(locale ?? DEFAULT_LOCALE, market ?? DEFAULT_MARKET)}`;
@@ -149,6 +149,20 @@ function describeGameModels(assets: CodegenAsset[]) {
   ].join("\n");
 }
 
+/** Phase 62: AI texture pack — the world MUST map these tileable materials onto its meshes. */
+export function gameTextureBlock(assets: CodegenAsset[]): string | null {
+  const textures = assets.filter(asset => asset.kind === "texture");
+  if (!textures.length) return null;
+  return [
+    "VEFJUR (tileable texture-myndir úr Visual Kit) — skyldungur:",
+    ...textures.map(texture => `- ${texture.label}: ${texture.url}`),
+    '- Hlaðið hverja einu sinni: `const tex = new THREE.TextureLoader().load("<url>");` — setjið `tex.wrapS = tex.wrapT = THREE.RepeatWrapping;` og `tex.repeat.set(4, 4)` (gólf 6–10, veggir 3–6, sérhlutir 1–2), `tex.colorSpace = THREE.SRGBColorSpace;`.',
+    '- Kvarið efni: gólf/hindranir/veggir fá MeshStandardMaterial með vefjunni (map) — FLATUR LITUR ER EKKI SAMÝKKVUR þegar vefja er til.',
+    '- Endurnýtið hlaðna texture-objektum (eitt map per efni); aldrei TextureLoader í leikjalykkjunni.',
+    '- Ef hleðsla bregst: procedural-litur í staðinn (leikurinn má aldrei bregðast) — en vefjan er óskilyrð þegar hún hleðst.',
+  ].join("\n");
+}
+
 /** Game mode data block: leaderboard rules when the spec has an entity, otherwise no submit at all. */
 function describeGameEntities(entities: CodegenEntity[]) {
   if (!entities.length) return "GAGNALÍKAN: ekkert — leikurinn notar ekki submit() eða list().";
@@ -229,7 +243,7 @@ export function buildCreatePrompt(input: {
     ...(input.source ? [input.source] : []),
     input.design ? describeDesign(input.design) : `ÞEMA:\n${describeTheme(input.theme)}`,
     ...(input.design?.cinematic || wantsCinematic(input.prompt) ? [CINEMATIC_RULES.trim()] : []),
-    ...(game ? [GAME_RULES.trim(), ...(detectGenre(input.prompt) ? [detectGenre(input.prompt)!.guidance] : []), ...(describeGameModels(input.assets) ? [describeGameModels(input.assets)!] : [])] : []),
+    ...(game ? [GAME_RULES.trim(), ...(detectGenre(input.prompt) ? [detectGenre(input.prompt)!.guidance] : []), ...(describeGameModels(input.assets) ? [describeGameModels(input.assets)!] : []), ...(gameTextureBlock(input.assets) ? [gameTextureBlock(input.assets)!] : [])] : []),
     game ? describeGameEntities(input.entities) : `GAGNALÍKAN (fyrir submit):\n${describeEntities(input.entities)}`,
     describeAssets(input.assets, "create"),
     game

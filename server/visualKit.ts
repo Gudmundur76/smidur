@@ -152,3 +152,29 @@ export async function withVisualDeadline<T>(run: (signal: AbortSignal) => Promis
 export function visualAssetIdFor(projectId: number, requestKey: string): string {
   return `asset-${createHash("sha256").update(`${projectId}:${requestKey}`).digest("hex").slice(0, 16)}`;
 }
+
+/**
+ * Phase 62: one AI-generated, seamlessly tileable material texture for game worlds
+ * (concrete, rusted metal, wood, wet asphalt…). Rendered by the top image chain
+ * (Seedream 4.5 / GPT-Image-2 / Flux 2 Pro) and stored for TextureLoader use.
+ */
+export async function generateGameTexture(input: { subject: string; assetId: string; signal?: AbortSignal }): Promise<VisualAsset> {
+  const prompt = `Seamless tileable material texture, top-down orthographic view, flat even lighting, no shadows, no seams, photorealistic PBR albedo map of ${input.subject}, high surface detail, uniform scale, full-frame square`;
+  const generated = await generateTextFreeImage({ prompt, aspect: "1:1", quality: "standard", ...(input.signal ? { signal: input.signal } : {}) });
+  const stored = await storagePut(`visual-kit/${input.assetId}.png`, generated.buffer, "image/png");
+  return visualAssetSchema.parse({
+    id: input.assetId,
+    role: "texture",
+    templateId: "game-texture",
+    label: input.subject.slice(0, 80),
+    prompt,
+    alt: `Vefja-mynd: ${input.subject}`,
+    crop: { desktop: "center", mobile: "center", textSafe: "center" },
+    variationBudget: "eitt líkan",
+    status: "generated",
+    archived: false,
+    kind: "texture",
+    src: `/manus-storage/${stored.key}`,
+    aspect: "1:1",
+  });
+}
