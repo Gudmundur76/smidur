@@ -107,13 +107,16 @@ async function publishedHeadHtml(publicSlug: string, origin: string): Promise<st
 
 /** Registers /sitemap.xml and per-page head for /share/:slug BEFORE the static SPA fallback. */
 export function registerPublishedPages(app: Express) {
-  app.get("/sitemap.xml", async (_req, res) => {
+  const sitemapHandler = async (_req: express.Request, res: express.Response) => {
     if (!sitemapCache || Date.now() - sitemapCache.at > SITEMAP_CACHE_MS) {
       sitemapCache = { xml: await buildPublishedSitemap(), at: Date.now() };
     }
     res.setHeader("Cache-Control", "public, max-age=300");
     res.type("application/xml").send(sitemapCache.xml);
-  });
+  };
+  // /sitemap.xml is a reserved platform path (static file wins there); the dynamic
+  // index lives at /sitemap-index.xml and robots.txt points crawlers at it.
+  app.get(["/sitemap-index.xml", "/sitemap.xml"], sitemapHandler);
 
   app.get("/share/:slug", async (req, res, next) => {
     const slug = req.params.slug;

@@ -13,4 +13,4 @@ Disallow: /greidsla
 Disallow: /pantanasida
 Disallow: /tilkynningar
 
-Sitemap: https://amplify.is/sitemap.xml
+Sitemap: https://amplify.is/sitemap-index.xml
