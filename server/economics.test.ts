@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { TRPCError } from "@trpc/server";
 import { appRouter } from "./routers";
 import type { TrpcContext } from "./_core/context";
-import { estimateStripeFeesIsk, getOpenRouterKeyStatus, resetOpenRouterKeyCache, resolveEstimatedImageCostUsd, resolveStripeFeeConfig, resolveUsdIskRate } from "./economics";
+import { estimateStripeFeesIsk, getOpenRouterKeyStatus, resetOpenRouterKeyCache, resolveEstimatedImageCostUsd, resolveStripeFeeConfig, resolveUsdIskRate, clampBuildModelColumn } from "./economics";
 import {
   OPENROUTER_CREDIT_FEE_RATE,
   buildCost,
@@ -299,4 +299,13 @@ describe("admin.economics authorization", () => {
     }
   });
 
+});
+
+describe("clampBuildModelColumn (Phase 60-fix)", () => {
+  it("klampar sameinað líkana-rok eins og áfangasmiðir skila (varchar(128))", () => {
+    const joined = Array.from({ length: 6 }, (_, i) => `openrouter:anthropic/claude-sonnet-${i}.0`).join(" + ");
+    expect(joined.length).toBeGreaterThan(128);
+    expect(clampBuildModelColumn(joined).length).toBeLessThanOrEqual(128);
+    expect(clampBuildModelColumn("openrouter:google/gemini-3.8-flash")).toBe("openrouter:google/gemini-3.8-flash");
+  });
 });

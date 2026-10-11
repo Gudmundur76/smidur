@@ -32,6 +32,11 @@ export function resolveUsdIskRate(env: Record<string, string | undefined> = proc
   return Number.isFinite(parsed) && parsed >= 50 && parsed <= 500 ? { rate: parsed, source: "env" as const } : { rate: DEFAULT_USD_ISK, source: "default" as const };
 }
 
+/** projectBuilds.model is varchar(128); staged builds join several model ids — clamp for the DB write. */
+export function clampBuildModelColumn(model: string): string {
+  return model.slice(0, 128);
+}
+
 export function resolveStripeFeeConfig(env: Record<string, string | undefined> = process.env) {
   const rate = Number(env.STRIPE_FEE_RATE);
   const fixed = Number(env.STRIPE_FIXED_FEE_ISK);

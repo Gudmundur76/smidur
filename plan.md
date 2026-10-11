@@ -609,3 +609,14 @@ Orsök: lagfæringarkallið (fix round) í compileAndFix var eina óvaraða lík
 - worker.ts: userFacingFailure nefnir nú flokk og skilaboð óþekktra villna (t.d. „TypeError: terminated“) í villu-string build-röðarinnar — greining án logga.
 - staged.test.ts: 2 ný próf (raw villa í fix → 3 köll og lagið; óþekkt villa → skýr ástæða).
 - 661 próf græn.
+
+## Phase 60.1 — Skýr UPDATE-villa: varchar(128) overflow á model-dálki
+
+Markmið: nýja greiningin sýndi raunverulega orsök — `DrizzleQueryError` á endanlegu `update project_builds`.
+
+Orsök: `projectBuilds.model` er `varchar(128)`, en áfangasmiðir (leikir) skila `usedModels.join(" + ")` — 5-6 líkana-IDs (~250+ stafir). Vistun mistókst eftir að allt verkið (5+ líkanaköll, þýðing) var lokið.
+
+- economics.ts: `clampBuildModelColumn()` — klampar á 128 stafi fyrir dálkaskrift.
+- db.ts: completeProjectBuild notir klampinn á `model` (með skýringu).
+- economics.test.ts: regression-próf (6 líkanarok klampað; eitt ID óbreytt).
+- 662 próf græn.

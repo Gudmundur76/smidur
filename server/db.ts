@@ -10,6 +10,7 @@ import { buildInjectedDesignSpec, inferGeneratedAppType, injectDesignPlan, type 
 import type { FeedbackCategory } from "./feedback";
 import { ENV } from "./_core/env";
 import { BUILD_COST_CREDITS, VISUAL_ASSET_COST_CREDITS } from "../shared/const";
+import { clampBuildModelColumn } from "./economics";
 import { premiumSurchargeRefund, type ModelChoiceId } from "../shared/aiModels";
 import { DEFAULT_LOCALE, DEFAULT_MARKET, type SupportedLocale, type SupportedMarket } from "../shared/locales";
 
@@ -1061,7 +1062,9 @@ export async function completeProjectBuild(input: { buildId: number; files: Arra
       stage: "done",
       resultVersion: versionNumber,
       summary: input.summary.slice(0, 600),
-      model: input.model,
+      // Staged builds join several model ids; the column is varchar(128) — clamp or the
+      // final status update throws and the whole (expensive) build reports as failed.
+      model: clampBuildModelColumn(input.model),
       ...(input.progress !== undefined ? { progress: input.progress } : {}),
       ...(surchargeRefund > 0 ? { creditsCharged: build.creditsCharged - surchargeRefund } : {}),
       finishedAt: new Date(),
