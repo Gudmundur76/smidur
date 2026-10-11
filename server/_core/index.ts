@@ -18,6 +18,7 @@ import { failOrphanedImageJobs } from "../marketing/store";
 import { startVisualChargeRecovery } from "../visualRecovery";
 import { isTrustedBrowserOrigin } from "./origin";
 import { registerMediaProxy } from "../mediaProxy";
+import { registerPublishedPages } from "../publishedPages";
 import { registerModelUpload } from "../modelUpload";
 
 async function startServer() {
@@ -101,6 +102,9 @@ async function startServer() {
     })
   );
   // development mode uses Vite, production mode uses static files
+  // Phase 63: dynamic sitemap + per-page head for published projects must win over the static shell.
+  registerPublishedPages(app);
+
   if (process.env.NODE_ENV === "development") {
     // Keep the dev-only module out of the production esbuild graph.
     const viteModule = "./vite";

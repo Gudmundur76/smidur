@@ -1947,3 +1947,33 @@ a { color:inherit; text-decoration:none; }
   align-items: center;
   text-decoration: none;
 }
+
+/* ---------- Phase 63: mobile — öll aðgerðahnappasvæði aðgengileg ---------- */
+/* Enginn hnappur er utan skjás: aðgerðarún beygja sig í stað þess að flæða út. */
+@media (max-width: 760px) {
+  .composer-actions,
+  .top-actions,
+  .mk-panel-actions,
+  .mk-top,
+  .builder-top-right,
+  .builder-top-left,
+  .preview-toolbar-actions,
+  .studio-gate-actions,
+  .credits-top {
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  /* Snertimörk: a.m.k. 44px á öllum tákn- og aðgerðahnöppum. */
+  .icon-button, .top-action, .mk-icon-btn, .mobile-menu, .mobile-close {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .credits-mini span { display: none; }
+  .breadcrumb { max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mk-steps button { min-height: 44px; }
+}
+/* Snertiskjáir: sömu mörk óháð skjábreidd (töflur osfrv.). */
+@media (pointer: coarse) {
+  .icon-button, .top-action, .mk-icon-btn { min-width: 44px; min-height: 44px; }
+  .composer-skills button { padding: 9px 12px; }
+}

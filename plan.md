@@ -640,3 +640,18 @@ Markmið (beiðni: „seadance eða önnur frábær grafík models“): grafík-
 - codegen: VEFJUR-blokk í leikja-promptum — TextureLoader með RepeatWrapping/repeat/colorSpace og skyldubundin MeshStandardMaterial-notkun (flatur litur bannaður þar sem vefja er til); texture-kind fer gegnum CodegenContext.
 - games.ts: textúru-bannið fellt að nýjum undanþágum (GLB + VEFJUR).
 - Sönnun: raun-E2E — 1024×1024 texture mynduð, vistuð og þjónuð í gegnum /api/media proxy; 3 ný próf; 669/669 græn.
+
+## Phase 63 — Farsíma-viðmót + SEO fyrir birt verkefni
+
+Markmið (beiðni: „better mobile viðmót svo allir aðgerðahnappar séu aðgengilegir á farsíma. Eru allar síður indexaðar á leitarvél líka birt verkefni?“)
+
+**Mobile (client):**
+- Öll aðgerðarún (composer, top-actions, mk-panel, builder-top, preview-toolbar, credits-top) beygja sig á ≤760px — enginn hnappur flæðir út af skjánum.
+- Snertimörk: tákn- og aðgerðahnappar a.m.k. 44×44px á farsímum og öllum snertiskjáum (pointer: coarse); composer-skill-þumlur stækkaðar.
+- Auka skýrleiki á litlum skjáum: breadcrumb styttur, „inneignir“ orðið falið í topbar (talnan + tákn birtast).
+
+**SEO (server):**
+- Nýtt server/publishedPages.ts: /sitemap.xml er nú dynamic — listar /, /stofa og allar birtu /share/:slug slóðirnar með lastmod úr Neon (cache 5 mín, ≤500 slóðir).
+- /share/:slug fær nú per-síðu head: <title> úr verkefnisheiti, lýsingu úr tillögu, canonical, Open Graph, twitter:card, robots index/follow og JSON-LD CreativeWork (cache 60s). Leitarvélar geta nú með réttum titli og lýsingu birtingar.
+- robots.txt: /share/ var þegar leyfilegur slóður (bara app-síður bannaðar).
+- Sönnun: 4 ný próf + dev-E2E (sitemap með 6 slóðum, share-head með öllum meta-stökum).
