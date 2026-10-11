@@ -36,11 +36,21 @@ export function listModelChoices(env: NodeJS.ProcessEnv = process.env) {
 }
 
 /**
+ * Phase 61: games need the strongest codegen model — the fast default chain (flash-class)
+ * is far below the expected bar for a full 3D game. When no explicit choice is made for a
+ * game build, the premium chain leads and the fast models stay as availability fallbacks.
+ */
+const GAME_DEFAULT_CHAIN = ["openrouter:anthropic/claude-sonnet-5.5"] as const;
+/**
  * Model chain for one build: the chosen model first, then the default chain as fallback.
  * "auto", a missing choice or an unavailable model use the default chain unchanged.
  */
-export function resolveModelsForChoice(id: string | null | undefined, env: NodeJS.ProcessEnv = process.env): string[] {
-  const chain = resolveCodegenModels(env);
+export function resolveModelsForChoice(id: string | null | undefined, env: NodeJS.ProcessEnv = process.env, game = false): string[] {
+  let chain = resolveCodegenModels(env);
+  if (game && isModelChoiceAvailable("claude-sonnet", env)) {
+    const [premium] = GAME_DEFAULT_CHAIN;
+    if (!chain.includes(premium)) chain = [premium, ...chain].slice(0, MAX_CHAIN_LENGTH);
+  }
   const choice = getModelChoice(id);
   if (!choice.modelRef || !isModelChoiceAvailable(choice.id, env)) return chain;
   return [choice.modelRef, ...chain.filter(model => model !== choice.modelRef)].slice(0, MAX_CHAIN_LENGTH);

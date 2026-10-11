@@ -5,7 +5,8 @@ import { runtimeFont } from "../../shared/runtimeFonts";
 import type { SupportedLocale, SupportedMarket } from "../../shared/locales";
 import { compileProject } from "./compile";
 import { CodeOutputError, mergeFiles, parseCodeOutput, type CodeFile } from "./files";
-import { buildStagePrompt, isComplexGameBuild, mergeStageFiles, planGameStages, requiredGameSystems, systemsCompliance } from "./staged";
+import { resolveModelsForChoice } from "./modelChoice";
+import { buildPolishPrompt, buildStagePrompt, isComplexGameBuild, mergePolishFiles, mergeStageFiles, planGameStages, requiredGameSystems, systemsCompliance } from "./staged";
 import { callCodegenModel, CodegenModelError, modelLabel, providerOf, resolveCodegenModels } from "./llm";
 import {
   buildCreatePrompt,
@@ -265,7 +266,9 @@ export async function generateStagedGame(
   deps: Deps = defaultDeps,
 ): Promise<CodegenResult> {
   const stages = planGameStages();
-  const models = deps.models ?? resolveCodegenModels();
+  // Phase 61: the staged default chain leads with the strongest codegen model — flash-class
+  // models are below the expected game-quality bar (the fast chain stays as fallback).
+  const models = deps.models ?? resolveModelsForChoice(null, process.env, true);
   if (!models.length) throw new CodeOutputError("Engin kóðagerðarlíkön eru uppsett.");
   let files: CodeFile[] = [];
   const plans: string[] = [];
@@ -371,10 +374,40 @@ export async function generateStagedGame(
   }
 
   const compiled = await compileAndFix(lastModel, files, { originalPrompt: input.prompt, context }, onStage, deps);
+
+  // Phase 61 — one bounded quality-polish pass: the model rewrites the files that fall below
+  // the checklist, the merge keeps everything else, and a failed polish never breaks the build.
+  let finalFiles = compiled.files;
+  let finalBundle = compiled.bundle;
+  let finalCss = compiled.css;
+  await onStage("fixing");
+  try {
+    const polishUser = buildPolishPrompt({ prompt: input.prompt, suggestion: input.suggestion, name: input.name, context, files: compiled.files });
+    const polishReply = await deps.callModel({
+      model: lastModel,
+      system: codegenSystemPrompt(true),
+      user: polishUser,
+      onText: deps.onText ? text => deps.onText?.(text, { step: "generate", model: lastModel }) : undefined,
+    });
+    const merged = mergePolishFiles(compiled.files, polishReply.text);
+    const polished = await deps.compile(merged.files);
+    if (polished.ok) {
+      finalFiles = merged.files;
+      finalBundle = polished.bundle;
+      finalCss = polished.css;
+      plans.push("Gæðapússun framkvæmd.");
+      console.log("[Staged] gæðapússun sett saman —", merged.files.length, "skrár");
+    } else {
+      console.warn("[Staged] pússun brót þýðingu — nýtur fyrri útgáfu:", polished.errors[0]?.slice(0, 120));
+    }
+  } catch (error) {
+    console.warn("[Staged] gæðapússun Sleppt:", error instanceof Error ? error.message.slice(0, 120) : error);
+  }
+
   return {
-    files: compiled.files,
-    bundle: compiled.bundle,
-    css: compiled.css,
+    files: finalFiles,
+    bundle: finalBundle,
+    css: finalCss,
     plan: plans.filter(Boolean).join(" — ") || "Áfangsbygging lokið.",
     model: usedModels.join(" + "),
   };

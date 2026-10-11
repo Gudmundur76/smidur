@@ -298,7 +298,7 @@ export async function runCodeBuild(buildId: number) {
     const deps = {
       callModel: meter.wrap(callCodegenModel),
       compile: compileProject,
-      models: resolveModelsForChoice(work.build.kind === "fix" ? null : work.build.modelChoice),
+      models: resolveModelsForChoice(work.build.kind === "fix" ? null : work.build.modelChoice, process.env, spec.designSystem.game === true),
       onText: (text: string, context: { step: "generate" | "fix"; model: string }) => tracker.text(text, context),
     };
 

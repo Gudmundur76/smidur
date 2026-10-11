@@ -116,6 +116,22 @@ export const GAME_SIZE_GUIDANCE =
  * Game specs without a data model get this entity (see injectDesignPlan), so every game can
  * submit scores and list the top players without any extra backend work.
  */
+/**
+ * Phase 61: the measurable quality bar a generated game must clear. The polish pass reviews
+ * the merged build against this list; the stages see it embedded in their GÆÐASTIG lines.
+ */
+export const GAME_QUALITY_CHECKLIST = `
+GÆÐAYFIRLIT — metið leikinn gegn þessu og bætið því sem fer undir stigin:
+1. Fyrirtrykk: 3+ óvinategundir með ólíkri hegðun (ráðast/flýja/styðja — einföld eftirfylgni er ekki nóg).
+2. Vopn: hvert með ólíkri mynstur-recoil, spread, fireRate og hljóði; Q-skipti virk.
+3. Tilbakagjörning: hitmarker, damage numbers, fx.burst á árekstur, skjáhristingur á sprengju, hit-stop á kill.
+4. HUD: líf/skjöldur-stika, ammo-teljari, bylgjutalning, style-meter, augments-val eftir bylgju.
+5. Heimdýpt: þoka + stefnulýsing + skuggar, 8+ umhverfishlutir, spawn-punktar dreifðir.
+6. Flæði: bylgjur með hléum, escalation eftir bylgju, boss-fasar með sýnilegum viðsnúnum.
+7. Afköst: engin hlutasköpun í heitu lykkjunni; renderer.updateStyle ónotað.
+Farið hverju staki fram og bætið kóðanum þar sem stigið nærst ekki — án þess að brýta compile-samninginn.
+`;
+
 export const GAME_LEADERBOARD_ENTITY = {
   id: "leikstig",
   label: "Stigatafla",

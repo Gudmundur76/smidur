@@ -9,6 +9,7 @@
  * split that the prompts can rely on.
  */
 import { buildCreatePrompt } from "./prompt";
+import { GAME_QUALITY_CHECKLIST } from "../../shared/games";
 import { CodeOutputError, parseCodeOutput, type CodeFile } from "./files";
 import type { CodegenContext } from "./generate";
 
@@ -41,6 +42,7 @@ const STAGES: GameStage[] = [
     focus: [
       "- src/game/scene.ts byggir three.js senuna: himin/sólsetur, þoka, lýsing, jarðflötur og öll umhverfishlutir (gámar, kranar — GLB-líkönin úr „3D-MÓDEL TIL ÞÁTTA“ ef listuð, annars primitives).",
       "- Útflutnings-samningur: `export function buildWorld(scene: Scene): WorldHandles` þar sem WorldHandles (skilgreint í types.ts!) er hlutur með t.d. hindrunum fyrir árekstrapróf og spawn-punktum. Importaðu tegundir úr ./types.",
+      '- GÆÐASTIG (á að standast): lýsingarrigi með ambient + stefnubirtu (sól) og þoku; 8+ umhverfishlutir með a.m.k. þremur efna-mismunum; himnabirtu/sky-gradient; ljós með skuggum á aðallutum. Enginn flatur, gránn heimur.',
       "- Allt skalanlegt: stilltu hlutir af viewport-stærð í gegnum föll, ekki harðkóðaða pixla.",
     ].join("\n"),
   },
@@ -57,6 +59,7 @@ const STAGES: GameStage[] = [
       "    Style-rank: createStyleMeter.addKill({ headshot, airborne, sliding, quickSwap }); augments: createAugmentDeck; overdrive: createOverdrive (tími úr promptinu, t.d. 8s); boss: createBossPhases (þrír fasar með at-þöskum).",
       "    Óvina-AI (fylgja/ráðast/flýja, boss-hegðun per fas), drops (líf/armor/ammo) og damage-margfaldarar (headshot/weak point ×1.25) eru þín framlag á kerfunum — þar öðlast leikurinn einkenni sitt.",
       "- Útflutnings-samningur: `export function createCombatSystem(opts: CombatOpts): CombatSystem` þar sem CombatOpts/CombatSystem eru skilgreind í ./types (importaðu þaðan). Fallið skilar aðferðir eins og spawnWave(n), update(dt, playerPos), fireWeapon(...), takeDamage(...) — akkúrat þær sem types.ts lofaðu.",
+      "- GÆÐASTIG (á að standast): 3+ óvinategundir með MISKILNRI hegðun (eitt „fara á leikmann og slá“ er ekki AI), hvert vopn með eigin recoil/spread/fireRate sem er ólíkt öðrum, drops-tafla með líkum (chance), bylgju-escalation (fjöldi/hraði eftir bylgju).",
       "- Engin hljóð eða JSX hér; það kemur í síðari áföngum. Ætluð stærð: 25–40 KB.",
     ].join("\n"),
   },
@@ -77,6 +80,7 @@ const STAGES: GameStage[] = [
       "- src/game/GameView.tsx tengir allt saman: renderer, pointer lock, inntak (WASD/mús/gamepad), useGameLoop-lykkjan, myndavél og vopna-viewmodel — og kallar í createCombatSystem úr ./combat, createAudioDirector úr ./audio og buildWorld úr ./scene. Skrifaðu EKKI leikjarökfræðina hér sjálfur; notaðu samningana úr samningsskránum.",
       "- Importaðu ALLAR tegundir úr ./types — búðu ALDREI til eigin afrit. Kallar onStateChange til App með HUD-gögnum; fx (burst/shake/hitStop/flash) úr @amplify/game; stigatafla (submit/list ef fyrirlagið er skilgreint). Hreinsaðu listeners og stöðvaðu lykkju í cleanup.",
       "- Skjótsamsetning: right-click aim rennir vísunum á raunverulegt optical-element á vopnamódelinu (kamera-offset, aldrei overlay-merki); createDamageNumbers fyrir floating damage numbers; fx.vignette(level) í lág-heitju (ALDREI blur/chromatic split); createTouchControls (landscape mobile) ásamt lyklaborði/mús/gamepad.",
+      "- GÆÐASTIG (á að standast): crosshair + hitmarker, vopn-viewmodel með recoil-kick og sway, HUD (líf/skjöldur, ammo, bylgjutalning, style-meter), kill-tilbakagjörning (fx.burst + damage numbers), engin per-frame allocation í heitu braut.",
       "- Ætluð stærð: 30–45 KB.",
     ].join("\n"),
   },
@@ -199,6 +203,59 @@ export function mergeStageFiles(
   const missing = stage.files.filter(path => !merged.has(path));
   if (missing.length) {
     throw new CodeOutputError(`Áfangi „${stage.title}“ skilaði ekki: ${missing.join(", ")}`);
+  }
+  const files = Array.from(merged, ([path, content]) => ({ path, content })).sort((a, b) => a.path.localeCompare(b.path));
+  return { files, warnings };
+}
+
+/** Phase 61 — files the polish pass may rewrite (everything except the build contract). */
+const POLISHABLE = new Set(["src/App.tsx", "src/game/combat.ts", "src/game/GameView.tsx", "src/game/scene.ts", "src/game/audio.ts"]);
+const POLISH_STAGE = { id: "gameplay", title: "Gæðapússun", files: Array.from(POLISHABLE), focus: "" } as const;
+
+/** User prompt for the quality-polish call: full vision + checklist + current sources as contract. */
+export function buildPolishPrompt(input: { prompt: string; suggestion: string; name: string; context: CodegenContext; files: CodeFile[] }): string {
+  const base = buildCreatePrompt({
+    prompt: input.prompt,
+    suggestion: input.suggestion,
+    name: input.name,
+    theme: input.context.theme,
+    design: input.context.design,
+    entities: input.context.entities,
+    assets: input.context.assets,
+    locale: input.context.locale,
+    market: input.context.market,
+    game: true,
+  });
+  const sources = input.files
+    .filter(f => POLISHABLE.has(f.path))
+    .map(f => `<contract-file path="${f.path}">\n${f.content}\n</contract-file>`)
+    .join("\n");
+  return [
+    base,
+    GAME_QUALITY_CHECKLIST,
+    "",
+    "GÆÐAPÚSSUN — leikurinn er BYGGÐUR OG ÞÝÐIST (engar villur). Betra er að skila engu en að brjóta það sem virkar:",
+    "- Farðu gæðayfirlitinð línu fyrir línu og skrifaðu aðeins þær skrár sem verða VÆRILEGA betri — heilt innihald, ekki brot.",
+    "- Allar skrár sem þú skrifar verða skipt út í heild — varðveit allt sem virkar (samninga, kerfisnotkun, stigatöflu) og bættu við/umbættu það sem fer undir stigin.",
+    "- Sami compile-samningur gildir: engar villur, engar óleyfðar pakknavísbendingar.",
+    "- <plan>-ið þitt lýsir hverju þú bættir.",
+    "",
+    "- ÞESSAR SKRÁR ERU ÞEGAR SKRIFAÐAR (núverandi bygging):",
+    sources,
+  ].join("\n");
+}
+
+/** Phase 61 — polish merge: any subset of the polishable files may be returned; each replaces its file. */
+export function mergePolishFiles(accumulated: CodeFile[], rawModelOutput: string): { files: CodeFile[]; warnings: string[] } {
+  const parsed = parseCodeOutput(rawModelOutput);
+  const warnings: string[] = [];
+  const merged = new Map(accumulated.map(file => [file.path, file.content]));
+  for (const file of parsed.files) {
+    if (!POLISHABLE.has(file.path)) {
+      warnings.push(`Pússun skilaði óvæntri skrá ${file.path} — hunsuð.`);
+      continue;
+    }
+    merged.set(file.path, file.content);
   }
   const files = Array.from(merged, ([path, content]) => ({ path, content })).sort((a, b) => a.path.localeCompare(b.path));
   return { files, warnings };

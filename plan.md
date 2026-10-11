@@ -620,3 +620,13 @@ Orsök: `projectBuilds.model` er `varchar(128)`, en áfangasmiðir (leikir) skil
 - db.ts: completeProjectBuild notir klampinn á `model` (með skýringu).
 - economics.test.ts: regression-próf (6 líkanarok klampað; eitt ID óbreytt).
 - 662 próf græn.
+
+## Phase 61 — Gæðastökk í leikjavélinni
+
+Markmið (beiðni: „graphísk hönnun er afar slök… spurning um að röng llm séu notuð“): rétt — leikjasmíðir þóttu á flash-líkönum (gemini-flash í E2E-sniði) og skiluðu lélegri hönnun.
+
+- Líkanaröð leikja: `resolveModelsForChoice(id, env, game)` — leikjasmíðir á „Sjálfvirkt“ fara nú á claude-sonnet-5.5 fremst (fljótu líkönin varaþjónusta); worker og generateStagedGame setja bæði leikja-röðina (staged ferlið sjálft notar hana sem sjálfgefið, ekki aðeins worker).
+- Gæðastig í áfanga-promptum: mælanleg kröfur per áfangi (lýsingarrigi + þokur + 8+ hlutir með efnamismun í heiminum; 3+ óvinategundir með ólíkri AI, eigin recoil/spread per vopn, drops-tafla, bylgju-escalation í bardaga; crosshair/hitmarker/viewmodel/HUD/kill-tilbakagjörning í hermúnni).
+- Gæðapússun: ein afmarkað pússunarkall eftir samningageymslu — líkanið metur leikinn gegn GAME_QUALITY_CHECKLIST (7 mælanleg stig) og endurskrifar aðeins pússanlegar skrár (App/combat/GameView/scene/audio); merge-taki við hlutmengi (mergePolishFiles); bilun í pússun brýtur aldrei bygginguna (fail-soft).
+- E2E sönnun: draum-FPS gegn raunpípu — 828 KB bundle, 5/5 kerfi, pússun keyrð; títill-skjár með hönnunarskilum, Hall of Fame stigatöflu, Ensk UI og stýriskýringum.
+- 666 próf græn (4 ný).

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createGeneratedAppSpec } from "../shared/appSpec";
 import { generateNewApp } from "./codegen/generate";
 import { compileProject } from "./codegen/compile";
-import { buildStagePrompt, isComplexGameBuild, mergeStageFiles, planGameStages, requiredGameSystems, systemsCompliance } from "./codegen/staged";
+import { buildPolishPrompt, buildStagePrompt, isComplexGameBuild, mergePolishFiles, mergeStageFiles, planGameStages, requiredGameSystems, systemsCompliance } from "./codegen/staged";
 import { codegenContextFromSpec } from "./codegen/generate";
 import type { CodeFile } from "./codegen/files";
 
@@ -179,8 +179,8 @@ describe("Phase 47 — staged game builds (Áfangi E)", () => {
       () => undefined,
       { callModel: callModel as never, compile: compileProject },
     );
-    // 5 stages + 1 Phase 59 compliance corrective call (mock returns no system imports)
-    expect(callModel).toHaveBeenCalledTimes(6);
+    // 5 stages + 1 Phase 59 compliance + 1 Phase 61 polish call (mock returns no system imports)
+    expect(callModel).toHaveBeenCalledTimes(7);
     expect(result.files.map(file => file.path).sort()).toEqual(["src/App.tsx", "src/game/GameView.tsx", "src/game/audio.ts", "src/game/combat.ts", "src/game/scene.ts", "src/game/types.ts", "src/index.css"]);
     // Minification renames identifiers — assert on the merged source and bundle size instead.
     expect(result.files.find(file => file.path === "src/game/scene.ts")?.content).toContain("buildWorld");
@@ -247,12 +247,12 @@ describe("Phase 59 — kerfis-framþvingun (compliance)", () => {
       "src/game/audio.ts": AUDIO,
       "src/game/GameView.tsx": VIEW,
     };
+    const combatWithSystems = COMBAT.replace(
+      'import type { CombatOpts, CombatSystem } from "./types";',
+      'import type { CombatOpts, CombatSystem } from "./types";\nimport { createWaveManager, createPlayerStats } from "@amplify/game";\nvoid createWaveManager; void createPlayerStats;',
+    );
     const callModel = vi.fn(async ({ user }: { model: string; user: string }) => {
-      if (user.includes("KERFIS-SAMRÆMI")) {
-        const combatWithSystems = COMBAT.replace(
-          'import type { CombatOpts, CombatSystem } from "./types";',
-          'import type { CombatOpts, CombatSystem } from "./types";\nimport { createWaveManager, createPlayerStats } from "@amplify/game";\nvoid createWaveManager; void createPlayerStats;',
-        );
+      if (user.includes("KERFIS-SAMRÆMI") || user.includes("GÆÐAPÚSSUN")) {
         return { text: reply({ "src/game/combat.ts": combatWithSystems }), model: "m", finishReason: "stop", outputTokens: 10 };
       }
       return { text: reply(nonCompliant), model: "m", finishReason: "stop", outputTokens: 10 };
@@ -264,8 +264,8 @@ describe("Phase 59 — kerfis-framþvingun (compliance)", () => {
       () => undefined,
       { callModel: callModel as never, compile: compileProject },
     );
-    // 5 stages + 1 compliance corrective call
-    expect(callModel).toHaveBeenCalledTimes(6);
+    // 5 stages + 1 compliance corrective call + 1 Phase 61 polish call
+    expect(callModel).toHaveBeenCalledTimes(7);
     expect(result.files.find(f => f.path === "src/game/combat.ts")?.content).toContain("@amplify/game");
   });
 });
@@ -292,5 +292,58 @@ describe("Phase 60 — lagfæringar-endurtekning", () => {
     const { userFacingFailure } = await import("./codegen/worker");
     expect(userFacingFailure(new TypeError("terminated"))).toContain("TypeError: terminated");
     expect(userFacingFailure(new TypeError("terminated"))).toContain("Ekki tókst að byggja kóðann");
+  });
+});
+
+describe("Phase 61 — gæðastökk", () => {
+  it("leikjasmíðir á 'auto' fara á premium líkan fyrst (claude-sonnet 5.5)", async () => {
+    const { resolveModelsForChoice } = await import("./codegen/modelChoice");
+    const env = { OPENROUTER_API_KEY: "test" } as NodeJS.ProcessEnv;
+    const gameChain = resolveModelsForChoice(null, env, true);
+    expect(gameChain[0]).toBe("openrouter:anthropic/claude-sonnet-5.5");
+    const webChain = resolveModelsForChoice(null, env, false);
+    expect(webChain[0]).toBe("openrouter:google/gemini-3.8-flash");
+  });
+
+  it("polish-prompturinn fær gæðalistann og samningsskrárnar", () => {
+        const context = codegenContextFromSpec(gameSpec());
+    const prompt = buildPolishPrompt({ prompt: "FPS með bylgjum", suggestion: "s", name: "Leikur", context, files: [{ path: "src/game/combat.ts", content: "export const x = 1;\n" }] });
+    expect(prompt).toContain("GÆÐAYFIRLIT");
+    expect(prompt).toContain("<contract-file path=\"src/game/combat.ts\">");
+    expect(prompt).toContain("BYGGÐUR OG ÞÝÐIST");
+  });
+
+  it("polish-sameining tekur við hlutmengi skrána (restin óbreytt)", () => {
+        const acc: CodeFile[] = [
+      { path: "src/game/combat.ts", content: "gamalt" },
+      { path: "src/game/types.ts", content: "samningur" },
+      { path: "src/index.css", content: "stílar" },
+    ];
+    const { files, warnings } = mergePolishFiles(acc, reply({ "src/game/combat.ts": "nýtt" }));
+    expect(files.find(f => f.path === "src/game/combat.ts")?.content?.trim()).toBe("nýtt");
+    expect(files.find(f => f.path === "src/game/types.ts")?.content).toBe("samningur");
+    expect(files.find(f => f.path === "src/index.css")?.content).toBe("stílar");
+    expect(warnings).toHaveLength(0);
+  });
+
+  it("fullur flæði: pússun skiptir skjótskrá út og tekur saman (mock líkan, raun esbuild)", async () => {
+    const compliantCombat = COMBAT.replace(
+      'import type { CombatOpts, CombatSystem } from "./types";',
+      'import type { CombatOpts, CombatSystem } from "./types";\nimport { createWaveManager, createPlayerStats } from "@amplify/game";\nvoid createWaveManager; void createPlayerStats;',
+    );
+    const polishedCombat = compliantCombat.replace(
+      'import type { CombatOpts, CombatSystem } from "./types";',
+      'import type { CombatOpts, CombatSystem } from "./types";\n// polish: meiri bardaga-dýpt (3 vopn, óvina-AI)',
+    );
+    const stageReplies = [reply({ "src/game/types.ts": TYPES, "src/App.tsx": APP, "src/index.css": CSS }, "kjarni"), reply({ "src/game/scene.ts": SCENE }, "heimur"), reply({ "src/game/combat.ts": compliantCombat }, "bardagi"), reply({ "src/game/audio.ts": AUDIO }, "hljóð"), reply({ "src/game/GameView.tsx": VIEW }, "hermún")];
+    const callModel = vi.fn(async ({ user }: { model: string; user: string }) => {
+      if (user.includes("GÆÐAPÚSSUN")) return { text: reply({ "src/game/combat.ts": polishedCombat }), model: "m", finishReason: "stop", outputTokens: 10 };
+      const text = stageReplies.shift() ?? reply({ "src/game/GameView.tsx": VIEW }, "hermún");
+      return { text, model: "m", finishReason: "stop", outputTokens: 10 };
+    });
+    const spec = gameSpec();
+    const result = await generateNewApp({ prompt: "3D FPS skotleikur í gámahöfn með bylgjum, vopnum, skjöldum og stjóra í lokin.", suggestion: "s", name: "Stórleikur", spec }, () => undefined, { callModel: callModel as never, compile: compileProject });
+    expect(result.files.find(f => f.path === "src/game/combat.ts")?.content).toContain("polish: meiri bardaga-dýpt");
+    expect(result.plan).toContain("Gæðapússun");
   });
 });
