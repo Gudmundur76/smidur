@@ -598,3 +598,14 @@ Markmið: líkaninn nýti @amplify/game-kerfin — E2E sýndi að hann kóðaði
 - generate.ts: eftir 5 áfanga — ef kerfi vantar, eitt afmarkað samræmis-kall sem endurskrifar combat.ts/GameView.tsx með kerfin innbyggð (contract files verndaðir).
 - E2E sönnun (raun líkanaköll): fyrsta keyrsla — 0/10 kerfi notuð. Eftir framþvingun: 9/10 (waves/stats/style/augments/overdrive/boss/touch/damage-numbers/vignette JÁ; createAnimator eftirstandandi). Titillskjár sýnir nákvæmar tölur promptins (150 armor, 55/s, 8s Overdrive, 1.25×, red-dot) + stigatöflutengingu.
 - 659 próf græn (4 ný í staged.test.ts).
+
+## Phase 60 — Villuskýrsla og lagfæringar-endurtekning
+
+Markmið: „Ekki tókst að byggja kóðann (óvænt villa á þjóninum)“ eftir tveimur biluðum leikjasmíðum (build #64, #65 — claude-sonnet, 7 líkanaköll, dawna á compiling).
+
+Orsök: lagfæringarkallið (fix round) í compileAndFix var eina óvaraða líkanakallið í pípunni — hrá netvilla/straum-rof þar fannst ekki og birgestist sem almenn villa, án endurtekningar.
+
+- generate.ts: fix-kall endurtekið einu sinni við raw-villum (LAGFÆRING-tilraun 2); óendurtekanleg CodegenModelError kastast eins og áður.
+- worker.ts: userFacingFailure nefnir nú flokk og skilaboð óþekktra villna (t.d. „TypeError: terminated“) í villu-string build-röðarinnar — greining án logga.
+- staged.test.ts: 2 ný próf (raw villa í fix → 3 köll og lagið; óþekkt villa → skýr ástæða).
+- 661 próf græn.

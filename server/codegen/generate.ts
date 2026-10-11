@@ -129,24 +129,38 @@ async function compileAndFix(
   const contractIssues = checkSubmitContract(files, request.context.entities);
   if (!compiled.ok || contractIssues.length) {
     await onStage("fixing");
-    const fixReply = await deps.callModel({
-      model,
-      system: `${codegenSystemPrompt(request.context.game)}\n${CODEGEN_EDIT_RULES}`,
-        user: buildEditPrompt({
-          request: buildFixPrompt([...(compiled.ok ? [] : compiled.errors), ...contractIssues]),
-          originalPrompt: request.originalPrompt,
-          files,
-          theme: request.context.theme,
-          design: request.context.design,
-          entities: request.context.entities,
-          assets: request.context.assets,
-          locale: request.context.locale,
-          market: request.context.market,
-          game: request.context.game,
-        }),
-      onText: deps.onText ? text => deps.onText?.(text, { step: "fix", model }) : undefined,
+    const fixUser = buildEditPrompt({
+      request: buildFixPrompt([...(compiled.ok ? [] : compiled.errors), ...contractIssues]),
+      originalPrompt: request.originalPrompt,
+      files,
+      theme: request.context.theme,
+      design: request.context.design,
+      entities: request.context.entities,
+      assets: request.context.assets,
+      locale: request.context.locale,
+      market: request.context.market,
+      game: request.context.game,
     });
-    files = mergeFiles(files, parseCodeOutput(fixReply.text));
+    let fixed = false;
+    let fixReason = "";
+    // The fix round is the only unguarded model call in the pipeline: one dropped stream
+    // used to fail the whole build with the generic "server error" message. Retry once.
+    for (let tryIndex = 0; tryIndex < 2 && !fixed; tryIndex += 1) {
+      try {
+        const fixReply = await deps.callModel({
+          model,
+          system: `${codegenSystemPrompt(request.context.game)}\n${CODEGEN_EDIT_RULES}`,
+          user: tryIndex === 0 ? fixUser : `${fixUser}\n\nLAGFÆRING: síðasta tilraun brást (${fixReason}). Skilaðu NÁKVÆMlega sömu skrám aftur, lagfærðum.`,
+          onText: deps.onText ? text => deps.onText?.(text, { step: "fix", model }) : undefined,
+        });
+        files = mergeFiles(files, parseCodeOutput(fixReply.text));
+        fixed = true;
+      } catch (error) {
+        fixReason = error instanceof Error ? error.message.slice(0, 160) : "óþekkt";
+        if (error instanceof CodegenModelError && !error.retryable) throw error;
+      }
+    }
+    if (!fixed) throw new CodeOutputError(`Lagfæringin brást (${fixReason})`);
     await onStage("compiling");
     compiled = await deps.compile(files);
     if (!compiled.ok) throw new CodeOutputError(`Kóðinn þýddist ekki eftir lagfæringu: ${compiled.errors[0] ?? "óþekkt villa"}`);

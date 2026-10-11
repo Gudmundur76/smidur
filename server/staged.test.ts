@@ -269,3 +269,28 @@ describe("Phase 59 — kerfis-framþvingun (compliance)", () => {
     expect(result.files.find(f => f.path === "src/game/combat.ts")?.content).toContain("@amplify/game");
   });
 });
+
+describe("Phase 60 — lagfæringar-endurtekning", () => {
+  it("raw netvilla í fix-kalli endurtekin einu sinni í stað almennrar villu", async () => {
+    let calls = 0;
+    const BAD = reply({ "src/App.tsx": "export default function App() { return <div className=\"app\">snake</div>;\n" });
+    const GOOD = reply({ "src/App.tsx": "export default function App() { return <div className=\"app\">snake</div>; }\n" });
+    const callModel = vi.fn(async () => {
+      calls += 1;
+      if (calls === 1) return { text: BAD, model: "m", finishReason: "stop", outputTokens: 10 };
+      if (calls === 2) throw new TypeError("terminated"); // raw transport error in the fix call
+      return { text: GOOD, model: "m", finishReason: "stop", outputTokens: 10 };
+    });
+    const spec = gameSpec();
+    const result = await generateNewApp({ prompt: "snake leikur", suggestion: "s", name: "Snake", spec }, () => undefined, { callModel: callModel as never, compile: compileProject });
+    expect(calls).toBe(3); // create + failed fix retry + fix
+    expect(result.files).toHaveLength(1);
+    expect(result.files[0].content).not.toContain("node:fs");
+  });
+
+  it("óþekkt villa fær greinilega ástæðu í villu-stringinum (worker userFacingFailure)", async () => {
+    const { userFacingFailure } = await import("./codegen/worker");
+    expect(userFacingFailure(new TypeError("terminated"))).toContain("TypeError: terminated");
+    expect(userFacingFailure(new TypeError("terminated"))).toContain("Ekki tókst að byggja kóðann");
+  });
+});

@@ -35,8 +35,17 @@ function releaseSlot() {
   waiting.shift()?.();
 }
 
-function userFacingFailure(error: unknown) {
-  const reason = error instanceof CodeOutputError || error instanceof CodegenModelError ? error.message : "óvænt villa á þjóninum";
+export function userFacingFailure(error: unknown) {
+  let reason: string;
+  if (error instanceof CodeOutputError || error instanceof CodegenModelError) {
+    reason = error.message;
+  } else {
+    // Unknown errors used to hide behind a generic string — name the class and short message
+    // so production failures stay diagnosable from the build row alone.
+    const kind = error instanceof Error ? error.constructor.name : typeof error;
+    const message = error instanceof Error ? error.message.slice(0, 140) : String(error).slice(0, 140);
+    reason = `óvænt villa (${kind}: ${message || "engin skilaboð"})`;
+  }
   return `Ekki tókst að byggja kóðann (${reason.slice(0, 240)}). Inneign hefur verið endurgreidd ef hún var dregin frá.`;
 }
 
