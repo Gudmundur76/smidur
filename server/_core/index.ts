@@ -12,7 +12,7 @@ import { serveStatic } from "./static";
 import { BillingUnavailableError, WebhookSignatureError, handleStripeWebhook } from "../billing";
 import { registerMarketingRoutes } from "../marketing/http";
 import { registerSocialRoutes } from "../social/http";
-import { registerExportRoutes } from "../exportRoutes";
+import { registerBetaPublicRoutes, registerExportRoutes } from "../exportRoutes";
 import { registerGithubRoutes } from "../github/http";
 import { failOrphanedImageJobs } from "../marketing/store";
 import { startVisualChargeRecovery } from "../visualRecovery";
@@ -84,6 +84,7 @@ async function startServer() {
   registerMarketingRoutes(app);
   registerSocialRoutes(app);
   registerExportRoutes(app);
+  registerBetaPublicRoutes(app);
   registerGithubRoutes(app);
   // tRPC API
   app.use(

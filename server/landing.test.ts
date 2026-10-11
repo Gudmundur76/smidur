@@ -41,7 +41,7 @@ describe("public landing storefront", () => {
     expect(sitemap).not.toContain("/stofa");
     expect(robots).toContain("Disallow: /api/");
     expect(robots).toContain("Disallow: /stofa");
-    expect(robots).toContain("Sitemap: https://amplify.is/sitemap.xml");
+    expect(robots).toContain("Sitemap: https://amplify.is/sitemap-index.xml");
   });
 
   it("serves the exported app from versioned landing assets and keeps studio navigation on the real app", () => {

@@ -34,6 +34,7 @@ import { INSIGHTS_PERIODS } from "../shared/insights";
 import { creditShortfallError } from "./creditShortfall";
 import { SiteImportLimitError, inspectSiteForUser, siteImportErrorMessage } from "./siteImport/service";
 import { selectImportImages } from "./siteImport/images";
+import { BetaCodeInvalidError, hasBetaAccess, redeemBetaCode } from "./betaSignup";
 import { siteSnapshotSchema } from "./siteImport/types";
 import { SITE_IMPORT_URL_MAX } from "../shared/siteImport";
 import { DEFAULT_LOCALE, DEFAULT_MARKET, localeSchema, marketSchema } from "../shared/locales";
@@ -146,6 +147,20 @@ const deployRouter = router({
   }),
 });
 export const appRouter = router({
+  beta: router({
+    checkAccess: protectedProcedure.query(({ ctx }) => hasBetaAccess(ctx.user.openId)),
+    redeem: protectedProcedure
+      .input(z.object({ code: z.string().trim().min(6).max(24) }))
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return { ok: true, ...(await redeemBetaCode(ctx.user.openId, input.code)) };
+        } catch (error) {
+          if (error instanceof BetaCodeInvalidError) return { ok: false, error: error.message };
+          throw error;
+        }
+      }),
+  }),
+
   marketing: marketingRouter,
   social: socialRouter,
   github: githubRouter,

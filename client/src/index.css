@@ -1977,3 +1977,11 @@ a { color:inherit; text-decoration:none; }
   .icon-button, .top-action, .mk-icon-btn { min-width: 44px; min-height: 44px; }
   .composer-skills button { padding: 9px 12px; }
 }
+
+/* ---------- Phase 64: beta-inngangskóði ---------- */
+.beta-code-form { display:flex; align-items:center; justify-content:center; gap:10px; margin:22px 0 0; }
+.beta-code-input { width:230px; max-width:70vw; padding:12px 14px; border:1px solid rgba(201,246,107,.3); border-radius:9px; background:#0b0d0a; color:var(--ink); font:14px var(--mono); letter-spacing:.08em; text-align:center; }
+.beta-code-input::placeholder { color:#6f7566; letter-spacing:.12em; }
+.beta-code-input:focus { outline:2px solid var(--lime); outline-offset:1px; }
+.beta-code-error { margin:10px 0 0; color:#ffb4a6; font-size:12.5px; }
+@media (max-width:560px) { .beta-code-form { flex-direction:column; align-items:stretch; } .beta-code-input { width:100%; } }

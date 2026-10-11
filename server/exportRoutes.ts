@@ -1,3 +1,4 @@
+import { BetaRateLimitError, betaRateLimitHit, galleryItems, insertSignup, signupSchema } from "./betaSignup";
 /**
  * Phase 36 — Express routes for static exports.
  *
@@ -147,6 +148,48 @@ export function registerExportRoutes(app: Express) {
       }
       console.error("[Export] failed", error instanceof Error ? error.message : error);
       res.status(500).json({ ok: false, error: "Útflutningur mistókst. Reyndu aftur." });
+    }
+  });
+}
+
+/** Phase 64: beta — landing signup (public) and gallery of published projects. */
+export function registerBetaPublicRoutes(app: Express) {
+  app.options("/api/beta/signup", (req, res) => {
+    cors(res);
+    res.status(204).end();
+  });
+  app.post("/api/beta/signup", async (req, res) => {
+    cors(res);
+    res.setHeader("Cache-Control", "no-store");
+    const parsed = signupSchema.safeParse(typeof req.body === "object" && req.body !== null ? req.body : {});
+    if (!parsed.success) {
+      res.status(400).json({ ok: false, error: "Fylltu út nafn og gilt netfang." });
+      return;
+    }
+    try {
+      if (!betaRateLimitHit(`signup:${visitorKey(req)}`, 5)) throw new BetaRateLimitError();
+      const outcome = await insertSignup(parsed.data);
+      res.json({ ok: true, outcome, message: outcome === "created" ? "Takk! Við höfum skráð þig og höfum samband." : "Þú ert nú þegar á listaðnum — við höfum samband." });
+    } catch (error) {
+      if (error instanceof BetaRateLimitError) {
+        res.status(429).json({ ok: false, error: error.message });
+        return;
+      }
+      res.status(500).json({ ok: false, error: "Skráningin tókst ekki. Reyndu aftur." });
+    }
+  });
+  app.get("/api/public/gallery", async (req, res) => {
+    cors(res);
+    res.setHeader("Cache-Control", "public, max-age=60");
+    try {
+      if (!betaRateLimitHit(`gallery:${visitorKey(req)}`, 60)) throw new BetaRateLimitError();
+      res.json({ ok: true, items: await galleryItems(8) });
+    } catch (error) {
+      if (error instanceof BetaRateLimitError) {
+        res.status(429).json({ ok: false, error: error.message });
+        return;
+      }
+      res.status(500).json({ ok: false, error: "Galleríið komst ekki. Reyndu aftur." });
     }
   });
 }

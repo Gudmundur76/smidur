@@ -655,3 +655,14 @@ Markmið (beiðni: „better mobile viðmót svo allir aðgerðahnappar séu að
 - /share/:slug fær nú per-síðu head: <title> úr verkefnisheiti, lýsingu úr tillögu, canonical, Open Graph, twitter:card, robots index/follow og JSON-LD CreativeWork (cache 60s). Leitarvélar geta nú með réttum titli og lýsingu birtingar.
 - robots.txt: /share/ var þegar leyfilegur slóður (bara app-síður bannaðar).
 - Sönnun: 4 ný próf + dev-E2E (sitemap með 6 slóðum, share-head með öllum meta-stökum).
+
+## Phase 64 — Beta-mannvæði: signup, inngangskóða og gallerí
+
+Markmið (beiðni: „já“ — samþykkt mælingu: signup-form á forsíðu + inngangskóða-kerfi + gallery birt verkefna)
+
+- **Landing (amplify.is)**: nýr kafli neðst — „Byggt með Amplify“ gallerí (dregur birt verkefni úr /api/public/gallery, tengist /share-slóðum) og beta-skráning (nafn/netfang/hvað notaðir vilja byggja → POST /api/beta/signup).
+- **Server**: server/betaSignup.ts — signup með zod-gildi, rate-limit, einstakt netfang; gallery cache 60s; redeemBetaCode transaction með FOR UPDATE; generateBetaCodes (AMP-XXXX-XXXX).
+- **DB**: migration 0025_jazzy_shadowcat.sql — beta_signups (email einstakt) og beta_codes (kóði einstaktur, notkun bundin við eitt openId). Framkvæmd á Neon.
+- **Stofan**: innskráðir notendur án notuðs kóða sjá kóða-innslátt („Beta-inngangskóða þarf til að komast inn“); admin sleppur; árangurslaust ráð til baka á forsíðu.
+- **Skrifta**: scripts/make-beta-codes.mts býr til og prentar ónotuð kóða (6 kóðar útbúnir fyrir fyrstu bylgju).
+- Sönnun: 3 ný próf (signup-samningur, rate-limit, kóða-myndun via script), 676 græn alls; E2E á dev — signup „created“, gallery með 4 birtingum.

@@ -554,3 +554,27 @@ export const githubSyncEvents = pgTable("github_sync_events", {
   projectCreatedIndex: index("github_sync_events_project_created_idx").on(table.projectId, table.createdAt),
 }));
 export type GithubSyncEventRow = typeof githubSyncEvents.$inferSelect;
+
+/** Phase 64 — beta: áhugasemdir safnaðar á opinberu forsíðunni (einstakt netfang). */
+export const betaSignups = pgTable("beta_signups", {
+  id: serial("id").primaryKey(),
+  name: varchar("name", { length: 120 }).notNull(),
+  email: varchar("email", { length: 200 }).notNull(),
+  note: varchar("note", { length: 500 }),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+}, table => ({
+  emailUnique: uniqueIndex("beta_signups_email_unique").on(table.email),
+}));
+
+/** Phase 64 — beta: inngangskóðar; eitt openId má ekki halda mörgum kóðum. */
+export const betaCodes = pgTable("beta_codes", {
+  id: serial("id").primaryKey(),
+  code: varchar("code", { length: 24 }).notNull(),
+  label: varchar("label", { length: 80 }),
+  usedByOpenId: varchar("usedByOpenId", { length: 64 }),
+  usedAt: timestamp("usedAt", { withTimezone: true }),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+}, table => ({
+  codeUnique: uniqueIndex("beta_codes_code_unique").on(table.code),
+  usedByIndex: uniqueIndex("beta_codes_used_by_unique").on(table.usedByOpenId),
+}));

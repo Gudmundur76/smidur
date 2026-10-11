@@ -74,6 +74,10 @@ export default function Home() {
   const [, setLocation] = useLocation();
   const [prompt, setPrompt] = useState(readStoredPrompt);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const utils = trpc.useUtils();
+  const [codeInput, setCodeInput] = useState("");
+  const [codeError, setCodeError] = useState("");
+  const redeem = trpc.beta.redeem.useMutation();
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [notice, setNotice] = useState<ComposerNotice>(null);
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
@@ -99,6 +103,8 @@ export default function Home() {
   const isAuthenticated = Boolean(currentUser.data);
   const credits = trpc.credits.balance.useQuery(undefined, { retry: false, enabled: isAuthenticated });
   const projects = trpc.projects.list.useQuery(undefined, { retry: false, enabled: isAuthenticated });
+  const betaAccess = trpc.beta.checkAccess.useQuery(undefined, { retry: false, enabled: isAuthenticated });
+  const isAdmin = currentUser.data?.role === "admin";
 
   const { choice: modelChoice } = useModelChoice();
   const [designChoice, setDesignChoice] = useState<ComposerDesignChoice>("auto");
@@ -304,6 +310,50 @@ export default function Home() {
           <p>Skráðu þig inn til að halda áfram í vinnusvæðið þitt. Opinber sölusíðan er á forsíðunni.</p>
           <div className="studio-gate-actions">
             <button type="button" className="build-btn" onClick={login}>Skrá inn</button>
+            <a className="preview-btn" href="/">Til baka á forsíðu</a>
+          </div>
+        </div>
+      </main>
+    );
+  }
+  if (!isAdmin && betaAccess.data === false) {
+    return (
+      <main className="studio-gate">
+        <div className="studio-gate-card">
+          <span>Amplify Studio</span>
+          <h1>Beta-inngangskóða þarf til að komast inn.</h1>
+          <p>Kerfið er í lokuðu beta. Ertu með kóða? Settu hann hér inn — honum er eytt við notkun.</p>
+          <form
+            className="beta-code-form"
+            onSubmit={event => {
+              event.preventDefault();
+              redeem.mutate({ code: codeInput }, {
+                onSuccess: result => {
+                  if (result.ok) {
+                    setCodeError("");
+                    utils.beta.checkAccess.invalidate();
+                  } else {
+                    setCodeError(result.error ?? "Kóðinn er ógildur.");
+                  }
+                },
+                onError: () => setCodeError("Kóða-innsendingin tókst ekki. Reyndu aftur."),
+              });
+            }}
+          >
+            <input
+              className="beta-code-input"
+              value={codeInput}
+              onChange={event => setCodeInput(event.target.value.toUpperCase())}
+              placeholder="AMP-XXXX-XXXX"
+              autoComplete="off"
+              aria-label="Inngangskóði"
+            />
+            <button type="submit" className="build-btn" disabled={redeem.isPending || codeInput.trim().length < 6}>
+              {redeem.isPending ? "Athuga..." : "Opna stofuna"}
+            </button>
+          </form>
+          {codeError && <p className="beta-code-error">{codeError}</p>}
+          <div className="studio-gate-actions">
             <a className="preview-btn" href="/">Til baka á forsíðu</a>
           </div>
         </div>
