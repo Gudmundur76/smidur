@@ -348,7 +348,7 @@ export async function generateStagedGame(
       }),
       "",
       "KERFIS-SAMRÆMI: þessir @amplify/game-kerfi vanta í kóðann sem áfangar skiluðu: " + missing.join(", ") + ".",
-      "- ÞÚ INNLEIDUR EKKI kerfin sjálf/ur — importeraðu þau frá @amplify/game og tengdu rökfræðina þína á þau (bylgjur → createWaveManager, líkami/armor → createPlayerStats, vopn → createWeaponRig, style-rank → createStyleMeter, augments → createAugmentDeck, overdrive → createOverdrive, boss-fasar → createBossPhases, touch → createTouchControls, damage numbers → createDamageNumbers; renderer/ljós/himinn/þoka/post → createRenderKit úr \"@amplify/game/render\" með kit.render() og kit.followShadow()).",
+      "- ÞÚ INNLEIDUR EKKI kerfin sjálf/ur — importeraðu þau frá @amplify/game og tengdu rökfræðina þína á þau (bylgjur → createWaveManager, líkami/armor → createPlayerStats, vopn → createWeaponRig, style-rank → createStyleMeter, augments → createAugmentDeck, overdrive → createOverdrive, boss-fasar → createBossPhases, touch → createTouchControls, damage numbers → createDamageNumbers; renderer/ljós/himinn/þoka/post → createRenderKit úr \"@amplify/game/render\" með kit.render() og kit.followShadow(); vopnahreyfing → createViewmodelRig + applyViewmodel; veður → createWeather; pollar → createPuddles — öll úr \"@amplify/game/render\").",
       "- Eigin bylgjustjórnun/spawn-ítrun, health/armor-reikningur og style-rank inni í eigin kóða eru BÖNNUÐ — kerfin bera þau.",
       "- ÞESSAR SKRÁR ERU ÞEGAR SKRIFAÐAR (bindandi samningur):",
       correctivePaths.map(path => { const f = files.find(x => x.path === path)!; return `<contract-file path="${f.path}">\n${f.content}\n</contract-file>`; }).join("\n"),

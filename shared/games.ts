@@ -98,6 +98,21 @@ LEIKJA-VIÐBÓT VIÐ KEYRSLUUMHVERFIÐ (á við ÞETTA verkefni):
     const tower = makeLOD([[detailedGroup, 0], [simpleBox, 60]]);   // fjarlægir/stórir hlutir fá einfaldari útgáfu í fjarlægð
     pbr("concrete" | "wet-concrete" | "asphalt" | "metal" | "painted-metal" | "rust" | "rubber" | "plastic" | "wood" | "glass" | "fabric", { color })
     //   raunhæf efni (roughness/metalness) í stað flatra MeshBasicMaterial/MeshLambertMaterial-lita. Emissive aðeins á ljós/skjái/trýniblossa.
+    HREYFING & VEÐUR (Phase 68, sama innflutningur):
+    import { createViewmodelRig, applyViewmodel, createRedDotSight, createIronSights, aimOffsetFor, createLocomotion, createWeather, createPuddles } from "@amplify/game/render";
+    const vm = createViewmodelRig({ hipFov: 72, aimFov: 52 });   // FPS: vopnið er Group sem er barn myndavélarinnar (camera.add(weapon); scene.add(camera))
+    vm.update(dt, { speed: hraði / gönguhraði, grounded, sprinting, aiming: hægriMús, crouching, lookX: mouseDX, lookY: mouseDY });
+    const sight = createRedDotSight();   // riffill: gegnsær red-dot (opin túba + gler + glóandi punktur) | createIronSights() fyrir haglabyssu
+    const mount = { x: 0, y: 0.035, z: 0.02 }; sight.group.position.set(mount.x, mount.y, mount.z); weapon.add(sight.group);
+    const aim = aimOffsetFor(sight, mount);  // reiknar ADS-stöðu svo punkturinn/perlan lendi NÁKVÆMLEGA á miðjum skjá — ALDREI giska á aim-tölur eða nota overlay
+    applyViewmodel(weapon, vm.pose, { hip: { x: 0.17, y: -0.17, z: -0.38 }, aim }, camera);
+    vm.kick(1 /* riffill */ | 2.5 /* haglabyssa */ | 4 /* eldflaug */);  // við HVERT skot; pitch += vm.pose.cameraKick fyrir sýnilegt recoil
+    vm.land(fallHraði);                  // lending eftir stökk (dip)  — bob, sway, sprint-lækkun og ADS-FOV koma sjálfkrafa
+    const loco = createLocomotion({ idle: "Idle", walk: "Walk", run: "Run", jump: "Jump" }, { walkSpeed: 3, runSpeed: 6 });
+    anim.play(loco.update(dt, { speed, grounded, verticalVelocity }), 0.25);  // riggaðar persónur: rétt klippa eftir hraða, engin flökt
+    const weather = createWeather(kit, { kind: "drizzle" | "rain" | "snow", intensity: 1, wind: { x: 0.6, z: 0.2 } });  weather.update(dt);
+    weather.lightning();                 // eldingarblossi (nótt/stormur) — sfx-þruma ~0.3 s síðar
+    scene.add(createPuddles([{ x: 4, z: -6, radius: 1.8 }, …]));  // speglandi pollar á pbr("wet-concrete") gólfi
     Myndavél: PerspectiveCamera(70, 1, 0.1, 600) — far ≤ 800 (himinninn lagar sig að camera.far). Stærð og pixel ratio sér kit um (ResizeObserver).
 - EÐLISFRÆÐI: þegar leikurinn þarfnast árekstra, fallhlífa, höggvíslegra kúla eða stafla hluta má nota "cannon-es" (pakkar leyfður í leikjaverkefnum):
     import { World, Body, Box, Sphere, Vec3, Material, ContactMaterial } from "cannon-es";

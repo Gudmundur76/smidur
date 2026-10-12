@@ -691,3 +691,10 @@ Markmið: lyfta sjónrænum gæðum myndaðra three.js-leikja úr „flötum pri
 - CSP rammans og útflutnings: `'wasm-unsafe-eval'` (aðeins WebAssembly, ekki eval) og `worker-src blob:` fyrir Draco/Meshopt. Útflutningur tekur Draco-skrár aðeins með ef bundlan notar þær. RUNTIME_VERSION 46.
 - Leiðbeiningar: GAME_RUNTIME_ADDENDUM gerir grafíkkjarnann að skyldu í öllum three.js-leikjum; staged-áfangar, FPS-genre, gæðayfirlit og GLB-reglur uppfærð. `requiredGameSystems` krefst `createRenderKit` í 3D/FPS-leikjum og samræmingarpassinn lagar `scene.ts` ef hann vantar.
 - Staðfest: 693 próf, typecheck, build; prufusena í raunverulegum WebGL-vafra innan CSP-rammans (himinn, þoka, skuggar, speglanir, bloom, 240 gámar í 4 draw calls).
+
+## Phase 68 — Hreyfing, sigti og veður (`@amplify/game/render`)
+
+- `shared/motionRig.ts` (hreint, prófað): `createSpring` (sub-stepped, stöðug), `createViewmodelRig` — procedural FPS-vopnahreyfing: göngubob, look-sway, recoil-fjaðrir (riffill ≈ 1,6° kikk / 2 cm bakslag, haglabyssa 2,5×, eldflaug 4×; 40 % minna í miði), cameraKick, ADS-blöndun + FOV (72→52), sprint-lækkun, crouch og sjálfvirkt lendingar-dip. `createLocomotion` — idle/walk/run/jump/fall eftir hraða með hysteresis og playback-rate. `weatherCount` agnafjárhagur eftir gæðastigi.
+- `render.ts`: `applyViewmodel`, `createRedDotSight` (opin túba + gler + glóandi punktur), `createIronSights` (hak + perla), `aimOffsetFor(sight, mount)` sem reiknar ADS-stöðuna svo sigtið lendi á miðjum skjá; `createWeather` (rigning/úði/snjór sem fylgir myndavél, 1 draw call, eldingar), `createPuddles` (speglandi pollar, 1 draw call), `glowMaterial`.
+- Leiðbeiningar: viðauki, FPS-genre og GLB-hreyfiklippur nota nýju föllin; `requiredGameSystems` krefst `createViewmodelRig` (FPS), `createWeather` (rigning/úði/snjór) og `createPuddles` (pollar).
+- Staðfest sjónrænt í WebGL innan CSP-rammans: rigning að nóttu með bloom, úði í sólsetri með speglandi pollum, red-dot og járnsigti nákvæmlega á miðju í ADS. 703 próf.

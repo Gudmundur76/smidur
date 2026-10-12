@@ -400,3 +400,10 @@
 - [x] CSP: wasm-unsafe-eval + worker-src blob: (rammi og útflutningur)
 - [x] Leiðbeiningar + compliance krefjast createRenderKit í 3D-leikjum
 - [x] Próf (renderKit.test.ts), build og sjónræn staðfesting í WebGL-vafra
+
+## Phase 68 — Hreyfing, sigti og veður
+- [x] createViewmodelRig (bob, sway, recoil-fjaðrir, ADS + FOV, sprint, crouch, lendingar-dip) + applyViewmodel
+- [x] createRedDotSight / createIronSights / aimOffsetFor — raunveruleg gegnsæ sigti á miðjum skjá
+- [x] createLocomotion (hraðaháð klippuval með hysteresis)
+- [x] createWeather (rigning/úði/snjór, eldingar) + createPuddles
+- [x] Leiðbeiningar + compliance; próf; sjónræn staðfesting

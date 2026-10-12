@@ -99,6 +99,10 @@ export function requiredGameSystems(prompt: string): string[] {
   if (/boss/.test(text)) required.push("createBossPhases");
   if (/touch|mobile/.test(text)) required.push("createTouchControls");
   if (/damage number|floating number/.test(text)) required.push("createDamageNumbers");
+  // Phase 68: first-person weapons move; weather the brief asks for is rendered.
+  if (/fps|first[- ]person/.test(text)) required.push("createViewmodelRig");
+  if (/\brain|drizzle|snow|storm|rigning|úði|snjó|stormur/.test(text)) required.push("createWeather");
+  if (/puddle|pollar|polli/.test(text)) required.push("createPuddles");
   // Phase 67: every 3D game renders through the graphics core (from "@amplify/game/render").
   if (/\b3d\b|3-d|fps|first[- ]person|þrívídd|three\.?js/.test(text)) required.push("createRenderKit");
   return required;

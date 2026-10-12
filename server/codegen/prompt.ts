@@ -133,6 +133,7 @@ function describeGameModels(assets: CodegenAsset[]) {
         `- „${animated[0].label}" er RIGGAÐ líkan með klippum (${animated[0].clips!.join(", ")}). Eftir parse:`,
         '  `const anim = createAnimator(new AnimationMixer(gltf.scene), gltf.animations);` (AnimationMixer úr "three", createAnimator úr "@amplify/game")',
         '  `anim.play("NafnÁKlippu", 0.2)` — crossfade á milli klippa; `anim.update(dt)` síðast í useGameLoop. Vísaðu í klippuheiti NÁKVÆMLEGA eins og þau eru listuð.',
+        '  Hreyfiklippur (idle/walk/run/jump) velur `createLocomotion` úr "@amplify/game/render" eftir hraða: `anim.play(loco.update(dt, { speed, grounded }), 0.25)` — engin handvirk if-keðja.',
         "- Endurklónaðu riggaða hluti með SkeletonUtils.clone() (úr three/examples/jsm/utils/SkeletonUtils.js), ALDREI .clone() — annars frystir hreyfingin.",
       ]
     : [];
