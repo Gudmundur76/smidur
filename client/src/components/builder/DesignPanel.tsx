@@ -1,4 +1,5 @@
 import { trpc } from "@/lib/trpc";
+import { getSectionPattern } from "@shared/sectionPatterns";
 import {
   DESIGN_SKILLS,
   designPreviewVars,
@@ -342,7 +343,7 @@ export function DesignPanel({ projectId, canEdit, running, hasCode, editCredits,
             </div>
             <div>
               <h4>Uppbygging forsíðu</h4>
-              <ol>{direction.sections.map((section, index) => <li key={`${section.kind}-${index}`}><strong>{section.kind}</strong> — {section.composition}</li>)}</ol>
+              <ol>{direction.sections.map((section, index) => <li key={`${section.kind}-${index}`}><strong>{section.kind}</strong>{getSectionPattern(section.pattern) ? <em className="direction-pattern"> · {getSectionPattern(section.pattern)!.name}</em> : null} — {section.composition}</li>)}</ol>
             </div>
             <div>
               <h4>Rödd</h4>

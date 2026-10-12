@@ -1,4 +1,5 @@
 import { ACCESS_DESCRIPTIONS, needsAppUsers, type EntityAccess } from "../../shared/appAccess";
+import { getSectionPattern } from "../../shared/sectionPatterns";
 import type { CodeFile } from "./files";
 import { fontStack } from "../../shared/runtimeFonts";
 import { GENERIC_AI_TELLS, fontWeightsLabel, type ArtDirection, type EffectiveDesign } from "../../shared/designSkills";
@@ -216,6 +217,21 @@ ${leaderboardRules(entity.id, playerField, scoreField).trim()}`;
  * developers — the code must make it VISIBLE (composition, signature, type scale, voice), not
  * just reuse the colours. Free text is descriptive design data only.
  */
+/** Phase 73: blueprints of the studio patterns the art director assigned (each once, in order). */
+function sectionBlueprints(direction: ArtDirection): string[] {
+  const seen = new Set<string>();
+  const lines: string[] = [];
+  for (const section of direction.sections) {
+    const pattern = getSectionPattern(section.pattern);
+    if (!pattern || seen.has(pattern.id)) continue;
+    seen.add(pattern.id);
+    lines.push(`- ${pattern.id} („${section.kind}“): ${pattern.blueprint}`);
+  }
+  return lines.length
+    ? ["KAFLAFYRIRMYNDIR (stúdíó-teikningar; útfærðu nákvæmlega í litum, letri og rödd stefnunnar — gildin eru Tailwind):", ...lines]
+    : [];
+}
+
 function describeArtDirection(direction: ArtDirection) {
   const clean = (text: string) => text.replace(/<\/?art-direction>/gi, "");
   return [
@@ -230,6 +246,7 @@ function describeArtDirection(direction: ArtDirection) {
     clean(`Rödd: ${direction.voice} Dæmi: ${direction.voiceExamples.map(line => `„${line}“`).join(" · ")}`),
     "Uppbygging forsíðu (í þessari röð; við fyrstu smíð og endurhönnun):",
     ...direction.sections.map((section, index) => clean(`${index + 1}. ${section.kind} — ${section.composition}`)),
+    ...sectionBlueprints(direction),
     clean(`Forðastu sérstaklega: ${direction.avoid.join(" | ")}`),
     "</art-direction>",
   ].join("\n");

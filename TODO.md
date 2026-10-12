@@ -434,3 +434,9 @@
 - [x] Kóðagerð fær stefnuna sem hönnunarforskrift + stúdíó-viðmið + bann við almennu AI-útliti
 - [x] Composer: „Sjá 3 hönnunarstefnur“; Hönnunarspjald: „Listræn stefna“ + endurhönnun
 - [x] Próf (10) og lifandi prófun gegn líkani
+
+## Phase 73 — Kaflasafn og stefnumeðvituð yfirferð
+- [x] 18 stúdíó-kaflafyrirmyndir; stjórnandinn úthlutar þeim á kafla; aðeins úthlutaðar teikningar í prompti
+- [x] Yfirferð metur fylgni við stefnu (0–10) og skilar frávikum aðskilið frá göllum
+- [x] Ein ókeypis sjálfvirk lagfæring við galla/einkunn < 7, síðan ráðgefandi borði með einkunn
+- [x] Próf (8) og lifandi prófun gegn líkani og raunverulegri skjámynd

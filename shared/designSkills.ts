@@ -76,6 +76,8 @@ const directionText = (min: number, max: number) => z.string().trim().min(min).m
 export const artSectionSchema = z.object({
   kind: directionText(2, 40),
   composition: directionText(4, 220),
+  /** Phase 73: studio section pattern id (shared/sectionPatterns.ts); unknown ids are dropped. */
+  pattern: z.string().max(40).optional(),
 });
 export const artDirectionSchema = z.object({
   name: directionText(2, 48),

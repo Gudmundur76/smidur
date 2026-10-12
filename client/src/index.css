@@ -2049,3 +2049,4 @@ a { color:inherit; text-decoration:none; }
 .direction-brief blockquote { margin:4px 0 0; padding-left:10px; border-left:2px solid var(--lime); color:var(--muted); font-size:12.5px; font-style:italic; }
 @media (prefers-reduced-motion: reduce) { .direction-poster { transition:none; } .direction-card:hover:not(:disabled) .direction-poster { transform:none; } }
 @media (max-width: 640px) { .direction-grid { grid-template-columns:1fr; } .direction-picker-head .text-button { min-height:44px; } }
+.direction-pattern { color:var(--lime); font-style:normal; font-size:11.5px; }

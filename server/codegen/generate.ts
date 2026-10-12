@@ -281,7 +281,7 @@ export function buildRuntimeFixRequest(message: string, stack?: string) {
  * brief). Same bounded budget as runtime fixes; framed as deviation correction, not a crash.
  */
 export function buildVisualFixRequest(critique: string) {
-  const clean = critique.replace(/\s+\n/g, "\n").slice(0, 1200);
+  const clean = critique.replace(/\s+\n/g, "\n").slice(0, 2600);
   return `Sjónræn endurskoðun (vision-líkan) berð saman lifandi mynd af verkefninu við upphaflega bréfið og fann þessar ósamsvörun. Lagaðu þær nákvæmlega án þess að breyta öðru sem virkar:\n${clean}`;
 }
 

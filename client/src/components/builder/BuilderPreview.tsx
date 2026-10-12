@@ -39,6 +39,8 @@ type BuilderPreviewProps = {
   /** Phase 71: advisory website quality review. */
   reviewOnReady?: boolean;
   siteReview?: string[] | null;
+  /** Phase 73: art-direction score of the reviewed version (0–10), when the project has a direction. */
+  siteReviewScore?: number | null;
   onFixReview?: () => void;
   onDismissReview?: () => void;
 };
@@ -49,7 +51,7 @@ const DEVICES: Array<{ id: Device; label: string; icon: typeof Monitor }> = [
   { id: "mobile", label: "Sími", icon: Smartphone },
 ];
 
-export function BuilderPreview({ title, bundle, loading, firstBuild, firstBuildLabel, viewingOld, version, runtimeError, onRuntimeError, autoPlaytest, onPlaytest, autoReview, onScreenshot, onFix, fixing, fixError, canFix, onSubmit, appKey, canInspect, inspecting, onToggleInspect, onSelect, onSelectCancel, reviewOnReady, siteReview, onFixReview, onDismissReview }: BuilderPreviewProps) {
+export function BuilderPreview({ title, bundle, loading, firstBuild, firstBuildLabel, viewingOld, version, runtimeError, onRuntimeError, autoPlaytest, onPlaytest, autoReview, onScreenshot, onFix, fixing, fixError, canFix, onSubmit, appKey, canInspect, inspecting, onToggleInspect, onSelect, onSelectCancel, reviewOnReady, siteReview, siteReviewScore, onFixReview, onDismissReview }: BuilderPreviewProps) {
   const [device, setDevice] = useState<Device>("desktop");
   const [reloadKey, setReloadKey] = useState(0);
   const [route, setRoute] = useState("/");
@@ -111,7 +113,7 @@ export function BuilderPreview({ title, bundle, loading, firstBuild, firstBuildL
         <div className="builder-review" role="status">
           <Eye size={15} aria-hidden="true" />
           <div>
-            <strong>Gæðayfirferð fann {siteReview.length} atriði til úrbóta</strong>
+            <strong>Gæðayfirferð fann {siteReview.length} atriði til úrbóta{typeof siteReviewScore === "number" ? ` · hönnunareinkunn ${siteReviewScore.toLocaleString("is-IS")}/10` : ""}</strong>
             <ul>{siteReview.map(issue => <li key={issue}>{issue}</li>)}</ul>
             {fixError && <p className="builder-runtime-error">{fixError}</p>}
           </div>

@@ -831,8 +831,11 @@ export const appRouter = router({
         const project = await getProjectById(ctx.user.openId, input.projectId);
         if (!project) throw new TRPCError({ code: "NOT_FOUND", message: "Verkefnið fannst ekki." });
         enforceAiRateLimit(`visual:${ctx.user.openId}`);
+        const direction = input.kind === "site"
+          ? await getProjectDesignSource(ctx.user.openId, project.id).then(source => source.spec.design?.direction ?? null).catch(() => null)
+          : null;
         const review = input.kind === "site"
-          ? await reviewSiteVisual(project.prompt, input.image, ctx.user.openId, { locale: project.locale, usage: { projectId: project.id } })
+          ? await reviewSiteVisual(project.prompt, input.image, ctx.user.openId, { locale: project.locale, usage: { projectId: project.id }, direction })
           : await reviewGameVisual(project.prompt, input.image, ctx.user.openId, { projectId: project.id });
         return { review };
       }),

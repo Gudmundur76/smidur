@@ -6,6 +6,7 @@
  * fonts are mapped to the self-hosted runtime library and colours are corrected to WCAG AA,
  * so a model can never ship unreadable text or a font the sandbox cannot load.
  */
+import { normalizeSectionPatternId, sectionPatternCatalog } from "../shared/sectionPatterns";
 import { TRPCError } from "@trpc/server";
 import {
   DESIGN_SKILLS,
@@ -26,10 +27,11 @@ import { mapFontFamily, normalizeHex } from "./designMd";
 import { PlanningLlmError, planningChat, type PlanningDeps } from "./planningLlm";
 import { recordAiUsageEvents } from "./db";
 
-const DIRECTION_ATTEMPT_TIMEOUT_MS = 40_000;
+const DIRECTION_ATTEMPT_TIMEOUT_MS = { 1: 45_000, 3: 75_000 } as const;
 const DIRECTION_TOKENS = { 1: 3500, 3: 9000 } as const;
 
 const FONT_LIBRARY = RUNTIME_FONTS.map(font => `${font.family} (${font.category}, ${font.weights})`).join("; ");
+const SECTION_CATALOG = sectionPatternCatalog();
 const SKILL_LIBRARY = DESIGN_SKILLS.map(skill => `${skill.id} — ${skill.name}: ${skill.tagline}`).join("\n");
 
 
@@ -51,7 +53,9 @@ REGLUR
 ${SKILL_LIBRARY}
 - layout: lýstu útlitshugmynd sem er EKKI hefðbundið miðjusett grid — t.d. ósamhverft 12-dálka ritstjórnarnet, stór númeruð kaflaskil, láréttar ræmur, yfirlögð lög, split-screen, „index“-listi.
 - signature: 2–3 sjónræn einkenni sem birtast aftur og aftur (t.d. fínar línur með hnitum, risastór tala í kaflaskilum, kornuð áferð, ljósrák).
-- sections: 4–8 kaflar forsíðunnar í röð; kind = stutt heiti kaflans á íslensku með venjulegum orðum (t.d. „Hetja“, „Valin verk“, „Stofan“, „Samband“ — ekki slugs eða ensku), composition = nákvæm uppbygging (hvar fyrirsögn, mynd, texti og CTA sitja, hlutföll, stærð).
+- sections: 4–8 kaflar forsíðunnar í röð; kind = stutt heiti kaflans á íslensku með venjulegum orðum (t.d. „Hetja“, „Valin verk“, „Stofan“, „Samband“ — ekki slugs eða ensku), composition = nákvæm uppbygging (hvar fyrirsögn, mynd, texti og CTA sitja, hlutföll, stærð), pattern = id úr KAFLASAFNI hér að neðan sem kaflinn byggir á (veldu fjölbreytt; ekki sama fyrirmynd tvisvar nema fótur).
+- KAFLASAFN (stúdíó-fyrirmyndir; byrjaðu á hetju, endaðu á cta-band/contact-split og footer-mega):
+${SECTION_CATALOG}
 - typography: stærðarregla (t.d. display clamp 56–132px, þétt línubil 0.95, letter-spacing), skáletur, tölustafir, mono-merkingar.
 - motion: hvernig hlutir koma inn og bregðast við (lengd, easing, hvað hreyfist ekki). Virðir „minni hreyfingu“.
 - voice + voiceExamples: tónn og 2 dæmalínur á tungumáli vefsins (fyrirsögn og CTA) — engin klisja.
@@ -63,7 +67,7 @@ ${SKILL_LIBRARY}
 Svaraðu AÐEINS með JSON: {"directions":[{ "name", "movement", "essence", "adjectives":[2–3], "principles":[3–4], "mode":"light"|"dark",
 "tokens":{"background","surface","text","muted","accent","accentText","border"}, "fonts":{"display","body","mono"},
 "displayCase":"normal"|"uppercase", "radius":"sharp"|"soft"|"round", "typography", "layout", "signature":[2–3], "motion",
-"voice", "voiceExamples":[1–2], "imagery", "sections":[{"kind","composition"}], "avoid":[1–4], "baseSkillId" }]}
+"voice", "voiceExamples":[1–2], "imagery", "sections":[{"kind","composition","pattern"}], "avoid":[1–4], "baseSkillId" }]}
 `;
 
 function clampText(value: unknown, max: number): string {
@@ -128,7 +132,10 @@ export function normalizeArtDirection(raw: unknown, options: { lockSkill?: Desig
     mono: mapFontFamily(fontsRaw.mono ?? "JetBrains Mono", "mono").family,
   };
   const sections = Array.isArray(raw.sections)
-    ? raw.sections.filter(isDict).map(section => ({ kind: clampText(section.kind, 40), composition: clampText(section.composition, 220) }))
+    ? raw.sections.filter(isDict).map(section => {
+        const pattern = normalizeSectionPatternId(section.pattern);
+        return { kind: clampText(section.kind, 40), composition: clampText(section.composition, 220), ...(pattern ? { pattern } : {}) };
+      })
       .filter(section => section.kind.length >= 2 && section.composition.length >= 4).slice(0, 9)
     : [];
   const candidate = {
@@ -224,7 +231,7 @@ export async function generateArtDirections(input: ArtDirectionRequest, deps: Pl
         return directions.slice(0, input.count);
       },
       signal: input.signal,
-      attemptTimeoutMs: DIRECTION_ATTEMPT_TIMEOUT_MS,
+      attemptTimeoutMs: DIRECTION_ATTEMPT_TIMEOUT_MS[input.count],
       usage: { ownerOpenId: input.ownerOpenId, projectId: input.projectId ?? null, projectBuildId: input.projectBuildId ?? null, category: "design_plan" },
     }, { recordUsage: event => recordAiUsageEvents([event]), ...deps });
     return reply.value;

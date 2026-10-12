@@ -1,4 +1,5 @@
 import { decodeSelectionRequest, type ElementSelection } from "@shared/elementSelection";
+import { shouldAutoFixSite, siteFixCritique, siteReviewItems, siteReviewNeedsFix, type SiteReviewResult } from "@shared/siteReview";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { BuilderChat } from "@/components/builder/BuilderChat";
 import { BuilderPreview } from "@/components/builder/BuilderPreview";
@@ -274,7 +275,7 @@ export default function Builder() {
   const freshVersion = latestBuild && latestBuild.status === "succeeded" && latestBuild.resultVersion && Date.now() - new Date(latestBuild.createdAt).getTime() < 60 * 60_000
     ? latestBuild.resultVersion
     : null;
-  const [siteReview, setSiteReview] = useState<{ version: number; issues: string[] } | null>(null);
+  const [siteReview, setSiteReview] = useState<{ version: number; issues: string[]; score: number | null; review: SiteReviewResult } | null>(null);
   const reviewKey = project && freshVersion ? `amplify:site-review:${project.id}:${freshVersion}` : "";
   const reviewSite = !isGameProject && canEdit && !running && !viewingOld && Boolean(freshVersion) && freshVersion === shownVersion
     && (() => { try { return !sessionStorage.getItem(reviewKey); } catch { return true; } })();
@@ -284,13 +285,33 @@ export default function Builder() {
     const version = freshVersion;
     try {
       const result = await visualReview.mutateAsync({ projectId: project.id, image: shot.image, kind: "site" });
-      if (result.review && result.review.issues.length > 0) setSiteReview({ version, issues: result.review.issues });
-      else if (result.review) setNotice("Gæðayfirferð: engin augljós útlitsvandamál fundust í þessari útgáfu.");
+      const review = result.review as SiteReviewResult | null;
+      if (!review) return;
+      const score = typeof review.score === "number" ? review.score : null;
+      const scoreLabel = score !== null ? ` · hönnunareinkunn ${score.toLocaleString("is-IS")}/10` : "";
+      if (!siteReviewNeedsFix(review)) {
+        setNotice(`Gæðayfirferð: engin augljós útlitsvandamál fundust${scoreLabel}.`);
+        return;
+      }
+      // Phase 73: one free automatic fix (defects or weak art-direction score), then advisory again.
+      const autoKey = `amplify:site-autofix:${project.id}`;
+      let lastAutoFix: number | null = null;
+      try { const stored = Number(sessionStorage.getItem(autoKey)); lastAutoFix = Number.isFinite(stored) && stored > 0 ? stored : null; } catch { /* private mode */ }
+      if (canEdit && !running && shouldAutoFixSite(review, lastAutoFix)) {
+        try { sessionStorage.setItem(autoKey, String(Date.now())); } catch { /* private mode */ }
+        const count = siteReviewItems(review).length;
+        setNotice(`Gæðayfirferð${scoreLabel} — lagar ${count} atriði sjálfkrafa (ókeypis)…`);
+        void codeEdit.mutateAsync({ projectId: project.id, mode: "fix", fixKind: "visual", request: siteFixCritique(review), modelChoice: "auto" })
+          .then(() => historyQuery.refetch())
+          .catch(() => setSiteReview({ version, issues: siteReviewItems(review), score, review }));
+        return;
+      }
+      setSiteReview({ version, issues: siteReviewItems(review), score, review });
     } catch { /* advisory only */ }
   };
   const fixSiteReview = () => {
     if (!project || !siteReview) return;
-    const critique = siteReview.issues.map(issue => `- ${issue}`).join("\n");
+    const critique = siteFixCritique(siteReview.review);
     setSiteReview(null);
     void codeEdit.mutateAsync({ projectId: project.id, mode: "fix", fixKind: "visual", request: critique, modelChoice: "auto" })
       .then(() => historyQuery.refetch())
@@ -495,6 +516,7 @@ export default function Builder() {
               onSelectCancel={() => setInspecting(false)}
               reviewOnReady={reviewSite}
               siteReview={siteReview && siteReview.version === shownVersion ? siteReview.issues : null}
+              siteReviewScore={siteReview && siteReview.version === shownVersion ? siteReview.score : null}
               onFixReview={fixSiteReview}
               onDismissReview={() => setSiteReview(null)}
             />

@@ -728,3 +728,12 @@ Markmið: að vefir Amplify jafnist við bestu hönnunarstúdíó. Í stað þes
 - Routers: `projects.artDirections` (úr composer eftir lýsingu, eða úr hönnunarspjaldi eftir verkefni; eigandi/ritstjóri), `projects.designDirection` (vistar stefnu), `start.direction` (endurstaðfest á þjóni).
 - Viðmót: `ArtDirectionPicker` + `ArtDirectionCard` (plakat í raunverulegum litum og letri stefnunnar) í composer („Sjá 3 hönnunarstefnur“) og í hönnunarspjaldi („Listræn stefna“ með meginreglum, einkennum, kaflaröð og rödd + „Endurhanna“).
 - Próf: `server/phase72.test.ts` (10). Lifandi prófun: 3 stefnur á ~40 s, ~$0.014.
+
+## Phase 73 — Kaflasafn og stefnumeðvituð gæðayfirferð
+
+- `shared/sectionPatterns.ts`: 18 stúdíó-kaflafyrirmyndir (4 hetjur, verkaskrá, ósamhverft myndanet, lárétt ræma, yfirlýsing, tölugögn, númeruð þjónusta, ferli, teymi, tilvitnun, verðskrá, spurningar, lokahvatning, samband, stór fótur) — hver með nákvæmri Tailwind-teikningu (grid spans, clamp-leturstærðir, bil, hreyfing, aðgengi).
+- Listræni stjórnandinn úthlutar `pattern` á hvern kafla (óþekkt id felld niður, laus samsvörun); kóðagerðarpromptið fær AÐEINS úthlutaðar teikningar („KAFLAFYRIRMYNDIR“), hver einu sinni. Hönnunarspjaldið sýnir nafn fyrirmyndar við hvern kafla. Tímamörk stjórnandans: 45 s (1) / 75 s (3).
+- Gæðayfirferð vefs (`reviewSiteVisual`) fær stefnuna (`<direction-brief>`, hreinsað) og skilar `designScore` 0–10 + `designNotes` aðskilið frá göllum (`parseSiteReview`).
+- `shared/siteReview.ts`: gallar eða einkunn < 7 → EIN ókeypis sjálfvirk lagfæring (fixKind visual) á 10 mín fresti per verkefni; síðan ráðgefandi borði með einkunn og „Laga atriðin“. Lagfæringarbeiðnin aðskilur galla og stefnufrávik og heldur efni/leiðum/gögnum óbreyttum.
+- Lifandi prófun: stefna úthlutaði 7 ólíkum fyrirmyndum (~23 s); yfirferð á raunverulegri skjámynd: samsvarandi stefna 7/10 (engin lagfæring), auð síða 3/10.
+- Próf: `server/phase73.test.ts` (8).
