@@ -1,3 +1,4 @@
+import { normalizeAccess } from "../shared/appAccess";
 import { appSectionSchema, appSpecSchema, inquiryEntity, type AppAction, type AppEntity, type AppField, type AppPage, type AppSection, type AppSpec, type AppType } from "../shared/appSpec";
 import { PlanningLlmError, planningChat } from "./planningLlm";
 import { DEFAULT_PROJECT_NAME } from "../shared/const";
@@ -18,7 +19,7 @@ Breyttu tillögunni í raunverulega uppbyggingu sem Amplify teiknar strax. Skila
 {
   "name": "stutt heiti verkefnisins á marktungumálinu, 1–4 orð (t.d. „Teiknistofan Strönd“)",
   "appType": "website" | "booking" | "generic",
-  "entities": [{ "id": "inquiry", "label": "Fyrirspurn", "pluralLabel": "Fyrirspurnir",
+  "entities": [{ "id": "inquiry", "label": "Fyrirspurn", "pluralLabel": "Fyrirspurnir", "access": "submit-only|content|member-owned|members-shared",
     "fields": [{ "id": "name", "label": "Nafn", "type": "text|email|phone|number|date|datetime|currency|boolean|select|textarea", "required": true, "options": [{"value":"a","label":"A"}] }] }],
   "pages": [{ "id": "home", "title": "Forsíða", "layout": "landing|dashboard|table", "entityId": "aðeins fyrir table", "sections": [ ...kaflar ] }]
 }
@@ -37,6 +38,7 @@ Reglur:
 - id: aðeins a–z, 0–9 og bandstrik, byrjar á staf (t.d. "projects", "services", "about"). Engir íslenskir stafir í id.
 - Allur notendasýnilegi texti á því marktungumáli og fyrir þann markað sem tilgreindur er í MARKTUNGUMÁL OG MARKAÐUR. Ekkert lorem ipsum, engin almenn fylliorð. Ef ekkert marktungumál er tilgreint skaltu nota íslensku.
 - Ekki búa til raunverulegar persónur, símanúmer eða netföng: notaðu staðgengla sem passa markaðinum (t.d. „Nafn arkitekts“, „Hlutverk“, lýsandi netfang og lýsandi símanúmer í venjum markaðarins).
+- "access" á hverju entity ákveður hver má lesa/skrifa (framfylgt á þjóninum): "submit-only" = allir senda inn en aðeins starfsfólk les (fyrirspurnir, pantanir, umsóknir — sjálfgefið fyrir "inquiry"); "content" = allir lesa, starfsfólk skrifar (vörur, matseðill, viðburðir, greinar); "member-owned" = innskráðir notendur sjá og breyta AÐEINS sínu eigin (mínar bókanir, mínar pantanir, mín verkefni); "members-shared" = innskráðir lesa allt og breyta sínu (spjall, sameiginleg tafla). Veldu "member-owned" þegar notendur eiga að skrá sig inn og stjórna eigin færslum; annars sleppa innskráningu.
 - ctaPageId og entityId verða að vísa í síður/entities sem þú skilgreinir. Engir aukalyklar.
 `;
 
@@ -78,7 +80,8 @@ function normalizeEntity(raw: Json, index: number): AppEntity | null {
   }
   if (fields.length === 0) return null;
   const label = text(raw.label, 80) ?? id;
-  return { id, label, pluralLabel: text(raw.pluralLabel, 80) ?? label, fields };
+  const access = normalizeAccess(raw.access);
+  return { id, label, pluralLabel: text(raw.pluralLabel, 80) ?? label, fields, ...(access ? { access } : {}) };
 }
 
 function normalizeSection(raw: Json, pageIds: Set<string>, entityIds: Set<string>): AppSection | null {

@@ -183,6 +183,13 @@
       "when": 1791749485325,
       "tag": "0025_jazzy_shadowcat",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1791813699765,
+      "tag": "0026_mighty_doorman",
+      "breakpoints": true
     }
   ]
 }

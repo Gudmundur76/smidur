@@ -1,3 +1,4 @@
+import { listAppUsersForOwner, updateAppUserForOwner } from "./appRoutes";
 import { COOKIE_NAME, DEFAULT_PROJECT_NAME } from "@shared/const";
 import { appSpecSchema, isPlaceholderSpec } from "@shared/appSpec";
 import { TRPCError } from "@trpc/server";
@@ -338,6 +339,27 @@ export const appRouter = router({
           if (error instanceof InsightsAccessError) throw new TRPCError({ code: "NOT_FOUND", message: error.message });
           console.error("[Insights] Failed to load project insights", error);
           throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Ekki tókst að sækja innsýn. Reyndu aftur eftir smá stund.", cause: error });
+        }
+      }),
+  }),
+  /** Phase 69: end users of the project's generated app (auth accounts) — owner/editor only. */
+  appUsers: router({
+    list: protectedProcedure.input(z.object({ projectId: z.number().int().positive() })).query(async ({ ctx, input }) => {
+      try {
+        return await listAppUsersForOwner(ctx.user.openId, input.projectId);
+      } catch (error) {
+        if (error instanceof Error && /access denied|not found/i.test(error.message)) throw new TRPCError({ code: "NOT_FOUND", message: "Verkefnið fannst ekki." });
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Ekki tókst að sækja notendur appsins.", cause: error });
+      }
+    }),
+    update: protectedProcedure
+      .input(z.object({ projectId: z.number().int().positive(), userId: z.number().int().positive(), role: z.enum(["member", "staff", "admin"]).optional(), disabled: z.boolean().optional() }))
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await updateAppUserForOwner(ctx.user.openId, input);
+        } catch (error) {
+          if (error instanceof Error && /access denied|not found|fannst ekki/i.test(error.message)) throw new TRPCError({ code: "NOT_FOUND", message: error.message.includes("fannst") ? error.message : "Verkefnið fannst ekki." });
+          throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Ekki tókst að uppfæra notandann.", cause: error });
         }
       }),
   }),

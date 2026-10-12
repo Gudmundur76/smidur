@@ -1,3 +1,4 @@
+import { registerAppBackendRoutes } from "../appRoutes";
 import "dotenv/config";
 import express from "express";
 import { createServer } from "http";
@@ -91,6 +92,7 @@ async function startServer() {
   registerMarketingRoutes(app);
   registerSocialRoutes(app);
   registerExportRoutes(app);
+  registerAppBackendRoutes(app);
   registerBetaPublicRoutes(app);
   registerGithubRoutes(app);
   // tRPC API

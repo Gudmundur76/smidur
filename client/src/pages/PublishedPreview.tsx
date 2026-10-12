@@ -82,7 +82,7 @@ export default function PublishedPreview() {
       </header>
       <main className="published-main">
         {isCode && version?.bundle
-          ? <CodeFrame bundle={version.bundle} css={version.css ?? ""} title={projectName} onSubmit={submitFromFrame} onList={listFromFrame} onRuntimeError={reportPublishedRuntimeError} className="code-frame published-code-frame" />
+          ? <CodeFrame bundle={version.bundle} css={version.css ?? ""} title={projectName} onSubmit={submitFromFrame} onList={listFromFrame} onRuntimeError={reportPublishedRuntimeError} appKey={slug} className="code-frame published-code-frame" />
           : spec && <GeneratedAppRenderer spec={spec} projectId={0} projectName={projectName} activePageId={activePageId} onPageChange={setActivePageId} readOnly />}
       </main>
       <footer className="published-footer">Byggt með Amplify · Opinber útgáfa</footer>

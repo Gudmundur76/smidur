@@ -434,6 +434,7 @@ export default function Builder() {
           <div className="builder-pane-slot" hidden={view !== "preview"}>
             <BuilderPreview
               title={project.name}
+              appKey={`p${project.id}`}
               bundle={bundleQuery.data?.bundle ? { bundle: bundleQuery.data.bundle, css: bundleQuery.data.css ?? "" } : null}
               loading={bundleQuery.isLoading || versionsQuery.isLoading}
               firstBuild={!hasCode && running}

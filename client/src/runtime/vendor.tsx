@@ -11,6 +11,7 @@ import * as jsxRuntime from "react/jsx-runtime";
 import { createRoot } from "react-dom/client";
 import { motion } from "./motion";
 import { game } from "./game";
+import { auth, data, handleBackendMessage, RequireUser, useList, useUser } from "./backend";
 
 type SubmitResult = { ok: boolean; error?: string };
 type ListEntry = { data: Record<string, unknown>; createdAt: string };
@@ -194,6 +195,7 @@ window.addEventListener("message", event => {
   if (HOST_ORIGIN && event.origin !== HOST_ORIGIN) return;
   const message = event.data as (ParentMessage & { protocol?: string }) | null;
   if (!message || message.protocol !== PROTOCOL) return;
+  if (handleBackendMessage(message as Parameters<typeof handleBackendMessage>[0])) return;
   if (message.type === "amplify:submit-result") {
     pendingSubmits.get(message.id)?.({ ok: Boolean(message.ok), error: message.error });
     pendingSubmits.delete(message.id);
@@ -355,7 +357,7 @@ function mount(App: React.ComponentType | undefined) {
   }, 3000);
 }
 
-const sdk = { Link, navigate, useRoute, submit, list };
+const sdk = { Link, navigate, useRoute, submit, list, auth, data, useUser, useList, RequireUser };
 
 (globalThis as unknown as { __AMPLIFY_DEPS__: Record<string, unknown> }).__AMPLIFY_DEPS__ = {
   react: React,

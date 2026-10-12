@@ -1,3 +1,4 @@
+import { ACCESS_DESCRIPTIONS, needsAppUsers, type EntityAccess } from "../../shared/appAccess";
 import type { CodeFile } from "./files";
 import { fontStack } from "../../shared/runtimeFonts";
 import { fontWeightsLabel, type EffectiveDesign } from "../../shared/designSkills";
@@ -16,6 +17,8 @@ export const ALLOWED_PACKAGES = ["react", "lucide-react", "@amplify/sdk", "@ampl
 export type CodegenEntity = {
   id: string;
   label: string;
+  /** Phase 69: effective access preset (shared/appAccess.ts). */
+  access?: EntityAccess;
   fields: Array<{ id: string; label: string; type: string; required?: boolean; options?: Array<{ label: string; value: string }> }>;
 };
 
@@ -41,7 +44,7 @@ KEYRSLUUMHVERFI (ófrávíkjanlegt):
 - React 19 + TypeScript (TSX). Inngangur er \`src/App.tsx\` með \`export default function App()\`. Ekki skrifa main.tsx, index.html eða ReactDOM-kóða; við festum App sjálf.
 - Leyfðir innflutningar: "react", "lucide-react" (tákn), "@amplify/sdk", "@amplify/motion" (hreyfing) og hlutfallslegir innflutningar innan src (t.d. "./components/Hero"). ENGIR aðrir pakkar (ekki react-router, framer-motion, shadcn, clsx o.s.frv.).
 - Útlit: Tailwind CSS v4 utility-klasar beint í className. Sérsniðið CSS (t.d. @theme breytur, @keyframes) má aðeins fara í \`src/index.css\`; EKKI flytja CSS-skrár inn í TSX.
-- Keyrslan er í einangruðum ramma án netaðgangs: engin fetch/XMLHttpRequest/WebSocket, engin localStorage/sessionStorage/vafrakökur, engar ytri myndir eða CDN. Notaðu React state fyrir gögn í minni.
+- Keyrslan er í einangruðum ramma án netaðgangs: engin fetch/XMLHttpRequest/WebSocket, engin localStorage/sessionStorage/vafrakökur, engar ytri myndir eða CDN. Notaðu React state fyrir tímabundna stöðu; vistuð gögn og innskráning fara AÐEINS um \`data\`/\`auth\` úr @amplify/sdk (sjá neðar).
 - Letur: aðeins letrin sem HÖNNUNARSKILL nefnir — þau eru þegar hlaðin í keyrsluumhverfinu. EKKI skrifa @import, @font-face eða <link> fyrir letur.
 - Myndefni: notaðu CSS-gradients, SVG sem þú skrifar sjálf(ur), form, mynstur og lucide-react tákn. Ef VISUAL KIT MYNDIR eru gefnar hér að neðan máttu nota nákvæmlega þær slóðir (engar aðrar myndaslóðir).
 - Leiðsögn: notaðu \`@amplify/sdk\`:
@@ -62,8 +65,17 @@ KEYRSLUUMHVERFI (ófrávíkjanlegt):
     <CountUp to={1200} suffix=" km" />  <Marquee speed={40}>…</Marquee>  <Timecode className="font-mono text-xs" />
   Safnið virðir prefers-reduced-motion sjálft. Fyrir sérsniðin áhrif: useScrollEffect(ref, (p, el) => { el.style.opacity = String(p); }).
 - Form: \`await submit(entityId, gögn)\` vistar færslu hjá eiganda síðunnar og skilar \`{ ok: boolean; error?: string }\`. Notaðu AÐEINS entity-auðkenni og reitaauðkenni úr GAGNALÍKANI hér að neðan, sendu alla skyldureiti og enga aðra. Select-reitir taka AÐEINS við uppgefnu gildunum (t.d. \`"general"\`), aldrei merkingunni; notaðu gildið líka sem upphafsgildi í \`useState\` og birtu merkinguna í viðmótinu. Sýndu hleðslustöðu, staðfestingu og villuboð á marktungumálinu.
+- Gagnagrunnur og innskráning (Phase 69) — raunverulegur bakendi; gögn vistast og haldast milli heimsókna:
+    import { auth, data, useUser, useList, RequireUser } from "@amplify/sdk";
+    const { user, loading } = useUser();   // { id, email, name, role: "member"|"staff"|"admin" } | null
+    await auth.signUp({ email, password, name }); await auth.signIn({ email, password }); await auth.signOut();   // { ok: true, user } eða { ok: false, error, status }
+    const { items, total, loading, error, reload } = useList("booking", { where: { status: "open" }, sort: "-createdAt", limit: 20, mine: true });
+    // items: [{ id, data: { …reitir }, createdAt, updatedAt, mine }] — uppfærist sjálfkrafa eftir create/update/remove
+    await data.create("booking", { … }); await data.update("booking", id, { status: "done" }); await data.remove("booking", id); await data.get("booking", id);
+    <RequireUser fallback={<SignInPage />}>…aðeins fyrir innskráða…</RequireUser>   // role="staff" fyrir starfsmannasýn
+  Allar aðgerðir skila \`{ ok: true, … }\` eða \`{ ok: false, error, status }\` (401 = þarf innskráningu, 403 = ekki heimild): sýndu villuna á marktungumálinu, aldrei hrun.
+  Þjónninn framfylgir aðgangsreglum hvers entity (sjá GAGNALÍKAN); hannaðu viðmótið í samræmi við þær. Lykilorð eru minnst 8 stafir. Notaðu \`data\`/\`useList\` fyrir allt sem á að vistast — aldrei gervigögn í state fyrir slíkt.
 `;
-
 const QUALITY_BAR = `
 GÆÐAKRÖFUR:
 - Allur texti í viðmóti á vandaðu marktungumáli sem tilgreint er í MARKTUNGUMÁL OG MARKAÐUR (ef ekkert er tilgreint: íslenska). Enginn lorem ipsum; skrifaðu trúverðugt efni sem passar við hugmyndina og markaðinn.
@@ -112,10 +124,17 @@ function describeField(field: CodegenEntity["fields"][number]) {
   return `${base}, leyfð gildi: ${field.options.map(option => `"${option.value}" = „${option.label}“`).join(" | ")}`;
 }
 function describeEntities(entities: CodegenEntity[]) {
-  if (!entities.length) return "Ekkert gagnalíkan — ekki nota submit().";
-  return entities
-    .map(entity => `- entity "${entity.id}" (${entity.label}): ${entity.fields.map(describeField).join("; ")}`)
-    .join("\n");
+  if (!entities.length) return "Ekkert gagnalíkan — ekki nota submit(), data eða useList.";
+  const lines = entities.map(entity => {
+    const access = entity.access ?? "public";
+    return `- entity "${entity.id}" (${entity.label}) — aðgangur "${access}": ${ACCESS_DESCRIPTIONS[access]}. Reitir: ${entity.fields.map(describeField).join("; ")}`;
+  });
+  if (needsAppUsers(entities)) {
+    lines.push(
+      "INNSKRÁNING ER NAUÐSYNLEG: að minnsta kosti eitt entity krefst innskráðra notenda. Byggðu (1) síðu /innskraning með innskráningu og nýskráningu (netfang, lykilorð, nafn; flipar á milli), (2) haus sem sýnir nafn notandans og „Skrá út“ þegar hann er innskráður en annars „Innskráning“, (3) RequireUser utan um síður sem krefjast aðgangs og (4) „Mínar …“ yfirlit með useList(entity, { mine: true }) ásamt breytingu og eyðingu. Eftir innskráningu: navigate á síðuna sem notandinn ætlaði á.",
+    );
+  }
+  return lines.join("\n");
 }
 
 /** Phase 44: GLB models from the Visual Kit for game builds (loaded with GLTFLoader, fallback required). */
@@ -244,7 +263,7 @@ export function buildCreatePrompt(input: {
     input.design ? describeDesign(input.design) : `ÞEMA:\n${describeTheme(input.theme)}`,
     ...(input.design?.cinematic || wantsCinematic(input.prompt) ? [CINEMATIC_RULES.trim()] : []),
     ...(game ? [GAME_RULES.trim(), ...(detectGenre(input.prompt) ? [detectGenre(input.prompt)!.guidance] : []), ...(describeGameModels(input.assets) ? [describeGameModels(input.assets)!] : []), ...(gameTextureBlock(input.assets) ? [gameTextureBlock(input.assets)!] : [])] : []),
-    game ? describeGameEntities(input.entities) : `GAGNALÍKAN (fyrir submit):\n${describeEntities(input.entities)}`,
+    game ? describeGameEntities(input.entities) : `GAGNALÍKAN (fyrir submit, data og useList):\n${describeEntities(input.entities)}`,
     describeAssets(input.assets, "create"),
     game
       ? GAME_CREATE_DIRECTIVE
@@ -279,7 +298,7 @@ export function buildEditPrompt(input: {
     input.design ? describeDesign(input.design) : `ÞEMA:\n${describeTheme(input.theme)}`,
     ...(input.design?.cinematic || isCinematicRequest(input.request) ? [CINEMATIC_RULES.trim()] : []),
     ...(input.game ? [GAME_RULES.trim()] : []),
-    input.game ? describeGameEntities(input.entities) : `GAGNALÍKAN (fyrir submit):\n${describeEntities(input.entities)}`,
+    input.game ? describeGameEntities(input.entities) : `GAGNALÍKAN (fyrir submit, data og useList):\n${describeEntities(input.entities)}`,
     describeAssets(input.assets ?? [], "edit"),
     `NÚVERANDI SKRÁR:\n${fileDump}`,
     `BREYTINGABEIÐNI NOTANDA:\n${input.request}`,

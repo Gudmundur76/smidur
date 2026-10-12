@@ -698,3 +698,12 @@ Markmið: lyfta sjónrænum gæðum myndaðra three.js-leikja úr „flötum pri
 - `render.ts`: `applyViewmodel`, `createRedDotSight` (opin túba + gler + glóandi punktur), `createIronSights` (hak + perla), `aimOffsetFor(sight, mount)` sem reiknar ADS-stöðuna svo sigtið lendi á miðjum skjá; `createWeather` (rigning/úði/snjór sem fylgir myndavél, 1 draw call, eldingar), `createPuddles` (speglandi pollar, 1 draw call), `glowMaterial`.
 - Leiðbeiningar: viðauki, FPS-genre og GLB-hreyfiklippur nota nýju föllin; `requiredGameSystems` krefst `createViewmodelRig` (FPS), `createWeather` (rigning/úði/snjór) og `createPuddles` (pollar).
 - Staðfest sjónrænt í WebGL innan CSP-rammans: rigning að nóttu með bloom, úði í sólsetri með speglandi pollum, red-dot og járnsigti nákvæmlega á miðju í ADS. 703 próf.
+
+## Phase 69 — Áfangi A: raunverulegur bakendi fyrir mynduð öpp (auth + gagnagrunnur)
+- Migration 0026 (Neon): `app_users`, `app_sessions`, `app_records` — notendur hvers verkefnis eru aðskildir frá Amplify-notendum; lykilorð scrypt-hössuð; lotutókar geymdir sem SHA-256.
+- Aðgangsreglur á hverju entity (`shared/appAccess.ts`): `public`, `submit-only`, `content`, `member-owned`, `members-shared`; framfylgt á þjóninum. Eldri spec: fyrirspurnir/contact → `submit-only` (eldri `/api/public/entries` lekur þeim ekki lengur).
+- `/api/app/:app/auth/{signup,signin,signout,me}` og `/api/app/:app/data/:entity[/:id]` (list með where/sort/search/mine/limit/offset, get, create, update, delete). `:app` = birt slug eða `p<projectId>` (forskoðun, krefst Amplify-aðgangs að verkefninu). Rate limit, CORS fyrir útflutta vefi.
+- SDK í `@amplify/sdk`: `auth`, `data`, `useUser`, `useList`, `RequireUser`. Í sandkassanum fer allt um postMessage (`amplify:api`) til hýsilsins sem geymir tókann (rammi sér hann aldrei; leyfislisti á slóðum). Útfluttir vefir kalla beint á Amplify.
+- Kóðagerð: SDK skjalað í runtime-samningi; GAGNALÍKAN sýnir aðgangsreglu hvers entity og krefst innskráningarviðmóts þegar þörf er á; arkitektinn velur `access`.
+- Innsýn: „Notendur appsins“ — eigandi/ritstjóri breytir hlutverki (notandi/starfsmaður/stjórnandi) eða gerir aðgang óvirkan (lotum lokað strax).
+- RUNTIME_VERSION 47.

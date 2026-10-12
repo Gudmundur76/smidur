@@ -328,7 +328,7 @@ export default function ProjectPreview() {
           </div>}
           {isCodeVersion
             ? codeBundleQuery.data?.bundle
-              ? <CodeFrame key={activeVersion?.id} bundle={codeBundleQuery.data.bundle} css={codeBundleQuery.data.css ?? ""} title={project.name} onSubmit={submitFromFrame} onList={listFromFrame} onRuntimeError={handleRuntimeError} className="code-frame" />
+              ? <CodeFrame key={activeVersion?.id} bundle={codeBundleQuery.data.bundle} css={codeBundleQuery.data.css ?? ""} title={project.name} appKey={`p${project.id}`} onSubmit={submitFromFrame} onList={listFromFrame} onRuntimeError={handleRuntimeError} className="code-frame" />
               : <div className="code-frame-state">{codeBundleQuery.isLoading ? <><Loader2 size={16} className="spin" /> Hleð appinu…</> : "Kóði þessarar útgáfu fannst ekki."}</div>
             : dynamicSpec
             ? <GeneratedAppRenderer spec={dynamicSpec} projectId={project.id} projectName={project.name} activePageId={currentPageId} onPageChange={setActivePageId} onViewSuggestion={openSuggestion} onRequestEdit={openEditor} />

@@ -116,17 +116,46 @@ export const projectVersions = pgTable("project_versions", {
   ownerIndex: index("project_versions_owner_idx").on(table.ownerOpenId),
 }));
 
+/** Phase 69: end users of a generated app (separate from Amplify accounts; scoped to one project). */
+export const appUsers = pgTable("app_users", {
+  id: serial("id").primaryKey(),
+  projectId: integer("projectId").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  email: varchar("email", { length: 200 }).notNull(),
+  name: varchar("name", { length: 120 }),
+  passwordHash: varchar("passwordHash", { length: 200 }).notNull(),
+  role: varchar("role", { length: 16 }).$type<"member" | "staff" | "admin">().notNull().default("member"),
+  disabled: boolean("disabled").notNull().default(false),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  lastSignedInAt: timestamp("lastSignedInAt", { withTimezone: true }),
+}, table => ({
+  projectEmailUnique: uniqueIndex("app_users_project_email_unique").on(table.projectId, table.email),
+}));
+/** Phase 69: bearer sessions for app users; only the SHA-256 of the token is stored. */
+export const appSessions = pgTable("app_sessions", {
+  id: serial("id").primaryKey(),
+  tokenHash: varchar("tokenHash", { length: 64 }).notNull(),
+  appUserId: integer("appUserId").notNull().references(() => appUsers.id, { onDelete: "cascade" }),
+  projectId: integer("projectId").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expiresAt", { withTimezone: true }).notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+}, table => ({
+  tokenUnique: uniqueIndex("app_sessions_token_unique").on(table.tokenHash),
+  userIndex: index("app_sessions_user_idx").on(table.appUserId),
+}));
 export const projectEntityRecords = pgTable("project_entity_records", {
   id: serial("id").primaryKey(),
   projectId: integer("projectId").notNull().references(() => projects.id, { onDelete: "cascade" }),
   ownerOpenId: varchar("ownerOpenId", { length: 64 }).notNull().references(() => users.openId, { onDelete: "cascade" }),
   entityId: varchar("entityId", { length: 64 }).notNull(),
+  /** Phase 69: the app user who created the record (null = anonymous submit or owner-created). */
+  authorAppUserId: integer("authorAppUserId").references(() => appUsers.id, { onDelete: "set null" }),
   data: jsonb("data").$type<Record<string, unknown>>().notNull(),
   createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull(),
 }, table => ({
   projectEntityIndex: index("project_entity_records_project_entity_idx").on(table.projectId, table.entityId),
   ownerIndex: index("project_entity_records_owner_idx").on(table.ownerOpenId),
+  authorIndex: index("project_entity_records_author_idx").on(table.projectId, table.entityId, table.authorAppUserId),
 }));
 
 export const auditEvents = pgTable("audit_events", {

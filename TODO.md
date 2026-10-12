@@ -407,3 +407,11 @@
 - [x] createLocomotion (hraðaháð klippuval með hysteresis)
 - [x] createWeather (rigning/úði/snjór, eldingar) + createPuddles
 - [x] Leiðbeiningar + compliance; próf; sjónræn staðfesting
+
+## Phase 69 — Áfangi A (bakendi myndaðra appa)
+- [x] Migration 0026 keyrð á Neon (app_users, app_sessions, app_records)
+- [x] Auth + CRUD API með aðgangsreglum framfylgt á þjóni; E2E staðfest gegn Neon (signup/me/signout, 401/403, skyldureitir, CORS)
+- [x] SDK auth/data/useUser/useList/RequireUser; tóki aðeins hjá hýsli; slóðaleyfislisti
+- [x] Kóðagerð og arkitekt þekkja aðgangsreglur og byggja innskráningarviðmót þegar þarf
+- [x] Notendur appsins í Innsýn (hlutverk, óvirkja)
+- [x] pnpm check + 718 próf + build

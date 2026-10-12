@@ -1,3 +1,4 @@
+import { AppUsersPanel } from "@/components/AppUsersPanel";
 import { useState, type ReactNode } from "react";
 import { Link, useParams } from "wouter";
 import {
@@ -339,6 +340,7 @@ export default function Insights() {
             </aside>
           </div>
 
+          <AppUsersPanel projectId={projectId} />
           <section className="credits-history econ-section" aria-labelledby="insights-activity-title">
             <h2 id="insights-activity-title">Nýleg virkni</h2>
             {data.activity.length === 0 ? (

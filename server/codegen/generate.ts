@@ -1,3 +1,4 @@
+import { effectiveAccess } from "../../shared/appAccess";
 import type { AppSpec } from "../../shared/appSpec";
 import { checkSubmitContract } from "./contract";
 import { resolveDesign, type EffectiveDesign } from "../../shared/designSkills";
@@ -69,6 +70,7 @@ export function codegenContextFromSpec(spec: AppSpec): CodegenContext {
     entities: spec.entities.map(entity => ({
       id: entity.id,
       label: entity.label,
+      access: effectiveAccess(entity, spec),
       fields: entity.fields.map(field => ({
         id: field.id,
         label: field.label,

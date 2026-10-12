@@ -2,6 +2,7 @@ import { z } from "zod";
 import { defaultDesignSystem, designSystemSchema, designThemeIdSchema } from "./designEngine";
 import { defaultVisualKit, visualKitSchema } from "./visualKit";
 import { designSpecSchema } from "./designSkills";
+import { ENTITY_ACCESS_PRESETS } from "./appAccess";
 
 const identifier = z.string().regex(/^[a-z][a-z0-9-]{1,48}$/, "ID má aðeins innihalda lowercase stafi, tölur og bandstrik.");
 const copy = (max: number) => z.string().trim().min(1).max(max);
@@ -21,6 +22,8 @@ export const appEntitySchema = z.object({
   label: z.string().min(1).max(80),
   pluralLabel: z.string().min(1).max(80),
   fields: z.array(appFieldSchema).min(1).max(30),
+  /** Phase 69: who may read/create/update/delete records (see shared/appAccess.ts). Omitted = legacy "public". */
+  access: z.enum(ENTITY_ACCESS_PRESETS).optional(),
 });
 
 /** Content blocks for website-style pages. The renderer only draws these allowlisted types. */
@@ -201,6 +204,7 @@ export function isPlaceholderSpec(spec: AppSpec): boolean {
 }
 
 export const inquiryEntity: AppEntity = {
+  access: "submit-only",
   id: "inquiry",
   label: "Fyrirspurn",
   pluralLabel: "Fyrirspurnir",

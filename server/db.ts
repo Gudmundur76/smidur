@@ -4,6 +4,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { aiUsageEvents, auditEvents, authIdentities, betaFeedback, creditsLedger, InsertUser, projectBuilds, projectEntityRecords, projectInvites, projectMemberships, projectVersions, projects, siteImports, users, type InsertAiUsageEvent, type ProjectBuild } from "../drizzle/schema";
 import { appSpecSchema, validateEntityRecord, type AppSpec } from "../shared/appSpec";
+import { accessPolicy, canPerform, effectiveAccess, hiddenFieldsForRead } from "../shared/appAccess";
 import { capVisualAssets, visualAssetSchema, type VisualAsset } from "../shared/visualKit";
 import { applyDesignToSpec, designSpecSchema, type DesignSpec } from "../shared/designSkills";
 import { buildInjectedDesignSpec, inferGeneratedAppType, injectDesignPlan, type DesignPlan } from "./design";
@@ -1359,6 +1360,9 @@ export async function createPublicEntityRecord(input: { publicSlug: string; enti
   const published = await getPublishedProjectBySlug(input.publicSlug);
   if (!published) throw new Error("Útgefna appið fannst ekki.");
   const spec = appSpecSchema.parse(published.version.spec);
+  const entity = spec.entities.find(item => item.id === input.entityId);
+  // Phase 69: anonymous submits only reach entities whose access rules allow anyone to create.
+  if (entity && !canPerform(accessPolicy(effectiveAccess(entity, spec)), "create", null)) throw new Error("Skráðu þig inn til að senda þetta form.");
   const data = validateEntityRecord(spec, input.entityId, input.data);
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
@@ -1386,12 +1390,16 @@ export async function listPublicEntityRecordsByProject(projectId: number, entity
   const spec = appSpecSchema.parse(version.spec);
   const entity = spec.entities.find(item => item.id === entityId);
   if (!entity) throw new Error("Entity fannst ekki í þessu verkefni.");
+  // Phase 69: only anonymously readable entities are listed here; contact details are never exposed.
+  const access = effectiveAccess(entity, spec);
+  if (!canPerform(accessPolicy(access), "read", null)) throw new Error("Þessi gögn eru ekki opinber.");
+  const hidden = hiddenFieldsForRead(access, entity.fields, null);
   const rows = await db.select({ data: projectEntityRecords.data, createdAt: projectEntityRecords.createdAt })
     .from(projectEntityRecords)
     .where(and(eq(projectEntityRecords.projectId, projectId), eq(projectEntityRecords.entityId, entityId)))
     .orderBy(desc(projectEntityRecords.id))
     .limit(25);
-  const declared = new Set(entity.fields.map(field => field.id));
+  const declared = new Set(entity.fields.map(field => field.id).filter(id => !hidden.has(id)));
   return {
     entries: rows.map(row => ({
       data: Object.fromEntries(Object.entries(row.data && typeof row.data === "object" ? (row.data as Record<string, unknown>) : {}).filter(([key]) => declared.has(key))),

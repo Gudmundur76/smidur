@@ -1,3 +1,4 @@
+import { appApiRequest, currentAppUser } from "@/lib/appSession";
 import { buildCodeFrameDocument, CODE_FRAME_PROTOCOL, CODE_FRAME_SANDBOX } from "@shared/codeFrame";
 import { useEffect, useMemo, useRef } from "react";
 
@@ -27,6 +28,8 @@ type Props = {
   autoReview?: boolean;
   onReady?: () => void;
   onRoute?: (path: string) => void;
+  /** Phase 69: app backend key (published slug, or `p<projectId>` in the builder) for auth + data calls. */
+  appKey?: string;
   className?: string;
 };
 
@@ -45,6 +48,8 @@ type FrameMessage = {
   ok?: unknown;
   image?: unknown;
   error?: unknown;
+  method?: unknown;
+  body?: unknown;
 };
 
 const ENTITY_ID = /^[a-z][a-z0-9-]{1,48}$/;
@@ -53,10 +58,10 @@ const ENTITY_ID = /^[a-z][a-z0-9-]{1,48}$/;
  * Runs a generated app inside `sandbox="allow-scripts allow-forms"` (opaque origin: no cookies, storage or network).
  * The only bridge is postMessage: form submissions are validated here and on the server before anything is stored.
  */
-export function CodeFrame({ bundle, css, title, onSubmit, onList, onRuntimeError, onPlaytest, autoPlaytest, onScreenshot, autoReview, onReady, onRoute, className }: Props) {
+export function CodeFrame({ bundle, css, title, onSubmit, onList, onRuntimeError, onPlaytest, autoPlaytest, onScreenshot, autoReview, onReady, onRoute, appKey, className }: Props) {
   const frameRef = useRef<HTMLIFrameElement>(null);
-  const handlers = useRef({ onSubmit, onList, onRuntimeError, onPlaytest, autoPlaytest, onScreenshot, autoReview, onReady, onRoute });
-  handlers.current = { onSubmit, onList, onRuntimeError, onPlaytest, autoPlaytest, onScreenshot, autoReview, onReady, onRoute };
+  const handlers = useRef({ onSubmit, onList, onRuntimeError, onPlaytest, autoPlaytest, onScreenshot, autoReview, onReady, onRoute, appKey });
+  handlers.current = { onSubmit, onList, onRuntimeError, onPlaytest, autoPlaytest, onScreenshot, autoReview, onReady, onRoute, appKey };
 
   const srcDoc = useMemo(
     () => buildCodeFrameDocument({ bundle, css, origin: window.location.origin, title }),
@@ -67,6 +72,17 @@ export function CodeFrame({ bundle, css, title, onSubmit, onList, onRuntimeError
     function reply(message: Record<string, unknown>) {
       // The frame has an opaque origin, so "*" is the only possible target; it only ever receives submit results.
       frameRef.current?.contentWindow?.postMessage({ protocol: CODE_FRAME_PROTOCOL, ...message }, "*");
+    }
+
+    function pushUser() {
+      const key = handlers.current.appKey;
+      if (!key) {
+        reply({ type: "amplify:user", user: null, available: false });
+        return;
+      }
+      currentAppUser(key)
+        .then(user => reply({ type: "amplify:user", user: user ? JSON.parse(JSON.stringify(user)) : null, available: true }))
+        .catch(() => reply({ type: "amplify:user", user: null, available: true }));
     }
 
     function onMessage(event: MessageEvent) {
@@ -107,6 +123,21 @@ export function CodeFrame({ bundle, css, title, onSubmit, onList, onRuntimeError
             reply({ type: "amplify:list-result", id, ok: result.ok, entries, error: result.error });
           })
           .catch(() => reply({ type: "amplify:list-result", id, ok: false, error: "Ekki tókst að sækja listann." }));
+      } else if (message.type === "amplify:api") {
+        // Phase 69: auth + data calls. The host attaches the session token; the frame never sees it.
+        const id = typeof message.id === "string" ? message.id.slice(0, 64) : "";
+        if (!id) return;
+        const key = handlers.current.appKey;
+        if (!key) {
+          reply({ type: "amplify:api-result", id, status: 503, body: { ok: false, error: "Gagnagrunnur appsins er ekki tengdur í þessari sýn." } });
+          return;
+        }
+        appApiRequest(key, message.method, message.path, message.body)
+          .then(result => {
+            reply({ type: "amplify:api-result", id, status: result.status, body: JSON.parse(JSON.stringify(result.body)) });
+            if (result.authChanged) pushUser();
+          })
+          .catch(() => reply({ type: "amplify:api-result", id, status: 0, body: { ok: false, error: "Ekki tókst að ná í gögnin." } }));
       } else if (message.type === "amplify:error") {
         handlers.current.onRuntimeError?.({
           message: typeof message.message === "string" ? message.message.slice(0, 500) : "Óþekkt villa",
@@ -129,6 +160,7 @@ export function CodeFrame({ bundle, css, title, onSubmit, onList, onRuntimeError
         });
       } else if (message.type === "amplify:ready") {
         handlers.current.onReady?.();
+        pushUser();
         if (handlers.current.autoPlaytest) window.setTimeout(() => reply({ type: "amplify:playtest" }), 800);
       } else if (message.type === "amplify:route" && typeof message.path === "string") {
         handlers.current.onRoute?.(message.path.slice(0, 200));

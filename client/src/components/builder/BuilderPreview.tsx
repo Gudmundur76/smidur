@@ -5,6 +5,8 @@ import { useState } from "react";
 type Device = "desktop" | "tablet" | "mobile";
 
 type BuilderPreviewProps = {
+  /** Phase 69: `p<projectId>` so the preview app can use auth + data. */
+  appKey?: string;
   title: string;
   bundle: { bundle: string; css: string } | null;
   loading: boolean;
@@ -35,7 +37,7 @@ const DEVICES: Array<{ id: Device; label: string; icon: typeof Monitor }> = [
   { id: "mobile", label: "Sími", icon: Smartphone },
 ];
 
-export function BuilderPreview({ title, bundle, loading, firstBuild, firstBuildLabel, viewingOld, version, runtimeError, onRuntimeError, autoPlaytest, onPlaytest, autoReview, onScreenshot, onFix, fixing, fixError, canFix, onSubmit }: BuilderPreviewProps) {
+export function BuilderPreview({ title, bundle, loading, firstBuild, firstBuildLabel, viewingOld, version, runtimeError, onRuntimeError, autoPlaytest, onPlaytest, autoReview, onScreenshot, onFix, fixing, fixError, canFix, onSubmit, appKey }: BuilderPreviewProps) {
   const [device, setDevice] = useState<Device>("desktop");
   const [reloadKey, setReloadKey] = useState(0);
   const [route, setRoute] = useState("/");
@@ -89,6 +91,7 @@ export function BuilderPreview({ title, bundle, loading, firstBuild, firstBuildL
               css={bundle.css}
               title={title}
               onSubmit={onSubmit}
+              appKey={appKey}
               onRuntimeError={onRuntimeError}
               autoPlaytest={autoPlaytest}
               onPlaytest={onPlaytest}
