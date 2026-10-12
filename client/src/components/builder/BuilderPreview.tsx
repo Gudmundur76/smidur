@@ -1,5 +1,5 @@
 import { CodeFrame, type CodeFramePlaytestReport, type CodeFrameRuntimeError, type CodeFrameScreenshot, type CodeFrameSubmit } from "@/components/code/CodeFrame";
-import { AlertTriangle, Loader2, Monitor, MousePointerClick, RefreshCw, Smartphone, Tablet, Wrench } from "lucide-react";
+import { AlertTriangle, Eye, Loader2, Monitor, MousePointerClick, RefreshCw, Smartphone, Tablet, Wrench, X } from "lucide-react";
 import type { ElementSelection } from "@shared/elementSelection";
 import { useState } from "react";
 
@@ -36,6 +36,11 @@ type BuilderPreviewProps = {
   onToggleInspect?: () => void;
   onSelect?: (selection: ElementSelection) => void;
   onSelectCancel?: () => void;
+  /** Phase 71: advisory website quality review. */
+  reviewOnReady?: boolean;
+  siteReview?: string[] | null;
+  onFixReview?: () => void;
+  onDismissReview?: () => void;
 };
 
 const DEVICES: Array<{ id: Device; label: string; icon: typeof Monitor }> = [
@@ -44,7 +49,7 @@ const DEVICES: Array<{ id: Device; label: string; icon: typeof Monitor }> = [
   { id: "mobile", label: "Sími", icon: Smartphone },
 ];
 
-export function BuilderPreview({ title, bundle, loading, firstBuild, firstBuildLabel, viewingOld, version, runtimeError, onRuntimeError, autoPlaytest, onPlaytest, autoReview, onScreenshot, onFix, fixing, fixError, canFix, onSubmit, appKey, canInspect, inspecting, onToggleInspect, onSelect, onSelectCancel }: BuilderPreviewProps) {
+export function BuilderPreview({ title, bundle, loading, firstBuild, firstBuildLabel, viewingOld, version, runtimeError, onRuntimeError, autoPlaytest, onPlaytest, autoReview, onScreenshot, onFix, fixing, fixError, canFix, onSubmit, appKey, canInspect, inspecting, onToggleInspect, onSelect, onSelectCancel, reviewOnReady, siteReview, onFixReview, onDismissReview }: BuilderPreviewProps) {
   const [device, setDevice] = useState<Device>("desktop");
   const [reloadKey, setReloadKey] = useState(0);
   const [route, setRoute] = useState("/");
@@ -102,6 +107,24 @@ export function BuilderPreview({ title, bundle, loading, firstBuild, firstBuildL
         </div>
       )}
 
+      {!runtimeError && siteReview && siteReview.length > 0 && (
+        <div className="builder-review" role="status">
+          <Eye size={15} aria-hidden="true" />
+          <div>
+            <strong>Gæðayfirferð fann {siteReview.length} atriði til úrbóta</strong>
+            <ul>{siteReview.map(issue => <li key={issue}>{issue}</li>)}</ul>
+            {fixError && <p className="builder-runtime-error">{fixError}</p>}
+          </div>
+          <div className="builder-review-actions">
+            {canFix && (
+              <button type="button" className="build-btn small" onClick={onFixReview} disabled={fixing}>
+                {fixing ? <><Loader2 size={13} className="spin" /> Ræsi…</> : <><Wrench size={13} /> Laga atriðin · ókeypis</>}
+              </button>
+            )}
+            <button type="button" className="icon-button" onClick={onDismissReview} aria-label="Loka gæðayfirferð" title="Loka"><X size={14} /></button>
+          </div>
+        </div>
+      )}
       <div className={`builder-stage device-${device}`}>
         {bundle ? (
           <div className="builder-device">
@@ -119,6 +142,7 @@ export function BuilderPreview({ title, bundle, loading, firstBuild, firstBuildL
               onScreenshot={onScreenshot}
               onRoute={setRoute}
               inspecting={inspecting}
+              reviewOnReady={reviewOnReady}
               onSelect={onSelect}
               onSelectCancel={onSelectCancel}
               className={`builder-frame${inspecting ? " is-inspecting" : ""}`}

@@ -96,6 +96,11 @@ const OUTPUT_FORMAT = `
 <file path="src/components/Header.tsx">
 ...
 </file>
+<next>
+Allra síðast: 3 stuttar, sértækar tillögur (ein í línu, boðháttur á íslensku, mest 90 stafir) að næstu
+breytingu sem myndi bæta einmitt ÞETTA verkefni — t.d. kafli sem vantar, betri aðgerðahnappur, gagnaeining.
+Ekki almennar tillögur og ekki eitthvað sem er þegar til.
+</next>
 - Hver skrá er skrifuð í heild sinni innan <file>. Engin \`\`\` kóðagirðing.
 - Slóðir byrja á src/ og enda á .tsx, .ts eða .css.
 `;

@@ -322,6 +322,10 @@ export function BuilderChat({ builds, canEdit, hasCode, running, sending, sendEr
     return options.find(option => option.id === choice)?.label ?? null;
   }, [options]);
   const lastBuild = builds[builds.length - 1];
+  // Phase 71: project-specific next-step suggestions from the latest successful build.
+  const lastSucceeded = [...builds].reverse().find(build => build.status === "succeeded");
+  const nextSteps = (lastSucceeded?.progress?.next ?? []).filter(item => typeof item === "string" && item.length > 0).slice(0, 3);
+  const quickEdits = nextSteps.length > 0 ? nextSteps : QUICK_EDITS;
   const progressKey = lastBuild ? `${lastBuild.id}:${lastBuild.status}:${lastBuild.progress?.files.length ?? 0}:${lastBuild.progress?.plan.length ?? 0}` : "";
 
   useEffect(() => {
@@ -394,8 +398,9 @@ export function BuilderChat({ builds, canEdit, hasCode, running, sending, sendEr
           </div>
         )}
         {canEdit && hasCode && !running && !draft && !selection && (
-          <div className="builder-quick" aria-label="Tillögur að breytingum">
-            {QUICK_EDITS.map(edit => (
+          <div className="builder-quick" aria-label={nextSteps.length > 0 ? "Tillögur að næstu skrefum" : "Tillögur að breytingum"}>
+            {nextSteps.length > 0 && <span className="builder-quick-label">Næstu skref</span>}
+            {quickEdits.map(edit => (
               <button key={edit} type="button" onClick={() => setDraft(edit)}>{edit}</button>
             ))}
           </div>

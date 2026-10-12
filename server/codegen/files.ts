@@ -26,7 +26,24 @@ export type ParsedCodeOutput = {
   deletes: string[];
   /** Phase 70: optional so older callers/tests that build outputs by hand stay valid. */
   edits?: CodeFileEdit[];
+  /** Phase 71: up to 3 suggested next prompts from `<next>` (one per line). */
+  next?: string[];
 };
+
+/** Phase 71: parse `<next>` — one suggestion per line, bullets/numbering stripped, deduped, max 3. */
+export function parseNextSuggestions(raw: string): string[] {
+  const body = raw.match(/<next>([\s\S]*?)<\/next>/)?.[1] ?? "";
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const line of body.split(/\r?\n|\|/)) {
+    const text = line.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").replace(/\s+/g, " ").trim().replace(/[<>]/g, "");
+    if (text.length < 6 || seen.has(text.toLowerCase())) continue;
+    seen.add(text.toLowerCase());
+    out.push(text.length > 140 ? `${text.slice(0, 139)}…` : text);
+    if (out.length === 3) break;
+  }
+  return out;
+}
 
 /** Thrown when an <edit> block cannot be applied exactly; the caller asks the model for the whole file. */
 export class CodeEditApplyError extends CodeOutputError {
@@ -67,7 +84,7 @@ export function parseCodeOutput(raw: string): ParsedCodeOutput {
     if (blocks.some(block => !block.search.trim())) throw new CodeEditApplyError(`Tóm <search> blokk í ${path}.`, path);
     edits.push({ path, blocks });
   }
-  return { plan, files: Array.from(files, ([path, content]) => ({ path, content })), deletes, edits };
+  return { plan, files: Array.from(files, ([path, content]) => ({ path, content })), deletes, edits, next: parseNextSuggestions(raw) };
 }
 
 const trimLineEnds = (value: string) => value.replace(/[ \t]+$/gm, "");

@@ -30,6 +30,8 @@ export type CodegenResult = {
   css: string;
   plan: string;
   model: string;
+  /** Phase 71: suggested next prompts for the builder chat. */
+  next?: string[];
 };
 
 export type CodegenContext = {
@@ -136,7 +138,7 @@ async function attempt(
     files = mergeFiles(request.base, parsed);
   }
   const compiledResult = await compileAndFix(model, files, request, onStage, deps);
-  return { files: compiledResult.files, bundle: compiledResult.bundle, css: compiledResult.css, plan: parsed.plan, model };
+  return { files: compiledResult.files, bundle: compiledResult.bundle, css: compiledResult.css, plan: parsed.plan, model, next: parsed.next ?? [] };
 }
 
 /** Compile + one fix round, shared by single-shot and staged builds. */

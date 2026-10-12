@@ -20,6 +20,8 @@ export type BuildProgress = {
   brief?: string;
   /** 1 for the first model, 2+ when a fallback model took over. */
   attempt: number;
+  /** Phase 71: suggested next prompts (from `<next>`), shown as chips after a successful build. */
+  next?: string[];
   /** Phase 31: the design skill chosen for a new project (by the user or automatically). */
   design?: { skillId: DesignSkillId; name: string; chosenBy: "user" | "auto" | "import" };
   /**

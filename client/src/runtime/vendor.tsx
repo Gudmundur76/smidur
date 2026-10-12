@@ -222,6 +222,29 @@ window.addEventListener("message", event => {
  * right after rendering (WebGL-safe). If no loop ticks within 1.2s (e.g. a DOM-only menu),
  * fall back to a direct capture — 2D canvases keep their content, WebGL may come back blank.
  */
+let captureLoader: Promise<void> | null = null;
+/** Phase 71: load /runtime/capture.js once (allowed by script-src origin/runtime/) and render the DOM. */
+function captureDom(): Promise<string> {
+  const g = globalThis as { __amplifyCapture?: () => Promise<string> };
+  if (!captureLoader) {
+    captureLoader = new Promise((resolve, reject) => {
+      if (!HOST_ORIGIN) return reject(new Error("no host origin"));
+      const script = document.createElement("script");
+      // Same cache-busting version as the vendor.js that loaded us.
+      const vendorSrc = (document.querySelector('script[src*="/runtime/vendor.js"]') as HTMLScriptElement | null)?.src ?? "";
+      const version = vendorSrc.match(/[?&]v=([A-Za-z0-9._-]+)/)?.[1] ?? "1";
+      script.src = `${HOST_ORIGIN}/runtime/capture.js?v=${version}`;
+      script.onload = () => resolve();
+      script.onerror = () => { captureLoader = null; reject(new Error("capture.js failed to load")); };
+      document.head.append(script);
+    });
+  }
+  return captureLoader.then(() => {
+    if (!g.__amplifyCapture) throw new Error("capture unavailable");
+    return g.__amplifyCapture();
+  });
+}
+
 function requestScreenshot() {
   const g = globalThis as { __AMPLIFY_SCREENSHOT_REQUEST__?: boolean };
   g.__AMPLIFY_SCREENSHOT_REQUEST__ = true;
@@ -230,8 +253,12 @@ function requestScreenshot() {
     g.__AMPLIFY_SCREENSHOT_REQUEST__ = false;
     try {
       const canvas = document.querySelector("canvas");
-      if (!canvas) {
-        post({ type: "amplify:screenshot-result", ok: false, error: "no-canvas" });
+      // Phase 71: websites/apps (no dominant canvas) are captured from the DOM instead.
+      const dominant = canvas && canvas.clientWidth * canvas.clientHeight >= (window.innerWidth * window.innerHeight) * 0.5;
+      if (!canvas || !dominant) {
+        captureDom()
+          .then(image => post({ type: "amplify:screenshot-result", ok: true, image }))
+          .catch(error => post({ type: "amplify:screenshot-result", ok: false, error: error instanceof Error ? error.message.slice(0, 120) : "dom capture failed" }));
         return;
       }
       const scale = Math.min(1, 960 / (canvas.width || 960));

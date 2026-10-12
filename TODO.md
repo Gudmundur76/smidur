@@ -420,3 +420,9 @@
 - [x] Markvissar <edit> leita/skipta-breytingar með endurtilraun á heila skrá ef leitarblokk passar ekki.
 - [x] „Velja hluta“: smellt á hluta í forskoðun, merki í spjalli, valið og líklegasta skrá fylgja breytingarbeiðni.
 - [x] Próf: server/phase70.test.ts (11), öll 729 standast; valhamur staðfestur í vafra.
+
+## Phase 71 (Áfangi C)
+- [x] Ráðgefandi gæðayfirferð vefsíðna með DOM-skjámynd úr sandkassa og „Laga atriðin · ókeypis“. Skjámyndataka staðfest í vafra í raunverulegum sandkassaramma.
+- [x] Verkefnatengdar tillögur að næstu skrefum eftir hverja smíði.
+- [x] Birt verkefni eru uppsetjanleg PWA (manifest, tákn, service worker, iOS-merki).
+- [x] Próf: server/phase71.test.ts; öll próf standast.

@@ -3,7 +3,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { and, desc, eq, isNotNull } from "drizzle-orm";
 import { projects } from "../drizzle/schema";
+import { RUNTIME_VERSION } from "../shared/codeFrame";
 import { getDb } from "./db";
+import { pwaHeadMarkup, registerPublishedPwa } from "./publishedPwa";
 
 /** Phase 63 — SEO for published projects: dynamic sitemap.xml + per-page head on /share/:slug. */
 
@@ -85,6 +87,7 @@ export function publishedHeadMarkup(project: PublishedDetail, origin: string, pu
     `<meta property="og:image" content="${origin}/landing/og.png" />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
     `<meta name="robots" content="index,follow" />`,
+    pwaHeadMarkup(publicSlug, project.name),
     `<script type="application/ld+json">${JSON.stringify({
       "@context": "https://schema.org",
       "@type": "CreativeWork",
@@ -145,6 +148,8 @@ export function registerPublishedPages(app: Express) {
   // /sitemap.xml is a reserved platform path (static file wins there); the dynamic
   // index lives at /sitemap-index.xml and robots.txt points crawlers at it.
   app.get(["/sitemap-index.xml", "/sitemap.xml"], sitemapHandler);
+
+  registerPublishedPwa(app, RUNTIME_VERSION);
 
   app.get("/share/:slug", async (req, res, next) => {
     const slug = req.params.slug;

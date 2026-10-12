@@ -27,6 +27,8 @@ type Props = {
   onScreenshot?: (result: CodeFrameScreenshot) => void;
   /** When true, a screenshot is requested automatically after a clean playtest report. */
   autoReview?: boolean;
+  /** Phase 71: websites — request one screenshot ~2.5s after ready (no playtest). */
+  reviewOnReady?: boolean;
   onReady?: () => void;
   onRoute?: (path: string) => void;
   /** Phase 69: app backend key (published slug, or `p<projectId>` in the builder) for auth + data calls. */
@@ -64,10 +66,10 @@ const ENTITY_ID = /^[a-z][a-z0-9-]{1,48}$/;
  * Runs a generated app inside `sandbox="allow-scripts allow-forms"` (opaque origin: no cookies, storage or network).
  * The only bridge is postMessage: form submissions are validated here and on the server before anything is stored.
  */
-export function CodeFrame({ bundle, css, title, onSubmit, onList, onRuntimeError, onPlaytest, autoPlaytest, onScreenshot, autoReview, onReady, onRoute, appKey, inspecting, onSelect, onSelectCancel, className }: Props) {
+export function CodeFrame({ bundle, css, title, onSubmit, onList, onRuntimeError, onPlaytest, autoPlaytest, onScreenshot, autoReview, reviewOnReady, onReady, onRoute, appKey, inspecting, onSelect, onSelectCancel, className }: Props) {
   const frameRef = useRef<HTMLIFrameElement>(null);
-  const handlers = useRef({ onSubmit, onList, onRuntimeError, onPlaytest, autoPlaytest, onScreenshot, autoReview, onReady, onRoute, appKey, inspecting, onSelect, onSelectCancel });
-  handlers.current = { onSubmit, onList, onRuntimeError, onPlaytest, autoPlaytest, onScreenshot, autoReview, onReady, onRoute, appKey, inspecting, onSelect, onSelectCancel };
+  const handlers = useRef({ onSubmit, onList, onRuntimeError, onPlaytest, autoPlaytest, onScreenshot, autoReview, reviewOnReady, onReady, onRoute, appKey, inspecting, onSelect, onSelectCancel });
+  handlers.current = { onSubmit, onList, onRuntimeError, onPlaytest, autoPlaytest, onScreenshot, autoReview, reviewOnReady, onReady, onRoute, appKey, inspecting, onSelect, onSelectCancel };
 
   useEffect(() => {
     frameRef.current?.contentWindow?.postMessage({ protocol: CODE_FRAME_PROTOCOL, type: "amplify:inspect", on: inspecting === true }, "*");
@@ -182,6 +184,7 @@ export function CodeFrame({ bundle, css, title, onSubmit, onList, onRuntimeError
         handlers.current.onReady?.();
         pushUser();
         if (handlers.current.inspecting) reply({ type: "amplify:inspect", on: true });
+        if (handlers.current.reviewOnReady && !handlers.current.autoPlaytest) window.setTimeout(() => reply({ type: "amplify:screenshot" }), 2500);
         if (handlers.current.autoPlaytest) window.setTimeout(() => reply({ type: "amplify:playtest" }), 800);
       } else if (message.type === "amplify:route" && typeof message.path === "string") {
         handlers.current.onRoute?.(message.path.slice(0, 200));

@@ -269,7 +269,35 @@ export default function Builder() {
   // vision model keeps finding new issues.
   const visualChain = useRef<{ fixes: number }>({ fixes: 0 });
   const MAX_VISUAL_CHAIN_FIXES = 2;
+  // Phase 71: advisory website review — once per freshly built version, never auto-applied.
+  const latestBuild = builds[builds.length - 1];
+  const freshVersion = latestBuild && latestBuild.status === "succeeded" && latestBuild.resultVersion && Date.now() - new Date(latestBuild.createdAt).getTime() < 60 * 60_000
+    ? latestBuild.resultVersion
+    : null;
+  const [siteReview, setSiteReview] = useState<{ version: number; issues: string[] } | null>(null);
+  const reviewKey = project && freshVersion ? `amplify:site-review:${project.id}:${freshVersion}` : "";
+  const reviewSite = !isGameProject && canEdit && !running && !viewingOld && Boolean(freshVersion) && freshVersion === shownVersion
+    && (() => { try { return !sessionStorage.getItem(reviewKey); } catch { return true; } })();
+  const handleSiteScreenshot = async (shot: CodeFrameScreenshot) => {
+    if (!shot.ok || !shot.image || !project || !freshVersion || !reviewKey) return;
+    try { sessionStorage.setItem(reviewKey, "1"); } catch { /* private mode */ }
+    const version = freshVersion;
+    try {
+      const result = await visualReview.mutateAsync({ projectId: project.id, image: shot.image, kind: "site" });
+      if (result.review && result.review.issues.length > 0) setSiteReview({ version, issues: result.review.issues });
+      else if (result.review) setNotice("Gæðayfirferð: engin augljós útlitsvandamál fundust í þessari útgáfu.");
+    } catch { /* advisory only */ }
+  };
+  const fixSiteReview = () => {
+    if (!project || !siteReview) return;
+    const critique = siteReview.issues.map(issue => `- ${issue}`).join("\n");
+    setSiteReview(null);
+    void codeEdit.mutateAsync({ projectId: project.id, mode: "fix", fixKind: "visual", request: critique, modelChoice: "auto" })
+      .then(() => historyQuery.refetch())
+      .catch(error => setSendError(errorMessage(error, "Gæðalagfæring mistókst.")));
+  };
   const handleScreenshot = async (shot: CodeFrameScreenshot) => {
+    if (!isGameProject) return handleSiteScreenshot(shot);
     if (!shot.ok || !shot.image || !project) return;
     let review;
     try {
@@ -465,6 +493,10 @@ export default function Builder() {
               onToggleInspect={() => setInspecting(value => !value)}
               onSelect={picked => { setSelection(picked); setInspecting(false); setMobilePane("chat"); }}
               onSelectCancel={() => setInspecting(false)}
+              reviewOnReady={reviewSite}
+              siteReview={siteReview && siteReview.version === shownVersion ? siteReview.issues : null}
+              onFixReview={fixSiteReview}
+              onDismissReview={() => setSiteReview(null)}
             />
           </div>
           {codeOpened && (

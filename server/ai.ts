@@ -192,6 +192,61 @@ export async function reviewGameVisual(
   }
 }
 
+/**
+ * Phase 71 — advisory quality review for websites/apps (not games). Same vision call and JSON shape
+ * as the game review, judged as a senior web designer. Issues are Icelandic product copy (shown to the
+ * user and, if they click "Laga", fed to a free visual fix). Never auto-applied.
+ */
+const siteReviewPrompt = `
+Þú ert yfirhönnuður Amplify og rýnir vefsíður og öpp sem gervigreind smíðaði. Þú færð skjámynd af
+síðunni (efsti hluti, allt að 2000px) og upphaflegu lýsinguna. Berðu saman það sem þú SÉRÐ við það sem var BEÐIÐ um.
+Svaraðu AÐEINS með JSON-hlut:
+{
+  "ok": boolean,       // true ef síðan er fagmannleg og í samræmi við lýsinguna
+  "issues": string[]   // 0–4 hnitmiðuð atriði til úrbóta, mikilvægast fyrst, stuttar boðháttarsetningar á íslensku
+}
+Dæmdu aðeins það sem sést: texti sem skarast eða klippist, lélegur litamunur/ólæsilegur texti, brotnar eða
+tómar myndir, staðgengilstexti (Lorem ipsum, "Texti hér"), ójafnir dálkar eða bil, kafli sem lítur bilaður út,
+engin skýr fyrirsögn eða aðgerðahnappur efst, rangt tungumál miðað við markmálið, útlit sem stangast á við lýsinguna.
+Hlutar neðarlega geta verið faldir vegna hreyfinga sem birtast við skrun — ekki kvarta undan auðum svæðum neðan
+við fyrsta skjáinn. Ekki koma með smekksatriði eða nýja eiginleika; aðeins raunverulega galla.
+`;
+export async function reviewSiteVisual(
+  brief: string,
+  imageDataUrl: string,
+  ownerOpenId: string,
+  options: { locale?: string; usage?: UsageContext } = {},
+): Promise<VisualReview | null> {
+  try {
+    const reply = await planningChat({
+      purpose: "gæðayfirferð vefs",
+      messages: [
+        { role: "system", content: siteReviewPrompt },
+        {
+          role: "user",
+          content: [
+            { type: "text", text: `LÝSING (það sem síðan á að vera):\n${brief.slice(0, 1500)}\n\nMarkmál efnis: ${options.locale ?? "is-IS"}\n\nSkjámynd af síðunni:` },
+            { type: "image_url", image_url: { url: imageDataUrl } },
+          ],
+        },
+      ],
+      maxTokens: 700,
+      json: true,
+      parse: content => {
+        const raw = parseJsonObject(content) as { ok?: unknown; issues?: unknown };
+        const issues = Array.isArray(raw.issues) ? raw.issues.filter((item): item is string => typeof item === "string" && item.trim().length > 0).map(item => item.trim().slice(0, 200)).slice(0, 4) : [];
+        return { ok: raw.ok === true || issues.length === 0, issues };
+      },
+      attemptTimeoutMs: 20_000,
+      usage: options.usage ? { ...options.usage, ownerOpenId, category: "visual" } : undefined,
+    }, { recordUsage: event => recordAiUsageEvents([event]) });
+    return reply.value;
+  } catch (error) {
+    console.warn("[Site review] skipped:", error instanceof PlanningLlmError ? error.kind : error instanceof Error ? error.message : "unknown");
+    return null;
+  }
+}
+
 export function createSuggestionToken(ownerOpenId: string, prompt: string, suggestion: string, now = Date.now(), designPlanPayload = "") {
   const payload = {
     exp: now + SUGGESTION_TOKEN_TTL_MS,

@@ -27,6 +27,18 @@ await build({
 });
 
 copyFileSync(require.resolve("@tailwindcss/browser"), path.join(outDir, "tailwind.js"));
+// Phase 71: DOM screenshot helper for the website quality review, loaded on demand by vendor.js.
+await build({
+  entryPoints: [path.join(root, "client/src/runtime/capture.ts")],
+  outfile: path.join(outDir, "capture.js"),
+  bundle: true,
+  format: "iife",
+  platform: "browser",
+  target: "es2020",
+  minify: true,
+  legalComments: "none",
+  logLevel: "warning",
+});
 // Self-hosted OFL fonts for design skills (tracked in client/runtime-fonts, see shared/runtimeFonts.ts).
 const fontSrc = path.join(root, "client/runtime-fonts");
 const fontOut = path.join(outDir, "fonts");

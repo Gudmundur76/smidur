@@ -369,7 +369,7 @@ export async function runCodeBuild(buildId: number) {
 
     await reporter.flush();
     await setProjectBuildStage(buildId, "saving");
-    const final: BuildProgress = { ...tracker.current, plan: result.plan.slice(0, 600) || tracker.current.plan, files: changedFiles(work.build.kind === "create" ? [] : baseFiles, result.files), fixFiles: [] };
+    const final: BuildProgress = { ...tracker.current, plan: result.plan.slice(0, 600) || tracker.current.plan, files: changedFiles(work.build.kind === "create" ? [] : baseFiles, result.files), fixFiles: [], ...(result.next && result.next.length > 0 ? { next: result.next } : {}) };
     reporter.dispose();
     const saved = await completeProjectBuild({
       buildId,

@@ -23,6 +23,12 @@ export default function PublishedPreview() {
   const recordView = trpc.projects.sharedView.useMutation();
   const loaded = query.isSuccess;
   // Count one visit per browser session for the owner's Innsýn page. Only a daily total is stored.
+  // Phase 71: installable PWA — register the slug-scoped service worker (production only;
+  // Vite dev/HMR must never be cached).
+  useEffect(() => {
+    if (!import.meta.env.PROD || !SLUG_PATTERN.test(slug) || !("serviceWorker" in navigator)) return;
+    navigator.serviceWorker.register(`/share/${slug}/sw.js`, { scope: `/share/${slug}` }).catch(() => undefined);
+  }, [slug]);
   useEffect(() => {
     if (!loaded) return;
     const key = `amplify:view:${slug}`;
