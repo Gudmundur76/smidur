@@ -1,5 +1,5 @@
 import { decodeSelectionRequest, type ElementSelection } from "@shared/elementSelection";
-import { shouldAutoFixSite, siteFixCritique, siteReviewItems, siteReviewNeedsFix, type SiteReviewResult } from "@shared/siteReview";
+import { compareSiteReviews, parseSiteFixBase, shouldAutoFixSite, siteFixCritique, siteFixVerdictNotice, siteReviewItems, siteReviewNeedsFix, type SiteFixBase, type SiteReviewResult } from "@shared/siteReview";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { BuilderChat } from "@/components/builder/BuilderChat";
 import { BuilderPreview } from "@/components/builder/BuilderPreview";
@@ -147,10 +147,31 @@ export default function Builder() {
   // automatic fix attempts it has used, so boot errors can be fixed without user action.
   const frameMountedAt = useRef(0);
   const autoFixAttempts = useRef(new Map<number, number>());
+  // Phase 74: the hidden 390px probe frame reports its screenshot here; the desktop review waits for it.
+  const mobileShot = useRef<{ image?: string; done: boolean; waiters: Array<() => void> }>({ done: false, waiters: [] });
+  const [mobileWaiting, setMobileWaiting] = useState(false);
   useEffect(() => {
     setRuntimeError(null);
     frameMountedAt.current = Date.now();
+    const previous = mobileShot.current;
+    mobileShot.current = { done: false, waiters: [] };
+    previous.waiters.forEach(resolve => resolve());
   }, [shownVersion]);
+  const handleMobileScreenshot = (shot: CodeFrameScreenshot) => {
+    const current = mobileShot.current;
+    if (current.done) return;
+    current.done = true;
+    if (shot.ok && shot.image) current.image = shot.image;
+    current.waiters.splice(0).forEach(resolve => resolve());
+  };
+  const waitForMobileShot = (ms: number) => {
+    const current = mobileShot.current;
+    if (current.done) return Promise.resolve(current.image);
+    return new Promise<string | undefined>(resolve => {
+      const timer = window.setTimeout(() => resolve(current.image), ms);
+      current.waiters.push(() => { window.clearTimeout(timer); resolve(current.image); });
+    });
+  };
   useEffect(() => {
     if (!notice) return;
     const timer = window.setTimeout(() => setNotice(""), 5000);
@@ -281,16 +302,42 @@ export default function Builder() {
     && (() => { try { return !sessionStorage.getItem(reviewKey); } catch { return true; } })();
   const handleSiteScreenshot = async (shot: CodeFrameScreenshot) => {
     if (!shot.ok || !shot.image || !project || !freshVersion || !reviewKey) return;
-    try { sessionStorage.setItem(reviewKey, "1"); } catch { /* private mode */ }
     const version = freshVersion;
+    setMobileWaiting(true);
+    try { sessionStorage.setItem(reviewKey, "1"); } catch { /* private mode */ }
+    const mobileImage = await waitForMobileShot(9000);
+    setMobileWaiting(false);
+    const baseKey = `amplify:site-fix-base:${project.id}`;
     try {
-      const result = await visualReview.mutateAsync({ projectId: project.id, image: shot.image, kind: "site" });
+      const result = await visualReview.mutateAsync({ projectId: project.id, image: shot.image, kind: "site", ...(mobileImage ? { mobileImage } : {}) });
       const review = result.review as SiteReviewResult | null;
       if (!review) return;
       const score = typeof review.score === "number" ? review.score : null;
       const scoreLabel = score !== null ? ` · hönnunareinkunn ${score.toLocaleString("is-IS")}/10` : "";
+      // Phase 74: this version came from an automatic fix — keep it only if it is not clearly worse.
+      let base: SiteFixBase | null = null;
+      try { base = parseSiteFixBase(sessionStorage.getItem(baseKey)); } catch { /* private mode */ }
+      if (base && base.fromVersion !== version && latestBuild?.id === base.buildId) {
+        try { sessionStorage.removeItem(baseKey); } catch { /* private mode */ }
+        const verdict = compareSiteReviews(base.review, review);
+        const target = versions.find(entry => entry.version === base.fromVersion);
+        if (verdict.action === "revert" && target && canEdit) {
+          try {
+            await rollback.mutateAsync({ projectId: project.id, versionId: target.id });
+            setViewVersion(null);
+            setSiteReview({ version: base.fromVersion, issues: siteReviewItems(base.review), score: typeof base.review.score === "number" ? base.review.score : null, review: base.review });
+            setNotice(siteFixVerdictNotice(verdict, base.fromVersion));
+            await refreshAll();
+            return;
+          } catch { /* fall through: keep the fixed version */ }
+        } else if (verdict.action === "keep") {
+          setNotice(siteFixVerdictNotice(verdict, base.fromVersion));
+          if (siteReviewNeedsFix(review)) setSiteReview({ version, issues: siteReviewItems(review), score, review });
+          return;
+        }
+      }
       if (!siteReviewNeedsFix(review)) {
-        setNotice(`Gæðayfirferð: engin augljós útlitsvandamál fundust${scoreLabel}.`);
+        setNotice(`Gæðayfirferð${mobileImage ? " (tölva + farsími)" : ""}: engin augljós útlitsvandamál fundust${scoreLabel}.`);
         return;
       }
       // Phase 73: one free automatic fix (defects or weak art-direction score), then advisory again.
@@ -302,7 +349,10 @@ export default function Builder() {
         const count = siteReviewItems(review).length;
         setNotice(`Gæðayfirferð${scoreLabel} — lagar ${count} atriði sjálfkrafa (ókeypis)…`);
         void codeEdit.mutateAsync({ projectId: project.id, mode: "fix", fixKind: "visual", request: siteFixCritique(review), modelChoice: "auto" })
-          .then(() => historyQuery.refetch())
+          .then(result => {
+            try { sessionStorage.setItem(baseKey, JSON.stringify({ fromVersion: version, buildId: result.buildId, review, at: Date.now() } satisfies SiteFixBase)); } catch { /* private mode */ }
+            return historyQuery.refetch();
+          })
           .catch(() => setSiteReview({ version, issues: siteReviewItems(review), score, review }));
         return;
       }
@@ -515,6 +565,8 @@ export default function Builder() {
               onSelect={picked => { setSelection(picked); setInspecting(false); setMobilePane("chat"); }}
               onSelectCancel={() => setInspecting(false)}
               reviewOnReady={reviewSite}
+              mobileProbe={reviewSite || mobileWaiting}
+              onMobileScreenshot={handleMobileScreenshot}
               siteReview={siteReview && siteReview.version === shownVersion ? siteReview.issues : null}
               siteReviewScore={siteReview && siteReview.version === shownVersion ? siteReview.score : null}
               onFixReview={fixSiteReview}

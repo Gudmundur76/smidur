@@ -1,4 +1,5 @@
 import { registerAppBackendRoutes } from "../appRoutes";
+import { isCodeSaveRequest, isVisualReviewRequest } from "./bodyLimits";
 import "dotenv/config";
 import express from "express";
 import { createServer } from "http";
@@ -50,7 +51,9 @@ async function startServer() {
   // Hand-edited code (up to 250 kB of source) is the only large JSON body; everything else stays at 100 kB.
   const defaultJson = express.json({ limit: "100kb" });
   const codeSaveJson = express.json({ limit: "800kb" });
-  app.use((req, res, next) => (isCodeSaveRequest(req.path) ? codeSaveJson : defaultJson)(req, res, next));
+  // Phase 74: screenshot reviews carry up to two ~390 kB JPEG data URLs (desktop + mobile).
+  const reviewJson = express.json({ limit: "1200kb" });
+  app.use((req, res, next) => (isCodeSaveRequest(req.path) ? codeSaveJson : isVisualReviewRequest(req.path) ? reviewJson : defaultJson)(req, res, next));
   app.use((req, res, next) => {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
@@ -149,10 +152,3 @@ async function startServer() {
 
 startServer().catch(error => { console.error(error); process.exit(1); });
 
-/** tRPC path of a (possibly batched) request that contains the hand-edit save procedure. */
-export function isCodeSaveRequest(path: string) {
-  if (!path.startsWith("/api/trpc/")) return false;
-  let procedures: string;
-  try { procedures = decodeURIComponent(path.slice("/api/trpc/".length)); } catch { return false; }
-  return procedures.split(",").includes("projects.codeSave");
-}

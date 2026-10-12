@@ -478,7 +478,7 @@ export async function rollbackProjectVersion(ownerOpenId: string, projectId: num
       prompt: version.prompt,
       suggestion: version.suggestion,
       updatedAt: new Date(),
-    }).where(and(eq(projects.id, projectId), eq(projects.ownerOpenId, ownerOpenId))).returning();
+    }).where(eq(projects.id, projectId)).returning(); // Phase 74: access checked above — editors may roll back too
     if (!project) throw new Error("Project not found");
     await writeAuditEvent(tx, { projectId, actorOpenId: ownerOpenId, eventType: "project.rollback", entityType: "project_version", entityId: String(version.id), metadata: { version: version.version } });
     return version;

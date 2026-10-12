@@ -39,3 +39,62 @@ export function siteFixCritique(review: SiteReviewResult): string {
   }
   return parts.join("\n").slice(0, 2500);
 }
+
+/**
+ * Phase 74: before/after guard. An automatic fix may never leave the site worse than it was:
+ * the fixed version is reviewed like any fresh version and compared with the review that
+ * triggered the fix. Each visible defect costs 1.5 points; a missing design score counts as
+ * the pass mark so defect-only reviews still compare on defects.
+ */
+export function siteReviewQuality(review: SiteReviewResult): number {
+  const score = typeof review.score === "number" ? review.score : SITE_DESIGN_PASS_SCORE;
+  return Math.round((score - 1.5 * review.issues.length) * 10) / 10;
+}
+
+export type SiteFixVerdict = { action: "keep" | "revert"; before: number; after: number };
+
+/** Revert only when the fix is clearly worse (> 0.5 points) — ties and small noise keep the fix. */
+export function compareSiteReviews(before: SiteReviewResult, after: SiteReviewResult): SiteFixVerdict {
+  const a = siteReviewQuality(before);
+  const b = siteReviewQuality(after);
+  return { action: b < a - 0.5 ? "revert" : "keep", before: a, after: b };
+}
+
+/** What the builder remembers (sessionStorage) between triggering an automatic fix and reviewing its result. */
+/** `buildId` binds the base to the fix build, so a later manual edit is never compared or reverted. */
+export type SiteFixBase = { fromVersion: number; buildId: number; review: SiteReviewResult; at: number };
+/** A base older than this is ignored (the fix never finished, or the user moved on). */
+export const SITE_FIX_BASE_TTL_MS = 30 * 60_000;
+
+export function parseSiteFixBase(raw: string | null, now = Date.now()): SiteFixBase | null {
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw) as Partial<SiteFixBase>;
+    const review = value.review;
+    if (typeof value.fromVersion !== "number" || !Number.isInteger(value.fromVersion) || value.fromVersion < 1) return null;
+    if (typeof value.buildId !== "number" || !Number.isInteger(value.buildId) || value.buildId < 1) return null;
+    if (typeof value.at !== "number" || now - value.at > SITE_FIX_BASE_TTL_MS || value.at > now + 60_000) return null;
+    if (!review || typeof review.ok !== "boolean" || !Array.isArray(review.issues)) return null;
+    return {
+      fromVersion: value.fromVersion,
+      buildId: value.buildId,
+      at: value.at,
+      review: {
+        ok: review.ok,
+        issues: review.issues.filter((issue): issue is string => typeof issue === "string").slice(0, 8),
+        score: typeof review.score === "number" ? review.score : null,
+        designNotes: Array.isArray(review.designNotes) ? review.designNotes.filter((note): note is string => typeof note === "string").slice(0, 6) : [],
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Builder notice after the comparison (Icelandic). */
+export function siteFixVerdictNotice(verdict: SiteFixVerdict, fromVersion: number): string {
+  const fmt = (n: number) => n.toLocaleString("is-IS", { maximumFractionDigits: 1 });
+  return verdict.action === "revert"
+    ? `Sjálfvirka lagfæringin gerði síðuna verri (${fmt(verdict.before)} → ${fmt(verdict.after)}) — útgáfa ${fromVersion} var endurheimt. Engin inneign var notuð.`
+    : `Sjálfvirk lagfæring yfirfarin: gæði ${fmt(verdict.before)} → ${fmt(verdict.after)}. Nýja útgáfan heldur sér.`;
+}

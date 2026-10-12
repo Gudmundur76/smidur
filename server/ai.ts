@@ -233,6 +233,10 @@ export function siteReviewDirectionBrief(direction: ArtDirection): string {
   ].join("\n");
 }
 
+/** Phase 74: the second image is a 390px mobile capture of the same version. */
+export const SITE_MOBILE_RULES = `
+FARSÍMI (MYND 2 er 390 px farsímasýn): athugaðu líka lárétt yfirflæði eða efni sem sker hægri kant, texta sem klippist eða skarast, fyrirsagnir sem brotna í staka stafi, valmynd sem ekki fellur saman (vantar valmyndarhnapp), of litla smellfleti (< 44 px) og hetju sem kemst ekki fyrir. Byrjaðu hvert farsímaatriði í "issues" á „Farsími: “. Ef aðeins farsímasýnin er gölluð er "ok" samt false.
+`;
 const siteDirectionRules = `
 HÖNNUNARMAT (designScore og designNotes eru SKYLDUREITIR): 10 = Awwwards-gæði, 7 = fagmannlegt og fylgir stefnunni, 4 = almennt sniðmát.
 Metið: er eitt ótvírætt hetjuaugnablik (stór display-fyrirsögn eða full-bleed mynd)? Er uppbyggingin eins og stefnan lýsir
@@ -258,26 +262,32 @@ export async function reviewSiteVisual(
   brief: string,
   imageDataUrl: string,
   ownerOpenId: string,
-  options: { locale?: string; usage?: UsageContext; direction?: ArtDirection | null } = {},
+  options: { locale?: string; usage?: UsageContext; direction?: ArtDirection | null; mobileImage?: string | null } = {},
 ): Promise<SiteReview | null> {
   const direction = options.direction ?? null;
+  const mobileImage = options.mobileImage ?? null;
+  const system = [direction ? `${siteReviewPrompt(true)}\n${siteDirectionRules}` : siteReviewPrompt(false), ...(mobileImage ? [SITE_MOBILE_RULES] : [])].join("\n");
   try {
     const reply = await planningChat({
       purpose: "gæðayfirferð vefs",
       messages: [
-        { role: "system", content: direction ? `${siteReviewPrompt(true)}\n${siteDirectionRules}` : siteReviewPrompt(false) },
+        { role: "system", content: system },
         {
           role: "user",
           content: [
-            { type: "text", text: `LÝSING (það sem síðan á að vera):\n${brief.slice(0, 1500)}\n\nMarkmál efnis: ${options.locale ?? "is-IS"}${direction ? `\n\nLISTRÆN STEFNA:\n${siteReviewDirectionBrief(direction)}\n\nSvaraðu með {"ok","issues","designScore","designNotes"}.` : ""}\n\nSkjámynd af síðunni:` },
+            { type: "text", text: `LÝSING (það sem síðan á að vera):\n${brief.slice(0, 1500)}\n\nMarkmál efnis: ${options.locale ?? "is-IS"}${direction ? `\n\nLISTRÆN STEFNA:\n${siteReviewDirectionBrief(direction)}\n\nSvaraðu með {"ok","issues","designScore","designNotes"}.` : ""}\n\n${mobileImage ? "MYND 1 — tölvusýn:" : "Skjámynd af síðunni:"}` },
             { type: "image_url", image_url: { url: imageDataUrl } },
+            ...(mobileImage ? [
+              { type: "text" as const, text: "MYND 2 — farsímasýn (390 px breidd, sama útgáfa):" },
+              { type: "image_url" as const, image_url: { url: mobileImage } },
+            ] : []),
           ],
         },
       ],
       maxTokens: direction ? 1000 : 700,
       json: true,
       parse: content => parseSiteReview(content, Boolean(direction)),
-      attemptTimeoutMs: direction ? 30_000 : 20_000,
+      attemptTimeoutMs: (direction ? 30_000 : 20_000) + (mobileImage ? 10_000 : 0),
       usage: options.usage ? { ...options.usage, ownerOpenId, category: "visual" } : undefined,
     }, { recordUsage: event => recordAiUsageEvents([event]) });
     return reply.value;

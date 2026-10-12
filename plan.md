@@ -737,3 +737,11 @@ Markmið: að vefir Amplify jafnist við bestu hönnunarstúdíó. Í stað þes
 - `shared/siteReview.ts`: gallar eða einkunn < 7 → EIN ókeypis sjálfvirk lagfæring (fixKind visual) á 10 mín fresti per verkefni; síðan ráðgefandi borði með einkunn og „Laga atriðin“. Lagfæringarbeiðnin aðskilur galla og stefnufrávik og heldur efni/leiðum/gögnum óbreyttum.
 - Lifandi prófun: stefna úthlutaði 7 ólíkum fyrirmyndum (~23 s); yfirferð á raunverulegri skjámynd: samsvarandi stefna 7/10 (engin lagfæring), auð síða 3/10.
 - Próf: `server/phase73.test.ts` (8).
+
+## Phase 74 — Farsímayfirferð og fyrir/eftir-vörn
+
+- **Villa lagfærð:** `projects.visualReview` fór í gegnum 100 kB JSON-mörkin þó skjámyndir séu allt að 390 kB, svo stórar myndir fengu 413 og yfirferðin féll þegjandi. Nú fær hún 1200 kB (`server/_core/bodyLimits.ts`, `isVisualReviewRequest`).
+- **Villa lagfærð:** `rollbackProjectVersion` síaði uppfærsluna á `ownerOpenId` þótt aðgangur væri þegar athugaður, svo ritstjórar gátu ekki endurheimt útgáfu.
+- **Farsímayfirferð:** BuilderPreview setur upp falinn 390×844 CodeFrame af sömu útgáfu, innan sjónsviðs með opacity 0 svo vafrinn hægi ekki á honum. Builder bíður í allt að 9 sekúndur eftir mynd hans og sendir `mobileImage` með tölvumyndinni. `reviewSiteVisual` bætir `SITE_MOBILE_RULES` við og merkir farsímaatriði „Farsími: “.
+- **Fyrir/eftir-vörn:** Þegar sjálfvirk lagfæring fer af stað er grunnurinn vistaður (`SiteFixBase`: fromVersion, buildId, review). Þegar útgáfan úr *þeirri* smíð (buildId) hefur verið yfirfarin ber `compareSiteReviews` saman gæðin (einkunn − 1,5 × gallar). Ef nýja útgáfan er meira en 0,5 verri er fyrri útgáfa endurheimt sjálfkrafa, án inneignar. Handvirkar breytingar eru aldrei bornar saman.
+- Próf: `server/phase74.test.ts`. Staðfest í vafra: falinn rammi skilar 390×844 farsímaskjámynd með farsímaútliti.

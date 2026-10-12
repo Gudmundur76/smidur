@@ -826,6 +826,8 @@ export const appRouter = router({
         image: z.string().regex(/^data:image\/(jpeg|png);base64,/, "Myndin verður að vera data URL.").max(400_000, "Myndin er of stór."),
         /** Phase 71: "site" = advisory website/app review (Icelandic issues), "game" = game loop review. */
         kind: z.enum(["game", "site"]).default("game"),
+        /** Phase 74: optional 390px mobile capture of the same version (site reviews only). */
+        mobileImage: z.string().regex(/^data:image\/(jpeg|png);base64,/, "Myndin verður að vera data URL.").max(400_000, "Myndin er of stór.").optional(),
       }))
       .mutation(async ({ ctx, input }) => {
         const project = await getProjectById(ctx.user.openId, input.projectId);
@@ -835,7 +837,7 @@ export const appRouter = router({
           ? await getProjectDesignSource(ctx.user.openId, project.id).then(source => source.spec.design?.direction ?? null).catch(() => null)
           : null;
         const review = input.kind === "site"
-          ? await reviewSiteVisual(project.prompt, input.image, ctx.user.openId, { locale: project.locale, usage: { projectId: project.id }, direction })
+          ? await reviewSiteVisual(project.prompt, input.image, ctx.user.openId, { locale: project.locale, usage: { projectId: project.id }, direction, mobileImage: input.mobileImage ?? null })
           : await reviewGameVisual(project.prompt, input.image, ctx.user.openId, { projectId: project.id });
         return { review };
       }),

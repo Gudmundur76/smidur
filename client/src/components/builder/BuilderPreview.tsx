@@ -38,6 +38,9 @@ type BuilderPreviewProps = {
   onSelectCancel?: () => void;
   /** Phase 71: advisory website quality review. */
   reviewOnReady?: boolean;
+  /** Phase 74: mount a hidden 390px frame of the same version and report its screenshot. */
+  mobileProbe?: boolean;
+  onMobileScreenshot?: (result: CodeFrameScreenshot) => void;
   siteReview?: string[] | null;
   /** Phase 73: art-direction score of the reviewed version (0–10), when the project has a direction. */
   siteReviewScore?: number | null;
@@ -51,7 +54,7 @@ const DEVICES: Array<{ id: Device; label: string; icon: typeof Monitor }> = [
   { id: "mobile", label: "Sími", icon: Smartphone },
 ];
 
-export function BuilderPreview({ title, bundle, loading, firstBuild, firstBuildLabel, viewingOld, version, runtimeError, onRuntimeError, autoPlaytest, onPlaytest, autoReview, onScreenshot, onFix, fixing, fixError, canFix, onSubmit, appKey, canInspect, inspecting, onToggleInspect, onSelect, onSelectCancel, reviewOnReady, siteReview, siteReviewScore, onFixReview, onDismissReview }: BuilderPreviewProps) {
+export function BuilderPreview({ mobileProbe, onMobileScreenshot, title, bundle, loading, firstBuild, firstBuildLabel, viewingOld, version, runtimeError, onRuntimeError, autoPlaytest, onPlaytest, autoReview, onScreenshot, onFix, fixing, fixError, canFix, onSubmit, appKey, canInspect, inspecting, onToggleInspect, onSelect, onSelectCancel, reviewOnReady, siteReview, siteReviewScore, onFixReview, onDismissReview }: BuilderPreviewProps) {
   const [device, setDevice] = useState<Device>("desktop");
   const [reloadKey, setReloadKey] = useState(0);
   const [route, setRoute] = useState("/");
@@ -149,6 +152,20 @@ export function BuilderPreview({ title, bundle, loading, firstBuild, firstBuildL
               onSelectCancel={onSelectCancel}
               className={`builder-frame${inspecting ? " is-inspecting" : ""}`}
             />
+            {mobileProbe && onMobileScreenshot ? (
+              <div className="builder-mobile-probe" aria-hidden="true">
+                <CodeFrame
+                  key={`m-${version ?? 0}-${reloadKey}`}
+                  bundle={bundle.bundle}
+                  css={bundle.css}
+                  title={`${title} (farsími)`}
+                  onSubmit={onSubmit}
+                  reviewOnReady
+                  onScreenshot={onMobileScreenshot}
+                  className="builder-mobile-probe-frame"
+                />
+              </div>
+            ) : null}
           </div>
         ) : firstBuild ? (
           <div className="builder-placeholder building">

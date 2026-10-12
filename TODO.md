@@ -440,3 +440,9 @@
 - [x] Yfirferð metur fylgni við stefnu (0–10) og skilar frávikum aðskilið frá göllum
 - [x] Ein ókeypis sjálfvirk lagfæring við galla/einkunn < 7, síðan ráðgefandi borði með einkunn
 - [x] Próf (8) og lifandi prófun gegn líkani og raunverulegri skjámynd
+
+## Phase 74
+- [x] visualReview body-mörk 1200 kB (áður 413 á stórum skjámyndum)
+- [x] Ritstjórar geta endurheimt útgáfu (rollback-sía)
+- [x] Farsímaskjámynd (390 px) send með í vefyfirferð + farsímareglur
+- [x] Sjálfvirk lagfæring borin saman fyrir/eftir og endurheimt ef hún er verri

@@ -2050,3 +2050,7 @@ a { color:inherit; text-decoration:none; }
 @media (prefers-reduced-motion: reduce) { .direction-poster { transition:none; } .direction-card:hover:not(:disabled) .direction-poster { transform:none; } }
 @media (max-width: 640px) { .direction-grid { grid-template-columns:1fr; } .direction-picker-head .text-button { min-height:44px; } }
 .direction-pattern { color:var(--lime); font-style:normal; font-size:11.5px; }
+
+/* Phase 74 — falinn 390px rammi fyrir farsímayfirferð (innan sjónsviðs svo vafrinn hægi ekki á honum) */
+.builder-mobile-probe { position: fixed; right: 0; bottom: 0; width: 390px; height: 844px; opacity: 0; pointer-events: none; z-index: -1; overflow: hidden; contain: strict; }
+.builder-mobile-probe-frame { width: 390px; height: 844px; border: 0; display: block; }
