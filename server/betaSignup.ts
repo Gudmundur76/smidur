@@ -2,6 +2,7 @@ import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { betaCodes, betaSignups, projects } from "../drizzle/schema";
 import { getDb } from "./db";
+import { metaDescription } from "./publishedPages";
 
 /** Phase 64 — beta: landing signup, public gallery of published projects, invite-code redemption. */
 
@@ -54,7 +55,7 @@ export async function galleryItems(limit = 8): Promise<GalleryItem[]> {
         .map(row => ({
           name: row.name,
           slug: row.publicSlug!,
-          description: (row.suggestion ?? "").replace(/\s+/g, " ").trim().slice(0, 140),
+          description: metaDescription(row.suggestion ?? "", 140),
         }));
     }
   } catch (error) {

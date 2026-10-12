@@ -666,3 +666,9 @@ Markmið (beiðni: „já“ — samþykkt mælingu: signup-form á forsíðu + 
 - **Stofan**: innskráðir notendur án notuðs kóða sjá kóða-innslátt („Beta-inngangskóða þarf til að komast inn“); admin sleppur; árangurslaust ráð til baka á forsíðu.
 - **Skrifta**: scripts/make-beta-codes.mts býr til og prentar ónotuð kóða (6 kóðar útbúnir fyrir fyrstu bylgju).
 - Sönnun: 3 ný próf (signup-samningur, rate-limit, kóða-myndun via script), 676 græn alls; E2E á dev — signup „created“, gallery með 4 birtingum.
+
+## Phase 65 — Villuleiðrétting, endurhönnuð forsíða og SEO/GEO
+
+- **Villa („Uncaught error vite react“)**: `/share/:slug` í dev skilaði framleiðsluskel án Vite/react-refresh preamble → nú Vite-umbreytt skel með per-page head (`server/_core/vite.ts`, `server/publishedPages.ts`). Í framleiðslu: `vite:preloadError`/dynamic-import vörn í `client/src/main.tsx` sem endurhleður einu sinni þegar úreltir chunkar eftir útgáfu valda villu.
+- **Forsíða** (`client/public/landing/index.html`): endurskrifuð sem statísk, merkingarbær HTML (engin client-renderuð vendor-skel lengur → allt efni í upphaflegu HTML, raunverulegir tenglar án hash-router-hleranna). „Nordic noir terminal“ stíll: Instrument Serif + IBM Plex Mono + Manrope, gullinn #d8b06a, kóðarammi í hero, AI-myndir (hero + leikjavél). Kaflar: Hvað er Amplify (tilvitnanleg skilgreining), Þjónusta, Ferli, Leikjavél, Verkefni + gallerí (statískir /share tenglar sem fallback), Verð, Spurningar, Beta-form. Farsímavalmynd, 44px snertisvæði, reduced-motion.
+- **SEO/GEO**: einn h1, JSON-LD @graph (Organization, WebSite, SoftwareApplication, Service, ItemList, FAQPage — allar spurningar sýnilegar á síðu), OG/Twitter large image, `llms.txt`, `/stofa` fjarlægt úr sitemap-index (stangaðist á við robots), hreinni meta-lýsingar og og:image á birtum síðum (`metaDescription`), gallerílýsingar hreinsaðar.

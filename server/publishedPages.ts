@@ -41,7 +41,7 @@ function isoDate(value: Date | null) {
 export function publishedSitemapXml(origin: string, published: PublishedLite[]): string {
   const urls: string[] = [
     `<url><loc>${origin}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>`,
-    `<url><loc>${origin}/stofa</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>`,
+    // /stofa is the private studio (Disallow in robots.txt) — never list it here.
     ...published.map(project =>
       `<url><loc>${origin}/share/${escapeXml(project.publicSlug)}</loc><lastmod>${isoDate(project.publishedAt) ?? ""}</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>`,
     ),
@@ -53,20 +53,37 @@ export async function buildPublishedSitemap(origin = "https://amplify.is"): Prom
   return publishedSitemapXml(origin, await listPublishedProjects());
 }
 
+/** Plain-text summary for meta tags: strips spec headings ("HUGMYND", "FYRSTA ÚTGÁFA") and markdown. */
+export function metaDescription(raw: string, max = 160): string {
+  const text = raw
+    .replace(/\b(HUGMYND|FYRSTA ÚTGÁFA|SÍÐUR|GÖGN|AÐGERÐIR)\b:?/g, " ")
+    .replace(/[*_#`>]+/g, "")
+    .replace(/^\s*[-•]\s+/gm, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), max - 20)).trim()}…`;
+}
+
 /** Per-page head markup for one published project (title, description, og, canonical, JSON-LD). */
 export function publishedHeadMarkup(project: PublishedDetail, origin: string, publicSlug: string): string {
   const url = `${origin}/share/${encodeURIComponent(publicSlug)}`;
-  const description = (project.suggestion ?? project.prompt).replace(/\s+/g, " ").trim().slice(0, 200);
+  const description = metaDescription(project.suggestion ?? project.prompt);
   const publishedIso = (project.publishedAt ?? new Date()).toISOString();
+  const title = `${project.name} — byggt með Amplify`;
   return [
-    `<title>${escapeXml(project.name)}</title>`,
+    `<title>${escapeXml(title)}</title>`,
     `<meta name="description" content="${escapeXml(description)}" />`,
     `<link rel="canonical" href="${url}" />`,
     `<meta property="og:type" content="website" />`,
-    `<meta property="og:title" content="${escapeXml(project.name)}" />`,
+    `<meta property="og:site_name" content="Amplify" />`,
+    `<meta property="og:locale" content="is_IS" />`,
+    `<meta property="og:title" content="${escapeXml(title)}" />`,
     `<meta property="og:description" content="${escapeXml(description)}" />`,
     `<meta property="og:url" content="${url}" />`,
-    `<meta name="twitter:card" content="summary" />`,
+    `<meta property="og:image" content="${origin}/landing/og.png" />`,
+    `<meta name="twitter:card" content="summary_large_image" />`,
     `<meta name="robots" content="index,follow" />`,
     `<script type="application/ld+json">${JSON.stringify({
       "@context": "https://schema.org",
@@ -121,18 +138,26 @@ export function registerPublishedPages(app: Express) {
   app.get("/share/:slug", async (req, res, next) => {
     const slug = req.params.slug;
     if (!/^[a-z0-9-]{1,80}$/.test(slug)) return next();
-    // Production bundles live beside public/; the dev server uses client/index.html.
-    const candidates = [path.resolve(import.meta.dirname, "public", "index.html"), path.resolve(import.meta.dirname, "..", "client", "index.html")];
-    const shellPath = candidates.find(candidate => fs.existsSync(candidate));
-    if (!shellPath) return next();
-    const head = await publishedHeadHtml(slug, "https://amplify.is");
-    if (!head) return next();
-    const shell = fs.readFileSync(shellPath, "utf8");
-    if (!shell.includes("<head>")) return next();
-    const html = shell
-      .replace(/<title>[\s\S]*?<\/title>/, "")
-      .replace("<head>", `<head>\n    ${head}`);
+    // Phase 65: only the BUILT production shell may be served from here. The raw
+    // client/index.html is not Vite-transformed (no React preamble / @vite/client), which
+    // crashed Preview with "Uncaught Error: @vitejs/plugin-react can't detect preamble".
+    // In dev, vite.ts transforms the template and calls injectPublishedHead itself.
+    const shellPath = path.resolve(import.meta.dirname, "public", "index.html");
+    if (!fs.existsSync(shellPath)) return next();
+    const html = await injectPublishedHead(fs.readFileSync(shellPath, "utf8"), slug);
+    if (!html) return next();
     res.setHeader("Cache-Control", "public, max-age=60");
     res.type("html").send(html);
   });
+}
+
+/** Returns the shell with per-project head tags, or null when the slug is not published. */
+export async function injectPublishedHead(shell: string, slug: string): Promise<string | null> {
+  if (!/^[a-z0-9-]{1,80}$/.test(slug) || !shell.includes("<head>")) return null;
+  const head = await publishedHeadHtml(slug, "https://amplify.is");
+  if (!head) return null;
+  return shell
+    .replace(/<title>[\s\S]*?<\/title>/, "")
+    .replace(/<meta name="description"[^>]*>/, "")
+    .replace("<head>", `<head>\n    ${head}`);
 }

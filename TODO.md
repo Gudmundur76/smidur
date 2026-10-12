@@ -383,3 +383,9 @@
 - [x] Phase 62 — AI-texture-pakki: leikjasmíðir fá sjálfvirka 4-efna texture-pakka úr grafík-líkönum (Seedream/GPT-Image/Flux) sem smíðaði heimurinn bindur á MeshStandardMaterial. Sönnun: raun-E2E texture í gegnum proxy + 3 próf; 669/669 græn.
 - [x] Phase 63 — Farsíma + SEO: aðgerðarún beygjast og snertimörk 44px; /sitemap.xml dynamic með birtingum og /share/:slug fær eigið title/canonical/OG/JSON-LD. Sönnun: 4 próf + dev-E2E; 673/673 græn.
 - [x] Phase 64 — Beta: signup-form á landing + /api/beta/signup; gallery með birtum verkefnum (/api/public/gallery); beta_codes/​beta_signups töflur (0025); kóða-vörn á stofu (admin sleppur); scripts/make-beta-codes.mts. Sönnun: 3 próf + dev-E2E; 676/676 græn.
+
+## Phase 65
+- [x] /share í dev renderar án Vite-preamble villu; stale-chunk reload-vörn í framleiðslu
+- [x] Endurhönnuð statísk forsíða með öllu efni í HTML og raunverulegum tenglum
+- [x] JSON-LD (Organization, WebSite, SoftwareApplication, Service, ItemList, FAQPage), llms.txt, sitemap án /stofa, hreinar meta-lýsingar á /share
+- [x] pnpm check + 680 próf græn

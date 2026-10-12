@@ -11,6 +11,28 @@ import { authHeaders } from "./lib/authHeaders";
 import { canonicalUrlFor } from "@shared/canonicalHost";
 import "./index.css";
 
+/**
+ * Phase 65 — after a deploy, an open tab may request hashed chunks that no longer exist,
+ * which surfaces as an "Uncaught error" from Vite/React. Reload once to fetch the new build.
+ */
+const CHUNK_RELOAD_KEY = "amplify:chunk-reload";
+function reloadForStaleChunk() {
+  const last = Number(sessionStorage.getItem(CHUNK_RELOAD_KEY) ?? 0);
+  if (Date.now() - last < 30_000) return false;
+  sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));
+  window.location.reload();
+  return true;
+}
+window.addEventListener("vite:preloadError", event => {
+  if (reloadForStaleChunk()) event.preventDefault();
+});
+window.addEventListener("unhandledrejection", event => {
+  const message = String((event.reason as Error | undefined)?.message ?? event.reason ?? "");
+  if (/Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module/i.test(message)) {
+    if (reloadForStaleChunk()) event.preventDefault();
+  }
+});
+
 const queryClient = new QueryClient();
 
 const redirectToLoginIfUnauthorized = (error: unknown) => {

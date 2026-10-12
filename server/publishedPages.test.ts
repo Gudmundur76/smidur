@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { publishedHeadMarkup, publishedSitemapXml } from "./publishedPages";
+import { publishedHeadMarkup, metaDescription, publishedSitemapXml } from "./publishedPages";
 
 const project = {
   name: "Arkitektastofa Vörður",
@@ -18,6 +18,7 @@ describe("Phase 63 — SEO fyrir birt verkefni", () => {
     expect(xml).toContain("<lastmod>2026-10-08</lastmod>");
     expect(xml).toContain("jes-game-studios");
     expect(xml).toContain("<loc>https://amplify.is/</loc>");
+    expect(xml).not.toContain("/stofa");
   });
 
   it("sitemap hreinlæti: vörumerkið er myndarlegt (escape) og engin óleyfileg slóð", () => {
@@ -29,7 +30,7 @@ describe("Phase 63 — SEO fyrir birt verkefni", () => {
 
   it("head-injection fær title, lýsingu, canonical og JSON-LD", () => {
     const head = publishedHeadMarkup(project, "https://amplify.is", "arkitektastofa-vor-ur-fade8aaf3c");
-    expect(head).toContain("<title>Arkitektastofa Vörður</title>");
+    expect(head).toContain("<title>Arkitektastofa Vörður — byggt með Amplify</title>");
     expect(head).toContain('rel="canonical" href="https://amplify.is/share/arkitektastofa-vor-ur-fade8aaf3c"');
     expect(head).toContain('property="og:title"');
     expect(head).toContain('"@type":"CreativeWork"');
@@ -42,5 +43,13 @@ describe("Phase 63 — SEO fyrir birt verkefni", () => {
   it("head-injection fellur aftur í prompt þegar suggestion vantar", () => {
     const head = publishedHeadMarkup({ ...project, suggestion: null }, "https://amplify.is", "s");
     expect(head).toContain("Byggðu vefsíðu fyrir");
+  });
+
+  it("cleans spec headings and markdown out of meta descriptions (Phase 65)", () => {
+    const d = metaDescription("HUGMYND\nNútímalegur **vefur** fyrir stúdíó.\n\nFYRSTA ÚTGÁFA\n- **Forsíða** og leikir");
+    expect(d.startsWith("Nútímalegur vefur")).toBe(true);
+    expect(d).not.toContain("HUGMYND");
+    expect(d).not.toContain("**");
+    expect(metaDescription("orð ".repeat(80)).length).toBeLessThanOrEqual(161);
   });
 });

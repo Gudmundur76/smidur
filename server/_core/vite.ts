@@ -5,6 +5,7 @@ import { nanoid } from "nanoid";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import viteConfig from "../../vite.config";
+import { injectPublishedHead } from "../publishedPages";
 import { shouldServeLanding } from "./static";
 
 export async function setupVite(app: Express, server: Server) {
@@ -44,7 +45,9 @@ export async function setupVite(app: Express, server: Server) {
         `src="/src/main.tsx"`,
         `src="/src/main.tsx?v=${nanoid()}"`
       );
-      const page = await vite.transformIndexHtml(url, template);
+      let page = await vite.transformIndexHtml(url, template);
+      const share = /^\/share\/([a-z0-9-]{1,80})(?:[?#]|$)/.exec(url);
+      if (share) page = (await injectPublishedHead(page, share[1]).catch(() => null)) ?? page;
       res.status(200).set({ "Content-Type": "text/html" }).end(page);
     } catch (e) {
       vite.ssrFixStacktrace(e as Error);
