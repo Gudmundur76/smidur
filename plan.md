@@ -707,3 +707,7 @@ Markmið: lyfta sjónrænum gæðum myndaðra three.js-leikja úr „flötum pri
 - Kóðagerð: SDK skjalað í runtime-samningi; GAGNALÍKAN sýnir aðgangsreglu hvers entity og krefst innskráningarviðmóts þegar þörf er á; arkitektinn velur `access`.
 - Innsýn: „Notendur appsins“ — eigandi/ritstjóri breytir hlutverki (notandi/starfsmaður/stjórnandi) eða gerir aðgang óvirkan (lotum lokað strax).
 - RUNTIME_VERSION 47.
+
+## Phase 70 — Áfangi B: markvissar breytingar og „Velja hluta“
+- **Leita/skipta-breytingar:** `<edit path><search>…</search><replace>…</replace></edit>` í `server/codegen/files.ts` (`applyEditBlocks`). Leitartexti þarf að passa nákvæmlega einu sinni (bil í línulok hunsuð); annars `CodeEditApplyError`. `attempt()` biður þá einu sinni um skrána í heild með `<file>`, og lagfæringarlykkjan gerir það sama. `CODEGEN_EDIT_RULES` gera edit sjálfgefið fyrir núverandi skrár; framvindan (`extractDraftProgress`) sýnir edit-skrár.
+- **Velja hluta:** `client/src/runtime/inspect.ts` (valhamur í ramma: útlína, smellur velur án þess að virkja, Esc hættir við) ↔ `amplify:inspect` / `amplify:select` í CodeFrame. Hnappur „Velja hluta“ í BuilderPreview, merki í BuilderChat. `shared/elementSelection.ts` staðfestir ótraust gögn, kóðar valið sem merki + JSON í `project_builds.request`, og `generateAppEdit` raðar líklegum skrám (texti/attribute/klasar) í `VALINN HLUTI` blokk promptsins. RUNTIME_VERSION 48.

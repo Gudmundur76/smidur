@@ -1,3 +1,4 @@
+import { normalizeSelection, type ElementSelection } from "@shared/elementSelection";
 import { appApiRequest, currentAppUser } from "@/lib/appSession";
 import { buildCodeFrameDocument, CODE_FRAME_PROTOCOL, CODE_FRAME_SANDBOX } from "@shared/codeFrame";
 import { useEffect, useMemo, useRef } from "react";
@@ -30,6 +31,10 @@ type Props = {
   onRoute?: (path: string) => void;
   /** Phase 69: app backend key (published slug, or `p<projectId>` in the builder) for auth + data calls. */
   appKey?: string;
+  /** Phase 70: "Velja hluta" — outline + click-to-select inside the frame. */
+  inspecting?: boolean;
+  onSelect?: (selection: ElementSelection) => void;
+  onSelectCancel?: () => void;
   className?: string;
 };
 
@@ -50,6 +55,7 @@ type FrameMessage = {
   error?: unknown;
   method?: unknown;
   body?: unknown;
+  selection?: unknown;
 };
 
 const ENTITY_ID = /^[a-z][a-z0-9-]{1,48}$/;
@@ -58,10 +64,14 @@ const ENTITY_ID = /^[a-z][a-z0-9-]{1,48}$/;
  * Runs a generated app inside `sandbox="allow-scripts allow-forms"` (opaque origin: no cookies, storage or network).
  * The only bridge is postMessage: form submissions are validated here and on the server before anything is stored.
  */
-export function CodeFrame({ bundle, css, title, onSubmit, onList, onRuntimeError, onPlaytest, autoPlaytest, onScreenshot, autoReview, onReady, onRoute, appKey, className }: Props) {
+export function CodeFrame({ bundle, css, title, onSubmit, onList, onRuntimeError, onPlaytest, autoPlaytest, onScreenshot, autoReview, onReady, onRoute, appKey, inspecting, onSelect, onSelectCancel, className }: Props) {
   const frameRef = useRef<HTMLIFrameElement>(null);
-  const handlers = useRef({ onSubmit, onList, onRuntimeError, onPlaytest, autoPlaytest, onScreenshot, autoReview, onReady, onRoute, appKey });
-  handlers.current = { onSubmit, onList, onRuntimeError, onPlaytest, autoPlaytest, onScreenshot, autoReview, onReady, onRoute, appKey };
+  const handlers = useRef({ onSubmit, onList, onRuntimeError, onPlaytest, autoPlaytest, onScreenshot, autoReview, onReady, onRoute, appKey, inspecting, onSelect, onSelectCancel });
+  handlers.current = { onSubmit, onList, onRuntimeError, onPlaytest, autoPlaytest, onScreenshot, autoReview, onReady, onRoute, appKey, inspecting, onSelect, onSelectCancel };
+
+  useEffect(() => {
+    frameRef.current?.contentWindow?.postMessage({ protocol: CODE_FRAME_PROTOCOL, type: "amplify:inspect", on: inspecting === true }, "*");
+  }, [inspecting]);
 
   const srcDoc = useMemo(
     () => buildCodeFrameDocument({ bundle, css, origin: window.location.origin, title }),
@@ -90,6 +100,16 @@ export function CodeFrame({ bundle, css, title, onSubmit, onList, onRuntimeError
       const message = event.data as FrameMessage | null;
       if (!message || message.protocol !== CODE_FRAME_PROTOCOL) return;
 
+      if (message.type === "amplify:select") {
+        const selection = normalizeSelection(message.selection);
+        if (selection) handlers.current.onSelect?.(selection);
+        else handlers.current.onSelectCancel?.();
+        return;
+      }
+      if (message.type === "amplify:select-cancel") {
+        handlers.current.onSelectCancel?.();
+        return;
+      }
       if (message.type === "amplify:submit") {
         const id = typeof message.id === "string" ? message.id.slice(0, 64) : "";
         const entityId = typeof message.entityId === "string" ? message.entityId : "";
@@ -161,6 +181,7 @@ export function CodeFrame({ bundle, css, title, onSubmit, onList, onRuntimeError
       } else if (message.type === "amplify:ready") {
         handlers.current.onReady?.();
         pushUser();
+        if (handlers.current.inspecting) reply({ type: "amplify:inspect", on: true });
         if (handlers.current.autoPlaytest) window.setTimeout(() => reply({ type: "amplify:playtest" }), 800);
       } else if (message.type === "amplify:route" && typeof message.path === "string") {
         handlers.current.onRoute?.(message.path.slice(0, 200));

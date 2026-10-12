@@ -1,5 +1,6 @@
 import { CodeFrame, type CodeFramePlaytestReport, type CodeFrameRuntimeError, type CodeFrameScreenshot, type CodeFrameSubmit } from "@/components/code/CodeFrame";
-import { AlertTriangle, Loader2, Monitor, RefreshCw, Smartphone, Tablet, Wrench } from "lucide-react";
+import { AlertTriangle, Loader2, Monitor, MousePointerClick, RefreshCw, Smartphone, Tablet, Wrench } from "lucide-react";
+import type { ElementSelection } from "@shared/elementSelection";
 import { useState } from "react";
 
 type Device = "desktop" | "tablet" | "mobile";
@@ -29,6 +30,12 @@ type BuilderPreviewProps = {
   fixError: string;
   canFix: boolean;
   onSubmit: CodeFrameSubmit;
+  /** Phase 70: "Velja hluta". */
+  canInspect?: boolean;
+  inspecting?: boolean;
+  onToggleInspect?: () => void;
+  onSelect?: (selection: ElementSelection) => void;
+  onSelectCancel?: () => void;
 };
 
 const DEVICES: Array<{ id: Device; label: string; icon: typeof Monitor }> = [
@@ -37,7 +44,7 @@ const DEVICES: Array<{ id: Device; label: string; icon: typeof Monitor }> = [
   { id: "mobile", label: "Sími", icon: Smartphone },
 ];
 
-export function BuilderPreview({ title, bundle, loading, firstBuild, firstBuildLabel, viewingOld, version, runtimeError, onRuntimeError, autoPlaytest, onPlaytest, autoReview, onScreenshot, onFix, fixing, fixError, canFix, onSubmit, appKey }: BuilderPreviewProps) {
+export function BuilderPreview({ title, bundle, loading, firstBuild, firstBuildLabel, viewingOld, version, runtimeError, onRuntimeError, autoPlaytest, onPlaytest, autoReview, onScreenshot, onFix, fixing, fixError, canFix, onSubmit, appKey, canInspect, inspecting, onToggleInspect, onSelect, onSelectCancel }: BuilderPreviewProps) {
   const [device, setDevice] = useState<Device>("desktop");
   const [reloadKey, setReloadKey] = useState(0);
   const [route, setRoute] = useState("/");
@@ -61,6 +68,19 @@ export function BuilderPreview({ title, bundle, loading, firstBuild, firstBuildL
           <span>{route}</span>
           {version && <em>útgáfa {version}{viewingOld ? " · eldri" : ""}</em>}
         </div>
+        {canInspect && (
+          <button
+            type="button"
+            className={`builder-inspect ${inspecting ? "active" : ""}`}
+            onClick={onToggleInspect}
+            disabled={!bundle}
+            aria-pressed={inspecting === true}
+            title="Smelltu á hluta í forskoðuninni til að breyta honum (Esc hættir við)"
+          >
+            <MousePointerClick size={14} aria-hidden="true" />
+            <span>{inspecting ? "Smelltu á hluta…" : "Velja hluta"}</span>
+          </button>
+        )}
         <button type="button" className="icon-button builder-reload" onClick={() => { setReloadKey(key => key + 1); setRoute("/"); }} disabled={!bundle} aria-label="Endurhlaða forskoðun" title="Endurhlaða">
           <RefreshCw size={14} />
         </button>
@@ -98,7 +118,10 @@ export function BuilderPreview({ title, bundle, loading, firstBuild, firstBuildL
               autoReview={autoReview}
               onScreenshot={onScreenshot}
               onRoute={setRoute}
-              className="builder-frame"
+              inspecting={inspecting}
+              onSelect={onSelect}
+              onSelectCancel={onSelectCancel}
+              className={`builder-frame${inspecting ? " is-inspecting" : ""}`}
             />
           </div>
         ) : firstBuild ? (

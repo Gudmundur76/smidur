@@ -1,3 +1,4 @@
+import { decodeSelectionRequest, type ElementSelection } from "@shared/elementSelection";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { BuilderChat } from "@/components/builder/BuilderChat";
 import { BuilderPreview } from "@/components/builder/BuilderPreview";
@@ -37,6 +38,9 @@ export default function Builder() {
 
   const [view, setView] = useState<View>("preview");
   const [mobilePane, setMobilePane] = useState<MobilePane>("canvas");
+  // Phase 70: "Velja hluta" — element picked in the preview, attached to the next chat edit.
+  const [inspecting, setInspecting] = useState(false);
+  const [selection, setSelection] = useState<ElementSelection | null>(null);
   const [viewVersion, setViewVersion] = useState<number | null>(null);
   const [runtimeError, setRuntimeError] = useState<CodeFrameRuntimeError | null>(null);
   const [sendError, setSendError] = useState("");
@@ -165,7 +169,8 @@ export default function Builder() {
     if (!project) return false;
     setSendError("");
     try {
-      await codeEdit.mutateAsync({ projectId: project.id, mode: "edit", request, modelChoice });
+      await codeEdit.mutateAsync({ projectId: project.id, mode: "edit", request, modelChoice, ...(selection ? { selection } : {}) });
+      setSelection(null);
       setViewVersion(null);
       setRuntimeError(null);
       await historyQuery.refetch();
@@ -194,7 +199,10 @@ export default function Builder() {
     setSendError("");
     try {
       if (build.kind === "create" && !hasCode) await codeBuild.mutateAsync({ projectId: project.id, modelChoice });
-      else await codeEdit.mutateAsync({ projectId: project.id, mode: "edit", request: build.request, modelChoice });
+      else {
+        const decoded = decodeSelectionRequest(build.request);
+        await codeEdit.mutateAsync({ projectId: project.id, mode: "edit", request: decoded.text, modelChoice, ...(decoded.selection ? { selection: decoded.selection } : {}) });
+      }
       await historyQuery.refetch();
     } catch (error) {
       setSendError(errorMessage(error, "Ekki tókst að hefja smíðina aftur."));
@@ -452,6 +460,11 @@ export default function Builder() {
               fixError={codeEdit.error?.message ?? ""}
               canFix={canEdit && !running && !viewingOld}
               onSubmit={submitFromFrame}
+              canInspect={canEdit && hasCode && !running && !viewingOld}
+              inspecting={inspecting && canEdit && !running && !viewingOld}
+              onToggleInspect={() => setInspecting(value => !value)}
+              onSelect={picked => { setSelection(picked); setInspecting(false); setMobilePane("chat"); }}
+              onSelectCancel={() => setInspecting(false)}
             />
           </div>
           {codeOpened && (
@@ -576,6 +589,8 @@ export default function Builder() {
           sendError={sendError}
           credits={modelCredits}
           onSend={sendEdit}
+          selection={selection}
+          onClearSelection={() => setSelection(null)}
           onRetry={build => void retryBuild(build)}
           retrying={codeBuild.isPending || codeEdit.isPending}
           onOpenVersion={version => { selectVersion(version); setView("preview"); setMobilePane("canvas"); }}

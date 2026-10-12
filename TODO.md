@@ -415,3 +415,8 @@
 - [x] Kóðagerð og arkitekt þekkja aðgangsreglur og byggja innskráningarviðmót þegar þarf
 - [x] Notendur appsins í Innsýn (hlutverk, óvirkja)
 - [x] pnpm check + 718 próf + build
+
+## Phase 70 (Áfangi B)
+- [x] Markvissar <edit> leita/skipta-breytingar með endurtilraun á heila skrá ef leitarblokk passar ekki.
+- [x] „Velja hluta“: smellt á hluta í forskoðun, merki í spjalli, valið og líklegasta skrá fylgja breytingarbeiðni.
+- [x] Próf: server/phase70.test.ts (11), öll 729 standast; valhamur staðfestur í vafra.

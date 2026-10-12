@@ -11,6 +11,7 @@ import * as jsxRuntime from "react/jsx-runtime";
 import { createRoot } from "react-dom/client";
 import { motion } from "./motion";
 import { game } from "./game";
+import { configureInspect, setInspect } from "./inspect";
 import { auth, data, handleBackendMessage, RequireUser, useList, useUser } from "./backend";
 
 type SubmitResult = { ok: boolean; error?: string };
@@ -21,7 +22,8 @@ type ParentMessage =
   | { type: "amplify:list-result"; id: string; ok: boolean; entries?: ListEntry[]; error?: string }
   | { type: "amplify:navigate"; path: string }
   | { type: "amplify:playtest"; durationMs?: number }
-  | { type: "amplify:screenshot" };
+  | { type: "amplify:screenshot" }
+  | { type: "amplify:inspect"; on?: boolean };
 
 const PROTOCOL = "amplify:v1";
 const SUBMIT_TIMEOUT_MS = 20_000;
@@ -72,6 +74,7 @@ function readInitialRoute() {
 }
 let currentRoute = normalizePath(readInitialRoute());
 const routeListeners = new Set<() => void>();
+configureInspect(() => currentRoute);
 
 export function navigate(path: string) {
   const next = normalizePath(path);
@@ -209,6 +212,8 @@ window.addEventListener("message", event => {
     runPlaytest(typeof message.durationMs === "number" ? message.durationMs : undefined);
   } else if (message.type === "amplify:screenshot") {
     requestScreenshot();
+  } else if (message.type === "amplify:inspect") {
+    setInspect(message.on === true);
   }
 });
 

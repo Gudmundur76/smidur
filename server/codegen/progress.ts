@@ -59,16 +59,18 @@ export function extractDraftProgress(text: string): { plan: string; files: Build
     plan = text.slice(bodyStart, planEnd >= 0 ? planEnd : undefined).trim().slice(0, MAX_PLAN_CHARS);
   }
   const files = new Map<string, BuildProgressFile>();
-  const opener = /<file\s+path="([^"]{1,160})"\s*>/g;
+  // Phase 70: targeted <edit> blocks stream like whole files (bytes = size of the edit itself).
+  const opener = /<(file|edit)\s+path="([^"]{1,160})"\s*>/g;
   let match: RegExpExecArray | null;
   while ((match = opener.exec(text)) !== null) {
-    const path = match[1].trim();
+    const closeTag = `</${match[1]}>`;
+    const path = match[2].trim();
     const bodyStart = match.index + match[0].length;
-    const close = text.indexOf("</file>", bodyStart);
+    const close = text.indexOf(closeTag, bodyStart);
     const body = text.slice(bodyStart, close >= 0 ? close : undefined);
     if (CODE_PATH.test(path)) files.set(path, { path, state: close >= 0 ? "done" : "writing", bytes: byteLength(body) });
     if (close < 0) break;
-    opener.lastIndex = close + "</file>".length;
+    opener.lastIndex = close + closeTag.length;
   }
   for (const deletion of Array.from(text.matchAll(/<delete\s+path="([^"]{1,160})"\s*\/?>/g))) {
     const path = deletion[1].trim();

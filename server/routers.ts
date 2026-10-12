@@ -1,3 +1,4 @@
+import { encodeSelectionRequest, normalizeSelection } from "../shared/elementSelection";
 import { listAppUsersForOwner, updateAppUserForOwner } from "./appRoutes";
 import { COOKIE_NAME, DEFAULT_PROJECT_NAME } from "@shared/const";
 import { appSpecSchema, isPlaceholderSpec } from "@shared/appSpec";
@@ -785,6 +786,8 @@ export const appRouter = router({
         request: z.string().trim().min(3, "Lýstu breytingunni aðeins nánar.").max(4000, "Lýsingin má vera að hámarki 4.000 stafir."),
         stack: z.string().max(4000).optional(),
         modelChoice: modelChoiceInput,
+        /** Phase 70: element picked with "Velja hluta" in the preview (validated by normalizeSelection). */
+        selection: z.unknown().optional(),
       }))
       .mutation(async ({ ctx, input }) => {
         const fix = input.mode === "fix";
@@ -801,7 +804,7 @@ export const appRouter = router({
               ? input.fixKind === "visual"
                 ? buildVisualFixRequest(input.request)
                 : buildRuntimeFixRequest(input.request, input.stack)
-              : input.request,
+              : encodeSelectionRequest(input.request, normalizeSelection(input.selection)),
             charge: !fix,
             credits,
             modelChoice,

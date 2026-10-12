@@ -113,9 +113,20 @@ export function codegenSystemPrompt(game: boolean) {
 
 export const CODEGEN_EDIT_RULES = `
 BREYTINGAR Á NÚVERANDI KÓÐA:
-- Þú færð allar núverandi skrár. Gerðu umbeðnar breytingar og haltu öllu öðru óbreyttu (hönnun, efni, virkni).
-- Skilaðu AÐEINS skrám sem breytast eða bætast við, hverri í heild sinni.
+- Þú færð allar núverandi skrár. Gerðu umbeðnar breytingar og haltu öllu öðru óbreyttu (hönnun, efni, virkni). Snertu aðeins þær skrár sem breytingin krefst.
+- MARKVISSAR BREYTINGAR (sjálfgefið fyrir núverandi skrár): skilaðu leita/skipta-blokkum í stað heillar skrár:
+    <edit path="src/components/Hero.tsx">
+    <search>
+    orðréttar línur úr NÚVERANDI skrá (3–12 línur, nóg til að vera einkvæmt í skránni)
+    </search>
+    <replace>
+    nýju línurnar
+    </replace>
+    </edit>
+  Margar <search>/<replace> pör mega vera í sömu <edit>, í þeirri röð sem þau koma fyrir í skránni. Leitartextinn verður að vera stafréttur (inndráttur, gæsalappir, kommur) og koma nákvæmlega einu sinni fyrir. Ekki stytta með „…“.
+- Heil skrá með <file path="…"> aðeins fyrir NÝJAR skrár eða þegar meira en um helmingur skrár breytist.
 - Til að eyða skrá: <delete path="src/components/Gamalt.tsx" />
+- Ef beiðnin vísar í VALINN HLUTA: breyttu þeim hluta (og því sem hann krefst) en ekki öðrum köflum með svipuðu útliti nema beðið sé um það.
 `;
 
 function describeField(field: CodegenEntity["fields"][number]) {

@@ -1991,3 +1991,15 @@ a { color:inherit; text-decoration:none; }
 .app-user-actions label { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted, #9aa3ad); }
 .app-user-actions select { min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.04); color: inherit; font: inherit; }
 .app-user-actions button { min-height: 44px; }
+
+/* Phase 70 — Velja hluta */
+.builder-inspect { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line, rgba(255,255,255,0.12)); background: transparent; color: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.builder-inspect:hover:not(:disabled) { border-color: rgba(125,211,252,0.6); }
+.builder-inspect.active { background: rgba(125,211,252,0.16); border-color: #7dd3fc; color: #bae6fd; }
+.builder-inspect:disabled { opacity: 0.45; cursor: not-allowed; }
+.builder-frame.is-inspecting { outline: 2px dashed rgba(125,211,252,0.7); outline-offset: -2px; }
+.builder-selection { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(125,211,252,0.35); background: rgba(125,211,252,0.08); font-size: 12.5px; color: #cfeefc; }
+.builder-selection span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.builder-selection .icon-button { min-width: 28px; min-height: 28px; }
+.builder-target-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; margin-bottom: 4px; padding: 2px 8px; border-radius: 999px; background: rgba(125,211,252,0.12); color: #bae6fd; font: 500 11px/1.6 ui-monospace, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 720px) { .builder-inspect span { display: none; } .builder-inspect { min-width: 44px; min-height: 44px; justify-content: center; } }

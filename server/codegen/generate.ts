@@ -1,3 +1,4 @@
+import { decodeSelectionRequest, describeSelection } from "../../shared/elementSelection";
 import { effectiveAccess } from "../../shared/appAccess";
 import type { AppSpec } from "../../shared/appSpec";
 import { checkSubmitContract } from "./contract";
@@ -5,7 +6,7 @@ import { resolveDesign, type EffectiveDesign } from "../../shared/designSkills";
 import { runtimeFont } from "../../shared/runtimeFonts";
 import type { SupportedLocale, SupportedMarket } from "../../shared/locales";
 import { compileProject } from "./compile";
-import { CodeOutputError, mergeFiles, parseCodeOutput, type CodeFile } from "./files";
+import { CodeEditApplyError, CodeOutputError, mergeFiles, parseCodeOutput, type CodeFile } from "./files";
 import { resolveModelsForChoice } from "./modelChoice";
 import { buildPolishPrompt, buildStagePrompt, isComplexGameBuild, mergePolishFiles, mergeStageFiles, planGameStages, requiredGameSystems, systemsCompliance } from "./staged";
 import { callCodegenModel, CodegenModelError, modelLabel, providerOf, resolveCodegenModels } from "./llm";
@@ -89,6 +90,10 @@ export function codegenContextFromSpec(spec: AppSpec): CodegenContext {
   };
 }
 
+function hasChanges(parsed: ReturnType<typeof parseCodeOutput>) {
+  return parsed.files.length > 0 || (parsed.edits?.length ?? 0) > 0 || parsed.deletes.length > 0;
+}
+
 function describeFailure(error: unknown) {
   if (error instanceof CodeOutputError || error instanceof CodegenModelError) return error.message;
   return error instanceof Error ? error.message.slice(0, 200) : "Óþekkt villa.";
@@ -111,9 +116,25 @@ async function attempt(
     user: request.user,
     onText: deps.onText ? text => deps.onText?.(text, { step: "generate", model }) : undefined,
   });
-  const parsed = parseCodeOutput(reply.text);
-  if (!parsed.files.length) throw new CodeOutputError("Líkanið skilaði engum skrám.");
-  const files = mergeFiles(request.base, parsed);
+  let parsed = parseCodeOutput(reply.text);
+  if (!hasChanges(parsed)) throw new CodeOutputError("Líkanið skilaði engum skrám.");
+  let files: CodeFile[];
+  try {
+    files = mergeFiles(request.base, parsed);
+  } catch (error) {
+    // Phase 70: a search block that does not match is recoverable — ask once for the whole file(s).
+    if (!(error instanceof CodeEditApplyError)) throw error;
+    await onStage("generating");
+    const retry = await deps.callModel({
+      model,
+      system: request.system,
+      user: `${request.user}\n\nLAGFÆRING: ${error.message} Skilaðu sömu breytingum aftur, en skrifaðu ${error.path} í heild sinni með <file path="${error.path}"> (ekki <edit>). Aðrar <edit> blokkir mega standa ef leitartexti þeirra er orðrétt úr núverandi skrá.`,
+      onText: deps.onText ? text => deps.onText?.(text, { step: "generate", model }) : undefined,
+    });
+    parsed = parseCodeOutput(retry.text);
+    if (!hasChanges(parsed)) throw new CodeOutputError("Líkanið skilaði engum skrám.");
+    files = mergeFiles(request.base, parsed);
+  }
   const compiledResult = await compileAndFix(model, files, request, onStage, deps);
   return { files: compiledResult.files, bundle: compiledResult.bundle, css: compiledResult.css, plan: parsed.plan, model };
 }
@@ -163,6 +184,7 @@ async function compileAndFix(
         fixed = true;
       } catch (error) {
         fixReason = error instanceof Error ? error.message.slice(0, 160) : "óþekkt";
+        if (error instanceof CodeEditApplyError) fixReason += ` — skrifaðu ${error.path} í heild sinni með <file>`;
         if (error instanceof CodegenModelError && !error.retryable) throw error;
       }
     }
@@ -233,9 +255,12 @@ export async function generateAppEdit(
   deps: Deps = defaultDeps,
 ) {
   const context = codegenContextFromSpec(input.spec);
+  // Phase 70: "Velja hluta" — resolve the picked element against the files being edited.
+  const decoded = decodeSelectionRequest(input.request);
+  const request = decoded.selection ? `${decoded.text}\n\n${describeSelection(decoded.selection, input.files)}` : decoded.text;
   return runWithFallback({
     system: `${codegenSystemPrompt(context.game)}\n${CODEGEN_EDIT_RULES}`,
-    user: buildEditPrompt({ request: input.request, originalPrompt: input.originalPrompt, files: input.files, theme: context.theme, design: context.design, entities: context.entities, assets: context.assets, locale: context.locale, market: context.market, game: context.game }),
+    user: buildEditPrompt({ request, originalPrompt: input.originalPrompt, files: input.files, theme: context.theme, design: context.design, entities: context.entities, assets: context.assets, locale: context.locale, market: context.market, game: context.game }),
     base: input.files,
     originalPrompt: input.originalPrompt,
     context,

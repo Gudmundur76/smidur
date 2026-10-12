@@ -1,8 +1,9 @@
 import { useModelChoice } from "@/lib/modelChoice";
 import { ModelPicker } from "@/components/ModelPicker";
-import { AlertTriangle, ArrowUp, Check, CircleDashed, Clapperboard, FileCode2, Globe2, Image as ImageIcon, Loader2, Minus, Palette, PencilLine, RotateCcw, Sparkles, Wrench } from "lucide-react";
+import { AlertTriangle, ArrowUp, Check, CircleDashed, Clapperboard, FileCode2, Globe2, Image as ImageIcon, Loader2, Minus, MousePointerClick, Palette, PencilLine, RotateCcw, Sparkles, Wrench, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import type { BuilderBuild, BuilderProgressFile } from "./types";
+import { decodeSelectionRequest, selectionLabel, type ElementSelection } from "@shared/elementSelection";
 
 type BuilderChatProps = {
   builds: BuilderBuild[];
@@ -13,6 +14,9 @@ type BuilderChatProps = {
   sendError: string;
   credits: number;
   onSend: (request: string) => Promise<boolean>;
+  /** Phase 70: element picked with "Velja hluta"; sent with the next edit. */
+  selection?: ElementSelection | null;
+  onClearSelection?: () => void;
   onRetry: (build: BuilderBuild) => void;
   retrying: boolean;
   onOpenVersion: (version: number) => void;
@@ -133,7 +137,9 @@ function BuildTurn({ build, latest, canEdit, retrying, onRetry, onOpenVersion, a
   const files = progress?.files ?? [];
   const fixFiles = progress?.fixFiles ?? [];
   const label = modelLabel(build.modelChoice);
-  const requestText = build.kind === "fix" ? "Lagaðu villuna sem kom upp í forskoðuninni." : build.request;
+  const decodedRequest = decodeSelectionRequest(build.request);
+  const requestText = build.kind === "fix" ? "Lagaðu villuna sem kom upp í forskoðuninni." : decodedRequest.text;
+  const requestTarget = build.kind === "fix" || !decodedRequest.selection ? null : selectionLabel(decodedRequest.selection);
   const text = build.status === "succeeded" ? (build.summary || progress?.plan || "") : (progress?.plan || "");
   const step = phaseIndex(build);
   const canRetry = latest && canEdit && build.status === "failed" && build.kind !== "fix";
@@ -142,6 +148,7 @@ function BuildTurn({ build, latest, canEdit, retrying, onRetry, onOpenVersion, a
     <article className="builder-turn">
       <div className="builder-user">
         {build.kind === "fix" && <Wrench size={13} aria-hidden="true" />}
+        {requestTarget && <span className="builder-target-chip"><MousePointerClick size={11} aria-hidden="true" /> {requestTarget}</span>}
         <p>{requestText}</p>
         <time dateTime={new Date(build.createdAt).toISOString()}>{build.mine ? "Þú" : "Samstarfsaðili"} · {formatTime(build.createdAt)}</time>
       </div>
@@ -305,7 +312,7 @@ function VisualRow({ visual }: { visual: BuildVisual }) {
     </div>
   );
 }
-export function BuilderChat({ builds, canEdit, hasCode, running, sending, sendError, credits, onSend, onRetry, retrying, onOpenVersion, activeVersion }: BuilderChatProps) {
+export function BuilderChat({ builds, canEdit, hasCode, running, sending, sendError, credits, onSend, selection, onClearSelection, onRetry, retrying, onOpenVersion, activeVersion }: BuilderChatProps) {
   const [draft, setDraft] = useState("");
   const threadRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
@@ -343,7 +350,9 @@ export function BuilderChat({ builds, canEdit, hasCode, running, sending, sendEr
       ? "Fyrsta útgáfan þarf að vera tilbúin áður en þú biður um breytingar."
       : running
         ? "Amplify er að vinna — þú getur skrifað næstu beiðni þegar þessi klárast."
-        : "Lýstu breytingu, t.d. „bættu við verðskrá með þremur pökkum“";
+        : selection
+          ? "Hvað á að breyta í valda hlutanum? t.d. „gerðu þetta stærra og bættu við hnappi“"
+          : "Lýstu breytingu, t.d. „bættu við verðskrá með þremur pökkum“";
 
   return (
     <section className="builder-chat" aria-label="Samtal við Amplify">
@@ -377,7 +386,14 @@ export function BuilderChat({ builds, canEdit, hasCode, running, sending, sendEr
       </div>
 
       <form className="builder-composer" onSubmit={event => void submit(event)}>
-        {canEdit && hasCode && !running && !draft && (
+        {selection && (
+          <div className="builder-selection" role="status">
+            <MousePointerClick size={13} aria-hidden="true" />
+            <span>Breyting á við: <strong>{selectionLabel(selection)}</strong>{selection.route !== "/" ? ` · ${selection.route}` : ""}</span>
+            <button type="button" className="icon-button" onClick={onClearSelection} aria-label="Hætta við val" title="Hætta við val"><X size={13} /></button>
+          </div>
+        )}
+        {canEdit && hasCode && !running && !draft && !selection && (
           <div className="builder-quick" aria-label="Tillögur að breytingum">
             {QUICK_EDITS.map(edit => (
               <button key={edit} type="button" onClick={() => setDraft(edit)}>{edit}</button>

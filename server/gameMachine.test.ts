@@ -115,7 +115,7 @@ describe("leikja-promptar með stigatöflu", () => {
   it("vefur með fyrirlögum er óbreyttur (engin leikjastigatafla)", () => {
     const prompt = buildCreatePrompt({ ...base, prompt: "Bókunarvefur fyrir jógastofu", entities: [{ id: "timi", label: "Tími", fields: [{ id: "nafn", label: "Nafn", type: "text", required: true }] }] });
     expect(prompt).not.toContain("STIGATAFLA");
-    expect(prompt).toContain("GAGNALÍKAN (fyrir submit)");
+    expect(prompt).toContain("GAGNALÍKAN (fyrir submit, data og useList)");
   });
 });
 
