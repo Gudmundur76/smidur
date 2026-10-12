@@ -607,3 +607,24 @@ export const betaCodes = pgTable("beta_codes", {
   codeUnique: uniqueIndex("beta_codes_code_unique").on(table.code),
   usedByIndex: uniqueIndex("beta_codes_used_by_unique").on(table.usedByOpenId),
 }));
+
+/**
+ * Phase 75: best-of-two automatic design fixes. A free visual fix of a website generates two
+ * alternative edits of the same base version; the first becomes the build's result version, the
+ * second waits here until the builder has screenshotted and reviewed it. Adopting it creates a
+ * new version; rows are short-lived (deleted on adoption or after a day).
+ */
+export const buildCandidates = pgTable("build_candidates", {
+  id: serial("id").primaryKey(),
+  buildId: integer("buildId").notNull().references(() => projectBuilds.id, { onDelete: "cascade" }),
+  projectId: integer("projectId").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  files: jsonb("files").$type<Array<{ path: string; content: string }>>().notNull(),
+  bundle: text("bundle").notNull(),
+  css: text("css").notNull(),
+  summary: text("summary"),
+  model: varchar("model", { length: 128 }),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+}, table => ({
+  buildIndex: uniqueIndex("build_candidates_build_unique").on(table.buildId),
+  projectIndex: index("build_candidates_project_idx").on(table.projectId),
+}));

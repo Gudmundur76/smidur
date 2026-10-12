@@ -745,3 +745,11 @@ Markmið: að vefir Amplify jafnist við bestu hönnunarstúdíó. Í stað þes
 - **Farsímayfirferð:** BuilderPreview setur upp falinn 390×844 CodeFrame af sömu útgáfu, innan sjónsviðs með opacity 0 svo vafrinn hægi ekki á honum. Builder bíður í allt að 9 sekúndur eftir mynd hans og sendir `mobileImage` með tölvumyndinni. `reviewSiteVisual` bætir `SITE_MOBILE_RULES` við og merkir farsímaatriði „Farsími: “.
 - **Fyrir/eftir-vörn:** Þegar sjálfvirk lagfæring fer af stað er grunnurinn vistaður (`SiteFixBase`: fromVersion, buildId, review). Þegar útgáfan úr *þeirri* smíð (buildId) hefur verið yfirfarin ber `compareSiteReviews` saman gæðin (einkunn − 1,5 × gallar). Ef nýja útgáfan er meira en 0,5 verri er fyrri útgáfa endurheimt sjálfkrafa, án inneignar. Handvirkar breytingar eru aldrei bornar saman.
 - Próf: `server/phase74.test.ts`. Staðfest í vafra: falinn rammi skilar 390×844 farsímaskjámynd með farsímaútliti.
+
+## Phase 75 — Tvær tillögur í sjálfvirkri hönnunarlagfæringu (best-of-two)
+
+- **Samhliða tillögur:** Ókeypis sjónræn lagfæring vefsíðu (ekki leikja) keyrir nú tvær ólíkar útgáfur samtímis (`Promise.allSettled`). Tillaga A er hefðbundna lagfæringin og verður niðurstöðuútgáfa smíðarinnar. Tillaga B fær viðbótarfyrirmæli um áræðnari útfærslu samkvæmt listrænu stefnunni og byrjar á næsta líkani í keðjunni (`alternateModelChain`). Ef A mistekst bjargar B smíðinni.
+- **Geymsla:** B er vistuð í nýrri töflu `build_candidates` (migration 0027, keyrð á Neon), ein röð á hverja smíð, eytt eftir sólarhring eða við upptöku. `progress.alternate = true` lætur Builder vita.
+- **Samanburður:** Builder tekur skjáborðs- (1280×800) og farsímamynd (390×844) af B í földum römmum (`CandidateProbe`) og fer yfir hana með sömu stefnumeðvituðu yfirferð. `pickSiteFixWinner` velur: B ef hún slær A um ≥ 0,3; síðan er grunnútgáfan endurheimt ef sigurvegarinn er > 0,5 verri en útgáfan fyrir lagfæringu.
+- **Upptaka:** `projects.adoptCandidate` býr til nýja útgáfu úr B án líkanskalls. Hún er læst með advisory lock, aðeins fyrir ritstjóra, og aðeins ef niðurstöðuútgáfa smíðarinnar er enn núverandi útgáfa (`CandidateStaleError`).
+- **Villa lagfærð:** `sanitizeProgress` henti `next`-tillögum (Phase 71), svo tillöguhnappar eftir smíð birtust aldrei. Nú eru þær geymdar (mest 3, 160 stafir).

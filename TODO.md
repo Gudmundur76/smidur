@@ -446,3 +446,10 @@
 - [x] Ritstjórar geta endurheimt útgáfu (rollback-sía)
 - [x] Farsímaskjámynd (390 px) send með í vefyfirferð + farsímareglur
 - [x] Sjálfvirk lagfæring borin saman fyrir/eftir og endurheimt ef hún er verri
+
+## Phase 75 — Best-of-two sjálfvirk hönnunarlagfæring
+- [x] Sjónræn vef-lagfæring býr til tvær ólíkar tillögur samhliða; A verður niðurstaða, B vistuð í build_candidates (migration 0027 á Neon).
+- [x] Builder tekur skjáborðs- og farsímamynd af B í földum römmum, yfirfer hana og tekur hana upp ef hún er betri (≥ 0,3); annars heldur A sér eða grunnútgáfa endurheimt.
+- [x] Upptaka ókeypis, læst, ritstjóra-aðeins og hafnar ef verkefninu var breytt á meðan (staðfest á Neon).
+- [x] Lagað: `next`-tillögur týndust í sanitizeProgress.
+- [x] 14 ný próf; 776/776 standast; typecheck og build hrein.

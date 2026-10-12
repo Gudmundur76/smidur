@@ -98,3 +98,28 @@ export function siteFixVerdictNotice(verdict: SiteFixVerdict, fromVersion: numbe
     ? `Sjálfvirka lagfæringin gerði síðuna verri (${fmt(verdict.before)} → ${fmt(verdict.after)}) — útgáfa ${fromVersion} var endurheimt. Engin inneign var notuð.`
     : `Sjálfvirk lagfæring yfirfarin: gæði ${fmt(verdict.before)} → ${fmt(verdict.after)}. Nýja útgáfan heldur sér.`;
 }
+
+/**
+ * Phase 75: best-of-two automatic fixes. The fix build produced two alternatives (A = the
+ * build's result version, B = the stored candidate). B must beat A by a small margin (vision
+ * scores are noisy); the winner must then not be clearly worse than the version before the fix.
+ */
+export const SITE_CANDIDATE_MARGIN = 0.3;
+export type SiteFixPick = { winner: "base" | "a" | "b"; base: number; a: number; b: number | null };
+export function pickSiteFixWinner(base: SiteReviewResult, a: SiteReviewResult, b: SiteReviewResult | null): SiteFixPick {
+  const q0 = siteReviewQuality(base);
+  const qa = siteReviewQuality(a);
+  const qb = b ? siteReviewQuality(b) : null;
+  const best: "a" | "b" = qb !== null && qb >= qa + SITE_CANDIDATE_MARGIN ? "b" : "a";
+  const bestQuality = best === "b" ? (qb as number) : qa;
+  return { winner: bestQuality < q0 - 0.5 ? "base" : best, base: q0, a: qa, b: qb };
+}
+/** Builder notice after a best-of-two comparison (Icelandic). */
+export function siteFixPickNotice(pick: SiteFixPick, fromVersion: number): string {
+  const fmt = (n: number) => n.toLocaleString("is-IS", { maximumFractionDigits: 1 });
+  const scores = pick.b === null ? `${fmt(pick.base)} → ${fmt(pick.a)}` : `fyrir ${fmt(pick.base)} · tillaga A ${fmt(pick.a)} · tillaga B ${fmt(pick.b)}`;
+  if (pick.winner === "base" && pick.b === null) return `Sjálfvirka lagfæringin gerði síðuna verri (${scores}) — útgáfa ${fromVersion} var endurheimt. Engin inneign var notuð.`;
+  if (pick.winner === "base") return `Hvorug tillagan bætti síðuna (${scores}) — útgáfa ${fromVersion} var endurheimt. Engin inneign var notuð.`;
+  if (pick.winner === "b") return `Tvær tillögur bornar saman (${scores}) — tillaga B var betri og var tekin upp.`;
+  return pick.b === null ? `Sjálfvirk lagfæring yfirfarin: gæði ${scores}. Nýja útgáfan heldur sér.` : `Tvær tillögur bornar saman (${scores}) — tillaga A heldur sér.`;
+}

@@ -1,8 +1,9 @@
 import { decodeSelectionRequest, type ElementSelection } from "@shared/elementSelection";
-import { compareSiteReviews, parseSiteFixBase, shouldAutoFixSite, siteFixCritique, siteFixVerdictNotice, siteReviewItems, siteReviewNeedsFix, type SiteFixBase, type SiteReviewResult } from "@shared/siteReview";
+import { parseSiteFixBase, pickSiteFixWinner, siteFixPickNotice, shouldAutoFixSite, siteFixCritique, siteReviewItems, siteReviewNeedsFix, type SiteFixBase, type SiteReviewResult } from "@shared/siteReview";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { BuilderChat } from "@/components/builder/BuilderChat";
 import { BuilderPreview } from "@/components/builder/BuilderPreview";
+import { CandidateProbe, type CandidateShots } from "@/components/builder/CandidateProbe";
 import { CodeWorkbench, type WorkbenchFile, type WorkbenchSaveResult } from "@/components/builder/CodeWorkbench";
 import { DesignPanel } from "@/components/builder/DesignPanel";
 import { ExportPanel } from "@/components/builder/ExportPanel";
@@ -300,6 +301,24 @@ export default function Builder() {
   const reviewKey = project && freshVersion ? `amplify:site-review:${project.id}:${freshVersion}` : "";
   const reviewSite = !isGameProject && canEdit && !running && !viewingOld && Boolean(freshVersion) && freshVersion === shownVersion
     && (() => { try { return !sessionStorage.getItem(reviewKey); } catch { return true; } })();
+  // Phase 75: hidden frames for the second fix alternative; resolves with its review (or null).
+  const [candidateProbe, setCandidateProbe] = useState<{ key: number; bundle: string; css: string; resolve: (shots: CandidateShots) => void } | null>(null);
+  const adoptCandidate = trpc.projects.adoptCandidate.useMutation();
+  const reviewCandidate = async (projectId: number, buildId: number): Promise<SiteReviewResult | null> => {
+    try {
+      const candidate = await utils.projects.buildCandidate.fetch({ projectId, buildId });
+      if (!candidate) return null;
+      setNotice("Ber saman tvær tillögur að lagfæringu…");
+      const shots = await new Promise<CandidateShots>(resolve => setCandidateProbe({ key: Date.now(), bundle: candidate.bundle, css: candidate.css, resolve }));
+      setCandidateProbe(null);
+      if (!shots.desktop) return null;
+      const result = await visualReview.mutateAsync({ projectId, image: shots.desktop, kind: "site", ...(shots.mobile ? { mobileImage: shots.mobile } : {}) });
+      return (result.review as SiteReviewResult | null) ?? null;
+    } catch {
+      setCandidateProbe(null);
+      return null;
+    }
+  };
   const handleSiteScreenshot = async (shot: CodeFrameScreenshot) => {
     if (!shot.ok || !shot.image || !project || !freshVersion || !reviewKey) return;
     const version = freshVersion;
@@ -319,19 +338,31 @@ export default function Builder() {
       try { base = parseSiteFixBase(sessionStorage.getItem(baseKey)); } catch { /* private mode */ }
       if (base && base.fromVersion !== version && latestBuild?.id === base.buildId) {
         try { sessionStorage.removeItem(baseKey); } catch { /* private mode */ }
-        const verdict = compareSiteReviews(base.review, review);
+        // Phase 75: the fix build may have stored a second alternative (B) — review it the same way.
+        const alternate = latestBuild.progress?.alternate === true && canEdit ? await reviewCandidate(project.id, base.buildId) : null;
+        const pick = pickSiteFixWinner(base.review, review, alternate);
         const target = versions.find(entry => entry.version === base.fromVersion);
-        if (verdict.action === "revert" && target && canEdit) {
+        if (pick.winner === "b" && alternate) {
+          try {
+            await adoptCandidate.mutateAsync({ projectId: project.id, buildId: base.buildId });
+            setViewVersion(null);
+            setNotice(siteFixPickNotice(pick, base.fromVersion));
+            if (siteReviewNeedsFix(alternate)) setSiteReview({ version, issues: siteReviewItems(alternate), score: typeof alternate.score === "number" ? alternate.score : null, review: alternate });
+            await refreshAll();
+            return;
+          } catch { /* fall through: keep A */ }
+        }
+        if (pick.winner === "base" && target && canEdit) {
           try {
             await rollback.mutateAsync({ projectId: project.id, versionId: target.id });
             setViewVersion(null);
             setSiteReview({ version: base.fromVersion, issues: siteReviewItems(base.review), score: typeof base.review.score === "number" ? base.review.score : null, review: base.review });
-            setNotice(siteFixVerdictNotice(verdict, base.fromVersion));
+            setNotice(siteFixPickNotice(pick, base.fromVersion));
             await refreshAll();
             return;
           } catch { /* fall through: keep the fixed version */ }
-        } else if (verdict.action === "keep") {
-          setNotice(siteFixVerdictNotice(verdict, base.fromVersion));
+        } else if (pick.winner !== "base") {
+          setNotice(siteFixPickNotice({ ...pick, winner: "a" }, base.fromVersion));
           if (siteReviewNeedsFix(review)) setSiteReview({ version, issues: siteReviewItems(review), score, review });
           return;
         }
@@ -572,6 +603,9 @@ export default function Builder() {
               onFixReview={fixSiteReview}
               onDismissReview={() => setSiteReview(null)}
             />
+            {candidateProbe && (
+              <CandidateProbe key={candidateProbe.key} bundle={candidateProbe.bundle} css={candidateProbe.css} title={project.name} onDone={candidateProbe.resolve} />
+            )}
           </div>
           {codeOpened && (
             <div className="builder-pane-slot" hidden={view !== "code"}>

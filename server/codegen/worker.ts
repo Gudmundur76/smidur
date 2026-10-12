@@ -1,14 +1,14 @@
 import { appSpecSchema, type AppSpec } from "../../shared/appSpec";
 import { generateBuildSuggestion } from "../ai";
 import { architectAppSpec } from "../architect";
-import { InsufficientCreditsError, applyBuildPlan, completeProjectBuild, failProjectBuild, getProjectBuildWork, persistVisualAsset, persistVisualAssets, recordAiUsageEvents, recordProjectBuildUsage, refundVisualAssetGeneration, reserveVisualAssetGeneration, setProjectBuildProgress, setProjectBuildStage } from "../db";
+import { InsufficientCreditsError, applyBuildPlan, completeProjectBuild, failProjectBuild, getProjectBuildWork, persistVisualAsset, persistVisualAssets, recordAiUsageEvents, recordProjectBuildUsage, saveBuildCandidate, refundVisualAssetGeneration, reserveVisualAssetGeneration, setProjectBuildProgress, setProjectBuildStage } from "../db";
 import { applyDesignToSpec, pickDesignSkill, resolveDesign, skillForEngineTheme, type ArtDirection, type DesignSpec } from "../../shared/designSkills";
 import { generateArtDirections } from "../artDirector";
 import { generateGameTexture, generateVisualAsset, visualAssetIdFor, withVisualDeadline } from "../visualKit";
 import { planDesign } from "../design";
 import { compileProject } from "./compile";
 import { CodeOutputError } from "./files";
-import { generateAppEdit, generateNewApp } from "./generate";
+import { alternateModelChain, alternateVisualFixRequest, generateAppEdit, generateNewApp, isVisualFixRequest } from "./generate";
 import { importSiteImages, type ImageImportResult } from "../siteImport/images";
 import { siteImportPlanningContext, siteSourceBlock } from "../siteImport/prompt";
 import { siteSnapshotSchema, type SiteSnapshot } from "../siteImport/types";
@@ -391,9 +391,36 @@ export async function runCodeBuild(buildId: number) {
     };
 
     const baseFiles = work.base.files ?? [];
-    const result = work.build.kind === "create"
-      ? await generateNewApp({ prompt: work.base.prompt, suggestion, name: projectName, spec, ...(source ? { source: siteSourceBlock(source) } : {}) }, onStage, deps)
-      : await generateAppEdit({ request: work.build.request, originalPrompt: work.base.prompt, files: baseFiles, spec }, onStage, deps);
+    // Phase 75: free visual fixes of websites run two different attempts in parallel. The first
+    // becomes the result version as before; the second is stored for the builder to screenshot,
+    // review and adopt if it scores higher. The alternate is silent (no stage/stream updates).
+    const bestOfTwo = work.build.kind === "fix" && spec.designSystem.game !== true && isVisualFixRequest(work.build.request);
+    const editInput = { request: work.build.request, originalPrompt: work.base.prompt, files: baseFiles, spec };
+    let alternate: Awaited<ReturnType<typeof generateAppEdit>> | null = null;
+    let result: Awaited<ReturnType<typeof generateAppEdit>>;
+    if (work.build.kind === "create") {
+      result = await generateNewApp({ prompt: work.base.prompt, suggestion, name: projectName, spec, ...(source ? { source: siteSourceBlock(source) } : {}) }, onStage, deps);
+    } else if (bestOfTwo) {
+      const [primary, second] = await Promise.allSettled([
+        generateAppEdit(editInput, onStage, deps),
+        generateAppEdit({ ...editInput, request: alternateVisualFixRequest(work.build.request) }, async () => undefined, { ...deps, models: alternateModelChain(deps.models), onText: () => undefined }),
+      ]);
+      if (primary.status === "fulfilled") {
+        result = primary.value;
+        if (second.status === "fulfilled" && second.value.bundle !== primary.value.bundle) alternate = second.value;
+      } else if (second.status === "fulfilled") {
+        result = second.value; // the alternate rescues a failed primary attempt
+      } else {
+        throw primary.reason;
+      }
+    } else {
+      result = await generateAppEdit(editInput, onStage, deps);
+    }
+    if (alternate) {
+      const stored = await saveBuildCandidate({ buildId, projectId: work.build.projectId, files: alternate.files, bundle: alternate.bundle, css: alternate.css, summary: alternate.plan || "Önnur tillaga að lagfæringu.", model: alternate.model })
+        .catch(error => { console.warn(`[Codegen] build ${buildId}: could not store the alternate`, error instanceof Error ? error.message : error); return null; });
+      if (!stored) alternate = null;
+    }
 
     await reporter.flush();
     await setProjectBuildStage(buildId, "saving");
@@ -406,7 +433,7 @@ export async function runCodeBuild(buildId: number) {
       css: result.css,
       summary: result.plan || (work.build.kind === "create" ? "Kóðinn var byggður úr lýsingunni." : "Breytingin var gerð á kóðanum."),
       model: result.model,
-      progress: final,
+      progress: alternate ? { ...final, alternate: true } : final,
     });
     console.log(`[Codegen] build ${buildId} ${saved ? `succeeded → v${saved.version}` : "finished after it was stopped"} in ${Math.round((Date.now() - startedAt) / 1000)}s (${result.model}, ${result.files.length} files)`);
   } catch (error) {

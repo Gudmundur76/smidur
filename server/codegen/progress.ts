@@ -22,6 +22,8 @@ export type BuildProgress = {
   attempt: number;
   /** Phase 71: suggested next prompts (from `<next>`), shown as chips after a successful build. */
   next?: string[];
+  /** Phase 75: a second automatic-fix alternative is stored (build_candidates) for the builder to review. */
+  alternate?: boolean;
   /** Phase 31: the design skill chosen for a new project (by the user or automatically). */
   design?: { skillId: DesignSkillId; name: string; chosenBy: "user" | "auto" | "import" };
   /**
@@ -111,6 +113,9 @@ export function sanitizeProgress(value: unknown): BuildProgress | null {
     attempt: Math.max(1, Math.trunc(Number(raw.attempt) || 1)),
     ...sanitizeDesignAndVisual(raw),
     ...sanitizeSource(raw.source),
+    // Phase 75: `next` chips were dropped here before, so they never reached the builder chat.
+    ...(Array.isArray(raw.next) ? { next: raw.next.filter((item): item is string => typeof item === "string" && item.trim().length > 0).map(item => item.trim().slice(0, 160)).slice(0, 3) } : {}),
+    ...(raw.alternate === true ? { alternate: true } : {}),
   };
 }
 const count = (value: unknown, max: number) => (typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.min(max, Math.round(value))) : 0);

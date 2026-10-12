@@ -11,7 +11,7 @@ import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_
 import { loadEconomicsReport } from "./economics";
 import { enforceAiRateLimit, generateBuildSuggestion, verifySuggestionToken, reviewGameVisual, reviewSiteVisual } from "./ai";
 import { architectAppSpec } from "./architect";
-import { StaleBaseVersionError, VisualRequestReplayError, findVisualAsset, createStartedProject, getOwnedSiteImport, getProjectDesignSource, setProjectDesign, listProjectBuildHistory, BUILD_COST, VISUAL_ASSET_COST, MAX_ADMIN_GRANT, grantCredits, listCreditAccounts, BuildInProgressError, BuildLimitError, InsufficientCreditsError, createPublicEntityRecord, getLatestProjectBuild, getProjectCodeFiles, getProjectCodeVersion, startProjectBuild, acceptProjectInvite, archiveVisualAsset, bulkDeleteEntityRecords, createBetaFeedback, createEntityRecord, createProjectDraft, createProjectInvite, createProjectVersion, deleteEntityRecord, ensureProjectVersion, findProjectByIdempotencyKey, getProjectBuildSource, getAuthIdentityForUser, getCreditBalance, getProjectById, getPublishedProjectBySlug, linkNeonIdentity, listAuditEvents, listBetaFeedback, listEntityRecords, listProjectInvites, listProjectMembers, listProjectVersions, listProjects, listUsers, persistVisualAsset, publishProject, recordAiUsageEvents, refundVisualAssetGeneration, removeProjectMember, resendProjectInvite, reserveVisualAssetGeneration, revokeProjectInvite, rollbackProjectVersion, setUserRole, unlinkNeonIdentity, unpublishProject, updateEntityRecord, updateProjectMemberRole , listPublicEntityRecordsByProject, listPublicEntityRecordsBySlug } from "./db";
+import { StaleBaseVersionError, VisualRequestReplayError, findVisualAsset, createStartedProject, getOwnedSiteImport, getProjectDesignSource, setProjectDesign, listProjectBuildHistory, BUILD_COST, VISUAL_ASSET_COST, MAX_ADMIN_GRANT, grantCredits, listCreditAccounts, BuildInProgressError, BuildLimitError, InsufficientCreditsError, createPublicEntityRecord, getLatestProjectBuild, getProjectCodeFiles, getProjectCodeVersion, startProjectBuild, acceptProjectInvite, archiveVisualAsset, bulkDeleteEntityRecords, createBetaFeedback, createEntityRecord, createProjectDraft, createProjectInvite, createProjectVersion, deleteEntityRecord, ensureProjectVersion, findProjectByIdempotencyKey, getProjectBuildSource, getAuthIdentityForUser, getCreditBalance, getProjectById, getPublishedProjectBySlug, linkNeonIdentity, listAuditEvents, listBetaFeedback, listEntityRecords, listProjectInvites, listProjectMembers, listProjectVersions, listProjects, listUsers, persistVisualAsset, publishProject, recordAiUsageEvents, refundVisualAssetGeneration, removeProjectMember, resendProjectInvite, reserveVisualAssetGeneration, revokeProjectInvite, rollbackProjectVersion, getBuildCandidate, adoptBuildCandidate, CandidateStaleError, setUserRole, unlinkNeonIdentity, unpublishProject, updateEntityRecord, updateProjectMemberRole , listPublicEntityRecordsByProject, listPublicEntityRecordsBySlug } from "./db";
 import { designPlanSchema, planDesign } from "./design";
 import { FeedbackRateLimitError, buildFeedbackNotification, enforceFeedbackRateLimit, feedbackInputSchema } from "./feedback";
 import { visualTemplateIdSchema } from "../shared/visualKit";
@@ -572,6 +572,28 @@ export const appRouter = router({
           if (error instanceof BuildInProgressError) throw new TRPCError({ code: "CONFLICT", message: "Smíði er í gangi. Bíddu þar til henni lýkur áður en þú skiptir um útgáfu." });
           console.error("[Projects] Failed to rollback version:", error);
           throw new TRPCError({ code: "NOT_FOUND", message: "Ekki tókst að endurheimta þessa útgáfu.", cause: error });
+        }
+      }),
+    /** Phase 75: the stored second alternative of an automatic design fix (null when none / expired). */
+    buildCandidate: protectedProcedure
+      .input(z.object({ projectId: z.coerce.number().int().positive(), buildId: z.coerce.number().int().positive() }))
+      .query(async ({ ctx, input }) => {
+        try {
+          return await getBuildCandidate(ctx.user.openId, input.projectId, input.buildId);
+        } catch (error) {
+          throw new TRPCError({ code: "NOT_FOUND", message: "Tillagan fannst ekki.", cause: error });
+        }
+      }),
+    /** Phase 75: adopt the alternative as a new version (free — no model call). */
+    adoptCandidate: protectedProcedure
+      .input(z.object({ projectId: z.coerce.number().int().positive(), buildId: z.coerce.number().int().positive() }))
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await adoptBuildCandidate(ctx.user.openId, input.projectId, input.buildId);
+        } catch (error) {
+          if (error instanceof BuildInProgressError) throw new TRPCError({ code: "CONFLICT", message: "Smíði er í gangi. Bíddu þar til henni lýkur." });
+          if (error instanceof CandidateStaleError) throw new TRPCError({ code: "CONFLICT", message: error.message });
+          throw new TRPCError({ code: "NOT_FOUND", message: "Ekki tókst að nota hina tillöguna.", cause: error });
         }
       }),
     /**

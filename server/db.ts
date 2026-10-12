@@ -2,7 +2,7 @@ import { and, count, desc, eq, getTableColumns, gt, inArray, like, lt, ne, sql }
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { aiUsageEvents, auditEvents, authIdentities, betaFeedback, creditsLedger, InsertUser, projectBuilds, projectEntityRecords, projectInvites, projectMemberships, projectVersions, projects, siteImports, users, type InsertAiUsageEvent, type ProjectBuild } from "../drizzle/schema";
+import { aiUsageEvents, auditEvents, buildCandidates, authIdentities, betaFeedback, creditsLedger, InsertUser, projectBuilds, projectEntityRecords, projectInvites, projectMemberships, projectVersions, projects, siteImports, users, type InsertAiUsageEvent, type ProjectBuild } from "../drizzle/schema";
 import { appSpecSchema, validateEntityRecord, type AppSpec } from "../shared/appSpec";
 import { accessPolicy, canPerform, effectiveAccess, hiddenFieldsForRead } from "../shared/appAccess";
 import { capVisualAssets, visualAssetSchema, type VisualAsset } from "../shared/visualKit";
@@ -1438,4 +1438,83 @@ export async function getOwnedSiteImport(ownerOpenId: string, publicId: string) 
   const [row] = await db.select().from(siteImports).where(and(eq(siteImports.publicId, publicId), eq(siteImports.ownerOpenId, ownerOpenId))).limit(1);
   if (!row || Date.now() - row.createdAt.getTime() > SITE_IMPORT_MAX_AGE_MS) return null;
   return row;
+}
+
+/** Phase 75: alternative edit kept while the builder reviews it (one per build; older rows pruned). */
+export const BUILD_CANDIDATE_TTL_MS = 24 * 60 * 60_000;
+export async function saveBuildCandidate(input: { buildId: number; projectId: number; files: Array<{ path: string; content: string }>; bundle: string; css: string; summary: string; model: string }) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.delete(buildCandidates).where(lt(buildCandidates.createdAt, new Date(Date.now() - BUILD_CANDIDATE_TTL_MS)));
+  const [row] = await db.insert(buildCandidates).values({
+    buildId: input.buildId,
+    projectId: input.projectId,
+    files: input.files,
+    bundle: input.bundle,
+    css: input.css,
+    summary: input.summary.slice(0, 600),
+    model: clampBuildModelColumn(input.model),
+  }).onConflictDoNothing().returning({ id: buildCandidates.id });
+  return row ?? null;
+}
+/** The alternative of a succeeded build, readable by anyone who may view the project. */
+export async function getBuildCandidate(actorOpenId: string, projectId: number, buildId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await requireProjectAccess(db, actorOpenId, projectId, "viewer");
+  const [row] = await db.select({
+    id: buildCandidates.id,
+    buildId: buildCandidates.buildId,
+    bundle: buildCandidates.bundle,
+    css: buildCandidates.css,
+    summary: buildCandidates.summary,
+    createdAt: buildCandidates.createdAt,
+  }).from(buildCandidates).where(and(eq(buildCandidates.buildId, buildId), eq(buildCandidates.projectId, projectId))).limit(1);
+  if (!row || Date.now() - row.createdAt.getTime() > BUILD_CANDIDATE_TTL_MS) return null;
+  return row;
+}
+export class CandidateStaleError extends Error {
+  constructor() { super("Verkefninu hefur verið breytt síðan tillagan var gerð."); }
+}
+/**
+ * Adopts the alternative as a new version — free, no model call. Only valid while the project
+ * still shows the build's own result (nothing was edited or rolled back in between); the
+ * candidate is an edit of the build's base version, so it inherits that version's prompt/spec.
+ */
+export async function adoptBuildCandidate(actorOpenId: string, projectId: number, buildId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db.transaction(async tx => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${projectCodeLockKey(projectId)}))`);
+    const { project } = await requireProjectAccess(tx, actorOpenId, projectId, "editor");
+    const [running] = await tx.select({ id: projectBuilds.id }).from(projectBuilds).where(and(eq(projectBuilds.projectId, projectId), eq(projectBuilds.status, "running"))).limit(1);
+    if (running) throw new BuildInProgressError();
+    const [build] = await tx.select().from(projectBuilds).where(and(eq(projectBuilds.id, buildId), eq(projectBuilds.projectId, projectId))).limit(1);
+    if (!build || build.status !== "succeeded" || !build.resultVersion) throw new Error("Build not found");
+    if (project.currentVersion !== build.resultVersion) throw new CandidateStaleError();
+    const [candidate] = await tx.select().from(buildCandidates).where(eq(buildCandidates.buildId, buildId)).for("update").limit(1);
+    if (!candidate) throw new Error("Candidate not found");
+    const [result] = await tx.select().from(projectVersions).where(and(eq(projectVersions.projectId, projectId), eq(projectVersions.version, build.resultVersion))).limit(1);
+    if (!result) throw new Error("Version not found");
+    const [next] = await tx.select({ version: sql<number>`coalesce(max(${projectVersions.version}), 0) + 1` }).from(projectVersions).where(eq(projectVersions.projectId, projectId));
+    const versionNumber = Number(next?.version ?? 1);
+    // The result version already carries any Visual Kit assets merged during the build.
+    const [version] = await tx.insert(projectVersions).values({
+      projectId,
+      ownerOpenId: result.ownerOpenId,
+      version: versionNumber,
+      prompt: result.prompt,
+      suggestion: result.suggestion,
+      appType: result.appType,
+      spec: result.spec,
+      kind: "code",
+      files: candidate.files,
+      bundle: candidate.bundle,
+      css: candidate.css,
+    }).returning({ id: projectVersions.id, version: projectVersions.version });
+    await tx.update(projects).set({ currentVersion: versionNumber, updatedAt: new Date() }).where(eq(projects.id, projectId));
+    await tx.delete(buildCandidates).where(eq(buildCandidates.id, candidate.id));
+    await writeAuditEvent(tx, { projectId, actorOpenId, eventType: "project.version_created", entityType: "project_version", entityId: String(version.id), metadata: { version: versionNumber, adoptedCandidateOf: buildId } });
+    return version;
+  });
 }

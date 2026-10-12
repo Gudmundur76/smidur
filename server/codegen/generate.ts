@@ -280,6 +280,22 @@ export function buildRuntimeFixRequest(message: string, stack?: string) {
  * Phase 54: a free visual-quality fix (the vision review found the build deviating from the
  * brief). Same bounded budget as runtime fixes; framed as deviation correction, not a crash.
  */
+/** Phase 75: every visual fix request starts with this sentence (see buildVisualFixRequest). */
+export const VISUAL_FIX_PREFIX = "Sjónræn endurskoðun (vision-líkan)";
+export function isVisualFixRequest(request: string) {
+  return request.startsWith(VISUAL_FIX_PREFIX);
+}
+/**
+ * Phase 75: the second, deliberately different attempt of a website design fix. Same critique,
+ * but the model is asked for a bolder interpretation so the two candidates actually differ.
+ */
+export function alternateVisualFixRequest(request: string) {
+  return `${request}\n\nÖNNUR TILLAGA: Þetta er seinni af tveimur samhliða tillögum sem verða bornar saman á skjámynd. Farðu markvisst aðra leið en augljósasta lagfæringin — endurhugsaðu uppbyggingu, hlutföll og leturstigveldi þeirra kafla sem gagnrýnin snýr að (áræðnari, ritstjórnarlegri útfærsla samkvæmt stefnunni), en haltu öllu efni, síðum, leiðum, gögnum og formum óbreyttum.`;
+}
+/** Phase 75: model chain for the alternate attempt — start from the second model when there is one. */
+export function alternateModelChain(models: string[]) {
+  return models.length > 1 ? [...models.slice(1), models[0]!] : models;
+}
 export function buildVisualFixRequest(critique: string) {
   const clean = critique.replace(/\s+\n/g, "\n").slice(0, 2600);
   return `Sjónræn endurskoðun (vision-líkan) berð saman lifandi mynd af verkefninu við upphaflega bréfið og fann þessar ósamsvörun. Lagaðu þær nákvæmlega án þess að breyta öðru sem virkar:\n${clean}`;
