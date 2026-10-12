@@ -17,6 +17,7 @@ import { FeedbackRateLimitError, buildFeedbackNotification, enforceFeedbackRateL
 import { visualTemplateIdSchema } from "../shared/visualKit";
 import { designSkillIdSchema, designToDesignMd, resolveDesign, visualUsageSchema } from "../shared/designSkills";
 import { DESIGN_MD_MAX_CHARS, DesignMdError, enforceDesignImportRateLimit, parseDesignMd } from "./designMd";
+import { enforceArtDirectionRateLimit, generateArtDirections, normalizeArtDirection, toArtDirectionError } from "./artDirector";
 import { enforceVisualAssetRateLimit, generateVisualAsset, visualAssetIdFor, withVisualDeadline } from "./visualKit";
 import { buildRuntimeFixRequest, buildVisualFixRequest } from "./codegen/generate";
 import { enqueueCodeBuild } from "./codegen/worker";
@@ -622,6 +623,8 @@ export const appRouter = router({
         modelChoice: modelChoiceInput,
         /** Design skill picked in the composer; omitted = chosen automatically from the prompt. */
         designSkillId: designSkillIdSchema.optional(),
+        /** Phase 72: an art direction picked in the composer (re-validated and contrast-corrected here). */
+        direction: z.unknown().optional(),
         /** Generate a Visual Kit hero image (charged as one Visual Kit image) before the code is written. */
         withVisual: z.boolean().optional().default(false),
         /** Phase 33: "scenes" = cinematic pack of three matching scene images (three Visual Kit images). */
@@ -639,6 +642,8 @@ export const appRouter = router({
       .mutation(async ({ ctx, input }) => {
         const modelChoice = requireModelChoice(input.modelChoice);
         const credits = creditsForChoice(modelChoice);
+        const direction = input.direction === undefined || input.direction === null ? null : normalizeArtDirection(input.direction);
+        if (input.direction && !direction) throw new TRPCError({ code: "BAD_REQUEST", message: "Hönnunarstefnan er ógild. Veldu hana aftur." });
         const imageCount = startImageCount(input.visualPack, input.withVisual);
         const required = credits + imageCount * VISUAL_ASSET_COST;
         // A retry with the same key returns the project it already created (never charged twice),
@@ -663,7 +668,9 @@ export const appRouter = router({
             name: source ? source.name.slice(0, 160) : DEFAULT_PROJECT_NAME,
             credits,
             modelChoice,
-            design: input.designSkillId ? { skillId: input.designSkillId, chosenBy: "user" } : undefined,
+            design: direction
+              ? { skillId: direction.baseSkillId, chosenBy: "user", direction }
+              : input.designSkillId ? { skillId: input.designSkillId, chosenBy: "user" } : undefined,
             sourceImportId: source?.id ?? null,
             locale: input.locale,
             market: input.market,
@@ -701,6 +708,55 @@ export const appRouter = router({
           visualCost: VISUAL_ASSET_COST,
         };
       } catch (error) { throw toAccessError(error); }
+    }),
+    /**
+     * Phase 72: the art director writes three distinct directions (free, rate-limited). From the
+     * composer it plans from the prompt; from the design panel it plans from the project.
+     */
+    artDirections: protectedProcedure
+      .input(z.object({
+        prompt: z.string().trim().min(8, "Lýstu verkefninu í nokkrum orðum fyrst.").max(4000).optional(),
+        projectId: projectIdInput.optional(),
+        skillId: designSkillIdSchema.optional(),
+        locale: localeSchema.optional(),
+        market: marketSchema.optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        try {
+          let prompt = input.prompt ?? "";
+          let context: string | undefined;
+          let locale = input.locale;
+          let market = input.market;
+          if (input.projectId) {
+            const source = await getProjectDesignSource(ctx.user.openId, input.projectId);
+            if (source.role !== "owner" && source.role !== "editor") throw new TRPCError({ code: "FORBIDDEN", message: "Aðeins eigandi og ritstjórar geta breytt hönnun." });
+            prompt = prompt || source.project.prompt;
+            context = `Verkefni: ${source.project.name}. Síður: ${source.spec.pages.map(page => page.title).join(", ")}.`;
+            locale = locale ?? localeSchema.catch(DEFAULT_LOCALE).parse(source.project.locale);
+            market = market ?? marketSchema.catch(DEFAULT_MARKET).parse(source.project.market);
+          }
+          if (prompt.trim().length < 8) throw new TRPCError({ code: "BAD_REQUEST", message: "Lýstu verkefninu í nokkrum orðum fyrst." });
+          enforceArtDirectionRateLimit(ctx.user.openId);
+          const directions = await generateArtDirections({
+            prompt, context, count: 3, locale, market,
+            lockSkill: input.skillId ?? null,
+            ownerOpenId: ctx.user.openId,
+            projectId: input.projectId ?? null,
+          });
+          return { directions };
+        } catch (error) {
+          if (error instanceof TRPCError) throw error;
+          throw toArtDirectionError(error);
+        }
+      }),
+    /** Phase 72: saves an art direction as the project's design (free; restyling is a normal edit build). */
+    designDirection: protectedProcedure.input(z.object({ projectId: projectIdInput, direction: z.unknown() })).mutation(async ({ ctx, input }) => {
+      const direction = normalizeArtDirection(input.direction);
+      if (!direction) throw new TRPCError({ code: "BAD_REQUEST", message: "Hönnunarstefnan er ógild. Búðu til nýjar stefnur." });
+      try {
+        const saved = await setProjectDesign({ actorOpenId: ctx.user.openId, projectId: input.projectId, design: { skillId: direction.baseSkillId, chosenBy: "user", direction } });
+        return { version: saved.version, design: resolveDesign(saved.spec) };
+      } catch (error) { throw toDesignError(error); }
     }),
     /** Switches the design skill (free; restyling the code is a separate, normal edit build). */
     designSet: protectedProcedure.input(z.object({ projectId: projectIdInput, skillId: designSkillIdSchema })).mutation(async ({ ctx, input }) => {

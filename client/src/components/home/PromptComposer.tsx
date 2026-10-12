@@ -1,7 +1,8 @@
 import { ArrowUpRight, Clapperboard, Code2, Globe2, ImageOff, ImagePlus, Loader2, Palette, Sparkles, WandSparkles, Zap, Gamepad2 } from "lucide-react";
 import { ModelPicker } from "@/components/ModelPicker";
 import { useModelChoice } from "@/lib/modelChoice";
-import { DESIGN_SKILLS, type DesignSkillId } from "@shared/designSkills";
+import { DESIGN_SKILLS, type ArtDirection, type DesignSkillId } from "@shared/designSkills";
+import { ArtDirectionPicker } from "@/components/design/ArtDirectionPicker";
 import { VISUAL_ASSET_COST_CREDITS } from "@shared/const";
 import { SUPPORTED_LOCALES, SUPPORTED_MARKETS, inferMarketFromLocale, localeLabel, marketLabel, type SupportedLocale, type SupportedMarket } from "@shared/locales";
 import { TargetSelect } from "./TargetSelect";
@@ -69,6 +70,9 @@ type PromptComposerProps = {
   onComposerModeChange: (value: ComposerEngine) => void;
   /** Phase 34: a website address was typed — offer to recreate it instead. */
   rebuildHint?: { host: string; onUse: () => void } | null;
+  /** Phase 72: an art direction picked from the art director's three proposals. */
+  direction?: ArtDirection | null;
+  onDirectionChange?: (value: ArtDirection | null) => void;
 };
 
 /** Design skill chips shared by the idea composer and the "Endurgera vef" composer. */
@@ -100,7 +104,7 @@ export function DesignSkillChips({ value, onChange, disabled }: { value: Compose
   );
 }
 
-export function PromptComposer({ prompt, onPromptChange, onPickIdea, onBuild, isStarting, isAuthenticated, notice, designChoice, onDesignChoiceChange, visualPack, onVisualPackChange, targetLocale, targetMarket, onTargetLocaleChange, onTargetMarketChange, composerMode, onComposerModeChange, rebuildHint }: PromptComposerProps) {
+export function PromptComposer({ prompt, onPromptChange, onPickIdea, onBuild, isStarting, isAuthenticated, notice, designChoice, onDesignChoiceChange, visualPack, onVisualPackChange, targetLocale, targetMarket, onTargetLocaleChange, onTargetMarketChange, composerMode, onComposerModeChange, rebuildHint, direction = null, onDirectionChange }: PromptComposerProps) {
   const { credits } = useModelChoice();
   const total = credits + visualPackImages(visualPack) * VISUAL_ASSET_COST_CREDITS;
   const isGame = composerMode === "game";
@@ -171,6 +175,19 @@ export function PromptComposer({ prompt, onPromptChange, onPickIdea, onBuild, is
         <div className="composer-design">
           <span className="composer-design-label"><Palette size={13} /> Hönnunarskill</span>
           <DesignSkillChips value={designChoice} onChange={onDesignChoiceChange} disabled={isStarting} />
+          {!isGame && onDirectionChange && (
+            <ArtDirectionPicker
+              prompt={prompt}
+              lockSkill={designChoice === "auto" ? null : designChoice}
+              locale={targetLocale}
+              market={targetMarket}
+              selected={direction}
+              onSelect={onDirectionChange}
+              disabled={isStarting}
+              signedOutHint={isAuthenticated ? null : "Skráðu þig inn til að fá hönnunarstefnur frá listræna stjórnandanum."}
+              compact
+            />
+          )}
           <div
             className="composer-visual-pack"
             role="radiogroup"

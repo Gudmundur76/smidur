@@ -2,7 +2,8 @@ import { appSpecSchema, type AppSpec } from "../../shared/appSpec";
 import { generateBuildSuggestion } from "../ai";
 import { architectAppSpec } from "../architect";
 import { InsufficientCreditsError, applyBuildPlan, completeProjectBuild, failProjectBuild, getProjectBuildWork, persistVisualAsset, persistVisualAssets, recordAiUsageEvents, recordProjectBuildUsage, refundVisualAssetGeneration, reserveVisualAssetGeneration, setProjectBuildProgress, setProjectBuildStage } from "../db";
-import { applyDesignToSpec, pickDesignSkill, resolveDesign, skillForEngineTheme, type DesignSpec } from "../../shared/designSkills";
+import { applyDesignToSpec, pickDesignSkill, resolveDesign, skillForEngineTheme, type ArtDirection, type DesignSpec } from "../../shared/designSkills";
+import { generateArtDirections } from "../artDirector";
 import { generateGameTexture, generateVisualAsset, visualAssetIdFor, withVisualDeadline } from "../visualKit";
 import { planDesign } from "../design";
 import { compileProject } from "./compile";
@@ -119,12 +120,39 @@ async function planStartedProject(
     if (appSpecSchema.parse(work.base.spec).designSystem.game) designPlan = { ...designPlan, game: true };
   } catch { /* keep the detected plan */ }
   tracker.brief(briefFromSuggestion(suggestion));
-  const built = await architectAppSpec({ prompt, suggestion, name: work.project.name, designPlan, usage: { ownerOpenId: work.build.requestedBy, projectId: work.project.id, projectBuildId: work.build.id } });
-  // A skill the user picked in the composer wins; otherwise choose from the prompt + plan.
   const baseDesign = appSpecSchema.parse(work.base.spec).design;
-  const chosen: DesignSpec = baseDesign && baseDesign.chosenBy !== "auto"
+  // Phase 72: the art director writes a project-specific direction in parallel with the architect
+  // (no added latency). A direction picked in the composer or an imported DESIGN.md is kept; a
+  // skill the user picked keeps its palette and fonts. Games and failures fall back to skills.
+  const needsDirection = !designPlan.game && !baseDesign?.direction && baseDesign?.chosenBy !== "import";
+  const directionPromise: Promise<ArtDirection | null> = needsDirection
+    ? generateArtDirections({
+      prompt,
+      suggestion,
+      count: 1,
+      locale: target.locale,
+      market: target.market,
+      lockSkill: baseDesign?.chosenBy === "user" ? baseDesign.skillId : null,
+      hintSkill: pickDesignSkill(`${prompt}\n${suggestion}`),
+      ownerOpenId: work.build.requestedBy,
+      projectId: work.project.id,
+      projectBuildId: work.build.id,
+    }).then(list => list[0] ?? null).catch(error => {
+      console.warn(`[Codegen] build ${work.build.id}: art direction failed, using a design skill`, error instanceof Error ? error.message : "unknown");
+      return null;
+    })
+    : Promise.resolve(null);
+  const [built, direction] = await Promise.all([
+    architectAppSpec({ prompt, suggestion, name: work.project.name, designPlan, usage: { ownerOpenId: work.build.requestedBy, projectId: work.project.id, projectBuildId: work.build.id } }),
+    directionPromise,
+  ]);
+  // A skill or direction the user picked in the composer wins; otherwise choose from the prompt + plan.
+  const skillChoice: DesignSpec = baseDesign && baseDesign.chosenBy !== "auto"
     ? baseDesign
     : { skillId: pickDesignSkill(`${prompt}\n${suggestion}`, skillForEngineTheme(built.spec.theme.themeId)), chosenBy: "auto" };
+  const chosen: DesignSpec = direction
+    ? { skillId: direction.baseSkillId, chosenBy: skillChoice.chosenBy === "user" ? "user" : "auto", direction }
+    : skillChoice;
   const designed = applyDesignToSpec(built.spec, chosen);
   // The recreated site keeps its real name.
   if (imported) designed.name = imported.source.name.slice(0, 80) || designed.name;

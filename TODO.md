@@ -426,3 +426,11 @@
 - [x] Verkefnatengdar tillögur að næstu skrefum eftir hverja smíði.
 - [x] Birt verkefni eru uppsetjanleg PWA (manifest, tákn, service worker, iOS-merki).
 - [x] Próf: server/phase71.test.ts; öll próf standast.
+
+## Phase 72 — Listrænn stjórnandi
+- [x] Listræni stjórnandinn mótar 3 ólíkar stefnur fyrir verkefnið (litir, letur, uppbygging, einkenni, rödd, myndstefna, kaflaröð)
+- [x] Litapör leiðrétt sjálfkrafa í WCAG AA; letur aðeins úr runtime-safni; læstur skill heldur litum/letri
+- [x] Stefna sjálfvirkt mótuð samhliða arkitekt við nýja smíð; myndefni fylgir stefnunni
+- [x] Kóðagerð fær stefnuna sem hönnunarforskrift + stúdíó-viðmið + bann við almennu AI-útliti
+- [x] Composer: „Sjá 3 hönnunarstefnur“; Hönnunarspjald: „Listræn stefna“ + endurhönnun
+- [x] Próf (10) og lifandi prófun gegn líkani

@@ -65,10 +65,57 @@ export const customDesignSchema = z.object({
 });
 export type CustomDesign = z.infer<typeof customDesignSchema>;
 
+const directionText = (min: number, max: number) => z.string().trim().min(min).max(max);
+
+/**
+ * Phase 72 — a project-specific art direction written by Amplify's art director before any code:
+ * concept, principles, palette, type system, layout paradigm, signature elements, voice and the
+ * home-page composition. It overrides the base skill's tokens and guidance; the base skill keeps
+ * supplying Visual Kit recipes and the cinematic flag. Free text is descriptive design data only.
+ */
+export const artSectionSchema = z.object({
+  kind: directionText(2, 40),
+  composition: directionText(4, 220),
+});
+export const artDirectionSchema = z.object({
+  name: directionText(2, 48),
+  movement: directionText(2, 140),
+  essence: directionText(8, 240),
+  adjectives: z.array(directionText(2, 24)).min(2).max(3),
+  principles: z.array(directionText(4, 160)).min(3).max(4),
+  mode: z.enum(["light", "dark"]),
+  tokens: designTokensSchema,
+  fonts: designFontsSchema,
+  displayCase: z.enum(["normal", "uppercase"]),
+  radius: designRadiusSchema,
+  typography: directionText(8, 420),
+  layout: directionText(8, 520),
+  signature: z.array(directionText(4, 180)).min(2).max(3),
+  motion: directionText(8, 320),
+  voice: directionText(8, 260),
+  voiceExamples: z.array(directionText(2, 120)).min(1).max(2),
+  /** English, for the image model. */
+  imagery: directionText(8, 300),
+  sections: z.array(artSectionSchema).min(3).max(9),
+  avoid: z.array(directionText(2, 140)).min(1).max(4),
+  baseSkillId: designSkillIdSchema,
+});
+export type ArtDirection = z.infer<typeof artDirectionSchema>;
+
+/** Generic "AI website" tells the art director must design away from. Also used by the codegen prompt. */
+export const GENERIC_AI_TELLS = [
+  "fjólublá-blá litbrigði (purple/indigo gradients) sem sjálfgefinn stíll",
+  "miðjusett hetja með fyrirsögn + tveimur hnöppum + þremur eins táknspjöldum undir",
+  "glassmorphism og glóandi skuggar á öllu",
+  "emoji sem tákn, stock-brosmyndir og „Welcome to our website“-texti",
+  "eins kaflar í endurtekinni röð með sömu bilum og sama hlutfalli",
+] as const;
+
 export const designSpecSchema = z.object({
   skillId: designSkillIdSchema,
   chosenBy: z.enum(["user", "auto", "import"]).default("auto"),
   custom: customDesignSchema.optional(),
+  direction: artDirectionSchema.optional(),
 });
 export type DesignSpec = z.infer<typeof designSpecSchema>;
 
@@ -488,7 +535,7 @@ export function pickDesignSkill(text: string, fallback: DesignSkillId = DEFAULT_
 }
 
 export type EffectiveDesign = {
-  source: "skill" | "design-md";
+  source: "skill" | "design-md" | "direction";
   skillId: DesignSkillId;
   name: string;
   mode: "light" | "dark";
@@ -503,6 +550,8 @@ export type EffectiveDesign = {
   visual: DesignSkill["visual"];
   /** Scroll-driven scenes with @amplify/motion (KVIKMYNDAHAMUR in the codegen prompt). */
   cinematic: boolean;
+  /** Phase 72: the project's own art direction (direction source only). */
+  direction?: ArtDirection;
 };
 
 type SpecLike = Pick<AppSpec, "theme"> & { design?: DesignSpec };
@@ -523,6 +572,33 @@ export function effectiveDesign(design: DesignSpec | undefined, themeId?: Design
     visual: skill.visual,
     cinematic: skill.cinematic === true,
   };
+  const direction = design?.direction;
+  if (direction) {
+    const root = getDesignSkill(direction.baseSkillId);
+    return {
+      ...base,
+      source: "direction",
+      skillId: root.id,
+      name: direction.name,
+      mode: direction.mode,
+      tokens: direction.tokens,
+      fonts: direction.fonts,
+      displayCase: direction.displayCase,
+      radius: direction.radius,
+      engineTheme: direction.mode === root.mode ? root.engineTheme : direction.mode === "dark" ? "amplify-editorial" : "amplify-nordic",
+      guidance: {
+        overview: `${direction.essence} (${direction.movement})`,
+        layout: direction.layout,
+        components: `Einkenni: ${direction.signature.join(" · ")}`,
+        motion: direction.motion,
+        do: direction.principles,
+        dont: direction.avoid,
+      },
+      visual: { ...root.visual, direction: direction.imagery },
+      cinematic: root.cinematic === true,
+      direction,
+    };
+  }
   const custom = design?.custom;
   if (!custom) return base;
   const recipeBase = getDesignSkill(custom.baseSkillId);
@@ -600,6 +676,9 @@ export function applyDesignToSpec<T extends AppSpec>(spec: T, design: DesignSpec
 
 /** Request used to restyle existing code with the project's (new) design skill. */
 export function restyleRequest(design: EffectiveDesign): string {
+  if (design.direction) {
+    return `Endurhannaðu allt appið samkvæmt LISTRÆNU STEFNUNNI „${design.name}“: endurbyggðu forsíðuna í þeirri kaflaröð og uppbyggingu sem stefnan lýsir, gerðu einkennin sýnileg, fylgdu leturkerfinu, litunum, hreyfingunni og röddinni (fyrirsagnir og hnappatextar mega fá nýjan tón). Haltu öllum síðum, leiðum, gögnum, formum og staðreyndum óbreyttum.`;
+  }
   return `Endurhannaðu útlit alls appsins samkvæmt HÖNNUNARSKILLINU „${design.name}“: litir, letur, form, bil, íhlutir og hreyfingar eins og skillið lýsir. Haltu öllu efni, síðum, leiðum, gögnum og formum óbreyttum.`;
 }
 
@@ -698,6 +777,7 @@ export function designToDesignMd(design: EffectiveDesign, projectName: string): 
     design.guidance.overview,
     ...(design.prose ? ["", design.prose] : []),
     "",
+    ...(design.direction ? artDirectionMarkdown(design.direction) : []),
     "## Colors",
     "",
     `- **Primary (${tokens.text}):** texti og fyrirsagnir.`,
@@ -735,6 +815,36 @@ export function designToDesignMd(design: EffectiveDesign, projectName: string): 
     "",
   ];
   return lines.join("\n");
+}
+
+/** Phase 72: the art direction as DESIGN.md prose (concept, principles, voice, composition). */
+function artDirectionMarkdown(direction: ArtDirection): string[] {
+  return [
+    "## Art Direction",
+    "",
+    `**${direction.name}** — ${direction.movement}. ${direction.adjectives.join(", ")}.`,
+    "",
+    ...direction.principles.map(item => `- ${item}`),
+    "",
+    "### Signature",
+    "",
+    ...direction.signature.map(item => `- ${item}`),
+    "",
+    "### Typography system",
+    "",
+    direction.typography,
+    "",
+    "### Voice",
+    "",
+    direction.voice,
+    "",
+    ...direction.voiceExamples.map(item => `> ${item}`),
+    "",
+    "### Home composition",
+    "",
+    ...direction.sections.map((section, index) => `${index + 1}. **${section.kind}:** ${section.composition}`),
+    "",
+  ];
 }
 
 export const DESIGN_TEMPLATE_IDS = visualTemplateIdSchema.options;

@@ -1,3 +1,4 @@
+import type { ArtDirection } from "@shared/designSkills";
 import { useEffect, useRef, useState } from "react";
 import { Globe2, Menu, MessageCircle, WandSparkles, Zap } from "lucide-react";
 import { useLocation } from "wouter";
@@ -108,6 +109,7 @@ export default function Home() {
 
   const { choice: modelChoice } = useModelChoice();
   const [designChoice, setDesignChoice] = useState<ComposerDesignChoice>("auto");
+  const [direction, setDirection] = useState<ArtDirection | null>(null);
   const [visualPack, setVisualPack] = useState<ComposerVisualPack>("none");
   const [targetLocale, setTargetLocale] = useState<SupportedLocale>(DEFAULT_LOCALE);
   // Phase 51: two separate command frames — websites/apps vs the game engine.
@@ -256,6 +258,7 @@ export default function Home() {
       locale: targetLocale,
       market: targetMarket,
       designSkillId: designChoice === "auto" ? undefined : designChoice,
+      direction: composerMode === "game" ? undefined : direction ?? undefined,
       visualPack,
       game: composerMode === "game" || undefined,
     });
@@ -456,7 +459,9 @@ export default function Home() {
             isAuthenticated={isAuthenticated}
             notice={notice}
             designChoice={designChoice}
-            onDesignChoiceChange={value => { setDesignChoice(value); setRequestId(crypto.randomUUID()); }}
+            onDesignChoiceChange={value => { setDesignChoice(value); setDirection(null); setRequestId(crypto.randomUUID()); }}
+            direction={direction}
+            onDirectionChange={value => { setDirection(value); setRequestId(crypto.randomUUID()); }}
             visualPack={visualPack}
             onVisualPackChange={value => { setVisualPack(value); setRequestId(crypto.randomUUID()); }}
             targetLocale={targetLocale}

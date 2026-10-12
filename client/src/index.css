@@ -2012,3 +2012,40 @@ a { color:inherit; text-decoration:none; }
 .builder-review-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 @media (max-width: 720px) { .builder-review { flex-wrap: wrap; } .builder-review-actions { width: 100%; } }
 .builder-quick-label { flex-basis: 100%; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #7dd3fc; opacity: 0.85; }
+
+/* Phase 72 — Listræn stefna (art director) */
+.direction-picker { display:flex; flex-direction:column; gap:10px; margin-top:6px; }
+.direction-picker-head { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; }
+.direction-picker-head small { color:var(--muted); font-size:11.5px; }
+.direction-picker-head .text-button.subtle { color:var(--muted); }
+.direction-error { margin:0; color:#ff9f8a; font-size:12px; }
+.direction-status { margin:0; color:var(--muted); font-size:12px; }
+.direction-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px; }
+.direction-card { display:flex; flex-direction:column; gap:8px; padding:0; border:0; background:transparent; color:var(--ink); text-align:left; cursor:pointer; min-width:0; }
+.direction-card.static { cursor:default; max-width:420px; }
+.direction-card:focus-visible { outline:2px solid var(--lime); outline-offset:3px; border-radius:14px; }
+.direction-card:disabled { cursor:not-allowed; opacity:.62; }
+.direction-card.active:disabled { opacity:1; }
+.direction-poster { position:relative; display:flex; flex-direction:column; gap:8px; min-height:210px; padding:16px 16px 14px; border:1px solid; border-radius:14px; overflow:hidden; transition:transform .3s cubic-bezier(.2,.7,.2,1), box-shadow .3s; }
+.direction-card:hover:not(:disabled) .direction-poster { transform:translateY(-3px); box-shadow:0 18px 40px -24px rgba(0,0,0,.8); }
+.direction-card.active .direction-poster { box-shadow:0 0 0 2px var(--lime); }
+.direction-kicker { font-size:10px; letter-spacing:.12em; text-transform:uppercase; }
+.direction-name { font-size:clamp(24px, 2.6vw, 32px); line-height:.98; letter-spacing:-.02em; font-weight:600; overflow-wrap:anywhere; }
+.direction-voice { font-size:14px; line-height:1.25; font-style:italic; }
+.direction-essence { font-size:12px; line-height:1.5; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.direction-foot { margin-top:auto; display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:10px; letter-spacing:.04em; }
+.direction-swatches { display:inline-flex; gap:3px; }
+.direction-swatches i { width:14px; height:14px; border-radius:3px; border:1px solid; }
+.direction-meta { display:flex; flex-direction:column; gap:3px; padding:0 4px; }
+.direction-movement { display:inline-flex; align-items:center; gap:6px; font-size:12.5px; font-weight:700; }
+.direction-movement svg { color:var(--lime); }
+.direction-signature { color:var(--muted); font-size:11.5px; line-height:1.45; }
+.direction-picker.compact .direction-grid { grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); }
+.direction-picker.compact .direction-poster { min-height:190px; }
+.direction-brief { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:14px 22px; margin:4px 0 14px; padding:16px; border:1px solid var(--line); border-radius:14px; background:var(--panel); }
+.direction-brief h4 { margin:0 0 6px; color:var(--muted); font-size:10.5px; letter-spacing:.12em; text-transform:uppercase; font-weight:600; }
+.direction-brief ul, .direction-brief ol { margin:0; padding-left:18px; display:flex; flex-direction:column; gap:5px; color:var(--ink); font-size:12.5px; line-height:1.5; }
+.direction-brief p { margin:0 0 6px; color:var(--ink); font-size:12.5px; line-height:1.5; }
+.direction-brief blockquote { margin:4px 0 0; padding-left:10px; border-left:2px solid var(--lime); color:var(--muted); font-size:12.5px; font-style:italic; }
+@media (prefers-reduced-motion: reduce) { .direction-poster { transition:none; } .direction-card:hover:not(:disabled) .direction-poster { transform:none; } }
+@media (max-width: 640px) { .direction-grid { grid-template-columns:1fr; } .direction-picker-head .text-button { min-height:44px; } }

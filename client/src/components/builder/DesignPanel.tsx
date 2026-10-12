@@ -6,6 +6,7 @@ import {
   insertAssetRequest,
   radiusLabel,
   restyleRequest,
+  type ArtDirection,
   type DesignSkillId,
   type EffectiveDesign,
   type VisualUsage,
@@ -17,6 +18,7 @@ import { Check, Clapperboard, Copy, Download, FileUp, ImagePlus, Loader2, Megaph
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Link } from "wouter";
 import { SocialShareDialog, type ShareSourceInput } from "@/components/social/SocialShareDialog";
+import { ArtDirectionPicker } from "@/components/design/ArtDirectionPicker";
 
 const FONT_STYLE_ID = "amplify-runtime-fonts";
 const DESIGN_MD_MAX = 60_000;
@@ -78,6 +80,7 @@ export function DesignPanel({ projectId, canEdit, running, hasCode, editCredits,
   const designQuery = trpc.projects.design.useQuery({ projectId }, { retry: false });
   const designSet = trpc.projects.designSet.useMutation();
   const designImport = trpc.projects.designImport.useMutation();
+  const designDirection = trpc.projects.designDirection.useMutation();
   const generate = trpc.visualAssets.generate.useMutation();
   const [restylePending, setRestylePending] = useState(false);
   const [message, setMessage] = useState<{ text: string; tone: "ok" | "error" } | null>(null);
@@ -113,6 +116,19 @@ export function DesignPanel({ projectId, canEdit, running, hasCode, editCredits,
       setMessage({ text: `Hönnunarskillið „${saved.design.name}“ er vistað.${hasCode ? " Endurhannaðu appið til að kóðinn fylgi því." : ""}`, tone: "ok" });
     } catch (error) {
       setMessage({ text: errorText(error, "Ekki tókst að vista hönnunina."), tone: "error" });
+    }
+  };
+
+  const chooseDirection = async (direction: ArtDirection | null) => {
+    if (!direction || locked || designDirection.isPending) return;
+    try {
+      const saved = await designDirection.mutateAsync({ projectId, direction });
+      await refresh();
+      setImportNotes([]);
+      setRestylePending(hasCode);
+      setMessage({ text: `Listræna stefnan „${saved.design.name}“ er vistuð.${hasCode ? " Endurhannaðu appið til að kóðinn fylgi henni." : ""}`, tone: "ok" });
+    } catch (error) {
+      setMessage({ text: errorText(error, "Ekki tókst að vista stefnuna."), tone: "error" });
     }
   };
 
@@ -208,7 +224,10 @@ export function DesignPanel({ projectId, canEdit, running, hasCode, editCredits,
     return <div className="builder-placeholder"><p>{designQuery.error?.message ?? "Ekki tókst að sækja hönnun verkefnisins."}</p></div>;
   }
 
-  const sourceLabel = current.source === "design-md" ? "Innflutt DESIGN.md" : data.chosenBy === "user" ? "Þú valdir" : "Valið sjálfkrafa út frá lýsingunni";
+  const sourceLabel = current.source === "design-md" ? "Innflutt DESIGN.md"
+    : current.source === "direction" ? (data.chosenBy === "user" ? "Listræn stefna · þú valdir" : "Listræn stefna · mótuð fyrir verkefnið")
+    : data.chosenBy === "user" ? "Þú valdir" : "Valið sjálfkrafa út frá lýsingunni";
+  const direction = current.direction;
   const assets = data.assets;
 
   return (
@@ -300,6 +319,43 @@ export function DesignPanel({ projectId, canEdit, running, hasCode, editCredits,
             <small>{hasCode ? "Aðeins eigandi og ritstjórar geta breytt kóðanum." : "Veldu kvikmyndalegt skill áður en fyrsta smíð hefst."}</small>
           )}
         </div>
+      </section>
+
+      <section className="design-section design-direction" aria-labelledby="design-direction-title">
+        <header>
+          <h3 id="design-direction-title"><Sparkles size={15} aria-hidden="true" /> Listræn stefna</h3>
+          <p>
+            {direction
+              ? `„${direction.name}“ — ${direction.movement}. Stefnan er hönnunarforskrift verkefnisins: kóðagerðin fylgir hugmyndinni, uppbyggingunni, einkennunum og röddinni.`
+              : "Listræni stjórnandinn mótar stefnu fyrir þetta tiltekna verkefni — hugmynd, liti, leturpörun, uppbyggingu, einkenni og rödd — eins og hönnunarstofa gerir áður en hönnun hefst."}
+          </p>
+        </header>
+        {direction && (
+          <div className="direction-brief">
+            <div>
+              <h4>Meginreglur</h4>
+              <ul>{direction.principles.map(item => <li key={item}>{item}</li>)}</ul>
+            </div>
+            <div>
+              <h4>Einkenni</h4>
+              <ul>{direction.signature.map(item => <li key={item}>{item}</li>)}</ul>
+            </div>
+            <div>
+              <h4>Uppbygging forsíðu</h4>
+              <ol>{direction.sections.map((section, index) => <li key={`${section.kind}-${index}`}><strong>{section.kind}</strong> — {section.composition}</li>)}</ol>
+            </div>
+            <div>
+              <h4>Rödd</h4>
+              <p>{direction.voice}</p>
+              {direction.voiceExamples.map(line => <blockquote key={line}>„{line}“</blockquote>)}
+            </div>
+          </div>
+        )}
+        {canEdit ? (
+          <ArtDirectionPicker projectId={projectId} selected={direction ?? null} onSelect={value => void chooseDirection(value)} disabled={locked || designDirection.isPending} />
+        ) : (
+          <small>Aðeins eigandi og ritstjórar geta breytt stefnunni.</small>
+        )}
       </section>
 
       <section className="design-section" aria-labelledby="design-skills-title">
