@@ -122,7 +122,7 @@ export function submit(entityId: string, data: Record<string, unknown>): Promise
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ slug: exportSlug(), entityId: String(entityId).slice(0, 128), data: payload }),
-      signal: AbortSignal.timeout(SUBMIT_TIMEOUT_MS),
+      signal: timeoutSignal(SUBMIT_TIMEOUT_MS),
     })
       .then(response => {
         if (!response.ok) return { ok: false, error: "Ekki tókst að senda formið." };
@@ -151,7 +151,7 @@ export function list(entityId: string): Promise<ListResult> {
   const exportUrl = exportListUrl();
   if (exportUrl) {
     const url = `${exportUrl}${exportUrl.includes("?") ? "&" : "?"}entity=${encodeURIComponent(String(entityId).slice(0, 64))}`;
-    return fetch(url, { signal: AbortSignal.timeout(SUBMIT_TIMEOUT_MS) })
+    return fetch(url, { signal: timeoutSignal(SUBMIT_TIMEOUT_MS) })
       .then(response => response.json().catch(() => null))
       .then(body => {
         if (!body || body.ok !== true || !Array.isArray(body.entries)) return { ok: false, error: "Stigataflan er ekki aðgengileg." } as ListResult;
@@ -172,8 +172,26 @@ export function list(entityId: string): Promise<ListResult> {
   });
 }
 
+/** Phase 66: AbortSignal.timeout is Safari 16+/Firefox 100+; fall back to AbortController. */
+function timeoutSignal(ms: number): AbortSignal | undefined {
+  if (typeof AbortSignal !== "undefined" && typeof (AbortSignal as { timeout?: unknown }).timeout === "function") return AbortSignal.timeout(ms);
+  if (typeof AbortController === "undefined") return undefined;
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), ms);
+  return controller.signal;
+}
+/** Phase 66: only the embedding Amplify host (same origin as the srcdoc base URL) may drive the frame. */
+const HOST_ORIGIN = (() => {
+  try {
+    const origin = new URL(document.baseURI).origin;
+    return /^https?:/.test(origin) ? origin : null;
+  } catch {
+    return null;
+  }
+})();
 window.addEventListener("message", event => {
   if (event.source !== window.parent) return;
+  if (HOST_ORIGIN && event.origin !== HOST_ORIGIN) return;
   const message = event.data as (ParentMessage & { protocol?: string }) | null;
   if (!message || message.protocol !== PROTOCOL) return;
   if (message.type === "amplify:submit-result") {
@@ -232,7 +250,11 @@ document.addEventListener("click", event => {
   if (href.startsWith("mailto:") || href.startsWith("tel:")) return;
   event.preventDefault();
   if (href.startsWith("#/")) navigate(href.slice(1));
-  else if (href.startsWith("#")) document.getElementById(decodeURIComponent(href.slice(1)))?.scrollIntoView({ behavior: "smooth" });
+  else if (href.startsWith("#")) {
+    let id = href.slice(1);
+    try { id = decodeURIComponent(id); } catch { /* malformed escape: use raw id */ }
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
+  }
   else if (href.startsWith("/")) navigate(href);
 });
 

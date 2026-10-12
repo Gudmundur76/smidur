@@ -389,3 +389,6 @@
 - [x] Endurhönnuð statísk forsíða með öllu efni í HTML og raunverulegum tenglum
 - [x] JSON-LD (Organization, WebSite, SoftwareApplication, Service, ItemList, FAQPage), llms.txt, sitemap án /stofa, hreinar meta-lýsingar á /share
 - [x] pnpm check + 680 próf græn
+
+## Phase 66
+- [x] Heildaryfirferð kóða (4 svæði) — 30 staðfestar villur lagaðar; pnpm check + 680 próf græn

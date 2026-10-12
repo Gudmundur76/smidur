@@ -32,7 +32,7 @@ function ReturnAfterLogin() {
 function LegacyHomeRedirect() {
   const [, setLocation] = useLocation();
   useEffect(() => {
-    setLocation(`/stofa${window.location.search}`);
+    setLocation(`/stofa${window.location.search}${window.location.hash}`);
   }, [setLocation]);
   return null;
 }

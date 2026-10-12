@@ -94,7 +94,7 @@ export async function linkGithubProject(input: { ownerOpenId: string; projectId:
   enforceGithubRateLimit(input.ownerOpenId, "link");
   await requireProjectAccess(await getDbOrThrow(), input.ownerOpenId, input.projectId, "editor");
   if (!/^\d{1,24}$/.test(input.repoId)) throw new GithubError("bad_request", "Ógilt repository-auðkenni.");
-  if (!/^[A-Za-z0-9_.-]{1,120}(?:\/[A-Za-z0-9_.-]{1,120})*$/.test(input.branch) || input.branch.includes("..")) throw new GithubError("bad_request", "Ógildur branch.");
+  if (input.branch.length > 200 || !/^[A-Za-z0-9_.-]{1,120}(?:\/[A-Za-z0-9_.-]{1,120})*$/.test(input.branch) || input.branch.includes("..")) throw new GithubError("bad_request", "Ógildur branch.");
   const branches = await listGithubBranches(input.ownerOpenId, input.repoFullName);
   const branch = branches.find(candidate => candidate.name === input.branch);
   if (!branch) throw new GithubError("not_found", "Branch-inn fannst ekki í repository-inu.");

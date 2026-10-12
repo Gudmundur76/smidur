@@ -49,21 +49,21 @@ export default function Workspace() {
   const isOwner = project?.ownerOpenId === auth.user?.openId;
   const credits = trpc.credits.balance.useQuery(undefined, { retry: false });
   const neonIdentity = trpc.auth.identity.useQuery(undefined, { retry: false });
-  const unlinkNeon = trpc.auth.unlinkNeon.useMutation({ onSuccess: () => { setNeonNotice("Neon identity hefur verið aftengd."); void neonIdentity.refetch(); } });
+  const unlinkNeon = trpc.auth.unlinkNeon.useMutation({ onSuccess: () => { setNeonNotice("Neon identity hefur verið aftengd."); void neonIdentity.refetch(); }, onError: error => setNotice(error.message) });
   const activity = trpc.audit.recent.useQuery({ projectId, limit: 8 }, { enabled: Number.isInteger(projectId) && projectId > 0, retry: false });
   const versions = trpc.projects.versions.useQuery({ projectId }, { enabled: Number.isInteger(projectId) && projectId > 0, retry: false });
   const members = trpc.collaborators.members.useQuery({ projectId }, { enabled: Number.isInteger(projectId) && projectId > 0, retry: false });
   const invites = trpc.collaborators.invites.useQuery({ projectId }, { enabled: isOwner, retry: false });
   const adminUsers = trpc.admin.users.useQuery(undefined, { enabled: auth.user?.role === "admin", retry: false });
-  const setRole = trpc.admin.setRole.useMutation({ onSuccess: () => void adminUsers.refetch() });
+  const setRole = trpc.admin.setRole.useMutation({ onSuccess: () => void adminUsers.refetch(), onError: error => setNotice(error.message) });
   const createInvite = trpc.collaborators.createInvite.useMutation({ onSuccess: result => { setInviteToken(result.token); setInviteEmail(""); void invites.refetch(); void activity.refetch(); } });
-  const revokeInvite = trpc.collaborators.revokeInvite.useMutation({ onSuccess: () => { setNotice("Boðið hefur verið afturkallað."); void invites.refetch(); void activity.refetch(); } });
-  const resendInvite = trpc.collaborators.resendInvite.useMutation({ onSuccess: result => { setInviteToken(result.token); setNotice("Nýtt boð er tilbúið — token hefur verið endurnýjað."); void invites.refetch(); void activity.refetch(); } });
+  const revokeInvite = trpc.collaborators.revokeInvite.useMutation({ onSuccess: () => { setNotice("Boðið hefur verið afturkallað."); void invites.refetch(); void activity.refetch(); }, onError: error => setNotice(error.message) });
+  const resendInvite = trpc.collaborators.resendInvite.useMutation({ onSuccess: result => { setInviteToken(result.token); setNotice("Nýtt boð er tilbúið — token hefur verið endurnýjað."); void invites.refetch(); void activity.refetch(); }, onError: error => setNotice(error.message) });
   const acceptInvite = trpc.collaborators.acceptInvite.useMutation({ onSuccess: result => { setAcceptToken(""); setNotice("Boðið samþykkt — þú ert nú collaborator."); void members.refetch(); void activity.refetch(); setLocation(`/projects/${result.projectId}`); } });
-  const updateMemberRole = trpc.collaborators.updateRole.useMutation({ onSuccess: () => { void members.refetch(); void activity.refetch(); } });
-  const removeMember = trpc.collaborators.remove.useMutation({ onSuccess: () => { void members.refetch(); void activity.refetch(); } });
+  const updateMemberRole = trpc.collaborators.updateRole.useMutation({ onSuccess: () => { void members.refetch(); void activity.refetch(); }, onError: error => setNotice(error.message) });
+  const removeMember = trpc.collaborators.remove.useMutation({ onSuccess: () => { void members.refetch(); void activity.refetch(); }, onError: error => setNotice(error.message) });
   const generateVisual = trpc.visualAssets.generate.useMutation({ onSuccess: asset => { setNotice(`${asset.label} er tilbúið og vistað í storage.`); void versions.refetch(); void credits.refetch(); }, onError: error => setNotice(error.message) });
-  const archiveVisual = trpc.visualAssets.archive.useMutation({ onSuccess: () => { setSelectedAssetId(""); setNotice("Asset falið úr Visual Kit gallery. Storage-gögnunum var ekki eytt."); void versions.refetch(); } });
+  const archiveVisual = trpc.visualAssets.archive.useMutation({ onSuccess: () => { setSelectedAssetId(""); setNotice("Asset falið úr Visual Kit gallery. Storage-gögnunum var ekki eytt."); void versions.refetch(); }, onError: error => setNotice(error.message) });
   const [modelUploading, setModelUploading] = useState(false);
   const uploadModel = async (file: File) => {
     setModelUploading(true);

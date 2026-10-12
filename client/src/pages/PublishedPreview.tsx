@@ -9,6 +9,11 @@ import { toEntityData } from "@shared/entityData";
 
 const SLUG_PATTERN = /^[a-z0-9-]{3,80}$/;
 
+/** Phase 66: surface post-mount runtime errors of published apps (previously dropped silently). */
+function reportPublishedRuntimeError(error: { message: string }) {
+  console.warn("[Amplify] Villa í birtu appi:", error.message);
+}
+
 export default function PublishedPreview() {
   const { slug = "" } = useParams<{ slug: string }>();
   const [activePageId, setActivePageId] = useState<string>();
@@ -77,7 +82,7 @@ export default function PublishedPreview() {
       </header>
       <main className="published-main">
         {isCode && version?.bundle
-          ? <CodeFrame bundle={version.bundle} css={version.css ?? ""} title={projectName} onSubmit={submitFromFrame} onList={listFromFrame} className="code-frame published-code-frame" />
+          ? <CodeFrame bundle={version.bundle} css={version.css ?? ""} title={projectName} onSubmit={submitFromFrame} onList={listFromFrame} onRuntimeError={reportPublishedRuntimeError} className="code-frame published-code-frame" />
           : spec && <GeneratedAppRenderer spec={spec} projectId={0} projectName={projectName} activePageId={activePageId} onPageChange={setActivePageId} readOnly />}
       </main>
       <footer className="published-footer">Byggt með Amplify · Opinber útgáfa</footer>

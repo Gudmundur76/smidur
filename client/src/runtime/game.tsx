@@ -49,11 +49,19 @@ export function useGameLoop(callback: GameLoopCallback, running = true) {
   React.useEffect(() => {
     if (!running) return;
     let raf = 0;
+    let loopErrors = 0;
     let last = performance.now();
     const step = (now: number) => {
       const dt = Math.min((now - last) / 1000, 0.05);
       last = now;
-      callbackRef.current(dt, now / 1000);
+      // Phase 66: always reschedule first — one throwing tick must not freeze the game forever.
+      raf = requestAnimationFrame(step);
+      try {
+        callbackRef.current(dt, now / 1000);
+      } catch (error) {
+        loopErrors += 1;
+        if (loopErrors <= 3) setTimeout(() => { throw error; });
+      }
       // Phase 50: the playtest probe reads this to verify the game loop is actually ticking.
       const g = globalThis as { __AMPLIFY_FRAME_COUNT__?: number; __AMPLIFY_SCREENSHOT_REQUEST__?: boolean };
       g.__AMPLIFY_FRAME_COUNT__ = (g.__AMPLIFY_FRAME_COUNT__ ?? 0) + 1;
@@ -63,7 +71,6 @@ export function useGameLoop(callback: GameLoopCallback, running = true) {
         g.__AMPLIFY_SCREENSHOT_REQUEST__ = false;
         captureGameFrame();
       }
-      raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
     const onVisibility = () => {
@@ -188,7 +195,7 @@ function ensureAudioContext(): AudioContext | null {
       return null;
     }
   }
-  if (audioContext.state === "suspended") void audioContext.resume();
+  if (audioContext.state === "suspended") audioContext.resume().catch(() => undefined);
   return audioContext;
 }
 
@@ -302,6 +309,8 @@ function scheduleArpNote(audio: AudioContext, mood: MusicMood, beat: number, ste
   osc.stop(now + len);
 }
 
+let pendingMusicMood: MusicMood | null = null;
+let pendingMusicListener: (() => void) | null = null;
 export const music = {
   get playing() {
     return musicState !== null;
@@ -313,11 +322,28 @@ export const music = {
       if (musicState.mood !== mood) music.setMood(mood);
       return;
     }
+    // Phase 66: before the user gesture the context is suspended and nodes would pile up
+    // silently. Defer the real start until the context is running.
+    if (audio.state !== "running") {
+      pendingMusicMood = mood;
+      if (!pendingMusicListener) {
+        pendingMusicListener = () => {
+          if (audio.state !== "running" || !pendingMusicMood) return;
+          audio.removeEventListener("statechange", pendingMusicListener!);
+          pendingMusicListener = null;
+          const next = pendingMusicMood;
+          pendingMusicMood = null;
+          music.start(next);
+        };
+        audio.addEventListener("statechange", pendingMusicListener);
+      }
+      return;
+    }
     const { bass, bassGain } = startBass(audio, mood);
     const def = MUSIC_MOODS[mood];
     const state: MusicState = { mood, bass, bassGain, beat: 0, step: 0, timer: 0 };
     state.timer = window.setInterval(() => {
-      if (!audioContext) return;
+      if (!audioContext || audioContext.state !== "running") return;
       scheduleArpNote(audio, state.mood, state.beat, state.step);
       state.step += 1;
       if (state.step % 4 === 0) state.beat += 1;
@@ -330,6 +356,7 @@ export const music = {
     music.start(mood);
   },
   stop() {
+    pendingMusicMood = null;
     if (!musicState) return;
     window.clearInterval(musicState.timer);
     const audio = audioContext;
@@ -380,7 +407,7 @@ export function createFX(scene: FxScene, THREE: ThreeLike) {
       const material = new THREE.PointsMaterial({ color, size, transparent: true, opacity: 1, depthWrite: false });
       const points = new THREE.Points(geometry, material);
       scene.add(points);
-      bursts.push({ points, velocity, life, maxLife: life, gravity });
+      bursts.push({ points, velocity, life: Math.max(0.01, life), maxLife: Math.max(0.01, life), gravity });
     },
     /** Adds camera trauma (0–1). Read the offset with getShake() and apply to the camera each frame. */
     shake(amount = 0.3) {
@@ -420,6 +447,16 @@ export function createFX(scene: FxScene, THREE: ThreeLike) {
       window.setTimeout(() => el.remove(), ms + 80);
     },
     /** Call at the end of useGameLoop: advances particles and decays trauma. */
+    /** Phase 66: removes the vignette overlay and frees live bursts — call on unmount/restart. */
+    dispose() {
+      vignetteEl?.remove();
+      vignetteEl = null;
+      for (const burst of bursts.splice(0)) {
+        scene.remove(burst.points);
+        burst.points.geometry.dispose();
+        burst.points.material.dispose();
+      }
+    },
     update(dt: number) {
       trauma = Math.max(0, trauma - dt * 1.6);
       for (let i = bursts.length - 1; i >= 0; i -= 1) {

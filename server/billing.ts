@@ -286,13 +286,19 @@ export async function createCreditCheckout(input: { user: CheckoutUser; packId: 
   });
   if (!session.url) throw new Error("Stripe returned a session without a URL");
 
-  await store().insertPurchase({
-    userOpenId: input.user.openId,
-    packId: pack.id,
-    credits: pack.credits,
-    amountIsk: pack.priceIsk,
-    checkoutSessionId: session.id,
-  });
+  try {
+    await store().insertPurchase({
+      userOpenId: input.user.openId,
+      packId: pack.id,
+      credits: pack.credits,
+      amountIsk: pack.priceIsk,
+      checkoutSessionId: session.id,
+    });
+  } catch (error) {
+    // Phase 66: never leave a payable session without a purchase row (it could never be fulfilled).
+    await stripe().checkout.sessions.expire(session.id).catch(() => undefined);
+    throw error;
+  }
   return { url: session.url, sessionId: session.id };
 }
 

@@ -161,6 +161,8 @@ export function visualAssetIdFor(projectId: number, requestKey: string): string 
 export async function generateGameTexture(input: { subject: string; assetId: string; signal?: AbortSignal }): Promise<VisualAsset> {
   const prompt = `Seamless tileable material texture, top-down orthographic view, flat even lighting, no shadows, no seams, photorealistic PBR albedo map of ${input.subject}, high surface detail, uniform scale, full-frame square`;
   const generated = await generateTextFreeImage({ prompt, aspect: "1:1", quality: "standard", ...(input.signal ? { signal: input.signal } : {}) });
+  // Phase 66: past the deadline nothing is stored (mirrors generateVisualAsset).
+  if (input.signal?.aborted) throw new Error(VISUAL_TIMEOUT_MESSAGE);
   const stored = await storagePut(`visual-kit/${input.assetId}.png`, generated.buffer, "image/png");
   return visualAssetSchema.parse({
     id: input.assetId,

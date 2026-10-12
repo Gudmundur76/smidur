@@ -284,7 +284,16 @@ async function generateGameTextures(work: Work, spec: AppSpec, tracker: ReturnTy
 
 /** Runs one build to completion. Never throws: failures are recorded on the build row (and refunded). */
 export async function runCodeBuild(buildId: number) {
-  await acquireSlot();
+  // Phase 66: keep queued builds alive while they wait for a slot (otherwise a long queue
+  // exceeds BUILD_STALE_MS and the build is falsely "timed out").
+  const queueHeartbeat = activeBuilds >= MAX_CONCURRENT_BUILDS
+    ? setInterval(() => { void setProjectBuildStage(buildId, "queued").catch(() => undefined); }, 120_000)
+    : null;
+  try {
+    await acquireSlot();
+  } finally {
+    if (queueHeartbeat) clearInterval(queueHeartbeat);
+  }
   const startedAt = Date.now();
   const meter = new UsageMeter();
   const reporter = createProgressReporter(progress => setProjectBuildProgress(buildId, progress));

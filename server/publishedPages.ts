@@ -99,6 +99,7 @@ export function publishedHeadMarkup(project: PublishedDetail, origin: string, pu
 }
 
 const HEAD_CACHE_MS = 60_000;
+const HEAD_CACHE_MAX = 2000;
 const headCache = new Map<string, { html: string | null; at: number }>();
 
 async function publishedHeadHtml(publicSlug: string, origin: string): Promise<string | null> {
@@ -118,18 +119,28 @@ async function publishedHeadHtml(publicSlug: string, origin: string): Promise<st
   } catch (error) {
     console.warn("[PublishedPages] head lookup failed", error instanceof Error ? error.message : "unknown");
   }
+  // Phase 66: bounded cache — unknown slugs from crawlers must not grow the heap forever.
+  if (headCache.size >= HEAD_CACHE_MAX) {
+    const cutoff = Date.now() - HEAD_CACHE_MS;
+    for (const [key, entry] of headCache) if (entry.at < cutoff) headCache.delete(key);
+    if (headCache.size >= HEAD_CACHE_MAX) headCache.delete(headCache.keys().next().value!);
+  }
   headCache.set(publicSlug, { html, at: Date.now() });
   return html;
 }
 
 /** Registers /sitemap.xml and per-page head for /share/:slug BEFORE the static SPA fallback. */
 export function registerPublishedPages(app: Express) {
-  const sitemapHandler = async (_req: express.Request, res: express.Response) => {
-    if (!sitemapCache || Date.now() - sitemapCache.at > SITEMAP_CACHE_MS) {
-      sitemapCache = { xml: await buildPublishedSitemap(), at: Date.now() };
+  const sitemapHandler = async (_req: express.Request, res: express.Response, next: express.NextFunction) => {
+    try {
+      if (!sitemapCache || Date.now() - sitemapCache.at > SITEMAP_CACHE_MS) {
+        sitemapCache = { xml: await buildPublishedSitemap(), at: Date.now() };
+      }
+      res.setHeader("Cache-Control", "public, max-age=300");
+      res.type("application/xml").send(sitemapCache.xml);
+    } catch (error) {
+      next(error);
     }
-    res.setHeader("Cache-Control", "public, max-age=300");
-    res.type("application/xml").send(sitemapCache.xml);
   };
   // /sitemap.xml is a reserved platform path (static file wins there); the dynamic
   // index lives at /sitemap-index.xml and robots.txt points crawlers at it.
@@ -142,12 +153,18 @@ export function registerPublishedPages(app: Express) {
     // client/index.html is not Vite-transformed (no React preamble / @vite/client), which
     // crashed Preview with "Uncaught Error: @vitejs/plugin-react can't detect preamble".
     // In dev, vite.ts transforms the template and calls injectPublishedHead itself.
-    const shellPath = path.resolve(import.meta.dirname, "public", "index.html");
-    if (!fs.existsSync(shellPath)) return next();
-    const html = await injectPublishedHead(fs.readFileSync(shellPath, "utf8"), slug);
-    if (!html) return next();
-    res.setHeader("Cache-Control", "public, max-age=60");
-    res.type("html").send(html);
+    try {
+      const shellPath = path.resolve(import.meta.dirname, "public", "index.html");
+      if (!fs.existsSync(shellPath)) return next();
+      const html = await injectPublishedHead(fs.readFileSync(shellPath, "utf8"), slug);
+      if (!html) return next();
+      res.setHeader("Cache-Control", "public, max-age=60");
+      res.type("html").send(html);
+    } catch (error) {
+      // Phase 66: Express 4 does not catch async rejections — fall back to the SPA shell.
+      console.warn("[PublishedPages] share head failed", error instanceof Error ? error.message : "unknown");
+      next();
+    }
   });
 }
 

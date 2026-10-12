@@ -16,6 +16,10 @@ const WINDOW_MS = 10 * 60_000;
 type Entry = { windowStart: number; count: number };
 const entries = new Map<string, Entry>();
 function hit(key: string, max: number, now = Date.now()) {
+  // Phase 66: evict expired windows so the map cannot grow without bound.
+  if (entries.size > 10_000) {
+    for (const [k, e] of entries) if (now - e.windowStart >= WINDOW_MS) entries.delete(k);
+  }
   const entry = entries.get(key);
   if (!entry || now - entry.windowStart >= WINDOW_MS) {
     entries.set(key, { windowStart: now, count: 1 });
@@ -100,6 +104,9 @@ export async function redeemBetaCode(openId: string, rawCode: string): Promise<{
   const code = rawCode.trim().toUpperCase();
   if (!/^[A-Z0-9-]{6,24}$/.test(code)) throw new BetaCodeInvalidError();
   return db.transaction(async tx => {
+    // Phase 66: one code per user — reject a second redeem cleanly instead of a raw 23505.
+    const [already] = await tx.select({ id: betaCodes.id }).from(betaCodes).where(eq(betaCodes.usedByOpenId, openId)).limit(1);
+    if (already) throw new BetaCodeInvalidError();
     const [row] = await tx
       .select({ id: betaCodes.id })
       .from(betaCodes)
@@ -112,6 +119,9 @@ export async function redeemBetaCode(openId: string, rawCode: string): Promise<{
       .set({ usedByOpenId: openId, usedAt: new Date() })
       .where(and(eq(betaCodes.id, row.id), isNull(betaCodes.usedByOpenId)));
     return { code };
+  }).catch((error: unknown) => {
+    if ((error as { code?: string; cause?: { code?: string } })?.code === "23505" || (error as { cause?: { code?: string } })?.cause?.code === "23505") throw new BetaCodeInvalidError();
+    throw error;
   });
 }
 

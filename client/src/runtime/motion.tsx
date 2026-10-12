@@ -83,6 +83,7 @@ type FrameTask = () => void;
 const tasks = new Set<FrameTask>();
 let frameScheduled = false;
 let frameId = 0;
+const reportedTasks = new WeakSet<object>();
 let listening = false;
 let resizeObserver: ResizeObserver | null = null;
 function runFrame() {
@@ -91,8 +92,13 @@ function runFrame() {
   tasks.forEach(task => {
     try {
       task();
-    } catch {
-      /* one broken subscriber must not stop the others */
+    } catch (error) {
+      // One broken subscriber must not stop the others — but surface it (once per task)
+      // through the window error handler so the host's amplify:error / auto-fix sees it.
+      if (!reportedTasks.has(task)) {
+        reportedTasks.add(task);
+        setTimeout(() => { throw error; });
+      }
     }
   });
 }

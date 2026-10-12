@@ -147,6 +147,9 @@ async function compileAndFix(
     // The fix round is the only unguarded model call in the pipeline: one dropped stream
     // used to fail the whole build with the generic "server error" message. Retry once.
     for (let tryIndex = 0; tryIndex < 2 && !fixed; tryIndex += 1) {
+      // Phase 66: heartbeat per attempt — two silent non-streaming fix calls could exceed
+      // BUILD_STALE_MS and get a healthy build swept, refunded and its result discarded.
+      if (tryIndex > 0) await onStage("fixing");
       try {
         const fixReply = await deps.callModel({
           model,

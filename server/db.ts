@@ -465,10 +465,11 @@ export async function rollbackProjectVersion(ownerOpenId: string, projectId: num
       if (Date.now() - running.updatedAt.getTime() > BUILD_STALE_MS) await failBuildInTx(tx, running.id, "Byggingin rann út á tíma og var stöðvuð.");
       else throw new BuildInProgressError();
     }
+    // Phase 66: explicit access check (editors may roll back, like every other project mutation).
+    await requireProjectAccess(tx, ownerOpenId, projectId, "editor");
     const [version] = await tx.select().from(projectVersions).where(and(
       eq(projectVersions.id, versionId),
       eq(projectVersions.projectId, projectId),
-      eq(projectVersions.ownerOpenId, ownerOpenId),
     )).limit(1);
     if (!version) throw new Error("Version not found");
     const [project] = await tx.update(projects).set({
@@ -552,6 +553,8 @@ export async function createProjectVersion(input: { ownerOpenId: string; project
   const chargeCredits = input.chargeCredits ?? true;
   return db.transaction(async tx => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.ownerOpenId}))`);
+    // Phase 66: same project lock as build completion/manual saves so max(version)+1 cannot race.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${projectCodeLockKey(input.projectId)}))`);
     const { project } = await requireProjectAccess(tx, input.ownerOpenId, input.projectId, "editor");
     if (chargeCredits) {
       const [balanceRow] = await tx.select({ balance: sql<number>`coalesce(sum(${creditsLedger.amount}), 0)` }).from(creditsLedger).where(eq(creditsLedger.ownerOpenId, input.ownerOpenId));

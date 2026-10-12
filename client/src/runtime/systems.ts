@@ -531,35 +531,45 @@ export function createTouchControls(opts: TouchControlsOptions = {}) {
     state.moveX = nx / max;
     state.moveY = ny / max;
   }
+  // Phase 66: track each finger by identifier so stick + look pad work simultaneously.
+  let stickTouchId: number | null = null;
+  let lookTouchId: number | null = null;
+  const buttonTouches = new Map<number, (typeof buttons)[number]>();
+  const resetStick = () => {
+    moveStick.active = false;
+    stickTouchId = null;
+    if (moveStick.knob) { moveStick.knob.style.left = "40px"; moveStick.knob.style.top = "40px"; }
+    state.moveX = 0; state.moveY = 0;
+  };
   const onTouchStart = (e: TouchEvent) => {
     for (const t of Array.from(e.changedTouches)) {
       const target = t.target as HTMLElement;
       const btn = buttons.find((b) => b.el.contains(target));
-      if (btn) { btn.held = true; state.pressed.add(btn.name); continue; }
-      if (moveStick.el && moveStick.el.contains(target)) { moveStick.active = true; stickPoint(t); continue; }
-      if (lookPad.el && lookPad.el.contains(target)) { lookPad.active = true; lookPad.x = t.clientX; lookPad.y = t.clientY; }
+      if (btn) { btn.held = true; state.pressed.add(btn.name); buttonTouches.set(t.identifier, btn); continue; }
+      if (moveStick.el && moveStick.el.contains(target) && stickTouchId === null) { moveStick.active = true; stickTouchId = t.identifier; stickPoint(t); continue; }
+      if (lookPad.el && lookPad.el.contains(target) && lookTouchId === null) { lookPad.active = true; lookTouchId = t.identifier; lookPad.x = t.clientX; lookPad.y = t.clientY; }
     }
   };
   const onTouchMove = (e: TouchEvent) => {
     for (const t of Array.from(e.changedTouches)) {
-      const target = t.target as HTMLElement;
-      if (btnHeldTouch(target)) continue;
-      if (moveStick.active) stickMove(t.clientX, t.clientY);
-      else if (lookPad.active) {
+      if (t.identifier === stickTouchId) stickMove(t.clientX, t.clientY);
+      else if (t.identifier === lookTouchId) {
         state.lookX += (t.clientX - lookPad.x) / 300;
         state.lookY += (t.clientY - lookPad.y) / 300;
         lookPad.x = t.clientX; lookPad.y = t.clientY;
       }
     }
   };
-  function btnHeldTouch(target: HTMLElement) { return buttons.some((b) => b.el.contains(target)); }
   const onTouchEnd = (e: TouchEvent) => {
     for (const t of Array.from(e.changedTouches)) {
-      const target = t.target as HTMLElement;
-      const btn = buttons.find((b) => b.el.contains(target));
-      if (btn) { btn.held = false; state.pressed.delete(btn.name); continue; }
-      if (moveStick.el && moveStick.el.contains(target)) { moveStick.active = false; moveStick.knob!.style.left = "40px"; moveStick.knob!.style.top = "40px"; state.moveX = 0; state.moveY = 0; }
-      if (lookPad.el && lookPad.el.contains(target)) lookPad.active = false;
+      const btn = buttonTouches.get(t.identifier);
+      if (btn) {
+        buttonTouches.delete(t.identifier);
+        if (![...buttonTouches.values()].includes(btn)) { btn.held = false; state.pressed.delete(btn.name); }
+        continue;
+      }
+      if (t.identifier === stickTouchId) resetStick();
+      else if (t.identifier === lookTouchId) { lookPad.active = false; lookTouchId = null; }
     }
   };
   document.addEventListener("touchstart", onTouchStart, { passive: false });

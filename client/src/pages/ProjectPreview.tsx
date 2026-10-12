@@ -113,9 +113,10 @@ export default function ProjectPreview() {
       setRollbackMessage(`Útgáfa ${version.version} er nú virk. Engin inneign var notuð.`);
       await Promise.all([projectQuery.refetch(), versionsQuery.refetch()]);
     },
+    onError: error => setRollbackMessage(`Ekki tókst að endurheimta: ${error.message}`),
   });
-  const publishProject = trpc.projects.publish.useMutation({ onSuccess: async result => { setPublishMessage(`/share/${result.project.publicSlug}`); await projectQuery.refetch(); } });
-  const unpublishProject = trpc.projects.unpublish.useMutation({ onSuccess: async () => { setPublishMessage(""); await projectQuery.refetch(); } });
+  const publishProject = trpc.projects.publish.useMutation({ onSuccess: async result => { setPublishMessage(`/share/${result.project.publicSlug}`); await projectQuery.refetch(); }, onError: error => setRollbackMessage(`Ekki tókst að birta: ${error.message}`) });
+  const unpublishProject = trpc.projects.unpublish.useMutation({ onSuccess: async () => { setPublishMessage(""); await projectQuery.refetch(); }, onError: error => setRollbackMessage(`Ekki tókst að fela útgáfuna: ${error.message}`) });
   const utils = trpc.useUtils();
   const buildStatusQuery = trpc.projects.buildStatus.useQuery(
     { projectId },
@@ -405,7 +406,7 @@ function BookingApp({ tab, onTabChange, booked, onBook, projectName, firstName }
       <section className="generated-content-grid">
         <article className="generated-panel schedule-panel">
           <div className="generated-panel-heading"><div><span className="generated-eyebrow">{formatDay(dayOffset)}</span><h2>Stundataflan þín</h2></div><div className="date-nav"><button type="button" aria-label="Fyrri dagur" onClick={() => setDayOffset(offset => offset - 1)}><ChevronLeft size={15} /></button><button type="button" aria-label="Næsti dagur" onClick={() => setDayOffset(offset => offset + 1)}><ChevronRight size={15} /></button></div></div>
-          <div className="schedule-list">{sessions.map((session, index) => <div className="schedule-row" key={`${session.time}-${session.title}`}><time>{session.time}</time><div className="schedule-card"><div><strong>{session.title}</strong><span>{session.teacher}</span></div><span className={session.spots === "Fullt" ? "spots full" : "spots"}>{session.spots}</span><button type="button" className={booked === index ? "booked-button" : "book-button"} onClick={() => onBook(index)}>{booked === index ? <><Check size={13} /> Bókað</> : session.spots === "Fullt" ? "Biðlisti" : "Bóka"}</button></div></div>)}</div>
+          <div className="schedule-list">{sessions.map((session, index) => <div className="schedule-row" key={`${session.time}-${session.title}-${index}`}><time>{session.time}</time><div className="schedule-card"><div><strong>{session.title}</strong><span>{session.teacher}</span></div><span className={session.spots === "Fullt" ? "spots full" : "spots"}>{session.spots}</span><button type="button" className={booked === index ? "booked-button" : "book-button"} onClick={() => onBook(index)}>{booked === index ? <><Check size={13} /> Bókað</> : session.spots === "Fullt" ? "Biðlisti" : "Bóka"}</button></div></div>)}</div>
         </article>
         <aside className="generated-panel insight-panel">
           <div className="insight-orb"><Sparkles size={20} /></div>
@@ -413,7 +414,7 @@ function BookingApp({ tab, onTabChange, booked, onBook, projectName, firstName }
           <h2>Góð byrjun á vikunni.</h2>
           <p>Þú ert með 12% fleiri skráningar en í síðustu viku. Kvöldtímar eru að fyllast hraðast.</p>
           <button type="button" className="generated-text-button" onClick={() => setInsightOpen(open => !open)} aria-expanded={insightOpen}>{insightOpen ? "Fela greiningu" : "Skoða greiningu"} <ArrowRight size={14} /></button>
-          {insightOpen && <ul className="insight-breakdown">{sessions.map(session => <li key={`${session.time}-${session.title}`}><span>{session.time} · {session.title}</span><strong>{session.spots === "Fullt" ? "100% nýting" : session.spots}</strong></li>)}</ul>}
+          {insightOpen && <ul className="insight-breakdown">{sessions.map((session, index) => <li key={`${session.time}-${session.title}-${index}`}><span>{session.time} · {session.title}</span><strong>{session.spots === "Fullt" ? "100% nýting" : session.spots}</strong></li>)}</ul>}
         </aside>
       </section>
     </>}

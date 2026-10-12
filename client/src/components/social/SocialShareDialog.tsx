@@ -329,8 +329,12 @@ export function SocialShareDialog({ open, onOpenChange, projectId, source, defau
                 type="button"
                 className="text-button"
                 onClick={async () => {
-                  await disconnect.mutateAsync();
-                  await utils.social.status.invalidate();
+                  try {
+                    await disconnect.mutateAsync();
+                    await utils.social.status.invalidate();
+                  } catch (err) {
+                    toast.error(messageOf(err, "Ekki tókst að aftengja."));
+                  }
                 }}
                 disabled={disconnect.isPending}
               >

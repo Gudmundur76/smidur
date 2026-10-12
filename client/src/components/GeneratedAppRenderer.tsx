@@ -217,8 +217,8 @@ function DynamicTable({ entity, projectId, readOnly = false, createNonce = 0 }: 
       <div className="dynamic-form-heading"><div><span className="generated-eyebrow">{editingId ? "Breyta færslu" : "Ný færsla"}</span><h3>{entity.label}</h3></div><button type="button" className="prompt-editor-close" onClick={() => setFormOpen(false)} aria-label="Loka formi"><X size={15} /></button></div>
       {entity.fields.map(field => <RecordField key={field.id} field={field} value={draft[field.id]} onChange={value => setDraft(current => ({ ...current, [field.id]: value }))} />)}
       <button type="button" className="generated-primary" onClick={submit} disabled={busy}><Check size={14} /> {busy ? "Vista…" : editingId ? "Uppfæra" : "Vista færslu"}</button>
-      {(createMutation.error || updateMutation.error || bulkDeleteMutation.error) && <p className="dynamic-error">{createMutation.error?.message ?? updateMutation.error?.message ?? bulkDeleteMutation.error?.message}</p>}
     </div>}
+    {(createMutation.error || updateMutation.error || deleteMutation.error || bulkDeleteMutation.error) && <p className="dynamic-error" role="alert">{createMutation.error?.message ?? updateMutation.error?.message ?? deleteMutation.error?.message ?? bulkDeleteMutation.error?.message}</p>}
   </div>;
 }
 

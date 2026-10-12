@@ -36,6 +36,7 @@ function FocusSlider({ value, disabled, onCommit }: { value: number; disabled: b
   const [local, setLocal] = useState(value);
   useEffect(() => setLocal(value), [value]);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
   return (
     <label className="mk-focus">
       <span>Fókus</span>
@@ -136,7 +137,7 @@ export function VisualsPanel({ view, canEdit, generatingFamily, uploadingSlot, s
                 {(running || uploading) && (
                   <div className="mk-master-busy" role="status">
                     <Loader2 size={18} className="spin" aria-hidden="true" />
-                    {uploading ? "Hleð upp…" : `Býr til mynd · ${IMAGE_QUALITY_LABELS[(job?.quality as ImageQuality) ?? quality].hint.split("·").pop()?.trim()}`}
+                    {uploading ? "Hleð upp…" : `Býr til mynd · ${(IMAGE_QUALITY_LABELS[(job?.quality as ImageQuality) ?? quality] ?? IMAGE_QUALITY_LABELS[quality]).hint.split("·").pop()?.trim()}`}
                   </div>
                 )}
               </div>
