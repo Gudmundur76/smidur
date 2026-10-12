@@ -40,9 +40,9 @@ const STAGES: GameStage[] = [
     title: "Heimur og umhverfi",
     files: ["src/game/scene.ts"],
     focus: [
-      "- src/game/scene.ts byggir three.js senuna: himin/sólsetur, þoka, lýsing, jarðflötur og öll umhverfishlutir (gámar, kranar — GLB-líkönin úr „3D-MÓDEL TIL ÞÁTTA“ ef listuð, annars primitives).",
+      "- src/game/scene.ts byggir three.js senuna með createRenderKit úr \"@amplify/game/render\" (preset fyrir himin/sólsetur, þoku og lýsingu — EKKI eigin renderer/ljós), jarðflötur með pbr()-efnum og öll umhverfishlutir (gámar, kranar — GLB-líkönin úr „3D-MÓDEL TIL ÞÁTTA“ ef listuð, annars primitives).",
       "- Útflutnings-samningur: `export function buildWorld(scene: Scene): WorldHandles` þar sem WorldHandles (skilgreint í types.ts!) er hlutur með t.d. hindrunum fyrir árekstrapróf og spawn-punktum. Importaðu tegundir úr ./types.",
-      '- GÆÐASTIG (á að standast): lýsingarrigi með ambient + stefnubirtu (sól) og þoku; 8+ umhverfishlutir með a.m.k. þremur efna-mismunum; himnabirtu/sky-gradient; ljós með skuggum á aðallutum. Enginn flatur, gránn heimur.',
+      '- GÆÐASTIG (á að standast): createRenderKit-preset (sól með skugga, himinn, þoka, umhverfisspeglanir) og kit.followShadow(leikmaður) á hverjum ramma; 8+ umhverfishlutir með a.m.k. þremur efna-mismunum; himnabirtu/sky-gradient; ljós með skuggum á aðallutum. Enginn flatur, gránn heimur.',
       "- Allt skalanlegt: stilltu hlutir af viewport-stærð í gegnum föll, ekki harðkóðaða pixla.",
     ].join("\n"),
   },
@@ -77,7 +77,7 @@ const STAGES: GameStage[] = [
     title: "Leikjahermún og lykkja",
     files: ["src/game/GameView.tsx"],
     focus: [
-      "- src/game/GameView.tsx tengir allt saman: renderer, pointer lock, inntak (WASD/mús/gamepad), useGameLoop-lykkjan, myndavél og vopna-viewmodel — og kallar í createCombatSystem úr ./combat, createAudioDirector úr ./audio og buildWorld úr ./scene. Skrifaðu EKKI leikjarökfræðina hér sjálfur; notaðu samningana úr samningsskránum.",
+      "- src/game/GameView.tsx tengir allt saman: createRenderKit (kit.render() síðast í lykkjunni, kit.dispose() í cleanup), pointer lock, inntak (WASD/mús/gamepad), useGameLoop-lykkjan, myndavél og vopna-viewmodel — og kallar í createCombatSystem úr ./combat, createAudioDirector úr ./audio og buildWorld úr ./scene. Skrifaðu EKKI leikjarökfræðina hér sjálfur; notaðu samningana úr samningsskránum.",
       "- Importaðu ALLAR tegundir úr ./types — búðu ALDREI til eigin afrit. Kallar onStateChange til App með HUD-gögnum; fx (burst/shake/hitStop/flash) úr @amplify/game; stigatafla (submit/list ef fyrirlagið er skilgreint). Hreinsaðu listeners og stöðvaðu lykkju í cleanup.",
       "- Skjótsamsetning: right-click aim rennir vísunum á raunverulegt optical-element á vopnamódelinu (kamera-offset, aldrei overlay-merki); createDamageNumbers fyrir floating damage numbers; fx.vignette(level) í lág-heitju (ALDREI blur/chromatic split); createTouchControls (landscape mobile) ásamt lyklaborði/mús/gamepad.",
       "- GÆÐASTIG (á að standast): crosshair + hitmarker, vopn-viewmodel með recoil-kick og sway, HUD (líf/skjöldur, ammo, bylgjutalning, style-meter), kill-tilbakagjörning (fx.burst + damage numbers), engin per-frame allocation í heitu braut.",
@@ -99,6 +99,8 @@ export function requiredGameSystems(prompt: string): string[] {
   if (/boss/.test(text)) required.push("createBossPhases");
   if (/touch|mobile/.test(text)) required.push("createTouchControls");
   if (/damage number|floating number/.test(text)) required.push("createDamageNumbers");
+  // Phase 67: every 3D game renders through the graphics core (from "@amplify/game/render").
+  if (/\b3d\b|3-d|fps|first[- ]person|þrívídd|three\.?js/.test(text)) required.push("createRenderKit");
   return required;
 }
 

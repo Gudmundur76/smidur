@@ -23,7 +23,7 @@ export function wantsGame(text: string | null | undefined) {
  */
 export const GAME_RUNTIME_ADDENDUM = `
 LEIKJA-VIÐBÓT VIÐ KEYRSLUUMHVERFIÐ (á við ÞETTA verkefni):
-- Aukaleyfðir pakkar: "three" (3D-senan; notaðu NEFNDAN innflutning til að halda bundle litlu: \`import { Scene, PerspectiveCamera, WebGLRenderer, Mesh, BoxGeometry, MeshStandardMaterial, AmbientLight, DirectionalLight, Group, Color, Vector3, MathUtils } from "three"\`) og "@amplify/game" (leikjalykkja, inntak og hljóð).
+- Aukaleyfðir pakkar: "three" (3D-senan; notaðu NEFNDAN innflutning til að halda bundle litlu: \`import { Scene, PerspectiveCamera, Mesh, BoxGeometry, CylinderGeometry, MeshStandardMaterial, PointLight, Group, Color, Vector3, MathUtils } from "three"\` — renderer, sól, himinn og þoka koma úr "@amplify/game/render") og "@amplify/game" (leikjalykkja, inntak og hljóð).
 - 2D leikir mega líka nota <canvas> með CanvasRenderingContext2D beint án three.
 - "@amplify/game" veitir:
     import { useGameLoop, useKeys, usePointer, sfx, music, useBestScore, createFX, createPool, getGamepad, createAnimator } from "@amplify/game";
@@ -80,6 +80,25 @@ LEIKJA-VIÐBÓT VIÐ KEYRSLUUMHVERFIÐ (á við ÞETTA verkefni):
     const dmg = createDamageNumbers(); dmg.spawn(x, y, "12");   // Phase 58: floating damage numbers
     fx.vignette(lowHealth ? 0.8 : 0);             // Phase 58: blood-red edge vignette — EKKI blur/chromatic split
   Survival/FPS leikir SKULU nota createWaveManager + createPlayerStats; leikir með vopnum SKULU nota createWeaponRig.
+- GRAFÍKKJARNI (Phase 67) — SKYLDA í ÖLLUM three.js-leikjum: búðu EKKI til WebGLRenderer, ljós, þoku, tone mapping eða post-processing sjálf/ur. Notaðu:
+    import { createRenderKit, scatterInstances, makeLOD, pbr, createModelLoader } from "@amplify/game/render";
+    const kit = createRenderKit({ canvas, scene, camera, preset: "sunset", quality: "auto" });
+    //   preset: "sunset" | "noon" | "overcast" | "night" | "studio" — eða yfirskrif: { base: "night", fogDensity: 0.04 }
+    //   kit setur sjálft: ACES tone mapping + sRGB, raunhiminn (Sky) + umhverfisspeglanir (PMREM), sól + hemisphere-ljós,
+    //   skugga, FogExp2, bloom (hamið — glampi bara á björtustu pixlum), GTAO (aðeins desktop), FXAA/SMAA og
+    //   sjálfvirk gæðastig (low/medium/high) eftir rammatíma. Sólin, kit.sun, er DirectionalLight með skugga.
+    kit.followShadow(player.position);   // á hverjum ramma: skuggakassinn fylgir leikmanni (skarpir skuggar í stórum heimi)
+    kit.render();                        // SÍÐAST í useGameLoop — í stað renderer.render(scene, camera)
+    kit.enableShadows(root);             // eftir að hlutir/líkön eru byggð: castShadow + receiveShadow á öll mesh
+    kit.setPreset("night");              // skiptu um stemmningu (t.d. boss-fasi); kit.sharpen(texture) fyrir gólfvefjur
+    kit.setQuality("auto" | "low" | "medium" | "high"); kit.quality; kit.fps   // Graphics-val í pásuvalmynd (ENSKA: "Graphics: Auto")
+    kit.dispose();                       // í useEffect-cleanup
+    const crates = scatterInstances(new BoxGeometry(2, 2, 2), pbr("painted-metal", { color: 0x2f6b8f }), [{ x: 4, y: 1, z: -8, rotationY: 0.4 }, …]);
+    //   ENDURTEKNIR hlutir (gámar, kassar, steinar, tré, ljósastaurar, rusl) SKULU vera scatterInstances — eitt draw call í stað hundraða
+    const tower = makeLOD([[detailedGroup, 0], [simpleBox, 60]]);   // fjarlægir/stórir hlutir fá einfaldari útgáfu í fjarlægð
+    pbr("concrete" | "wet-concrete" | "asphalt" | "metal" | "painted-metal" | "rust" | "rubber" | "plastic" | "wood" | "glass" | "fabric", { color })
+    //   raunhæf efni (roughness/metalness) í stað flatra MeshBasicMaterial/MeshLambertMaterial-lita. Emissive aðeins á ljós/skjái/trýniblossa.
+    Myndavél: PerspectiveCamera(70, 1, 0.1, 600) — far ≤ 800 (himinninn lagar sig að camera.far). Stærð og pixel ratio sér kit um (ResizeObserver).
 - EÐLISFRÆÐI: þegar leikurinn þarfnast árekstra, fallhlífa, höggvíslegra kúla eða stafla hluta má nota "cannon-es" (pakkar leyfður í leikjaverkefnum):
     import { World, Body, Box, Sphere, Vec3, Material, ContactMaterial } from "cannon-es";
     const world = new World({ gravity: new Vec3(0, -9.82, 0) });
@@ -87,7 +106,7 @@ LEIKJA-VIÐBÓT VIÐ KEYRSLUUMHVERFIÐ (á við ÞETTA verkefni):
     const ball = new Body({ mass: 1, shape: new Sphere(0.5), position: new Vec3(0, 6, 0) }); world.addBody(ball);
     // Í useGameLoop: world.step(1/60, dt, 3) — síðan afrita body.position/quaternion yfir í three-hluti.
     Reglur: fáar líkamar (< 40), endurnýttu Body í stað þess að búa til nýja í lykkjunni, stilltu body.sleepSpeedLimit/sleepTimeLimit fyrir kyrrstæða hluti, og haltu three-meshenum og cannon-líkömum í sama uppfærslulykkjunni. Einfaldar hreyfingar (jump gravity, beinlínuleg skot) þurfa EKKI cannon-es — notaðu þá bara stærðfræði beint.
-- Það má EKKI hlaða textúrum eða hljóðskrám af netinu — byggðu úr three.js primitives (Box, Sphere, Cylinder, Cone, Torus, Plane), litum, ljósum og skyggnum. EINSTAKINGA UNDANÞÁGUR: (1) GLB-líkön sem listuð eru undir „3D-MÓDEL TIL ÞÁTTA“ (þau eru hluti af Visual Kit verkefnisins) — má hlaða með GLTFLoader eins og þar stendur; (2) vefja-myndirnar undir „VEFJUR“ (TextureLoader með RepeatWrapping, sjá þá blokk) — bæði ALLTAF með procedural-fallback í try/catch.
+- Það má EKKI hlaða textúrum eða hljóðskrám af netinu — byggðu úr three.js primitives (Box, Sphere, Cylinder, Cone, Torus, Plane), litum, ljósum og skyggnum. EINSTAKINGA UNDANÞÁGUR: (1) GLB-líkön sem listuð eru undir „3D-MÓDEL TIL ÞÁTTA“ (þau eru hluti af Visual Kit verkefnisins) — má hlaða með createModelLoader() úr "@amplify/game/render" eins og þar stendur; (2) vefja-myndirnar undir „VEFJUR“ (TextureLoader með RepeatWrapping, sjá þá blokk) — bæði ALLTAF með procedural-fallback í try/catch.
 `;
 
 /** Quality rules for playable games, added to the create/edit user prompt in game mode. */
@@ -97,8 +116,8 @@ LEIKJAREGLUR (þetta er spilandi leikur, EKKI vefsíða með síðum):
 - Stöðuvél með useState: "menu" | "playing" | "over". Menu-skjár: titill leiksins, einar línur leiðbeiningar og „Byrja“-hnappur (sem kallar sfx.unlock()). Game-over-skjár: stig, besta útkoma og „Spila aftur“-hnappur sem endurstillir allt.
 - Öll leikjastaða (staðsetningar, hraði, stig, árekstrar) býr í useRef og er uppfærð í useGameLoop — ALDREI setState fyrir hvern ramma. React state er bara fyrir menu/HUD (stig, líf, best).
 - Stýring: lyklaborð (örvar/Space eða WASD) OG snerti/mús. Sýndu on-screen stýringu (t.d. „Ýttu til að hoppa“ svæði eða vinstri/hægri takkar) á farsímum. Leikurinn verður að vera spilæanlegur án lyklaborðs.
-- Afköst: stilltu renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); endurnýttu geometriur/efni (engin new í lykkjunni); hafðu fáar senur/teninga í gangi; hreinsaðu upp (dispose) þegar component unmount-ar.
-- three.js: búðu til Scene/Camera/Renderer einu sinni í useEffect með canvas-ref; hlustðu á resize; notaðu litaspil og ljós úr HÖNNUNARSKILLI fyrir heildarútlit. 2D leikir mega nota eitt <canvas> með 2D-context í staðinn.
+- Afköst: endurnýttu geometriur/efni (engin new í lykkjunni); endurteknir hlutir sem scatterInstances; hreinsaðu upp (kit.dispose() + dispose á geometriu/efni) þegar component unmount-ar. Pixel ratio og gæðastig sér createRenderKit um — EKKI setPixelRatio sjálf/ur.
+- three.js: búðu til Scene/Camera einu sinni í useEffect með canvas-ref og síðan createRenderKit (sjá GRAFÍKKJARNI); veldu preset sem passar stemmningu leiksins og notaðu litaspil HÖNNUNARSKILLS í efnum/HUD. 2D leikir mega nota eitt <canvas> með 2D-context í staðinn.
 - Hljóð: sfx.play() við atburði (stökk, stig, árekstur, tap) — en aldrei fyrr en notandinn hefur ýtt.
 - MÁL: Allur texti INNI Í leiknum (valmyndir, HUD, stig, leiðbeiningar, game over, hnappar) er á ENSKU — leikmenn búast við ensku umhverfi, líka á íslenskum markaði. Þetta yfirskrifar MARKTUNGUMÁL-regluna fyrir leikjaefnið sjálft.
 `;
@@ -126,9 +145,9 @@ GÆÐAYFIRLIT — metið leikinn gegn þessu og bætið því sem fer undir stig
 2. Vopn: hvert með ólíkri mynstur-recoil, spread, fireRate og hljóði; Q-skipti virk.
 3. Tilbakagjörning: hitmarker, damage numbers, fx.burst á árekstur, skjáhristingur á sprengju, hit-stop á kill.
 4. HUD: líf/skjöldur-stika, ammo-teljari, bylgjutalning, style-meter, augments-val eftir bylgju.
-5. Heimdýpt: þoka + stefnulýsing + skuggar, 8+ umhverfishlutir, spawn-punktar dreifðir.
+5. Heimdýpt: createRenderKit með preset sem passar (himinn, þoka, skuggar sem fylgja leikmanni), pbr-efni, 8+ umhverfishlutir (endurteknir sem scatterInstances), spawn-punktar dreifðir.
 6. Flæði: bylgjur með hléum, escalation eftir bylgju, boss-fasar með sýnilegum viðsnúnum.
-7. Afköst: engin hlutasköpun í heitu lykkjunni; renderer.updateStyle ónotað.
+7. Afköst: engin hlutasköpun í heitu lykkjunni; kit.render() í stað renderer.render; engin eigin WebGLRenderer; Graphics-val (Auto/Low/Medium/High) í pásuvalmynd.
 Farið hverju staki fram og bætið kóðanum þar sem stigið nærst ekki — án þess að brýta compile-samninginn.
 `;
 

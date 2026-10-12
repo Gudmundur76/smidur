@@ -680,3 +680,14 @@ Fjórar samhliða yfirferðir (bakendi, smíðaferli, framendi, runtime). Engin 
 - **Bakendi**: Stripe-lota rennur út ef kaupfærsla vistast ekki; `createProjectVersion` notar verkefnalás (version race); beta-kóði nr. 2 gefur rétta villu (ekki 500); rate-limit/headCache takmörkuð; rollback með skýru aðgangseftirliti (editor má); Express async handföng varin.
 - **Smíðaferli**: hjartsláttur í hverri lagfæringartilraun og meðan byggingar bíða í röð (ekki ranglega „rann út á tíma“); leikjaáferð ekki vistuð eftir tímamörk; branch ≤200 stafir.
 - **Framendi**: villuboð á birta/fela/endurheimta, í vinnusvæði (hlutverk, meðlimir, boð, Neon, Visual Kit), á eyðingu færslna og aftengingu Postiz; `/#templates` heldur hash; debounce-hreinsun; vörn gegn óþekktu myndgæðagildi; einstakir list-keys.
+
+## Phase 67 — Grafíkkjarni leikjavélarinnar (`@amplify/game/render`)
+
+Markmið: lyfta sjónrænum gæðum myndaðra three.js-leikja úr „flötum primitives" í nútíma rendering án þess að gervigreindin þurfi að smíða rendering-pípu sjálf.
+
+- `client/src/runtime/render.ts` — `createRenderKit({ canvas, scene, camera, preset, quality })`: ACES tone mapping + sRGB, raunhiminn (Sky, ský) + PMREM-umhverfisspeglanir, sól (DirectionalLight) með skugga sem fylgir leikmanni (`followShadow`, texel-snap), hemisphere-ljós, FogExp2, hamið UnrealBloom, GTAO (aðeins desktop/high), FXAA/SMAA, ResizeObserver. Hjálparföll: `scatterInstances` (InstancedMesh), `makeLOD`, `pbr()` efnasnið, `createModelLoader()` (GLB með Draco + Meshopt, án credentials, skyndiminni).
+- `shared/renderQuality.ts` — gæðastig low/medium/high, `detectInitialTier`, `createAdaptiveQuality` (lækkar eftir einn hægan glugga, hækkar eftir þrjá hraða og ekki innan 10 s frá lækkun; hunsar hikst > 250 ms), ljósasnið sunset/noon/overcast/night/studio og PBR-snið. Hreint (engin three), einingaprófað.
+- Pökkun: einingin er pökkuð MEÐ hverjum leik (sama three-tilvik). `scripts/build-runtime.mjs` forpakkar hana í `dist/runtime-libs/game-render.js` (three utanáliggjandi) því framleiðslumyndin inniheldur bara `dist/` + `node_modules`; `compile.ts` leysir `@amplify/game/render` í frumkóða (dev/próf) eða dist-afrit (framleiðsla). Draco-afkóðari afritaður í `/runtime/draco/` (CORS í `server/_core/index.ts`).
+- CSP rammans og útflutnings: `'wasm-unsafe-eval'` (aðeins WebAssembly, ekki eval) og `worker-src blob:` fyrir Draco/Meshopt. Útflutningur tekur Draco-skrár aðeins með ef bundlan notar þær. RUNTIME_VERSION 46.
+- Leiðbeiningar: GAME_RUNTIME_ADDENDUM gerir grafíkkjarnann að skyldu í öllum three.js-leikjum; staged-áfangar, FPS-genre, gæðayfirlit og GLB-reglur uppfærð. `requiredGameSystems` krefst `createRenderKit` í 3D/FPS-leikjum og samræmingarpassinn lagar `scene.ts` ef hann vantar.
+- Staðfest: 693 próf, typecheck, build; prufusena í raunverulegum WebGL-vafra innan CSP-rammans (himinn, þoka, skuggar, speglanir, bloom, 240 gámar í 4 draw calls).

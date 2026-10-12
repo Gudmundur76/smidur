@@ -33,4 +33,24 @@ const fontOut = path.join(outDir, "fonts");
 mkdirSync(fontOut, { recursive: true });
 const fonts = readdirSync(fontSrc).filter(name => name.endsWith(".woff2"));
 for (const name of fonts) copyFileSync(path.join(fontSrc, name), path.join(fontOut, name));
-console.log(`[runtime] built client/public/runtime/{vendor,tailwind}.js + ${fonts.length} fonts`);
+// Phase 67: Draco decoder for compressed GLB models (fetched by DRACOLoader inside game frames).
+const threeBuild = path.dirname(require.resolve("three"));
+const dracoSrc = path.join(threeBuild, "..", "examples", "jsm", "libs", "draco", "gltf");
+const dracoOut = path.join(outDir, "draco");
+mkdirSync(dracoOut, { recursive: true });
+for (const name of ["draco_decoder.wasm", "draco_wasm_wrapper.js"]) copyFileSync(path.join(dracoSrc, name), path.join(dracoOut, name));
+// Phase 67: `@amplify/game/render` is bundled PER GAME by server/codegen/compile.ts. The production
+// image ships only dist/ + node_modules, so pre-bundle the TypeScript source to plain ESM here with
+// three kept external (each game resolves it to its single three instance).
+await build({
+  entryPoints: [path.join(root, "client/src/runtime/render.ts")],
+  outfile: path.join(root, "dist/runtime-libs/game-render.js"),
+  bundle: true,
+  format: "esm",
+  platform: "browser",
+  target: "es2020",
+  external: ["three", "three/*"],
+  legalComments: "none",
+  logLevel: "warning",
+});
+console.log(`[runtime] built client/public/runtime/{vendor,tailwind}.js + ${fonts.length} fonts + draco + dist/runtime-libs/game-render.js`);

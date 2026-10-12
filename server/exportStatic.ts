@@ -124,7 +124,8 @@ export function buildExportDocument(input: StaticExportInput & { submitBase: str
   // Static CSP: scripts/styles self-contained, images and fonts local, form submits reach Amplify only.
   const csp = [
     "default-src 'none'",
-    "script-src 'self' 'unsafe-inline'",
+    "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
+    "worker-src blob:",
     "style-src 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "font-src 'self' data:",
@@ -168,7 +169,7 @@ export function runtimeAssetDirs(moduleDir = MODULE_DIR, exists: (dir: string) =
 }
 
 /** Reads runtime files from disk; folder names mirror /runtime/ inside Amplify. */
-export async function readRuntimeFiles(): Promise<Record<string, Uint8Array>> {
+export async function readRuntimeFiles(options: { draco?: boolean } = {}): Promise<Record<string, Uint8Array>> {
   const { readFile, readdir } = await import("node:fs/promises");
   const { runtimeDir, fontsDir } = runtimeAssetDirs();
   const files: Record<string, Uint8Array> = {};
@@ -177,6 +178,16 @@ export async function readRuntimeFiles(): Promise<Record<string, Uint8Array>> {
       files[`runtime/${name}`] = new Uint8Array(await readFile(path.join(runtimeDir, name)));
     } catch {
       // Missing runtime files fail the export loudly in buildStaticExport.
+    }
+  }
+  if (options.draco) {
+    // Phase 67: games using the render kit's model loader decode Draco GLBs locally.
+    for (const name of ["draco_wasm_wrapper.js", "draco_decoder.wasm"]) {
+      try {
+        files[`runtime/draco/${name}`] = new Uint8Array(await readFile(path.join(runtimeDir, "draco", name)));
+      } catch {
+        // Uncompressed models still load without the decoder.
+      }
     }
   }
   try {
@@ -197,7 +208,7 @@ function safeTitle(title: string) {
 /** Full export of one compiled version → ZIP bytes ready to deploy anywhere. */
 export async function buildStaticExport(input: StaticExportInput & { submitBase: string | null; fetchImpl?: FetchLike; sign?: (key: string) => Promise<string> }): Promise<StaticExportResult> {
   const assets = await fetchExportAssets(input.bundle, input.css, { fetchImpl: input.fetchImpl, sign: input.sign });
-  const runtime = await readRuntimeFiles();
+  const runtime = await readRuntimeFiles({ draco: input.bundle.includes("draco_wasm_wrapper") });
   if (!runtime["runtime/vendor.js"] || !runtime["runtime/tailwind.js"]) throw new Error("Keyrsluskrár runtime vantar í útflutning.");
   const html = buildExportDocument({ ...input, images: assets.rewrites });
   const files: Record<string, Uint8Array> = {

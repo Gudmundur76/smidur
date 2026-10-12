@@ -139,10 +139,9 @@ function describeGameModels(assets: CodegenAsset[]) {
   return [
     "3D-MÓDEL TIL ÞÁTTA (GLB úr Visual Kit):",
     ...lines,
-    '- Hlaðaðu þeim inni í useEffect (ALDREI í leikjalykkjunni) með `import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js"` og þessu mynstri:',
-    '  `const buf = await fetch("<url>", { credentials: "omit" }).then(r => { if (!r.ok) throw new Error("glb"); return r.arrayBuffer(); });`',
-    '  `const gltf = await new Promise((ok, err) => new GLTFLoader().parse(buf, "", ok, err));` — síðan `gltf.scene`',
-    '  (`loadAsync(url)` má EKKI: hann sendir fyrirspurnina með credentials, sem rammabyggði sandkassinn hafnar.)',
+    '- Hlaðaðu þeim inni í useEffect (ALDREI í leikjalykkjunni) með loader grafíkkjarnans (styður Draco/Meshopt-þjöppuð líkön, sækir án credentials og geymir í skyndiminni):',
+    '  `import { createModelLoader } from "@amplify/game/render"; const models = createModelLoader(); const gltf = await models.load("<url>");` — síðan `gltf.scene` og `kit.enableShadows(gltf.scene)`',
+    '  (Ekki nota `new GLTFLoader().loadAsync(url)`: hann sendir credentials, sem rammabyggði sandkassinn hafnar, og afþjappar ekki.)',
     "- SKYNDIBITI: umbúðu hleðsluna í try/catch — ef hún bregst, notaðu procedural-fallback (BoxGeometry/ConeGeometry o.s.frv.) í staðinn. Leikurinn má ALDREI bregðast vegna líkans.",
     "- Skalaðu og miðsettu líkanið (Box3().setFromObject + scale.setScalar) áður en það fer í senuna; endurnýttu sama hlaðna hlut með .clone() (nema riggað — sjá hér að neðan).",
     ...animationRules,

@@ -392,3 +392,11 @@
 
 ## Phase 66
 - [x] Heildaryfirferð kóða (4 svæði) — 30 staðfestar villur lagaðar; pnpm check + 680 próf græn
+
+## Phase 67 — Grafíkkjarni (`@amplify/game/render`)
+- [x] createRenderKit: tone mapping, raunhiminn + IBL, sól með skugga sem fylgir leikmanni, þoka, hamið bloom, GTAO (desktop), FXAA/SMAA, sjálfvirk gæðastig
+- [x] scatterInstances / makeLOD / pbr / createModelLoader (Draco + Meshopt)
+- [x] Pökkun per leik með einu three-tilviki; forpakkað í dist fyrir framleiðslu; Draco-afkóðari með CORS
+- [x] CSP: wasm-unsafe-eval + worker-src blob: (rammi og útflutningur)
+- [x] Leiðbeiningar + compliance krefjast createRenderKit í 3D-leikjum
+- [x] Próf (renderKit.test.ts), build og sjónræn staðfesting í WebGL-vafra

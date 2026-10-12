@@ -57,6 +57,13 @@ async function startServer() {
   });
   // Public OFL fonts for generated apps: the sandboxed code frame has an opaque ("null") origin and
   // browsers fetch @font-face in CORS mode, so these static files (only) allow any origin.
+  // Phase 67: the Draco decoder (wrapper JS + wasm) is fetched by DRACOLoader from the same opaque origin.
+  app.use("/runtime/draco", (_req, res, next) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+    res.setHeader("Cache-Control", "public, max-age=604800");
+    next();
+  });
   app.use("/runtime/fonts", (_req, res, next) => {
     res.setHeader("Access-Control-Allow-Origin", "*");
     res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");

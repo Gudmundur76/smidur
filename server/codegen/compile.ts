@@ -1,4 +1,5 @@
 import { createRequire } from "node:module";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { build, type Message, type Plugin } from "esbuild";
 import { ENTRY_FILE, type CodeFile } from "./files";
@@ -64,6 +65,25 @@ function resolveThreeExampleEntry(specifier: string) {
   return entry;
 }
 
+/**
+ * Phase 67: `@amplify/game/render` (graphics core) is bundled per game like three. Dev/tests use
+ * the TypeScript source; the production image only has dist/, where build-runtime.mjs put the
+ * pre-bundled ESM copy (three external, so it resolves to the game's single three instance).
+ */
+export const GAME_RENDER_SPECIFIER = "@amplify/game/render";
+let gameRenderEntry: string | null = null;
+function resolveGameRenderEntry() {
+  if (!gameRenderEntry) {
+    const candidates = [
+      path.resolve(import.meta.dirname, "..", "..", "client", "src", "runtime", "render.ts"),
+      path.resolve(import.meta.dirname, "runtime-libs", "game-render.js"),
+      path.resolve(process.cwd(), "dist", "runtime-libs", "game-render.js"),
+    ];
+    gameRenderEntry = candidates.find(candidate => existsSync(candidate)) ?? candidates[1];
+  }
+  return gameRenderEntry;
+}
+
 const RESOLVE_EXTENSIONS = ["", ".tsx", ".ts", "/index.tsx", "/index.ts"];
 
 export type CompileResult =
@@ -86,11 +106,12 @@ function virtualFiles(files: CodeFile[]): Plugin {
         if (args.path === "lucide-react") return { path: resolveLucideEntry(), namespace: "file" };
         if (args.path === "three") return { path: resolveThreeEntry(), namespace: "file" };
         if (args.path === "cannon-es") return { path: resolveCannonEntry(), namespace: "file" };
+        if (args.path === GAME_RENDER_SPECIFIER) return { path: resolveGameRenderEntry(), namespace: "file" };
         if (THREE_EXAMPLES_ALLOWED[args.path]) return { path: resolveThreeExampleEntry(args.path), namespace: "file" };
         // Inside the real lucide-react package: let esbuild resolve its own relative modules.
         if (args.namespace === "file") return undefined;
         if (!args.path.startsWith(".")) {
-          return { errors: [{ text: `Pakkinn „${args.path}“ er ekki leyfður. Leyfðir pakkar: react, lucide-react, @amplify/sdk, @amplify/motion (í leikjaverkefnum einnig three, three/examples/jsm/loaders/GLTFLoader.js, three/examples/jsm/utils/SkeletonUtils.js, cannon-es og @amplify/game).` }] };
+          return { errors: [{ text: `Pakkinn „${args.path}“ er ekki leyfður. Leyfðir pakkar: react, lucide-react, @amplify/sdk, @amplify/motion (í leikjaverkefnum einnig three, three/examples/jsm/loaders/GLTFLoader.js, three/examples/jsm/utils/SkeletonUtils.js, cannon-es, @amplify/game og @amplify/game/render).` }] };
         }
         const base = path.posix.normalize(path.posix.join(path.posix.dirname(args.importer), args.path));
         if (base.endsWith(".css")) return { path: base, namespace: "amplify-empty" };
