@@ -1,3 +1,5 @@
+import { gameAssetPromptBlock, selectGameAssets } from "../../shared/gameAssets";
+import { getGameAssetCatalog } from "../gameAssetRoutes";
 import { ACCESS_DESCRIPTIONS, needsAppUsers, type EntityAccess } from "../../shared/appAccess";
 import { getSectionPattern } from "../../shared/sectionPatterns";
 import type { CodeFile } from "./files";
@@ -207,6 +209,13 @@ export function gameArtBlock(plan: { zones?: Array<{ name: string; preset: strin
 }
 
 /** Phase 62: AI texture pack — the world MUST map these tileable materials onto its meshes. */
+/** Phase 77: shortlist of CC0 library assets (Quaternius, KayKit, Poly Haven) for this game prompt. */
+export function gameLibraryBlock(prompt: string): string | null {
+  const catalog = getGameAssetCatalog();
+  if (!catalog.assets.length) return null;
+  return gameAssetPromptBlock(selectGameAssets(catalog, prompt)) || null;
+}
+
 export function gameTextureBlock(assets: CodegenAsset[]): string | null {
   const textures = assets.filter(asset => asset.kind === "texture");
   if (!textures.length) return null;
@@ -342,7 +351,7 @@ export function buildCreatePrompt(input: {
     ...(input.source ? [input.source] : []),
     input.design ? describeDesign(input.design) : `ÞEMA:\n${describeTheme(input.theme)}`,
     ...(input.design?.cinematic || wantsCinematic(input.prompt) ? [CINEMATIC_RULES.trim()] : []),
-    ...(game ? [GAME_RULES.trim(), ...(detectGenre(input.prompt) ? [detectGenre(input.prompt)!.guidance] : []), ...(describeGameModels(input.assets) ? [describeGameModels(input.assets)!] : []), ...(gameTextureBlock(input.assets) ? [gameTextureBlock(input.assets)!] : []), ...(gameArtBlock(input.gameArt, input.assets) ? [gameArtBlock(input.gameArt, input.assets)!] : [])] : []),
+    ...(game ? [GAME_RULES.trim(), ...(detectGenre(input.prompt) ? [detectGenre(input.prompt)!.guidance] : []), ...(describeGameModels(input.assets) ? [describeGameModels(input.assets)!] : []), ...(gameTextureBlock(input.assets) ? [gameTextureBlock(input.assets)!] : []), ...(gameArtBlock(input.gameArt, input.assets) ? [gameArtBlock(input.gameArt, input.assets)!] : []), ...(gameLibraryBlock(input.prompt) ? [gameLibraryBlock(input.prompt)!] : [])] : []),
     game ? describeGameEntities(input.entities) : `GAGNALÍKAN (fyrir submit, data og useList):\n${describeEntities(input.entities)}`,
     describeAssets(input.assets, "create"),
     game

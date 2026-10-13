@@ -711,3 +711,6 @@ export function createIronSights(options: { sightRadius?: number; height?: numbe
 export function aimOffsetFor(sight: Sight, mount: Vec3Like, extraRelief = 0): Vec3Like {
   return { x: -mount.x, y: -(mount.y + sight.sightHeight), z: -(sight.eyeRelief + extraRelief) - (mount.z + sight.rear) };
 }
+// Phase 77: CC0 asset library loaders (also importable as "@amplify/game/assets").
+export { assetUrl, clipName, fitObject, loadAsset, loadCharacter, loadEnvironment, loadSurfaceSet, placeOnGround, preloadAssets } from "./assets";
+export type { AssetOptions, LoadedCharacter } from "./assets";

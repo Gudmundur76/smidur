@@ -10,7 +10,7 @@ export const CODE_FRAME_PROTOCOL = "amplify:v1";
  * Bump whenever the runtime API changes (new vendor exports such as @amplify/motion). Production caches
  * /runtime/ files for hours, so the version query makes every frame load the matching vendor build.
  */
-export const RUNTIME_VERSION = "50";
+export const RUNTIME_VERSION = "51";
 
 /** Prevent generated text from closing the surrounding element early. */
 export function escapeInlineScript(source: string) {
@@ -50,7 +50,7 @@ export function buildCodeFrameDocument(input: { bundle: string; css: string; ori
     // Phase 44: same-origin fetch for GLB models via /api/media (opaque origin, no credentials).
     // 'self' covers standalone/preview pages; ${origin} covers the srcdoc frame whose base URL is
     // the host page while its own origin stays opaque.
-    `connect-src 'self' ${origin}`,
+    `connect-src 'self' ${origin} blob: data:`,
     "form-action 'none'",
     "base-uri 'none'",
     "frame-src 'none'",

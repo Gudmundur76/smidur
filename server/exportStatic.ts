@@ -117,6 +117,9 @@ export function buildExportDocument(input: StaticExportInput & { submitBase: str
     css = css.split("/api/media/visual-kit/").join(`${input.submitBase}/api/media/visual-kit/`);
     bundle = bundle.split("/api/media/visual-kit/").join(`${input.submitBase}/api/media/visual-kit/`);
   }
+  // Phase 77: CC0 library assets stay hosted by Amplify (immutable, CORS *).
+  const usesLibrary = Boolean(input.submitBase) && bundle.includes("/api/game-assets/");
+  if (usesLibrary) bundle = bundle.split("/api/game-assets/").join(`${input.submitBase}/api/game-assets/`);
   const title = input.title.replace(/[<>&"]/g, "").slice(0, 120);
   const submit = input.submitBase ? JSON.stringify(`${input.submitBase}/api/public/submit`) : "null";
   const slug = input.publicSlug ? JSON.stringify(input.publicSlug) : "null";
@@ -127,9 +130,9 @@ export function buildExportDocument(input: StaticExportInput & { submitBase: str
     "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
     "worker-src blob:",
     "style-src 'unsafe-inline'",
-    "img-src 'self' data: blob:",
+    `img-src 'self' data: blob:${usesLibrary ? ` ${input.submitBase}` : ""}`,
     "font-src 'self' data:",
-    `connect-src 'self'${input.submitBase ? ` ${input.submitBase}` : ""}`,
+    `connect-src 'self' blob: data:${input.submitBase ? ` ${input.submitBase}` : ""}`,
     "base-uri 'none'",
     "frame-src 'none'",
     "object-src 'none'",

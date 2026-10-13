@@ -1,7 +1,7 @@
 // Builds the sandbox runtime served at /runtime/ for generated Amplify apps.
 // Output goes to client/public/runtime (git-ignored) so both Vite dev and production builds serve it.
 import { build } from "esbuild";
-import { copyFileSync, mkdirSync, readdirSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -65,4 +65,12 @@ await build({
   legalComments: "none",
   logLevel: "warning",
 });
+// Phase 77: the CC0 asset catalogue ships inside dist/ (the production image only keeps dist/).
+{
+  const catalogSource = path.join(root, "shared/gameAssetCatalog.json");
+  if (existsSync(catalogSource)) {
+    mkdirSync(path.join(root, "dist/runtime-libs"), { recursive: true });
+    copyFileSync(catalogSource, path.join(root, "dist/runtime-libs/game-asset-catalog.json"));
+  }
+}
 console.log(`[runtime] built client/public/runtime/{vendor,tailwind}.js + ${fonts.length} fonts + draco + dist/runtime-libs/game-render.js`);

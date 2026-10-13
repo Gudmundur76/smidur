@@ -763,3 +763,13 @@ Greining á FÚÞARK-smíðinni sýndi að grafíkin var léleg af fjórum ást�
 - **@amplify/game/render:** `loadSurface`, `proceduralSurface` (stone, wet-stone, bark, moss, snow, ice, metal, lava með glóandi sprungum…) og persónusmiðir `createHumanoid`, `createQuadruped`, `createSerpent` með procedural hreyfingu og fresnel-rimljósi svo skuggamyndir lesist í dimmu.
 - **Ný ljósasnið:** mist (Niflheim), aurora (snjór/norðurljós), ember (brennandi krúna).
 - **Kröfur:** þriðju persónu/návígisleikir verða að nota createHumanoid; RUNTIME_VERSION 50.
+
+## Phase 77 — CC0-eignasafn leikjavélarinnar (@amplify/game/assets)
+
+- **Eignasafn:** 2.375 CC0-eignir (2.149 líkön, 114 rigguð/hreyfð persónur, 76 PBR-áferðasett, 36 HDRI) úr Quaternius, KayKit og Poly Haven. Unnar með gltf-transform (meshopt, webp, quantize), geymdar í verkefnageymslu og afhentar á `/api/game-assets/<id>[/<slot>]` (aðeins auðkenni úr `shared/gameAssetCatalog.json`). Skriftan er `scripts/build-game-assets.ts`.
+- **Runtime:** `@amplify/game/assets` inniheldur `loadAsset`, `loadCharacter` (mixer + `play()` með crossfade), `loadEnvironment` (HDRI → PMREM, deyfður bakgrunnur) og `loadSurfaceSet` (PBR).
+- **Prompt:** `gameLibraryBlock` velur viðeigandi eignir eftir leikjalýsingu, og leikjareglur leyfa safnslóðir.
+- **Villur lagaðar:**
+  - (1) `DRACOLoader` í three r186 reiknar `new URL(..., import.meta.url)` við hleðslu. Í IIFE-bundle hrundi allt appið (gilti líka um `createModelLoader`). Nú skilgreinir compile `import.meta.url`.
+  - (2) Chrome sækir innfelldar GLB-áferðir með `fetch(blob:)`, en `connect-src` leyfði ekki `blob:`. Því birtust öll GLB-líkön án áferða. Nú er `blob: data:` í CSP rammans og útflutnings.
+- RUNTIME_VERSION 51.

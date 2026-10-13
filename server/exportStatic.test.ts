@@ -55,7 +55,7 @@ describe("buildExportDocument", () => {
     expect(html).toContain("assets/h.jpg");
     expect(html).not.toContain("x</script>y");
     expect(html).toContain(`<\\/script>`);
-    expect(html).toContain('connect-src \'self\' https://amplify.is');
+    expect(html).toContain('connect-src \'self\' blob: data: https://amplify.is');
     expect(html).toContain('globalThis.__AMPLIFY_EXPORT_SUBMIT_URL__ = "https://amplify.is/api/public/submit";');
     expect(html).toContain('url("fonts/');
     expect(html).not.toContain("/api/media/visual-kit/");

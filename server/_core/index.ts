@@ -20,6 +20,7 @@ import { failOrphanedImageJobs } from "../marketing/store";
 import { startVisualChargeRecovery } from "../visualRecovery";
 import { isTrustedBrowserOrigin } from "./origin";
 import { registerMediaProxy } from "../mediaProxy";
+import { registerGameAssetRoutes } from "../gameAssetRoutes";
 import { registerPublishedPages } from "../publishedPages";
 import { registerModelUpload } from "../modelUpload";
 
@@ -76,6 +77,7 @@ async function startServer() {
   });
   // Visual Kit images for the sandboxed code frame (same origin; see server/mediaProxy.ts).
   registerMediaProxy(app);
+  registerGameAssetRoutes(app);
   app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
   app.get("/api/health/ready", async (_req, res) => {
     res.setHeader("Cache-Control", "no-store");

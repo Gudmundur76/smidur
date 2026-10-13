@@ -459,3 +459,5 @@
 - [x] Traustari myndagerð (body-lestur, url-svör, villuskráning)
 - [x] Procedural PBR-yfirborð og persónusmiðir með rimljósi; mist/aurora/ember ljósasnið
 - [x] Sjónræn prufa á öllum þremur sviðum Yggdrasils; 786 próf græn
+
+- [x] Phase 77: CC0-eignasafn (2.375 eignir), @amplify/game/assets, import.meta-hrun og blob:-áferðavilla lagaðar.
