@@ -185,8 +185,9 @@ export const GAME_RUNTIME_2D = `
     stage.camera.shake(6, 0.25); stage.camera.punch(0.05);   // hit-stop: frystu leikjatíma (dt × 0) í 0.05–0.08 s við kill/þungt högg
     const lighting = createLighting2D(stage, { darkness: 0.7, ambient: "#05070c" });
     const weather = createWeather2D(stage, "rain" | "snow" | "embers" | "spores" | "ash");
+    const touch = bindTouchButtons(touchRootEl, { onAction: (name, down) => input[name] = down });  // <button data-touch="left">◀</button> …; touch.dispose() í cleanup
     drawSprite(ctx, img, x, y, { height: 40, flipX, flash, tint, tintAmount, additive }) fyrir hluti/pickups/skot; drawShadow(ctx, x, y, breidd) undir persónum.
-- 2D-REGLUR: stage.begin() … stage.end() EINU sinni á ramma; myndir hlaðnar EINU sinni; engin hlutasköpun í heitu lykkjunni (nema agnir í fx); stage.dispose() í cleanup. Snertistýring: createTouchControls úr "@amplify/game". Hljóð/tónlist, bylgjur, stats, style-meter og boss-fasar koma áfram úr "@amplify/game".
+- 2D-REGLUR: stage.begin() … stage.end() EINU sinni á ramma; myndir hlaðnar EINU sinni; engin hlutasköpun í heitu lykkjunni (nema agnir í fx); stage.dispose() í cleanup. Snertistýring (landscape farsími): HTML-hnappar með data-touch="left|right|jump|attack|…" í einum gámi + bindTouchButtons(rootEl, { onAction: (name, down) => … }) úr "@amplify/game/2d" (fylgir hverjum fingri, heldur inni gegnum iOS/Android bendingar, leyfir að renna þumli milli ◀ ▶, multi-touch); ALDREI onPointerDown/setPointerCapture á haldhnappa; hnappar ≥ 1.5rem frá skjábrún (iOS bakk-bending). Mús/lyklaborð áfram eins. Hljóð/tónlist, bylgjur, stats, style-meter og boss-fasar koma áfram úr "@amplify/game".
 `;
 export const GAME_RUNTIME_ADDENDUM = `${GAME_RUNTIME_CORE}${GAME_RUNTIME_3D}`;
 /** The runtime addendum for the game's engine. */

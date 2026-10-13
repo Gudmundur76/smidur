@@ -1469,3 +1469,143 @@ export function drawBar(ctx: Ctx, x: number, y: number, width: number, height: n
   }
   ctx.restore();
 }
+
+// ─── Touch buttons (robust on iOS Safari / Android Chrome) ─────────────────
+export type TouchButtonsOptions = {
+  /** Called when an action starts (down=true) or ends (down=false). Hold actions get both; taps too. */
+  onAction: (name: string, down: boolean) => void;
+  /** Toggle a CSS class on the pressed element (default "down"). */
+  pressedClass?: string;
+};
+/**
+ * Binds every descendant of `root` with `data-touch="actionName"` as a touch button.
+ * Native, non-passive touch listeners track each finger by identifier; the element under each finger
+ * is re-resolved on touchmove, so sliding a thumb from ◀ to ▶ switches direction without lifting.
+ * preventDefault stops scroll, zoom, long-press callouts and edge gestures from cancelling a hold
+ * (the usual reason pointer-capture buttons stop working on real phones). Mouse/pen use pointer events.
+ * Returns { releaseAll, dispose }.
+ */
+export function bindTouchButtons(root: HTMLElement, opts: TouchButtonsOptions) {
+  const pressedClass = opts.pressedClass ?? "down";
+  const fingers = new Map<number, HTMLElement>();
+  const counts = new Map<string, number>();
+  const nameOf = (el: HTMLElement) => el.dataset.touch ?? "";
+  const press = (el: HTMLElement) => {
+    const n = nameOf(el);
+    const c = counts.get(n) ?? 0;
+    counts.set(n, c + 1);
+    el.classList.add(pressedClass);
+    if (c === 0) opts.onAction(n, true);
+  };
+  const release = (el: HTMLElement) => {
+    const n = nameOf(el);
+    const c = (counts.get(n) ?? 1) - 1;
+    if (c <= 0) {
+      counts.delete(n);
+      el.classList.remove(pressedClass);
+      opts.onAction(n, false);
+    } else counts.set(n, c);
+  };
+  const buttonAt = (x: number, y: number): HTMLElement | null => {
+    const hit = document.elementFromPoint(x, y) as HTMLElement | null;
+    const btn = hit?.closest?.("[data-touch]") as HTMLElement | null;
+    return btn && root.contains(btn) ? btn : null;
+  };
+  const onStart = (e: TouchEvent) => {
+    let handled = false;
+    for (const t of Array.from(e.changedTouches)) {
+      const btn = (t.target as HTMLElement)?.closest?.("[data-touch]") as HTMLElement | null;
+      if (!btn || !root.contains(btn)) continue;
+      handled = true;
+      fingers.set(t.identifier, btn);
+      press(btn);
+    }
+    if (handled && e.cancelable) e.preventDefault();
+  };
+  const onMove = (e: TouchEvent) => {
+    let handled = false;
+    for (const t of Array.from(e.changedTouches)) {
+      const prev = fingers.get(t.identifier);
+      if (!prev) continue;
+      handled = true;
+      const next = buttonAt(t.clientX, t.clientY);
+      // Only slide between hold-style buttons that share a cluster (e.g. ◀ ▶); otherwise keep the press.
+      if (next && next !== prev && next.parentElement === prev.parentElement) {
+        release(prev);
+        press(next);
+        fingers.set(t.identifier, next);
+      }
+    }
+    if (handled && e.cancelable) e.preventDefault();
+  };
+  const onEnd = (e: TouchEvent) => {
+    let handled = false;
+    for (const t of Array.from(e.changedTouches)) {
+      const el = fingers.get(t.identifier);
+      if (!el) continue;
+      handled = true;
+      fingers.delete(t.identifier);
+      release(el);
+    }
+    if (handled && e.cancelable) e.preventDefault();
+  };
+  // Mouse / pen fallback (desktop testing, Surface pens). Touch pointers are handled above.
+  const pointerEls = new Map<number, HTMLElement>();
+  const onPDown = (e: PointerEvent) => {
+    if (e.pointerType === "touch") return;
+    const btn = (e.target as HTMLElement)?.closest?.("[data-touch]") as HTMLElement | null;
+    if (!btn || !root.contains(btn)) return;
+    e.preventDefault();
+    pointerEls.set(e.pointerId, btn);
+    press(btn);
+  };
+  const onPUp = (e: PointerEvent) => {
+    const el = pointerEls.get(e.pointerId);
+    if (!el) return;
+    pointerEls.delete(e.pointerId);
+    release(el);
+  };
+  const stopMenu = (e: Event) => {
+    if ((e.target as HTMLElement)?.closest?.("[data-touch]")) e.preventDefault();
+  };
+  const releaseAll = () => {
+    for (const el of fingers.values()) release(el);
+    for (const el of pointerEls.values()) release(el);
+    fingers.clear();
+    pointerEls.clear();
+  };
+  const onVis = () => { if (document.hidden) releaseAll(); };
+  for (const el of Array.from(root.querySelectorAll<HTMLElement>("[data-touch]"))) {
+    el.style.touchAction = "none";
+    el.style.setProperty("-webkit-touch-callout", "none");
+    el.style.setProperty("-webkit-user-select", "none");
+    el.style.userSelect = "none";
+  }
+  root.addEventListener("touchstart", onStart, { passive: false });
+  window.addEventListener("touchmove", onMove, { passive: false });
+  window.addEventListener("touchend", onEnd, { passive: false });
+  window.addEventListener("touchcancel", onEnd, { passive: false });
+  root.addEventListener("pointerdown", onPDown);
+  window.addEventListener("pointerup", onPUp);
+  window.addEventListener("pointercancel", onPUp);
+  root.addEventListener("contextmenu", stopMenu);
+  window.addEventListener("blur", releaseAll);
+  document.addEventListener("visibilitychange", onVis);
+  return {
+    releaseAll,
+    dispose() {
+      releaseAll();
+      root.removeEventListener("touchstart", onStart);
+      window.removeEventListener("touchmove", onMove);
+      window.removeEventListener("touchend", onEnd);
+      window.removeEventListener("touchcancel", onEnd);
+      root.removeEventListener("pointerdown", onPDown);
+      window.removeEventListener("pointerup", onPUp);
+      window.removeEventListener("pointercancel", onPUp);
+      root.removeEventListener("contextmenu", stopMenu);
+      window.removeEventListener("blur", releaseAll);
+      document.removeEventListener("visibilitychange", onVis);
+    },
+  };
+}
+export type TouchButtons = ReturnType<typeof bindTouchButtons>;

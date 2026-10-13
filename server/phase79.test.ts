@@ -286,3 +286,18 @@ export default function App() {
     expect(result.bundle).toMatch(/imageSmoothingEnabled/);
   }, 60_000);
 });
+
+describe("Phase 79c — robust touch buttons", () => {
+  it("2D rules document bindTouchButtons and forbid pointer-capture hold buttons", async () => {
+    const g = await import("../shared/games");
+    const all = Object.values(g).filter(v => typeof v === "string").join("\n");
+    expect(all).toContain("bindTouchButtons(");
+    expect(all).toContain('data-touch="left');
+    expect(all).toContain("setPointerCapture");
+  });
+  it("runtime exports bindTouchButtons", async () => {
+    const src = (await import("node:fs")).readFileSync("client/src/runtime/twod.ts", "utf8");
+    expect(src).toContain("export function bindTouchButtons(");
+    expect(src).toMatch(/touchstart", onStart, \{ passive: false \}/);
+  });
+});
