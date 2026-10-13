@@ -11,7 +11,7 @@ job.json:
   "style": "painted",                  # painted | toon | pixel | clean
   "yaw": 62,                           # degrees: 90 = pure side view facing right, <90 turns toward camera
   "elevation": 8,                      # camera tilt in degrees (0 = straight side view)
-  "weapon": {"glb": "/path/axe.glb", "bone": "handslot.r"},   # optional
+  "weapon": {"glb": "/path/axe.glb", "bone": "handslot.r", "scale": 1.0},   # optional
   "palette": {"key": "#E0622A", "rim": "#7FB7C9", "ambient": "#1E2B1F"},
   "states": {"idle": {"action": "Idle", "frames": 8, "loop": true}, ...}
 }
@@ -71,6 +71,8 @@ def attach_weapon(armature, weapon):
         obj.matrix_parent_inverse.identity()
         obj.location = (0, -armature.data.bones[bone].length, 0)
         obj.rotation_euler = (0, 0, 0)
+        k = float(weapon.get("scale", 1.0))
+        obj.scale = obj.scale * k  # relative to the prop's own import scale
 
 
 def hide_accessories(objects, keep):
@@ -161,7 +163,8 @@ def setup_camera(lo, hi, elevation, cell_margin=0.08):
     scene.camera = cam
     width = max(hi.x - lo.x, 0.1)
     height = max(hi.z - lo.z, 0.1)
-    size = max(width, height) * (1 + cell_margin * 2)
+    # Lying/death poses and thrown props must not shrink the character in every other frame.
+    size = max(height, min(width, height * 1.35)) * (1 + cell_margin * 2)  # noqa
     cam_data.ortho_scale = size
     center_x = (lo.x + hi.x) / 2
     # Feet on a fixed baseline: bottom of the frame + margin, regardless of pose.
@@ -272,6 +275,14 @@ def main():
         frames = [a0 + step * i for i in range(count)]
         plan.append((state, action, frames, spec))
     lo, hi = bounds_over_animation(armature, meshes, [(a, f) for _, a, f, _ in plan])
+    idle = [(a, f[:1]) for name, a, f, _ in plan if name == "idle"] or [(plan[0][1], plan[0][2][:1])]
+    ilo, ihi = bounds_over_animation(armature, meshes, idle)
+    ref = max(ihi.z - ilo.z, 0.1)
+    # Frame size follows the standing body (headroom x idle height); wild swings/thrown props may clip.
+    hi = Vector((hi.x, hi.y, min(hi.z, lo.z + ref * float(cfg.get('headroom', 1.12)))))
+    lo = Vector((max(lo.x, (ilo.x + ihi.x) / 2 - ref * 0.6), lo.y, lo.z))
+    hi = Vector((min(hi.x, (ilo.x + ihi.x) / 2 + ref * 0.6), hi.y, hi.z))
+    print(f"[sprites] bounds lo={tuple(round(x,2) for x in lo)} hi={tuple(round(x,2) for x in hi)} idleH={ref:.2f} meshes={[m.name for m in meshes]}")
     size, cx, cz = setup_camera(lo, hi, float(cfg.get("elevation", 8)))
     setup_render(cfg)
     out = cfg["out"]

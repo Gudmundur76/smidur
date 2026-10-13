@@ -187,8 +187,61 @@ def main():
     print(f"[autorig] proxy verts={len(proxy.data.vertices)} mesh verts={len(mesh.data.vertices)}")
     select_only([proxy, rig], active=rig)
     bpy.ops.object.parent_set(type="ARMATURE_AUTO")
-    empty_groups = [g.name for g in proxy.vertex_groups if not any(g.index in [x.group for x in v.groups] for v in proxy.data.vertices[:: max(1, len(proxy.data.vertices) // 4000)])]
-    print("[autorig] proxy groups:", len(proxy.vertex_groups), "sparse:", empty_groups[:8])
+    counts = {g.index: 0 for g in proxy.vertex_groups}
+    for v in proxy.data.vertices:
+        for x in v.groups:
+            if x.weight > 0.01:
+                counts[x.group] = counts.get(x.group, 0) + 1
+    print("[autorig] proxy groups:", {proxy.vertex_groups[i].name: n for i, n in counts.items()})
+    # Fallback for bone-heat gaps: unweighted vertices get their nearest deform bone segment.
+    deform = [b for b in rig.data.bones if b.use_deform]
+    segs = [(b.name, rig.matrix_world @ b.head_local, rig.matrix_world @ b.tail_local) for b in deform]
+    def nearest(p):
+        best, bd = None, 1e9
+        for name, h, t in segs:
+            d = t - h
+            u = max(0.0, min(1.0, (p - h).dot(d) / max(d.length_squared, 1e-9)))
+            dist = (h + d * u - p).length
+            if dist < bd:
+                best, bd = name, dist
+        return best
+    pm = proxy.matrix_world
+    covered = sum(1 for v in proxy.data.vertices if sum(x.weight for x in v.groups) >= 0.05)
+    filled = 0
+    if covered < 0.6 * len(proxy.data.vertices):
+        # Bone heat failed (typical for image-to-3D shells): smooth inverse-distance skinning.
+        for g in list(proxy.vertex_groups):
+            proxy.vertex_groups.remove(g)
+        groups = {name: proxy.vertex_groups.new(name=name) for name, _, _ in segs}
+        eps = (0.01 * H) ** 4
+        for v in proxy.data.vertices:
+            p = pm @ v.co
+            ds = []
+            for name, h, t in segs:
+                d = t - h
+                u = max(0.0, min(1.0, (p - h).dot(d) / max(d.length_squared, 1e-9)))
+                ds.append(((h + d * u - p).length, name))
+            ds.sort()
+            top = ds[:3]
+            ws = [1.0 / (d ** 4 + eps) for d, _ in top]
+            tot = sum(ws)
+            for (d, name), w in zip(top, ws):
+                if w / tot > 0.02:
+                    groups[name].add([v.index], w / tot, "REPLACE")
+            filled += 1
+        select_only([proxy])
+        bpy.ops.object.mode_set(mode="WEIGHT_PAINT")
+        bpy.ops.object.vertex_group_smooth(group_select_mode="ALL", factor=0.5, repeat=4)
+        bpy.ops.object.vertex_group_normalize_all(lock_active=False)
+        bpy.ops.object.mode_set(mode="OBJECT")
+    else:
+        for v in proxy.data.vertices:
+            if sum(x.weight for x in v.groups) < 0.05:
+                name = nearest(pm @ v.co)
+                g = proxy.vertex_groups.get(name) or proxy.vertex_groups.new(name=name)
+                g.add([v.index], 1.0, "REPLACE")
+                filled += 1
+    print(f"[autorig] nearest-bone filled {filled}/{len(proxy.data.vertices)} proxy verts")
     # Transfer onto the real mesh.
     for g in proxy.vertex_groups:
         mesh.vertex_groups.new(name=g.name)
