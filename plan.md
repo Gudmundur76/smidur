@@ -827,3 +827,8 @@ Greining á FÚÞARK-smíðinni sýndi að grafíkin var léleg af fjórum ást�
 - Vörn: ræsing neitar ef `DATABASE_URL` passar við `AMPLIFY_PROD_DB_HOSTS`.
 - Neon-verkefnið „Amplify Dev“ (tómt, sama skema) með grein á hvern samstarfsaðila; þeir þurfa ekki eigin Neon-aðgang.
 - `CONTRIBUTING.md` + `.env.example`. Samstarfsaðilar gera PR á GitHub; viðhaldsaðili sameinar og birtir.
+
+## Phase 86 — White-label og MCP á vefnum
+- Nýjar kyrrstæðar síður `/samstarf` (white-label: eiginleikar, áskriftarleiðir Game/Studio/Agency, ferli) og `/mcp` (5 tól, uppsetning, öryggi), smíðaðar úr landing-sniðmátinu með `scripts/build-landing-pages.py` (canonical, OG, JSON-LD).
+- Tenglar í footer forsíðu (Vélin → White-label, MCP-tenging), sitemap.xml + kraftmikið sitemap, llms.txt og manus-routes.json.
+- Þjónn: `LANDING_SUBPAGES` í static.ts/vite.ts.

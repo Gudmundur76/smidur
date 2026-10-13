@@ -19,6 +19,8 @@ Amplify (English summary): an Icelandic, code-first AI website, app and game bui
 - [Algengar spurningar](https://amplify.is/#spurningar)
 - [Leikjavél](https://amplify.is/#leikjavel)
 - [Gallerí birtra verkefna](https://amplify.is/#verkefni)
+- [White-label samstarf](https://amplify.is/samstarf): eigin vef-, app- og leikjabyggjari undir eigin vörumerki, léni og tungumáli; áskriftarleiðir Game, Studio og Agency
+- [MCP-tenging](https://amplify.is/mcp): MCP-þjónn (https://amplify.is/api/mcp) til að lista og flytja út vefi, öpp og leiki úr Claude, Cursor eða Manus
 - [Sitemap](https://amplify.is/sitemap-index.xml)
 
 ## Verkefni unnin með Amplify

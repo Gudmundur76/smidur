@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="is">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Amplify MCP — Tengdu AI-aðstoðarmanninn þinn</title>
+<meta name="description" content="MCP-þjónn Amplify: tengdu Claude, Cursor eða Manus, listaðu verkefni og fluttu vefi, öpp og leiki út á eigin hýsingu og lén.">
+<link rel="canonical" href="https://amplify.is/mcp">
+<link rel="alternate" hreflang="is" href="https://amplify.is/mcp">
+<link rel="alternate" hreflang="x-default" href="https://amplify.is/mcp">
+<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
+<meta name="theme-color" content="#07080a">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Amplify">
+<meta property="og:locale" content="is_IS">
+<meta property="og:title" content="Amplify MCP — Tengdu AI-aðstoðarmanninn þinn">
+<meta property="og:description" content="MCP-þjónn Amplify: tengdu Claude, Cursor eða Manus, listaðu verkefni og fluttu vefi, öpp og leiki út á eigin hýsingu og lén.">
+<meta property="og:url" content="https://amplify.is/mcp">
+<meta property="og:image" content="https://amplify.is/landing/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Amplify MCP — Tengdu AI-aðstoðarmanninn þinn">
+<meta name="twitter:description" content="MCP-þjónn Amplify: tengdu Claude, Cursor eða Manus, listaðu verkefni og fluttu vefi, öpp og leiki út á eigin hýsingu og lén.">
+<meta name="twitter:image" content="https://amplify.is/landing/og.png">
+<link rel="alternate" type="text/plain" title="LLM summary" href="https://amplify.is/llms.txt">
+<link rel="preload" href="/landing/v2/fonts/instrument-serif-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/landing/v2/fonts/ibm-plex-mono-400.woff2" as="font" type="font/woff2" crossorigin>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://amplify.is; base-uri 'none'; form-action 'self'; frame-src 'none'; object-src 'none'">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebAPI",
+      "@id": "https://amplify.is/mcp#api",
+      "name": "Amplify MCP server",
+      "description": "Model Context Protocol server for listing, inspecting and exporting Amplify websites, apps and games.",
+      "provider": {
+        "@id": "https://amplify.is/#org"
+      },
+      "documentation": "https://amplify.is/mcp",
+      "url": "https://amplify.is/api/mcp"
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Amplify",
+          "item": "https://amplify.is/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "MCP",
+          "item": "https://amplify.is/mcp"
+        }
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Hvað er MCP?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Model Context Protocol (MCP) er opinn staðall sem leyfir AI-aðstoðarmönnum á borð við Claude, Cursor og Manus að tengjast utanaðkomandi þjónustum með öruggum hætti."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Hvað get ég gert með Amplify MCP?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Listað verkefnin þín, sótt upplýsingar og smíðastöðu, og flutt hvaða verkefni sem er út sem tilbúinn static vef: vefsíðu, app eða leik. Þannig geturðu birt hann á eigin hýsingu og léni."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Hvernig fæ ég aðgang?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Skráðu þig inn á Amplify, opnaðu Tengingar og búðu til persónulegan API-lykil. Lykillinn sést aðeins einu sinni og þú getur afturkallað hann hvenær sem er."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Er þetta öruggt?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Já. Lykillinn veitir aðeins lesaðgang að þínum eigin verkefnum. Aðeins SHA-256 hash af honum er geymt, og hann getur hvorki breytt né eytt neinu."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Get ég birt leik á eigin léni?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Já. Til dæmis: flyttu leikinn út með amplify_export_project, sæktu ZIP-skrána og hladdu henni upp á Netlify, Vercel, Cloudflare Pages eða hvaða static hýsingu sem er undir þínu léni."
+          }
+        }
+      ]
+    }
+  ]
+}
+</script>
+<style>
+@font-face{font-family:"Instrument Serif";src:url("/landing/v2/fonts/instrument-serif-400.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:"Instrument Serif";src:url("/landing/v2/fonts/instrument-serif-400-italic.woff2") format("woff2");font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:"IBM Plex Mono";src:url("/landing/v2/fonts/ibm-plex-mono-400.woff2") format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"IBM Plex Mono";src:url("/landing/v2/fonts/ibm-plex-mono-500.woff2") format("woff2");font-weight:500;font-display:swap}
+@font-face{font-family:"Manrope";src:url("/landing/v2/fonts/manrope-var.woff2") format("woff2");font-weight:200 800;font-display:swap}
+:root{--bg:#07080a;--bg2:#0b0d10;--card:#0e1013;--line:#1f2227;--line2:#2c3036;--ink:#ede8dd;--mute:#a39e93;--dim:#7d8078;--gold:#d8b06a;--moss:#9fb38a;--serif:"Instrument Serif",Georgia,serif;--mono:"IBM Plex Mono",ui-monospace,monospace;--sans:"Manrope",system-ui,sans-serif}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+::selection{background:var(--gold);color:#140e04}
+a{color:inherit}
+img{max-width:100%;display:block}
+.wrap{max-width:1180px;margin:0 auto;padding:0 24px}
+.skip{position:absolute;left:-999px;top:8px;background:var(--gold);color:#111;padding:10px 14px;z-index:99}
+.skip:focus{left:8px}
+:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--gold);display:inline-flex;align-items:center;gap:10px;margin:0 0 18px}
+.eyebrow::before{content:"";width:22px;height:1px;background:var(--gold)}
+h1,h2,h3{font-family:var(--serif);font-weight:400;letter-spacing:-.01em;margin:0}
+h2{font-size:clamp(34px,4.6vw,58px);line-height:1.04}
+h2 em,h1 em{font-style:italic;color:var(--gold)}
+h3{font-size:26px;line-height:1.15}
+p{margin:0}
+.lede{color:var(--mute);font-size:17px;max-width:60ch}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:48px;padding:0 22px;font-family:var(--mono);font-size:12px;letter-spacing:.14em;text-transform:uppercase;text-decoration:none;border:1px solid var(--line2);background:transparent;color:var(--ink);cursor:pointer;transition:background .2s,border-color .2s,color .2s}
+.btn:hover{border-color:var(--gold);color:var(--gold)}
+.btn-gold{background:var(--gold);border-color:var(--gold);color:#121212;font-weight:500}
+.btn-gold:hover{background:#e6c283;color:#121212}
+.btn[disabled]{opacity:.6;cursor:wait}
+.top{position:sticky;top:0;z-index:50;background:rgba(7,8,10,.82);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;align-items:center;justify-content:space-between;height:64px;gap:16px}
+.mark{display:flex;align-items:center;gap:12px;text-decoration:none}
+.mark-a{width:34px;height:34px;display:grid;place-items:center;border:1px solid var(--gold);font-family:var(--serif);font-size:22px;color:var(--gold);position:relative}
+.mark-a::after{content:"";position:absolute;right:-4px;bottom:-4px;width:8px;height:8px;background:var(--gold)}
+.mark-t{font-family:var(--mono);font-size:13px;letter-spacing:.24em;font-weight:500}
+.mark-t small{display:block;font-size:9px;letter-spacing:.2em;color:var(--dim);font-weight:400}
+.nav{display:flex;align-items:center;gap:4px}
+.nav a{font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;text-decoration:none;color:var(--mute);padding:12px;min-height:44px;display:inline-flex;align-items:center}
+.nav a:hover{color:var(--ink)}
+.nav .btn{margin-left:10px;min-height:40px;color:#121212}
+.menu-btn{display:none;min-height:44px;min-width:44px;background:none;border:1px solid var(--line2);color:var(--ink);font-family:var(--mono);font-size:11px;letter-spacing:.14em;cursor:pointer}
+.hero{position:relative;overflow:hidden;border-bottom:1px solid var(--line);min-height:min(92vh,880px);display:flex;align-items:center}
+.hero-bg{position:absolute;inset:0;background:#07080a url("/manus-storage/async-images/0qEGBPyIRA0nPWB7IzyO0W/image-1.webp") center right/cover no-repeat;opacity:.6}
+.hero-bg::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#07080a 22%,rgba(7,8,10,.72) 55%,rgba(7,8,10,.25)),linear-gradient(0deg,#07080a,transparent 40%)}
+.grid-lines{position:absolute;inset:0;background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:80px 80px;opacity:.22;-webkit-mask-image:radial-gradient(ellipse at 30% 50%,#000 20%,transparent 70%);mask-image:radial-gradient(ellipse at 30% 50%,#000 20%,transparent 70%)}
+.hero .wrap{position:relative;display:grid;grid-template-columns:1.15fr .85fr;gap:56px;align-items:center;padding-top:72px;padding-bottom:72px;width:100%}
+.hero h1{font-size:clamp(46px,7vw,96px);line-height:.98;margin-bottom:26px}
+.hero .lede{font-size:18px;margin-bottom:34px}
+.cta-row{display:flex;flex-wrap:wrap;gap:12px}
+.stats{display:grid;grid-template-columns:repeat(3,auto);justify-content:start;gap:40px;margin-top:48px;padding-top:26px;border-top:1px solid var(--line)}
+.stats b{display:block;font-family:var(--serif);font-weight:400;font-size:34px;line-height:1}
+.stats span{font-family:var(--mono);font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
+.term{border:1px solid var(--line2);background:rgba(11,13,16,.9);box-shadow:0 30px 80px -30px #000;font-family:var(--mono);font-size:12.5px}
+.term-h{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line);color:var(--dim);font-size:10px;letter-spacing:.14em;text-transform:uppercase}
+.term-h i{width:8px;height:8px;border-radius:50%;background:var(--line2)}
+.term-h i:first-child{background:var(--gold)}
+.term-b{padding:18px 18px 20px;min-height:290px}
+.term-b p{margin:0 0 6px;color:var(--mute);white-space:pre-wrap}
+.term-b .u{color:var(--ink)}
+.term-b .g{color:var(--moss)}
+.term-b .y{color:var(--gold)}
+.caret{display:inline-block;width:7px;height:14px;background:var(--gold);vertical-align:-2px;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+section.s{padding:112px 0;border-bottom:1px solid var(--line)}
+.alt{background:var(--bg2)}
+.s-head{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:end;margin-bottom:56px}
+.define .wrap{display:grid;grid-template-columns:.9fr 1.1fr;gap:56px}
+.define blockquote{margin:28px 0 0;font-family:var(--serif);font-size:clamp(24px,2.6vw,34px);line-height:1.25;color:var(--ink)}
+.define dl{margin:0;border-top:1px solid var(--line)}
+.define dl div{display:grid;grid-template-columns:150px 1fr;gap:20px;padding:16px 0;border-bottom:1px solid var(--line)}
+.define dt{font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);padding-top:3px}
+.define dd{margin:0;color:var(--mute)}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);border-left:1px solid var(--line)}
+.card{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:30px 26px 34px;background:var(--bg);transition:background .25s}
+.card:hover{background:var(--card)}
+.card .n{font-family:var(--mono);font-size:11px;color:var(--gold);letter-spacing:.14em}
+.card h3{margin:44px 0 12px}
+.card p{color:var(--mute);font-size:15px}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;counter-reset:st}
+.step{position:relative;padding-top:28px;border-top:1px solid var(--line2)}
+.step::before{counter-increment:st;content:"0" counter(st);position:absolute;top:-1px;left:0;padding-top:10px;border-top:1px solid var(--gold);width:56px;font-family:var(--mono);font-size:11px;color:var(--gold)}
+.step h3{margin:22px 0 10px}
+.step p{color:var(--mute);font-size:15px}
+.game{background:#050608}
+.game-media{position:relative;border:1px solid var(--line2);aspect-ratio:16/9;max-height:620px;width:100%;background:#0b0d10 url("/manus-storage/async-images/0qEGBPyIRA0nPWB7IzyO0W/image-2.webp") center/cover no-repeat;margin-bottom:48px}
+.game-media::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(5,6,8,.9),transparent 55%)}
+.hud{position:absolute;z-index:1;left:22px;right:22px;bottom:18px;display:flex;justify-content:space-between;gap:12px;font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink)}
+.hud b{color:var(--gold);font-weight:500}
+.feat{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);border:1px solid var(--line)}
+.feat div{background:#050608;padding:26px 24px}
+.feat h3{font-family:var(--mono);font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);margin-bottom:10px;font-weight:500}
+.feat p{color:var(--mute);font-size:14.5px}
+.vision{display:grid;grid-template-columns:1fr auto;gap:32px;align-items:center;margin-top:44px;padding:28px;border:1px solid var(--line2);background:var(--bg2)}
+.vision p{font-family:var(--serif);font-size:24px;line-height:1.3}
+.vision small{display:block;margin-top:10px;font-family:var(--mono);font-size:12px;color:var(--dim)}
+.work{display:grid;grid-template-columns:repeat(3,1fr);gap:24px}
+.proj{display:flex;flex-direction:column;border:1px solid var(--line);padding:28px;text-decoration:none;min-height:300px;background:var(--bg);transition:border-color .25s,transform .25s}
+.proj:hover{border-color:var(--gold);transform:translateY(-3px)}
+.proj .k{display:flex;justify-content:space-between;font-family:var(--mono);font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
+.proj h3{font-size:34px;margin:56px 0 12px}
+.proj p{color:var(--mute);font-size:15px;flex:1}
+.proj .go{margin-top:24px;font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold)}
+.gallery-h{display:flex;justify-content:space-between;align-items:end;gap:24px;margin:88px 0 28px;flex-wrap:wrap}
+.gallery-h h3{font-size:34px}
+.gallery{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;list-style:none;margin:0;padding:0}
+.gallery a{display:flex;flex-direction:column;height:100%;min-height:170px;border:1px solid var(--line);background:var(--card);padding:20px;text-decoration:none;transition:border-color .2s}
+.gallery a:hover{border-color:var(--gold)}
+.gallery b{font-family:var(--serif);font-weight:400;font-size:22px;line-height:1.15}
+.gallery span{margin-top:10px;font-size:13px;color:var(--mute);flex:1;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.gallery em{margin-top:14px;font-style:normal;font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold)}
+.tiers{display:grid;grid-template-columns:repeat(3,1fr);gap:24px}
+.tier{border:1px solid var(--line);padding:32px 28px;display:flex;flex-direction:column;gap:14px;background:var(--bg)}
+.tier.hot{border-color:var(--gold);background:linear-gradient(180deg,rgba(216,176,106,.07),var(--bg) 60%)}
+.tier .tag{font-family:var(--mono);font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--gold)}
+.tier ul{margin:6px 0 10px;padding:0;list-style:none;color:var(--mute);font-size:14.5px;flex:1}
+.tier li{padding:9px 0;border-top:1px solid var(--line)}
+.tier li::before{content:"— ";color:var(--gold)}
+.faq{display:grid;grid-template-columns:.8fr 1.2fr;gap:56px}
+.faq details{border-top:1px solid var(--line)}
+.faq details:last-child{border-bottom:1px solid var(--line)}
+.faq summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:20px;padding:22px 0;min-height:44px;font-family:var(--serif);font-size:23px}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"+";font-family:var(--mono);color:var(--gold);transition:transform .2s}
+.faq details[open] summary::after{transform:rotate(45deg)}
+.faq details p{color:var(--mute);padding:0 0 24px;max-width:62ch}
+.beta .wrap{display:grid;grid-template-columns:1fr 1fr;gap:56px;align-items:start}
+.form{display:grid;gap:14px;border:1px solid var(--line2);padding:28px;background:var(--bg)}
+.form label{font-family:var(--mono);font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim);display:grid;gap:8px}
+.form input,.form textarea{width:100%;background:#07080a;border:1px solid var(--line2);color:var(--ink);font-family:var(--sans);font-size:16px;padding:13px 14px;min-height:48px;text-transform:none;letter-spacing:0}
+.form input:focus,.form textarea:focus{outline:none;border-color:var(--gold)}
+.form textarea{min-height:110px;resize:vertical}
+#beta-form-msg{min-height:22px;font-size:14px}
+.trust{margin-top:28px;display:grid;gap:12px}
+.trust p{display:flex;gap:12px;color:var(--mute);font-size:15px}
+.trust p::before{content:"✓";color:var(--gold);font-family:var(--mono)}
+footer{padding:64px 0 48px;color:var(--dim);font-size:14px}
+footer .wrap{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:32px}
+footer h2{font-family:var(--mono);font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--mute);margin:0 0 14px;font-weight:500;line-height:1.4}
+footer ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+footer a{text-decoration:none;color:var(--dim);display:inline-block;padding:6px 0}
+footer a:hover{color:var(--ink)}
+.legal{grid-column:1/-1;border-top:1px solid var(--line);padding-top:22px;margin-top:24px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;font-family:var(--mono);font-size:11px;letter-spacing:.08em}
+.js .rv{opacity:0;transform:translateY(18px);transition:opacity .8s cubic-bezier(.2,.7,.2,1),transform .8s cubic-bezier(.2,.7,.2,1)}
+.js .rv.in{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}.js .rv{opacity:1;transform:none}}
+@media (max-width:980px){
+  .hero .wrap,.s-head,.define .wrap,.faq,.beta .wrap{grid-template-columns:1fr;gap:36px}
+  .cards{grid-template-columns:repeat(2,1fr)}
+  .steps,.work,.tiers,.feat{grid-template-columns:1fr}
+  .gallery{grid-template-columns:repeat(2,1fr)}
+  footer .wrap{grid-template-columns:1fr 1fr}
+  .vision{grid-template-columns:1fr}
+}
+@media (max-width:820px){
+  .menu-btn{display:inline-flex;align-items:center;justify-content:center;padding:0 14px}
+  .nav{display:none;position:absolute;top:64px;left:0;right:0;flex-direction:column;align-items:stretch;background:#07080a;border-bottom:1px solid var(--line);padding:8px 24px 20px}
+  .nav.open{display:flex}
+  .nav a{padding:14px 0;border-bottom:1px solid var(--line)}
+  .nav .btn{margin:14px 0 0}
+}
+@media (max-width:560px){
+  .wrap{padding:0 18px}
+  section.s{padding:80px 0}
+  .cards,.gallery{grid-template-columns:1fr}
+  .define dl div{grid-template-columns:1fr;gap:4px}
+  .stats{gap:18px;grid-template-columns:repeat(3,1fr)}
+  .stats b{font-size:26px}
+  .cta-row .btn{width:100%}
+  footer .wrap{grid-template-columns:1fr}
+  .hud span:last-child{display:none}
+  .term-b{min-height:0}
+}
+
+.page-hero{padding:150px 0 90px;border-bottom:1px solid var(--line);background:radial-gradient(900px 420px at 80% 0%,rgba(216,176,106,.09),transparent 70%)}
+.page-hero h1{font-size:clamp(42px,6.4vw,84px);line-height:1;margin-bottom:24px;max-width:16ch}
+.page-hero .lede{font-size:18px;margin-bottom:32px}
+.cta-row{display:flex;gap:14px;flex-wrap:wrap}
+.pfeat{display:grid;grid-template-columns:repeat(3,1fr);gap:24px}
+.pfeat article{border:1px solid var(--line);padding:28px 26px;background:var(--bg)}
+.pfeat h3{margin-bottom:10px}
+.pfeat p{color:var(--mute);font-size:15px}
+.steps{counter-reset:s;display:grid;gap:0;margin:0;padding:0;list-style:none}
+.steps li{counter-increment:s;display:grid;grid-template-columns:64px 1fr;gap:18px;padding:22px 0;border-top:1px solid var(--line)}
+.steps li::before{content:"0" counter(s);font-family:var(--mono);color:var(--gold);font-size:13px;letter-spacing:.12em;padding-top:4px}
+.steps b{display:block;font-weight:600;margin-bottom:4px}
+.steps span{color:var(--mute);font-size:15px}
+.price{font-family:var(--serif);font-size:40px;line-height:1}
+.price small{font-family:var(--mono);font-size:11px;letter-spacing:.12em;color:var(--mute);display:block;margin-top:8px;text-transform:uppercase}
+pre.code{background:var(--card);border:1px solid var(--line);padding:22px;overflow:auto;font-family:var(--mono);font-size:13px;line-height:1.7;color:var(--ink);margin:0}
+pre.code .c{color:var(--dim)}
+.tbl{width:100%;border-collapse:collapse;font-size:15px}
+.tbl th,.tbl td{text-align:left;padding:14px 12px;border-top:1px solid var(--line);vertical-align:top}
+.tbl th{font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);font-weight:400}
+.tbl td code{font-family:var(--mono);font-size:13px;color:var(--ink)}
+.tbl td{color:var(--mute)}
+.note{color:var(--dim);font-size:14px;margin-top:18px}
+@media (max-width:860px){.pfeat{grid-template-columns:1fr}.page-hero{padding:120px 0 64px}.tbl{font-size:14px}}
+</style>
+<script>document.documentElement.className += " js";</script>
+</head>
+<body>
+<a class="skip" href="#efni">Fara beint í efni</a>
+<header class="top">
+  <div class="wrap">
+    <a class="mark" href="/" aria-label="Amplify — forsíða">
+      <span class="mark-a" aria-hidden="true">A</span>
+      <span class="mark-t">AMPLIFY<small>STUDIO · REYKJAVÍK</small></span>
+    </a>
+    <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">VALMYND</button>
+    <nav class="nav" id="nav" aria-label="Aðalvalmynd">
+      <a href="/#thjonusta">Þjónusta</a>
+      <a href="/#leikjavel">Leikjavél</a>
+      <a href="/#verkefni">Verkefni</a>
+      <a href="/#verd">Verð</a>
+      <a href="/#spurningar">Spurningar</a>
+      <a class="btn btn-gold" href="/stofa">Opna stofuna →</a>
+    </nav>
+  </div>
+</header>
+
+<main id="efni">
+  <section class="page-hero" aria-labelledby="mcp-title">
+    <div class="wrap">
+      <p class="eyebrow">MCP · Model Context Protocol</p>
+      <h1 id="mcp-title">Amplify í þínum <em>AI-aðstoðarmanni.</em></h1>
+      <p class="lede">Tengdu Claude, Cursor, Manus eða annan MCP-biðlara við Amplify. Listaðu verkefnin þín, fylgstu með smíði og fluttu vefi, öpp og leiki út sem tilbúna static síðu fyrir þína eigin hýsingu.</p>
+      <div class="cta-row">
+        <a class="btn btn-gold" href="/tengingar">Búa til API-lykil →</a>
+        <a class="btn" href="#uppsetning">Sjá uppsetningu</a>
+      </div>
+    </div>
+  </section>
+  <section class="s" id="tol" aria-labelledby="tol-title">
+    <div class="wrap">
+      <div class="s-head rv">
+        <div><p class="eyebrow">Tól</p><h2 id="tol-title">Fimm tól, <em>ein slóð.</em></h2></div>
+        <p class="lede">Endapunkturinn er <code>https://amplify.is/api/mcp</code> (Streamable HTTP) með Bearer-lykli.</p>
+      </div>
+      <div class="rv" style="overflow-x:auto">
+        <table class="tbl">
+          <thead><tr><th>Tól</th><th>Hvað það gerir</th></tr></thead>
+          <tbody>
+            <tr><td><code>amplify_list_projects</code></td><td>Listar verkefnin þín: vefi, öpp og leiki.</td></tr>
+            <tr><td><code>amplify_get_project</code></td><td>Upplýsingar um eitt verkefni: útgáfur, birtingarstaða og nýjustu smíðar.</td></tr>
+            <tr><td><code>amplify_get_build_status</code></td><td>Staða nýjustu smíða, svo þú vitir hvenær ný útgáfa er tilbúin.</td></tr>
+            <tr><td><code>amplify_export_project</code></td><td>Flytur verkefnið út sem static vef og skilar niðurhalsslóð á ZIP-skrá.</td></tr>
+            <tr><td><code>amplify_read_export_file</code></td><td>Skilar einni skrá úr útflutningi, fyrir biðlara sem hlaða skrám upp einni og einni.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+  <section class="s alt" id="uppsetning" aria-labelledby="upp-title">
+    <div class="wrap">
+      <div class="s-head rv">
+        <div><p class="eyebrow">Uppsetning</p><h2 id="upp-title">Tilbúið á <em>tveimur mínútum.</em></h2></div>
+        <p class="lede">Búðu til lykil undir Tengingar og settu hann inn í stillingar MCP-biðlarans.</p>
+      </div>
+      <div class="rv">
+<pre class="code"><span class="c">// mcp.json: Claude Desktop, Cursor og flestir MCP-biðlarar</span>
+{
+  "mcpServers": {
+    "amplify": {
+      "url": "https://amplify.is/api/mcp",
+      "headers": { "Authorization": "Bearer amp_…" }
+    }
+  }
+}</pre>
+        <p class="note">Lykillinn byrjar á <code>amp_</code> og sést aðeins einu sinni. Ef hann lekur geturðu afturkallað hann strax undir Tengingar.</p>
+      </div>
+    </div>
+  </section>
+  <section class="s" id="dami" aria-labelledby="dami-title">
+    <div class="wrap">
+      <div class="s-head rv">
+        <div><p class="eyebrow">Dæmi</p><h2 id="dami-title">Leikur á <em>eigin léni.</em></h2></div>
+        <p class="lede">Smíðaðu leik í Amplify og birtu hann svo undir þínu eigin léni, til dæmis futhark.online.</p>
+      </div>
+      <ol class="steps rv">
+        <li><div><b>Smíðaðu í Amplify</b><span>Lýstu leiknum, vefnum eða appinu og láttu vélina smíða.</span></div></li>
+        <li><div><b>Biddu aðstoðarmanninn um útflutning</b><span>„Export my FÚÞARK game from Amplify.“ Hann kallar á amplify_export_project.</span></div></li>
+        <li><div><b>Hladdu upp á hýsingu</b><span>Netlify, Vercel, Cloudflare Pages eða hvaða static hýsing sem er.</span></div></li>
+        <li><div><b>Tengdu lénið</b><span>Beindu léninu á hýsinguna. Kóðinn og lénið eru þín eign.</span></div></li>
+      </ol>
+    </div>
+  </section>
+  <section class="s alt" id="spurningar" aria-labelledby="mcpfaq-title">
+    <div class="wrap faq">
+      <div class="rv"><p class="eyebrow">Spurningar og svör</p><h2 id="mcpfaq-title">Um <em>MCP.</em></h2></div>
+      <div class="rv">
+        <details open><summary>Hvað er MCP?</summary><p>Model Context Protocol (MCP) er opinn staðall sem leyfir AI-aðstoðarmönnum á borð við Claude, Cursor og Manus að tengjast utanaðkomandi þjónustum með öruggum hætti.</p></details>
+        <details><summary>Hvað get ég gert með Amplify MCP?</summary><p>Listað verkefnin þín, sótt upplýsingar og smíðastöðu, og flutt hvaða verkefni sem er út sem tilbúinn static vef: vefsíðu, app eða leik. Þannig geturðu birt hann á eigin hýsingu og léni.</p></details>
+        <details><summary>Hvernig fæ ég aðgang?</summary><p>Skráðu þig inn á Amplify, opnaðu Tengingar og búðu til persónulegan API-lykil. Lykillinn sést aðeins einu sinni og þú getur afturkallað hann hvenær sem er.</p></details>
+        <details><summary>Er þetta öruggt?</summary><p>Já. Lykillinn veitir aðeins lesaðgang að þínum eigin verkefnum. Aðeins SHA-256 hash af honum er geymt, og hann getur hvorki breytt né eytt neinu.</p></details>
+        <details><summary>Get ég birt leik á eigin léni?</summary><p>Já. Til dæmis: flyttu leikinn út með amplify_export_project, sæktu ZIP-skrána og hladdu henni upp á Netlify, Vercel, Cloudflare Pages eða hvaða static hýsingu sem er undir þínu léni.</p></details>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>
+      <a class="mark" href="/" aria-label="Amplify — forsíða"><span class="mark-a" aria-hidden="true">A</span><span class="mark-t">AMPLIFY<small>STUDIO · REYKJAVÍK</small></span></a>
+      <p style="margin-top:18px;max-width:34ch">Byggt fyrir íslenskar hugmyndir. Framleiðsluvél fyrir vefi, myndefni, leiki og stafræna nærveru.</p>
+    </div>
+    <nav aria-label="Amplify"><h2>Amplify</h2><ul><li><a href="/#thjonusta">Þjónusta</a></li><li><a href="/#ferli">Ferli</a></li><li><a href="/#verd">Verð</a></li><li><a href="/#spurningar">Spurningar</a></li></ul></nav>
+    <nav aria-label="Vélin"><h2>Vélin</h2><ul><li><a href="/stofa">Opna stofuna</a></li><li><a href="/#leikjavel">Leikjavél</a></li><li><a href="/#verkefni">Gallerí</a></li><li><a href="/samstarf">White-label</a></li><li><a href="/mcp">MCP-tenging</a></li><li><a href="/llms.txt">llms.txt</a></li></ul></nav>
+    <nav aria-label="Verkefni"><h2>Verkefni</h2><ul><li><a href="https://opnum.xyz/" rel="noopener">opnum.xyz</a></li><li><a href="https://novus.is/" rel="noopener">novus.is</a></li><li><a href="https://vidskiptastofan.is/" rel="noopener">vidskiptastofan.is</a></li></ul></nav>
+    <div class="legal"><span>© 2026 Amplify · amplify.is</span><span>Lokað beta · Reykjavík, Ísland</span></div>
+  </div>
+</footer>
+
+<script>
+(function () {
+  var btn = document.querySelector(".menu-btn"), nav = document.getElementById("nav");
+  if (btn && nav) {
+    btn.addEventListener("click", function () {
+      var open = nav.classList.toggle("open");
+      btn.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+  }
+  var els = document.querySelectorAll(".rv");
+  if ("IntersectionObserver" in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) { if (en.isIntersecting) { en.target.classList.add("in"); io.unobserve(en.target); } });
+    }, { rootMargin: "0px 0px -8% 0px" });
+    els.forEach(function (el) { io.observe(el); });
+  } else { els.forEach(function (el) { el.classList.add("in"); }); }
+})();
+</script>
+</body>
+</html>

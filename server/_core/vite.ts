@@ -6,7 +6,7 @@ import path from "path";
 import { createServer as createViteServer } from "vite";
 import viteConfig from "../../vite.config";
 import { injectPublishedHead } from "../publishedPages";
-import { shouldServeLanding } from "./static";
+import { landingSubpageFile, LANDING_SUBPAGES, shouldServeLanding } from "./static";
 
 export async function setupVite(app: Express, server: Server) {
   const serverOptions = {
@@ -25,6 +25,11 @@ export async function setupVite(app: Express, server: Server) {
   app.get(["/", "/beta"], (req, res, next) => {
     if (!shouldServeLanding(req.originalUrl)) return next();
     res.sendFile(path.resolve(import.meta.dirname, "../..", "client", "public", "landing", "index.html"));
+  });
+  app.get(Object.keys(LANDING_SUBPAGES), (req, res, next) => {
+    const file = landingSubpageFile(req.originalUrl);
+    if (!file) return next();
+    res.sendFile(path.resolve(import.meta.dirname, "../..", "client", "public", "landing", file));
   });
 
   app.use(vite.middlewares);

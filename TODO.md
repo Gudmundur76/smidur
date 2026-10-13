@@ -470,3 +470,4 @@
 - [x] Phase 83: Amplify MCP-þjónn (/api/mcp, 5 tól, persónulegir lyklar, /tengingar). FÚÞARK 2D flyst út sjálfstætt (35 skrár, 6,1 MB) og keyrir utan amplify.is.
 - [x] Phase 84: White-label (tenants, vélaval, hvaða tungumál sem er, eigin inneignasala, uppgjör, /white-label + /w/<slug>). 858 próf.
 - [x] Phase 85: forritarahamur, Amplify Dev Neon-greinar (2), CONTRIBUTING.md, 6 próf (864 alls).
+- [x] Phase 86: /samstarf + /mcp síður, footer-tenglar, sitemap, llms.txt (próf: server/phase86.test.ts).

@@ -9,6 +9,14 @@
       "title": "Amplify — Beta aðgangur"
     },
     {
+      "path": "/samstarf",
+      "title": "Amplify — White-label samstarf"
+    },
+    {
+      "path": "/mcp",
+      "title": "Amplify — MCP-tenging"
+    },
+    {
       "path": "/stofa",
       "title": "Amplify Studio — Vinnusvæði"
     },

@@ -46,6 +46,8 @@ function isoDate(value: Date | null) {
 export function publishedSitemapXml(origin: string, published: PublishedLite[]): string {
   const urls: string[] = [
     `<url><loc>${origin}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>`,
+    `<url><loc>${origin}/samstarf</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>`,
+    `<url><loc>${origin}/mcp</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>`,
     // /stofa is the private studio (Disallow in robots.txt) — never list it here.
     ...published.map(project =>
       `<url><loc>${origin}/share/${escapeXml(project.publicSlug)}</loc><lastmod>${isoDate(project.publishedAt) ?? ""}</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>`,

@@ -23,6 +23,12 @@ export function isSpaRoute(requestPath: string): boolean {
  * with the legacy rebuild deep-link must still enter the SPA so it can be
  * redirected to /stofa without losing the query string.
  */
+/** Phase 86: public static marketing sub-pages (real HTML for crawlers), keyed by path. */
+export const LANDING_SUBPAGES: Record<string, string> = { "/samstarf": "samstarf.html", "/mcp": "mcp.html" };
+export function landingSubpageFile(requestPath: string): string | null {
+  const pathname = (requestPath.split("?", 2)[0] || "/").replace(/\/+$/, "") || "/";
+  return LANDING_SUBPAGES[pathname] ?? null;
+}
 export function shouldServeLanding(requestPath: string): boolean {
   const [pathname, query = ""] = requestPath.split("?", 2);
   if (pathname === "/beta") return true;
@@ -40,6 +46,12 @@ export function serveStatic(app: Express) {
     if (!shouldServeLanding(req.originalUrl)) return next();
     res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
     res.sendFile(path.resolve(distPath, "landing", "index.html"));
+  });
+  app.get(Object.keys(LANDING_SUBPAGES), (req, res, next) => {
+    const file = landingSubpageFile(req.originalUrl);
+    if (!file) return next();
+    res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
+    res.sendFile(path.resolve(distPath, "landing", file));
   });
 
   // Hashed Vite assets never change; everything else revalidates hourly.
