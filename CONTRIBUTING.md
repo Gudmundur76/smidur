@@ -85,7 +85,9 @@ Uploaded and generated files are written to `.local-storage/` (git-ignored) and 
 
 ## Workflow
 
-1. Branch from `main`: `git checkout -b feat/short-name`.
-2. Run `pnpm check && pnpm test` before pushing.
-3. Open a pull request on GitHub. `main` is protected — the maintainer reviews and merges.
-4. Merged changes are deployed to amplify.is by the maintainer. Pushing to GitHub does **not** deploy anything by itself.
+1. You have **read** access to the private repo. Fork it to your own GitHub account (GitHub keeps the fork private).
+2. Branch in your fork: `git checkout -b feat/short-name`.
+3. Run `pnpm check && pnpm test` before pushing to your fork.
+4. Open a pull request from your fork to `Gudmundur76/amplify:main`. Only the maintainer can merge.
+5. Merged changes are deployed to amplify.is by the maintainer. Pushing to GitHub does **not** deploy anything by itself.
+6. If access is revoked, GitHub removes private forks automatically.
