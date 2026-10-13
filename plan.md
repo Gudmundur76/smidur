@@ -782,3 +782,10 @@ Greining á FÚÞARK-smíðinni sýndi að grafíkin var léleg af fjórum ást�
 - **List:** `gameArt` plan fær `dimension`, `style2d`, `sprites[]` (hero/enemy/boss/prop/far/mid, max 8). Worker býr til key art + sprites (3 samhliða, fail-soft). Sprites eru teiknaðir á #FF00FF og chroma-keyed í `server/sprites2d.ts` (border-flood, lokaðar holur, despill, trim, pixel-quantize); far-lag er ógegnsætt seamless JPEG, mid-lag keyed PNG. Ný eignategund `kind: "sprite"` (role sprite, templateId game-sprite, spriteKind).
 - **Kóðagerð:** `codegenSystemPrompt(game, "2d")` notar GAME_RUNTIME_CORE + 2D-viðbót (ekki three.js-kjarna); `game2dArtBlock` listar sprite-slóðir; GAME_RULES_2D, GAME_QUALITY_CHECKLIST_2D; staged STAGES_2D og `requiredGameSystems(prompt, "2d")` krefst createStage2D.
 - RUNTIME_VERSION 52.
+
+## Phase 80 — SEO/GEO fyrir birta leiki
+- `projects.listing` (jsonb, migration 0028): ensk leikjalýsing (title ≤60, description ≤158, tagline, about, genres, keywords, features, controls, FAQ, dimension 2d/3d). Búin til með LLM við birtingu (`server/gameListing.ts`, fail-soft fallback, `marketing_copy` usage) — aldrei á hverri heimsókn.
+- `/share/:slug` fyrir leiki: `<html lang="en">`, enskur titill/lýsing, `og:locale en_US`, `og:image` = `/share/:slug/og.jpg` (titilmynd, sharp 1200×630; /api/ er lokað í robots), Twitter-kort, JSON-LD `@graph` (VideoGame + BreadcrumbList + FAQPage), og læsilegt efni inni í `#root` (h1, about, features, controls, FAQ) sem createRoot skiptir út.
+- Sömu staðreyndir birtast sýnilega undir leiknum (`GameAbout`), enskur haus/fótur fyrir leiki — ekki cloaking.
+- Óþekkt `/share/<slug>` skilar raunverulegu 404 + noindex (ekki soft-404). Slóðir umrita þ→th, ð→d, æ→ae.
+- `/llms.txt` er kraftmikið: kyrrstæða yfirlitið + listi yfir birta leiki á ensku.

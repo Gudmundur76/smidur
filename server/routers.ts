@@ -1,4 +1,6 @@
 import { encodeSelectionRequest, normalizeSelection } from "../shared/elementSelection";
+import { ensureGameListing, parseStoredListing } from "./gameListing";
+import { clearPublishedPageCache } from "./publishedPages";
 import { GAME_LOOKS, withGameLook } from "../shared/gameArt";
 import { listAppUsersForOwner, updateAppUserForOwner } from "./appRoutes";
 import { COOKIE_NAME, DEFAULT_PROJECT_NAME } from "@shared/const";
@@ -499,7 +501,7 @@ export const appRouter = router({
       if (!result) throw new TRPCError({ code: "NOT_FOUND", message: "Þetta birta app fannst ekki." });
       // Public visitors only receive what is needed to render the app: no owner identity, prompt or source files.
       return {
-        project: { name: result.project.name, publicSlug: result.project.publicSlug },
+        project: { name: result.project.name, publicSlug: result.project.publicSlug, listing: parseStoredListing(result.project.listing) },
         version: {
           version: result.version.version,
           kind: result.version.kind,
@@ -557,7 +559,14 @@ export const appRouter = router({
         }
       }),
     publish: protectedProcedure.input(z.object({ projectId: z.coerce.number().int().positive() })).mutation(async ({ ctx, input }) => {
-      try { return await publishProject(ctx.user.openId, input.projectId); }
+      try {
+        const published = await publishProject(ctx.user.openId, input.projectId);
+        // Phase 80: English SEO/GEO listing for games (fail-soft, background; websites are skipped).
+        void ensureGameListing(input.projectId, { onStored: slug => clearPublishedPageCache(slug) })
+          .then(() => { if (published.project.publicSlug) clearPublishedPageCache(published.project.publicSlug); })
+          .catch(error => console.warn("[GameListing] ensure failed", error instanceof Error ? error.message : "unknown"));
+        return published;
+      }
       catch (error) { throw new TRPCError({ code: "FORBIDDEN", message: error instanceof Error ? error.message : "Ekki tókst að birta project.", cause: error }); }
     }),
     unpublish: protectedProcedure.input(z.object({ projectId: z.coerce.number().int().positive() })).mutation(async ({ ctx, input }) => {

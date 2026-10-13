@@ -59,6 +59,8 @@ export const projects = pgTable("projects", {
   publicSlug: varchar("publicSlug", { length: 80 }).unique(),
   publishedVersion: integer("publishedVersion"),
   publishedAt: timestamp("publishedAt", { withTimezone: true }),
+  /** Phase 80: public English game listing for SEO/GEO (shared/gameListing.ts); null for websites. */
+  listing: jsonb("listing"),
   status: projectStatusEnum("status").default("draft").notNull(),
   createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull(),

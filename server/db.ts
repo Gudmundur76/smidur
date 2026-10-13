@@ -134,7 +134,9 @@ function hashInviteToken(token: string) {
 }
 
 function createPublicSlug(name: string) {
-  const base = name.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48) || "amplify-app";
+  const base = name.toLowerCase()
+    .replace(/þ/g, "th").replace(/ð/g, "d").replace(/æ/g, "ae").replace(/ø/g, "o").replace(/ß/g, "ss")
+    .normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48) || "amplify-app";
   return `${base}-${randomBytes(5).toString("hex")}`;
 }
 

@@ -6,6 +6,8 @@ import { CodeFrame, type CodeFrameList, type CodeFrameSubmit } from "@/component
 import { trpc } from "@/lib/trpc";
 import { appSpecSchema } from "@shared/appSpec";
 import { toEntityData } from "@shared/entityData";
+import { isGameSpec } from "@shared/gameListing";
+import { GameAbout } from "@/components/published/GameAbout";
 
 const SLUG_PATTERN = /^[a-z0-9-]{3,80}$/;
 
@@ -43,6 +45,14 @@ export default function PublishedPreview() {
   }, [loaded, slug]);
   const version = query.data?.version;
   const isCode = version?.kind === "code" && Boolean(version.bundle);
+  const gameListing = query.data?.project.listing;
+  useEffect(() => {
+    if (!gameListing) return;
+    const previousLang = document.documentElement.lang;
+    document.title = gameListing.title;
+    document.documentElement.lang = "en";
+    return () => { document.documentElement.lang = previousLang; };
+  }, [gameListing]);
   const spec = useMemo(() => {
     const parsed = version ? appSpecSchema.safeParse(version.spec) : null;
     return parsed?.success ? parsed.data : null;
@@ -80,18 +90,21 @@ export default function PublishedPreview() {
   }
 
   const projectName = query.data.project.name;
+  const listing = query.data.project.listing;
+  const isGame = Boolean(listing) || isGameSpec(version?.spec);
   return (
     <div className={`published-shell${isCode ? " published-code" : ""}`}>
       <header className="published-header">
         <div><span className="generated-brand-mark">A</span><strong>{projectName}</strong></div>
-        <span className="published-badge"><Sparkles size={13} /> Byggt með Amplify</span>
+        <span className="published-badge"><Sparkles size={13} /> {isGame ? "Built with Amplify" : "Byggt með Amplify"}</span>
       </header>
       <main className="published-main">
         {isCode && version?.bundle
           ? <CodeFrame bundle={version.bundle} css={version.css ?? ""} title={projectName} onSubmit={submitFromFrame} onList={listFromFrame} onRuntimeError={reportPublishedRuntimeError} appKey={slug} className="code-frame published-code-frame" />
           : spec && <GeneratedAppRenderer spec={spec} projectId={0} projectName={projectName} activePageId={activePageId} onPageChange={setActivePageId} readOnly />}
       </main>
-      <footer className="published-footer">Byggt með Amplify · Opinber útgáfa</footer>
+      {listing && <GameAbout name={projectName} listing={listing} />}
+      <footer className="published-footer">{isGame ? <>Built with <a href="/">Amplify</a> · Free browser game</> : "Byggt með Amplify · Opinber útgáfa"}</footer>
     </div>
   );
 }
