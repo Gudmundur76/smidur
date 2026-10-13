@@ -453,3 +453,9 @@
 - [x] Upptaka ókeypis, læst, ritstjóra-aðeins og hafnar ef verkefninu var breytt á meðan (staðfest á Neon).
 - [x] Lagað: `next`-tillögur týndust í sanitizeProgress.
 - [x] 14 ný próf; 776/776 standast; typecheck og build hrein.
+
+## Phase 76 — Leikjagrafík
+- [x] Listaplan úr prompti (litir, efni, svæðaljós, persónur, key art) í designSystem.gameArt
+- [x] Traustari myndagerð (body-lestur, url-svör, villuskráning)
+- [x] Procedural PBR-yfirborð og persónusmiðir með rimljósi; mist/aurora/ember ljósasnið
+- [x] Sjónræn prufa á öllum þremur sviðum Yggdrasils; 786 próf græn

@@ -105,6 +105,8 @@ export function requiredGameSystems(prompt: string): string[] {
   if (/puddle|pollar|polli/.test(text)) required.push("createPuddles");
   // Phase 67: every 3D game renders through the graphics core (from "@amplify/game/render").
   if (/\b3d\b|3-d|fps|first[- ]person|þrívídd|three\.?js/.test(text)) required.push("createRenderKit");
+  // Phase 76: a visible third-person / melee hero is a real jointed character, not a capsule.
+  if (/third[- ]person|þriðju persónu|melee|axe|sword|arena|warrior|viking|knight|hooded/.test(text) && !/fps|first[- ]person/.test(text)) required.push("createHumanoid");
   return required;
 }
 
@@ -168,6 +170,7 @@ export function buildStagePrompt(input: {
     locale: input.context.locale,
     market: input.context.market,
     game: true,
+    ...(input.context.gameArt ? { gameArt: input.context.gameArt } : {}),
   });
   const stage = input.stage;
   return [

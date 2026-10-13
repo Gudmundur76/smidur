@@ -105,10 +105,35 @@ async function callOpenRouter(model: string, prompt: string, aspect: ImageAspect
       const detail = (await response.text().catch(() => "")).slice(0, 400);
       return { ok: false as const, kind: classifyStatus(response.status, detail), status: response.status };
     }
-    const json = (await response.json().catch(() => null)) as { data?: Array<{ b64_json?: string }>; usage?: { cost?: number } } | null;
-    const b64 = json?.data?.[0]?.b64_json;
-    if (!b64) return { ok: false as const, kind: "provider" as const, status: response.status };
-    return { ok: true as const, bytes: Buffer.from(b64, "base64"), costUsd: typeof json?.usage?.cost === "number" ? json.usage.cost : null };
+    // Phase 76: the 3–4 MB body can still be streaming when the deadline fires; that is a timeout,
+    // not a provider failure, and a hosted `url` result is accepted as well as `b64_json`.
+    let raw = "";
+    try {
+      raw = await response.text();
+    } catch (error) {
+      if (controller.signal.aborted || (error instanceof Error && error.name === "AbortError")) return { ok: false as const, kind: "timeout" as const };
+      throw error;
+    }
+    let json: { data?: Array<{ b64_json?: string; url?: string }>; usage?: { cost?: number }; error?: { message?: string } } | null = null;
+    try {
+      json = JSON.parse(raw);
+    } catch {
+      json = null;
+    }
+    const first = json?.data?.[0];
+    let bytes: Buffer | null = first?.b64_json ? Buffer.from(first.b64_json, "base64") : null;
+    if (!bytes && first?.url) {
+      if (first.url.startsWith("data:")) bytes = Buffer.from(first.url.slice(first.url.indexOf(",") + 1), "base64");
+      else if (/^https:\/\//.test(first.url)) {
+        const image = await deps.fetchImpl(first.url, { signal: controller.signal });
+        if (image.ok) bytes = Buffer.from(await image.arrayBuffer());
+      }
+    }
+    if (!bytes || bytes.length < 1000) {
+      console.warn(`[Images] ${model}: 200 without an image (${raw.length} bytes)`, (json?.error?.message ?? raw.slice(0, 200)).replace(/\s+/g, " "));
+      return { ok: false as const, kind: "provider" as const, status: response.status };
+    }
+    return { ok: true as const, bytes, costUsd: typeof json?.usage?.cost === "number" ? json.usage.cost : null };
   } catch (error) {
     const aborted = controller.signal.aborted || (error instanceof Error && error.name === "AbortError");
     return { ok: false as const, kind: aborted ? ("timeout" as const) : ("provider" as const) };

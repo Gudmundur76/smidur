@@ -78,6 +78,11 @@ export { LIGHTING_PRESET_NAMES, PBR_PRESET_NAMES, QUALITY_TIERS } from "../../..
 export { createLocomotion, createSpring, createViewmodelRig } from "../../../shared/motionRig";
 export type { Locomotion, ViewmodelPose, ViewmodelRig, WeatherKind } from "../../../shared/motionRig";
 export type { LightingPresetName, PbrPresetName, QualityTier } from "../../../shared/renderQuality";
+// Phase 76: real surfaces (derived normal/roughness maps, procedural materials) and procedural characters.
+export { loadSurface, proceduralSurface, deriveMaps, PROCEDURAL_SURFACES } from "./surfaces";
+export type { SurfaceOptions, ProceduralSurface } from "./surfaces";
+export { createHumanoid, createQuadruped, createSerpent, createWeapon, humanoidCollider } from "./characters";
+export type { CharacterPalette, CharacterState, Humanoid, HumanoidOptions, Quadruped, QuadrupedOptions, Serpent, SerpentOptions, WeaponKind } from "./characters";
 
 export type RenderKitOptions = {
   canvas: HTMLCanvasElement;

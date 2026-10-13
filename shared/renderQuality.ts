@@ -135,7 +135,7 @@ export function createAdaptiveQuality(options: AdaptiveQualityOptions) {
 }
 export type AdaptiveQuality = ReturnType<typeof createAdaptiveQuality>;
 
-export const LIGHTING_PRESET_NAMES = ["sunset", "noon", "overcast", "night", "studio"] as const;
+export const LIGHTING_PRESET_NAMES = ["sunset", "noon", "overcast", "night", "studio", "mist", "aurora", "ember"] as const;
 export type LightingPresetName = (typeof LIGHTING_PRESET_NAMES)[number];
 
 export type LightingPreset = {
@@ -194,6 +194,27 @@ export const LIGHTING_PRESETS: Record<LightingPresetName, LightingPreset> = {
     hemiSky: 0xffffff, hemiGround: 0x202024, hemiIntensity: 0.4, background: 0x0d0f12,
     fogColor: 0x0d0f12, fogDensity: 0, exposure: 1.0, envIntensity: 0.8,
     turbidity: 0, rayleigh: 0, cloudCoverage: 0, bloomStrength: 0.22, bloomRadius: 0.35, bloomThreshold: 0.9,
+  },
+  /** Phase 76: dark swamp/underworld — dense low fog, cold moonlight, glowing emissives carry the scene. */
+  mist: {
+    sky: false, sunElevation: 30, sunAzimuth: 210, sunColor: 0xb4d0d8, sunIntensity: 1.3,
+    hemiSky: 0x5a7e70, hemiGround: 0x0e1410, hemiIntensity: 0.85, background: 0x1c2e28,
+    fogColor: 0x24382f, fogDensity: 0.032, exposure: 1.25, envIntensity: 0.45,
+    turbidity: 0, rayleigh: 0, cloudCoverage: 0, bloomStrength: 0.6, bloomRadius: 0.55, bloomThreshold: 0.7,
+  },
+  /** Phase 76: polar night — teal/green sky glow, crisp blue moonlight on snow. */
+  aurora: {
+    sky: false, sunElevation: 25, sunAzimuth: 140, sunColor: 0xc4dcff, sunIntensity: 1.4,
+    hemiSky: 0x4a8a84, hemiGround: 0x141c26, hemiIntensity: 0.8, background: 0x0f2a36,
+    fogColor: 0x1c3a48, fogDensity: 0.016, exposure: 1.2, envIntensity: 0.5,
+    turbidity: 0, rayleigh: 0, cloudCoverage: 0, bloomStrength: 0.5, bloomRadius: 0.5, bloomThreshold: 0.74,
+  },
+  /** Phase 76: burning world — low warm key light, smoky orange fog, embers bloom. */
+  ember: {
+    sky: false, sunElevation: 14, sunAzimuth: 260, sunColor: 0xff9a5a, sunIntensity: 2.2,
+    hemiSky: 0x8a4428, hemiGround: 0x180a06, hemiIntensity: 0.7, background: 0x2e130a,
+    fogColor: 0x44200f, fogDensity: 0.022, exposure: 1.1, envIntensity: 0.5,
+    turbidity: 0, rayleigh: 0, cloudCoverage: 0, bloomStrength: 0.55, bloomRadius: 0.5, bloomThreshold: 0.72,
   },
 };
 

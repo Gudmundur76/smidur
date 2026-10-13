@@ -204,7 +204,7 @@ describe("Phase 62 — AI texture-pakki leikja", () => {
     expect(asset.role).toBe("texture");
   });
 
-  it("gameTextureBlock listar vefjur með TextureLoader-reglum (model-hunsaðar)", async () => {
+  it("gameTextureBlock listar vefjur með loadSurface-reglum (model-hunsaðar)", async () => {
     const { gameTextureBlock } = await import("./codegen/prompt");
     const block = gameTextureBlock([
       { url: "/manus-storage/visual-kit/tex-concrete.png", label: "gróft steypu" },
@@ -212,7 +212,7 @@ describe("Phase 62 — AI texture-pakki leikja", () => {
       { url: "/manus-storage/visual-kit/tex-metal.png", label: "ryðgaður málmur", kind: "texture" },
     ]);
     expect(block).toBeTruthy();
-    expect(block).toContain("RepeatWrapping");
+    expect(block).toContain("loadSurface(");
     expect(block).toContain("tex-metal.png");
     expect(block).not.toContain("gámur.glb");
   });

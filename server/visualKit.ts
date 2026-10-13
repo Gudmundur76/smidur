@@ -180,3 +180,27 @@ export async function generateGameTexture(input: { subject: string; assetId: str
     aspect: "1:1",
   });
 }
+
+/** Phase 76: one cinematic title-screen background for a game (16:9, no text). */
+export async function generateGameKeyArt(input: { prompt: string; assetId: string; signal?: AbortSignal }): Promise<VisualAsset> {
+  const prompt = `${input.prompt.slice(0, 850)}. Cinematic AAA video game key art, wide establishing composition with calm empty space on the left for a title, dramatic volumetric light, rich atmosphere, highly detailed photorealistic concept art. Absolutely no text, letters, logos, watermarks or UI.`.slice(0, 1200);
+  const generated = await generateTextFreeImage({ prompt, aspect: "16:9", quality: "standard", ...(input.signal ? { signal: input.signal } : {}) });
+  if (input.signal?.aborted) throw new Error(VISUAL_TIMEOUT_MESSAGE);
+  const stored = await storagePut(`visual-kit/${input.assetId}.png`, generated.buffer, "image/png");
+  return visualAssetSchema.parse({
+    id: input.assetId,
+    role: "hero",
+    templateId: "realistic-photography",
+    label: "Key art (title screen)",
+    prompt,
+    alt: "Key art leiksins fyrir titilskjá",
+    crop: { desktop: "center", mobile: "center", textSafe: "left" },
+    variationBudget: "eitt líkan",
+    status: "generated",
+    archived: false,
+    kind: "image",
+    usage: "hero",
+    src: `/manus-storage/${stored.key}`,
+    aspect: "16:9",
+  });
+}

@@ -187,6 +187,25 @@ function describeGameModels(assets: CodegenAsset[]) {
   ].join("\n");
 }
 
+/** Phase 76: the game art plan (zones, characters, key art) the art planner derived from the brief. */
+export function gameArtBlock(plan: { zones?: Array<{ name: string; preset: string; mood?: string }>; characters?: string[]; mood?: string } | undefined, assets: CodegenAsset[]): string | null {
+  if (!plan) return null;
+  const keyArt = assets.find(asset => asset.kind !== "texture" && asset.kind !== "model" && asset.usage === "hero");
+  const lines = ["LISTAPLAN LEIKSINS (skylda — þetta er sjónræn sýn briefsins):"];
+  if (plan.mood) lines.push(`- Stemmning: ${plan.mood}`);
+  if (plan.zones?.length) {
+    lines.push("- Svæði/heimar (hvert svæði fær sitt kit.setPreset + þokulit + ljósgjafa; skiptu við svæðaskipti):");
+    for (const zone of plan.zones) lines.push(`  · ${zone.name}: preset "${zone.preset}"${zone.mood ? ` — ${zone.mood}` : ""}`);
+  }
+  if (plan.characters?.length) {
+    lines.push("- Persónur (smíðaðu með createHumanoid / createQuadruped / createSerpent nema GLB sé til; skuggamynd hverrar á að lesast strax):");
+    for (const character of plan.characters) lines.push(`  · ${character}`);
+  }
+  if (keyArt) lines.push(`- KEY ART titilskjás: ${keyArt.url} — fullskjás bakgrunnur titil- og hleðsluskjás (object-fit: cover, dökkur gradient yfir vinstri hlutann undir titlinum). Titillinn sjálfur er HTML/CSS-texti með leturgerð og ljóma, ekki í myndinni.`);
+  lines.push("- Leikurinn er LEIKUR, ekki vefsíða: engin vefsíðu-nav, footer, hero-kaflar eða markaðstexti — titilskjár → leikur → pása/game over.");
+  return lines.join("\n");
+}
+
 /** Phase 62: AI texture pack — the world MUST map these tileable materials onto its meshes. */
 export function gameTextureBlock(assets: CodegenAsset[]): string | null {
   const textures = assets.filter(asset => asset.kind === "texture");
@@ -194,10 +213,9 @@ export function gameTextureBlock(assets: CodegenAsset[]): string | null {
   return [
     "VEFJUR (tileable texture-myndir úr Visual Kit) — skyldungur:",
     ...textures.map(texture => `- ${texture.label}: ${texture.url}`),
-    '- Hlaðið hverja einu sinni: `const tex = new THREE.TextureLoader().load("<url>");` — setjið `tex.wrapS = tex.wrapT = THREE.RepeatWrapping;` og `tex.repeat.set(4, 4)` (gólf 6–10, veggir 3–6, sérhlutir 1–2), `tex.colorSpace = THREE.SRGBColorSpace;`.',
-    '- Kvarið efni: gólf/hindranir/veggir fá MeshStandardMaterial með vefjunni (map) — FLATUR LITUR ER EKKI SAMÝKKVUR þegar vefja er til.',
-    '- Endurnýtið hlaðna texture-objektum (eitt map per efni); aldrei TextureLoader í leikjalykkjunni.',
-    '- Ef hleðsla bregst: procedural-litur í staðinn (leikurinn má aldrei bregðast) — en vefjan er óskilyrð þegar hún hleðst.',
+    '- Hlaðið hverja EINU SINNI með `loadSurface("<url>", { repeat: 8, roughness: 0.8 })` úr "@amplify/game/render" (gólf repeat 6–10, veggir 3–6, sérhlutir 1–2; `wet: true` fyrir blautt; `tint` til að dekkja í litaspjaldið). loadSurface leiðir sjálft út normal- og roughness-kort — notið EKKI TextureLoader beint.',
+    '- Gólf, klettar, rætur/börkur, veggir og hindranir fá þessi efni — FLATUR LITUR ER EKKI SAMÞYKKTUR þegar vefja er til. Það sem vefjurnar ná ekki yfir fær proceduralSurface(...).',
+    '- Endurnýtið efnin (eitt efni per yfirborðsgerð); aldrei loadSurface í leikjalykkjunni.',
   ].join("\n");
 }
 
@@ -308,6 +326,8 @@ export function buildCreatePrompt(input: {
   game?: boolean;
   /** Phase 34: content block of the website being recreated (server/siteImport/prompt.ts). */
   source?: string;
+  /** Phase 76: game art plan (zones, characters, key art). */
+  gameArt?: { zones?: Array<{ name: string; preset: string; mood?: string }>; characters?: string[]; mood?: string };
 }) {
   const game = input.game === true && !input.source;
   return [
@@ -322,7 +342,7 @@ export function buildCreatePrompt(input: {
     ...(input.source ? [input.source] : []),
     input.design ? describeDesign(input.design) : `ÞEMA:\n${describeTheme(input.theme)}`,
     ...(input.design?.cinematic || wantsCinematic(input.prompt) ? [CINEMATIC_RULES.trim()] : []),
-    ...(game ? [GAME_RULES.trim(), ...(detectGenre(input.prompt) ? [detectGenre(input.prompt)!.guidance] : []), ...(describeGameModels(input.assets) ? [describeGameModels(input.assets)!] : []), ...(gameTextureBlock(input.assets) ? [gameTextureBlock(input.assets)!] : [])] : []),
+    ...(game ? [GAME_RULES.trim(), ...(detectGenre(input.prompt) ? [detectGenre(input.prompt)!.guidance] : []), ...(describeGameModels(input.assets) ? [describeGameModels(input.assets)!] : []), ...(gameTextureBlock(input.assets) ? [gameTextureBlock(input.assets)!] : []), ...(gameArtBlock(input.gameArt, input.assets) ? [gameArtBlock(input.gameArt, input.assets)!] : [])] : []),
     game ? describeGameEntities(input.entities) : `GAGNALÍKAN (fyrir submit, data og useList):\n${describeEntities(input.entities)}`,
     describeAssets(input.assets, "create"),
     game

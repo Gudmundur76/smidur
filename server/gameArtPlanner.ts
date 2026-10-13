@@ -1,0 +1,57 @@
+/**
+ * Phase 76 — the game art planner. One cheap planning call turns the game brief into the material
+ * pack (tileable texture subjects), a title-screen key art prompt, zone lighting moods and the
+ * character silhouettes. Never throws: any failure falls back to the keyword plan in shared/gameArt.
+ */
+import { LIGHTING_PRESET_NAMES } from "../shared/renderQuality";
+import { RUNTIME_FONTS } from "../shared/runtimeFonts";
+import { fallbackGameArtPlan, normalizeGameArtPlan, type GameArtPlan } from "../shared/gameArt";
+import { planningChat, type PlanningDeps } from "./planningLlm";
+import { recordAiUsageEvents } from "./db";
+
+const SYSTEM = `You are the art director of a AAA game studio. From a game brief, write the production art plan as JSON only:
+{
+  "mood": "one line: the overall look (materials, light, atmosphere)",
+  "textures": ["4 tileable PBR material subjects, concrete and specific to THIS world, e.g. 'wet dark stone slabs with moss in the cracks' — ground first, then rock/walls, then organic/wood, then one accent material"],
+  "keyArt": "an English image prompt for ONE cinematic title-screen background: the hero seen small against the world, strong silhouette, lighting and palette from the brief, NO text, NO logos, NO UI",
+  "zones": [{ "name": "zone or level group name", "preset": "one of ${LIGHTING_PRESET_NAMES.join("|")}", "mood": "fog colour, key light, light sources" }],
+  "characters": ["one line per hero/enemy/boss: silhouette, proportions, materials, signature colours — realistic, no cartoon"],
+  "displayFont": "one of ${RUNTIME_FONTS.filter(f => f.category !== "mono").map(f => f.family).join(", ")}",
+  "bodyFont": "one of ${RUNTIME_FONTS.filter(f => f.category === "sans").map(f => f.family).join(", ")}"
+}
+Lighting presets: mist = dark fog/underworld/swamp with glowing emissives; aurora = polar night, snow, sky glow; ember = burning/volcanic, warm smoky fog; night = moonlit/neon city; sunset = golden hour; overcast = soft grey daylight; noon = harsh sun.
+Respect the palette and every "do not" in the brief. Never include extremist or hate symbols. JSON only.`;
+
+export async function planGameArt(input: {
+  prompt: string;
+  ownerOpenId?: string | null;
+  projectId?: number | null;
+  projectBuildId?: number | null;
+  signal?: AbortSignal;
+}, deps: PlanningDeps = {}): Promise<GameArtPlan> {
+  try {
+    const reply = await planningChat<GameArtPlan>({
+      purpose: "leikjalist",
+      messages: [
+        { role: "system", content: SYSTEM },
+        { role: "user", content: `GAME BRIEF:\n${input.prompt.slice(0, 6000)}` },
+      ],
+      maxTokens: 1400,
+      json: true,
+      parse: content => {
+        const unfenced = content.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+        const start = unfenced.indexOf("{");
+        const end = unfenced.lastIndexOf("}");
+        if (start < 0 || end <= start) throw new Error("no json");
+        return normalizeGameArtPlan(JSON.parse(unfenced.slice(start, end + 1)), input.prompt);
+      },
+      signal: input.signal,
+      attemptTimeoutMs: 40_000,
+      ...(input.ownerOpenId ? { usage: { ownerOpenId: input.ownerOpenId, projectId: input.projectId ?? null, projectBuildId: input.projectBuildId ?? null, category: "design_plan" as const } } : {}),
+    }, { recordUsage: event => recordAiUsageEvents([event]), ...deps });
+    return reply.value;
+  } catch (error) {
+    console.warn("[GameArt] planner failed, using the keyword plan", error instanceof Error ? error.message : "unknown");
+    return fallbackGameArtPlan(input.prompt);
+  }
+}

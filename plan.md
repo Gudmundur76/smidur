@@ -753,3 +753,13 @@ Markmið: að vefir Amplify jafnist við bestu hönnunarstúdíó. Í stað þes
 - **Samanburður:** Builder tekur skjáborðs- (1280×800) og farsímamynd (390×844) af B í földum römmum (`CandidateProbe`) og fer yfir hana með sömu stefnumeðvituðu yfirferð. `pickSiteFixWinner` velur: B ef hún slær A um ≥ 0,3; síðan er grunnútgáfan endurheimt ef sigurvegarinn er > 0,5 verri en útgáfan fyrir lagfæringu.
 - **Upptaka:** `projects.adoptCandidate` býr til nýja útgáfu úr B án líkanskalls. Hún er læst með advisory lock, aðeins fyrir ritstjóra, og aðeins ef niðurstöðuútgáfa smíðarinnar er enn núverandi útgáfa (`CandidateStaleError`).
 - **Villa lagfærð:** `sanitizeProgress` henti `next`-tillögum (Phase 71), svo tillöguhnappar eftir smíð birtust aldrei. Nú eru þær geymdar (mest 3, 160 stafir).
+
+## Phase 76 — Leikjagrafík: listaplan, yfirborð, persónur og lýsing
+
+Greining á FÚÞARK-smíðinni sýndi að grafíkin var léleg af fjórum ástæðum: (1) textúrugerð féll hljóðlaust (myndaþjónusta skilaði 200 án myndar), (2) leikurinn notaði hrá box/kúlur í stað persóna, (3) ekkert listaplan flutti litapallettu og andrúmsloft promptsins inn í smíðina, (4) aðeins sunset/noon/night ljósasnið voru til.
+
+- **Listaplan (shared/gameArt.ts, server/gameArtPlanner.ts):** litir dregnir úr promptinu (hex), LLM mótar plan (palette, efni, ljósasnið á svæði, persónur, key art) með öruggu varaplani. Fer inn í `designSystem.gameArt` og kóðagerðarprompt.
+- **Textúrur:** generateGameTextures notar efni úr planinu, key art fyrir titilskjá og takmarkaða samhliða keyrslu. imageProvider les body af öryggi, styður url-svör og skráir ástæðu.
+- **@amplify/game/render:** `loadSurface`, `proceduralSurface` (stone, wet-stone, bark, moss, snow, ice, metal, lava með glóandi sprungum…) og persónusmiðir `createHumanoid`, `createQuadruped`, `createSerpent` með procedural hreyfingu og fresnel-rimljósi svo skuggamyndir lesist í dimmu.
+- **Ný ljósasnið:** mist (Niflheim), aurora (snjór/norðurljós), ember (brennandi krúna).
+- **Kröfur:** þriðju persónu/návígisleikir verða að nota createHumanoid; RUNTIME_VERSION 50.

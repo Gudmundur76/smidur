@@ -4,7 +4,9 @@ import { architectAppSpec } from "../architect";
 import { InsufficientCreditsError, applyBuildPlan, completeProjectBuild, failProjectBuild, getProjectBuildWork, persistVisualAsset, persistVisualAssets, recordAiUsageEvents, recordProjectBuildUsage, saveBuildCandidate, refundVisualAssetGeneration, reserveVisualAssetGeneration, setProjectBuildProgress, setProjectBuildStage } from "../db";
 import { applyDesignToSpec, pickDesignSkill, resolveDesign, skillForEngineTheme, type ArtDirection, type DesignSpec } from "../../shared/designSkills";
 import { generateArtDirections } from "../artDirector";
-import { generateGameTexture, generateVisualAsset, visualAssetIdFor, withVisualDeadline } from "../visualKit";
+import { planGameArt } from "../gameArtPlanner";
+import { DEFAULT_GAME_PALETTE, extractPromptPalette, gameDesignFromPalette, normalizeGameSpec, type GameArtPlan } from "../../shared/gameArt";
+import { generateGameKeyArt, generateGameTexture, generateVisualAsset, visualAssetIdFor, withVisualDeadline } from "../visualKit";
 import { planDesign } from "../design";
 import { compileProject } from "./compile";
 import { CodeOutputError } from "./files";
@@ -142,9 +144,14 @@ async function planStartedProject(
       return null;
     })
     : Promise.resolve(null);
-  const [built, direction] = await Promise.all([
+  // Phase 76: games get their own art plan (materials, key art, zone lighting) instead of a web direction.
+  const gameArtPromise: Promise<GameArtPlan | null> = designPlan.game
+    ? planGameArt({ prompt: work.base.prompt, ownerOpenId: work.build.requestedBy, projectId: work.project.id, projectBuildId: work.build.id })
+    : Promise.resolve(null);
+  const [built, direction, gameArt] = await Promise.all([
     architectAppSpec({ prompt, suggestion, name: work.project.name, designPlan, usage: { ownerOpenId: work.build.requestedBy, projectId: work.project.id, projectBuildId: work.build.id } }),
     directionPromise,
+    gameArtPromise,
   ]);
   // A skill or direction the user picked in the composer wins; otherwise choose from the prompt + plan.
   const skillChoice: DesignSpec = baseDesign && baseDesign.chosenBy !== "auto"
@@ -152,8 +159,14 @@ async function planStartedProject(
     : { skillId: pickDesignSkill(`${prompt}\n${suggestion}`, skillForEngineTheme(built.spec.theme.themeId)), chosenBy: "auto" };
   const chosen: DesignSpec = direction
     ? { skillId: direction.baseSkillId, chosenBy: skillChoice.chosenBy === "user" ? "user" : "auto", direction }
-    : skillChoice;
-  const designed = applyDesignToSpec(built.spec, chosen);
+    : gameArt && skillChoice.chosenBy !== "user"
+      // Phase 76: a game's HUD/menus use the palette written in the brief (dark, never a web skill).
+      ? { skillId: "lava-cinematic", chosenBy: "auto", custom: gameArtDesign(work.base.prompt, built.spec.name || work.project.name, gameArt) }
+      : skillChoice;
+  const planned = gameArt
+    ? { ...normalizeGameSpec(built.spec), designSystem: { ...normalizeGameSpec(built.spec).designSystem, gameArt } }
+    : built.spec;
+  const designed = applyDesignToSpec(planned, chosen);
   // The recreated site keeps its real name.
   if (imported) designed.name = imported.source.name.slice(0, 80) || designed.name;
   tracker.design({ skillId: chosen.skillId, name: resolveDesign(designed).name, chosenBy: chosen.chosenBy });
@@ -162,7 +175,8 @@ async function planStartedProject(
   let spec = appSpecSchema.parse(updated.spec);
   // Imported images are stored after the plan (applyBuildPlan replaces the spec) and before the code is written.
   if (imported?.images) spec = await persistImportedImages(work, spec, imported.images, tracker);
-  if (tracker.current.visual?.status === "waiting") spec = await generateStartVisual(work, spec, tracker);
+  // Phase 76: games never get website photos (hero/product shots); their key art comes with the texture pack.
+  if (tracker.current.visual?.status === "waiting" && spec.designSystem.game !== true) spec = await generateStartVisual(work, spec, tracker);
   // Phase 62: game builds get an AI texture pack so the first world is textured, not flat colors.
   if (spec.designSystem.game === true) spec = await generateGameTextures(work, spec, tracker);
   return { suggestion, spec };
@@ -261,6 +275,17 @@ async function generateStartVisual(work: Work, spec: AppSpec, tracker: ReturnTyp
   return latest;
 }
 
+/** Phase 76: the brief's palette (or the dark Nordic default) as a custom game design. */
+function gameArtDesign(prompt: string, name: string, plan: GameArtPlan) {
+  const palette = extractPromptPalette(prompt);
+  return gameDesignFromPalette({
+    name,
+    palette: palette.length >= 2 ? palette : DEFAULT_GAME_PALETTE,
+    displayFont: plan.displayFont,
+    bodyFont: plan.bodyFont,
+    mood: plan.mood,
+  });
+}
 /** Phase 62 material keywords: one themed texture is picked from the game prompt. */
 const TEXTURE_THEMES: Array<[RegExp, string]> = [
   [/höfn|harbor|skip|ship|tanker|verksté|industr|paharn|vannahafn/i, "wet cracked harbor concrete with seawater stains"],
@@ -278,26 +303,40 @@ export const GAME_TEXTURE_COUNT = 4;
 async function generateGameTextures(work: Work, spec: AppSpec, tracker: ReturnType<typeof createProgressTracker>): Promise<AppSpec> {
   const ownerOpenId = work.build.requestedBy ?? work.build.ownerOpenId;
   const projectId = work.project.id;
+  // Phase 76: materials come from the game art plan (the brief's own world), not a fixed concrete/rust/asphalt set.
+  const plan = spec.designSystem.gameArt;
   const themed = TEXTURE_THEMES.find(([re]) => re.test(work.base.prompt))?.[1];
-  const subjects = [
+  const subjects = (plan?.textures.length ? plan.textures : [
     "weathered rough concrete",
     "rusted corrugated metal panels",
     ...(themed ? [themed] : ["worn wooden planks"]),
     "wet dark asphalt with puddle reflections",
-  ].slice(0, GAME_TEXTURE_COUNT);
+  ]).slice(0, GAME_TEXTURE_COUNT);
+  const total = subjects.length + (plan?.keyArt ? 1 : 0);
   const report = (status: NonNullable<BuildProgress["visual"]>["status"], done: number) =>
-    tracker.visual({ status, label: "Vefja-pakki leiksins", count: subjects.length, ...(done ? { imported: done } : {}) });
+    tracker.visual({ status, label: "Vefja-pakki og key art leiksins", count: total, ...(done ? { imported: done } : {}) });
   report("generating", 0);
-  const generated = await Promise.all(subjects.map(async (subject, index) => {
-    try {
-      const asset = await withVisualDeadline(signal => generateGameTexture({ subject, assetId: visualAssetIdFor(projectId, `texture-${index}`), signal }));
-      return { asset, ms: 0 };
-    } catch (error) {
-      console.warn(`[Codegen] build ${work.build.id}: texture "${subject}" skipped`, error instanceof Error ? error.message : "unknown");
-      return null;
+  const jobs: Array<() => Promise<VisualAssetResult>> = subjects.map((subject, index) => () =>
+    withVisualDeadline(signal => generateGameTexture({ subject, assetId: visualAssetIdFor(projectId, `texture-${index}`), signal })));
+  if (plan?.keyArt) {
+    jobs.unshift(() => withVisualDeadline(signal => generateGameKeyArt({ prompt: plan.keyArt, assetId: visualAssetIdFor(projectId, "key-art"), signal })));
+  }
+  // Two at a time: four parallel 3–4 MB image responses used to starve each other past the deadline.
+  const assets: VisualAssetResult[] = [];
+  let cursor = 0;
+  let done = 0;
+  await Promise.all(Array.from({ length: Math.min(2, jobs.length) }, async () => {
+    while (cursor < jobs.length) {
+      const job = jobs[cursor++];
+      try {
+        assets.push(await job());
+        done += 1;
+        report("generating", done);
+      } catch (error) {
+        console.warn(`[Codegen] build ${work.build.id}: game image skipped`, error instanceof Error ? error.message : "unknown");
+      }
     }
   }));
-  const assets = generated.filter((entry): entry is NonNullable<typeof entry> => Boolean(entry)).map(entry => entry.asset);
   if (!assets.length) {
     report("failed", 0);
     return spec;
@@ -309,7 +348,7 @@ async function generateGameTextures(work: Work, spec: AppSpec, tracker: ReturnTy
   report("done", assets.length);
   return updated ? appSpecSchema.parse(updated.spec) : spec;
 }
-
+type VisualAssetResult = Awaited<ReturnType<typeof generateGameTexture>>;
 /** Runs one build to completion. Never throws: failures are recorded on the build row (and refunded). */
 export async function runCodeBuild(buildId: number) {
   // Phase 66: keep queued builds alive while they wait for a slot (otherwise a long queue

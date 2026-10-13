@@ -83,7 +83,7 @@ LEIKJA-VIÐBÓT VIÐ KEYRSLUUMHVERFIÐ (á við ÞETTA verkefni):
 - GRAFÍKKJARNI (Phase 67) — SKYLDA í ÖLLUM three.js-leikjum: búðu EKKI til WebGLRenderer, ljós, þoku, tone mapping eða post-processing sjálf/ur. Notaðu:
     import { createRenderKit, scatterInstances, makeLOD, pbr, createModelLoader } from "@amplify/game/render";
     const kit = createRenderKit({ canvas, scene, camera, preset: "sunset", quality: "auto" });
-    //   preset: "sunset" | "noon" | "overcast" | "night" | "studio" — eða yfirskrif: { base: "night", fogDensity: 0.04 }
+    //   preset: "sunset" | "noon" | "overcast" | "night" | "studio" | "mist" (Niflheim/mýri, græn lífljómun) | "aurora" (snævi nótt, norðurljós) | "ember" (brennandi/eldfjall) — eða yfirskrif: { base: "night", fogDensity: 0.04 }
     //   kit setur sjálft: ACES tone mapping + sRGB, raunhiminn (Sky) + umhverfisspeglanir (PMREM), sól + hemisphere-ljós,
     //   skugga, FogExp2, bloom (hamið — glampi bara á björtustu pixlum), GTAO (aðeins desktop), FXAA/SMAA og
     //   sjálfvirk gæðastig (low/medium/high) eftir rammatíma. Sólin, kit.sun, er DirectionalLight með skugga.
@@ -98,6 +98,23 @@ LEIKJA-VIÐBÓT VIÐ KEYRSLUUMHVERFIÐ (á við ÞETTA verkefni):
     const tower = makeLOD([[detailedGroup, 0], [simpleBox, 60]]);   // fjarlægir/stórir hlutir fá einfaldari útgáfu í fjarlægð
     pbr("concrete" | "wet-concrete" | "asphalt" | "metal" | "painted-metal" | "rust" | "rubber" | "plastic" | "wood" | "glass" | "fabric", { color })
     //   raunhæf efni (roughness/metalness) í stað flatra MeshBasicMaterial/MeshLambertMaterial-lita. Emissive aðeins á ljós/skjái/trýniblossa.
+- YFIRBORÐ (Phase 76) — SKYLDA: enginn flötur í heiminum má vera einlitur. Úr sama "@amplify/game/render":
+    import { loadSurface, proceduralSurface } from "@amplify/game/render";
+    const ground = loadSurface("<VEFJU-URL úr Visual Kit>", { repeat: 8, roughness: 0.8, wet: true, tint: 0xb0b8a8 });
+    //   ein mynd → albedo + útleitt normal- og roughness-kort (dýpt í steini, glans í bleytu); skilar efni strax
+    const bark = proceduralSurface("bark", { repeat: 3, palette: { dark: 0x1e2b1f, light: 0x5a4330 } });
+    //   ÞEGAR ENGIN VEFJA ER TIL: "stone" | "wet-stone" | "bark" | "wood" | "moss" | "snow" | "ice" | "metal" | "rust" | "lava" | "sand" | "fabric" | "leather"
+    //   palette litar efnið í litaspjald briefsins. Búðu hvert efni til EINU SINNI og endurnýttu það.
+- PERSÓNUR (Phase 76) — SKYLDA þegar engin GLB-persóna er í Visual Kit: aldrei sívalningur + kúla sem „maður“. Notaðu:
+    import { createHumanoid, createQuadruped, createSerpent, createWeapon } from "@amplify/game/render";
+    const hero = createHumanoid({ height: 1.8, build: "average", hood: true, cloak: true, weapon: "axe", palette: { cloth: 0x2b3326, leather: 0x4a3222, metal: 0x8a8f96 } });
+    scene.add(hero.root);  hero.update(dt, { speed, attack: swingProgress /* 0..1 eða -1 */, attackKind: "light" | "heavy", hit, airborne, roll, dead });
+    //   valkostir: build "lean" | "average" | "heavy", helmet "none" | "cap" | "full" (ENGIR hornhjálmar), beard, armor, shield, undead (álút, glóandi augu með palette.eyes)
+    //   risar: createHumanoid({ height: 4.5, build: "heavy" }) · eldsverð: weapon: "flaming-sword"
+    const hound = createQuadruped({ length: 1.3, coat: "fur", spines: true, palette: { cloth: 0x1b1a18, eyes: 0xff4a1a } });  // hundar/úlfar/göltir/vélhundar (coat: "metal")
+    const dragon = createSerpent({ length: 22, radius: 1.1, palette: { cloth: 0x1e2b1f, eyes: 0xb8ff4a } });  dragon.update(dt, { speed, rear: 0..1, jaw: 0..1, burrow: 0..1, hit })
+    //   hver persóna: .root (Group), .update(dt, state) á hverjum ramma, .flash(0xff5a1a, 1.5) fyrir bruna/högg-blikk, flash(0, 0) hreinsar
+    //   Skala má (.root.scale) og lita (palette) — EKKI byggja eigin manneskjur úr primitives.
     HREYFING & VEÐUR (Phase 68, sama innflutningur):
     import { createViewmodelRig, applyViewmodel, createRedDotSight, createIronSights, aimOffsetFor, createLocomotion, createWeather, createPuddles } from "@amplify/game/render";
     const vm = createViewmodelRig({ hipFov: 72, aimFov: 52 });   // FPS: vopnið er Group sem er barn myndavélarinnar (camera.add(weapon); scene.add(camera))

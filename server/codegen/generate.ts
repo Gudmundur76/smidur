@@ -1,3 +1,4 @@
+import type { GameArtPlan } from "../../shared/gameArt";
 import { decodeSelectionRequest, describeSelection } from "../../shared/elementSelection";
 import { effectiveAccess } from "../../shared/appAccess";
 import type { AppSpec } from "../../shared/appSpec";
@@ -43,6 +44,8 @@ export type CodegenContext = {
   market: SupportedMarket;
   /** Phase 42: game contract (three + @amplify/game) and game prompt rules. */
   game: boolean;
+  /** Phase 76: zones/characters/key art from the game art planner. */
+  gameArt?: GameArtPlan;
 };
 
 type Deps = {
@@ -89,6 +92,7 @@ export function codegenContextFromSpec(spec: AppSpec): CodegenContext {
     locale: spec.designSystem.locale,
     market: spec.designSystem.market,
     game: spec.designSystem.game === true,
+    ...(spec.designSystem.gameArt ? { gameArt: spec.designSystem.gameArt } : {}),
   };
 }
 
@@ -390,6 +394,7 @@ export async function generateStagedGame(
         locale: context.locale,
         market: context.market,
         game: true,
+        ...(context.gameArt ? { gameArt: context.gameArt } : {}),
       }),
       "",
       "KERFIS-SAMRÆMI: þessir @amplify/game-kerfi vanta í kóðann sem áfangar skiluðu: " + missing.join(", ") + ".",

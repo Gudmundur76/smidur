@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DEFAULT_LOCALE, DEFAULT_MARKET, localeSchema, marketSchema } from "./locales";
+import { gameArtPlanSchema } from "./gameArt";
 
 export const designThemeIdSchema = z.enum(["amplify-nordic", "amplify-ember", "amplify-editorial"]);
 export type DesignThemeId = z.infer<typeof designThemeIdSchema>;
@@ -25,6 +26,8 @@ export const designSystemSchema = z.object({
   market: marketSchema.default(DEFAULT_MARKET),
   /** Phase 42: the project is a playable game/3D experience — codegen uses the game contract. */
   game: z.boolean().optional(),
+  /** Phase 76: the game art plan (materials, key art, zone lighting, character silhouettes). */
+  gameArt: gameArtPlanSchema.optional(),
   components: z.array(componentIdSchema).min(1).max(30).default([
     "navbar",
     "hero",
