@@ -5,6 +5,8 @@ export function publicPlatformConfig(env: NodeJS.ProcessEnv = process.env) {
     oauthPortalUrl: env.MANUS_OAUTH_PORTAL_URL ?? "",
     apiUrl: env.MANUS_API_URL ?? "",
     apiBrowserKey: env.MANUS_API_BROWSER_KEY ?? "",
+    // Local developer mode only (never in production): the client signs in via /api/dev/login.
+    devLogin: env.NODE_ENV !== "production" && env.AMPLIFY_DEV_MODE === "1",
   };
 }
 

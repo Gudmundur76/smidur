@@ -114,3 +114,7 @@ client/public/__manus__/version.json
 
 # Generated sandbox runtime (scripts/build-runtime.mjs)
 client/public/runtime/
+
+# Phase 85 local developer mode
+.local-storage/
+.env.local

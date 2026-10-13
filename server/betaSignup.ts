@@ -81,6 +81,8 @@ export async function insertSignup(input: z.infer<typeof signupSchema>): Promise
 }
 
 export async function hasBetaAccess(openId: string): Promise<boolean> {
+  const { DEV_OPEN_ID_PREFIX, isLocalDevMode } = await import("./_core/devMode");
+  if (isLocalDevMode() && openId.startsWith(DEV_OPEN_ID_PREFIX)) return true;
   const db = await getDb();
   if (!db) return false;
   const [row] = await db

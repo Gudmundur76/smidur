@@ -821,3 +821,9 @@ Greining á FÚÞARK-smíðinni sýndi að grafíkin var léleg af fjórum ást�
 - Viðskiptamódel: Game Engine 19.900 kr/mán (14 kr/inneign heildsala, 1 lén), Studio 49.900 (12 kr, 3 lén), Agency 149.000 (9 kr, 10 lén). Amplify = merchant of record; mánaðarlegt uppgjör: sala − VSK − greiðslugjöld − heildsala − áskrift = útborgun.
 - Viðmót: `/white-label` (íslenskt stjórnborð: vörumerki, litir, vélar, tungumál, pakkar, lén, uppgjör) og `TenantApp` (vörumerkt byggjaraviðmót).
 - Sýnis-leigjandi: `futhark` (FÚÞARK Forge, Game Engine, prufa) á amplify.is/w/futhark.
+
+## Phase 85 — Forritarahamur fyrir samstarfsaðila
+- `AMPLIFY_DEV_MODE=1` (aldrei í production): `/api/dev/login` (notandi `dev:<nafn>`, 500 prufuinneignir, beta), skrár á disk í `.local-storage/` þjónað á `/manus-storage/*`, Manus-lyklar óþarfir.
+- Vörn: ræsing neitar ef `DATABASE_URL` passar við `AMPLIFY_PROD_DB_HOSTS`.
+- Neon-verkefnið „Amplify Dev“ (tómt, sama skema) með grein á hvern samstarfsaðila; þeir þurfa ekki eigin Neon-aðgang.
+- `CONTRIBUTING.md` + `.env.example`. Samstarfsaðilar gera PR á GitHub; viðhaldsaðili sameinar og birtir.

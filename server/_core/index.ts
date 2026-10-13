@@ -1,3 +1,4 @@
+import { assertSafeDevDatabase, registerDevLogin, registerDevStorage } from "./devMode";
 import { registerWhiteLabelRoutes } from "../whiteLabel/http";
 import { registerMcpRoutes } from "../mcp/server";
 import { registerAppBackendRoutes } from "../appRoutes";
@@ -29,6 +30,7 @@ import { registerModelUpload } from "../modelUpload";
 
 async function startServer() {
   validateRuntimeEnv();
+  assertSafeDevDatabase();
   const app = express();
   const server = createServer(app);
   app.disable("x-powered-by");
@@ -101,6 +103,8 @@ async function startServer() {
   app.get("/api/platform/config.js", (_req, res) => {
     res.set("Cache-Control", "no-store").type("application/javascript").send(publicPlatformScript());
   });
+  registerDevLogin(app);
+  registerDevStorage(app);
   registerOAuthRoutes(app);
   registerMarketingRoutes(app);
   registerSocialRoutes(app);
