@@ -182,6 +182,11 @@ export const gameSpriteSchema = z.object({
   subject: z.string().trim().min(3).max(240),
   /** hero/enemy/boss/prop = cut-out sprite; far = opaque sky/landscape layer; mid = keyed mid-ground layer. */
   kind: z.enum(["hero", "enemy", "boss", "prop", "far", "mid"]),
+  /**
+   * Phase 82: humanoid archetype for the animated (3D-rendered) pipeline. "none" = not a humanoid
+   * (beasts, serpents, props) → stays a cut-out puppet. Omitted = inferred from the subject.
+   */
+  rig: z.enum(["armed", "unarmed", "undead", "none"]).optional(),
 });
 export type GameSprite = z.infer<typeof gameSpriteSchema>;
 export const MAX_GAME_SPRITES = 6;

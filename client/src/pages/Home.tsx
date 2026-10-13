@@ -116,6 +116,7 @@ export default function Home() {
   // Phase 51: two separate command frames — websites/apps vs the game engine.
   const [composerMode, setComposerMode] = useState<ComposerEngine>("web");
   const [gameLook, setGameLook] = useState<GameLook>("auto");
+  const [animatedCharacters, setAnimatedCharacters] = useState(true);
   const [targetMarket, setTargetMarket] = useState<SupportedMarket>(DEFAULT_MARKET);
   const inspectSite = trpc.siteImport.inspect.useMutation({
     onSuccess: result => {
@@ -264,6 +265,7 @@ export default function Home() {
       visualPack,
       game: composerMode === "game" || undefined,
       ...(composerMode === "game" && gameLook !== "auto" ? { look: gameLook } : {}),
+      ...(composerMode === "game" && gameLook !== "3d" && animatedCharacters ? { animated: true } : {}),
     });
   };
 
@@ -475,6 +477,8 @@ export default function Home() {
             onComposerModeChange={value => { setComposerMode(value); setRequestId(crypto.randomUUID()); }}
             gameLook={gameLook}
             onGameLookChange={value => { setGameLook(value); setRequestId(crypto.randomUUID()); }}
+            animatedCharacters={animatedCharacters}
+            onAnimatedCharactersChange={value => { setAnimatedCharacters(value); setRequestId(crypto.randomUUID()); }}
           />
           )}
           </div>

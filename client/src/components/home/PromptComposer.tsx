@@ -77,6 +77,9 @@ type PromptComposerProps = {
   /** Phase 79: game look — 2D (pixel/painted/vector) on the 2D engine or 3D. */
   gameLook?: GameLook;
   onGameLookChange?: (value: GameLook) => void;
+  /** Phase 82: 3D-rendered frame animation for 2D characters. */
+  animatedCharacters?: boolean;
+  onAnimatedCharactersChange?: (value: boolean) => void;
 };
 
 /** Design skill chips shared by the idea composer and the "Endurgera vef" composer. */
@@ -108,7 +111,7 @@ export function DesignSkillChips({ value, onChange, disabled }: { value: Compose
   );
 }
 
-export function PromptComposer({ prompt, onPromptChange, onPickIdea, onBuild, isStarting, isAuthenticated, notice, designChoice, onDesignChoiceChange, visualPack, onVisualPackChange, targetLocale, targetMarket, onTargetLocaleChange, onTargetMarketChange, composerMode, onComposerModeChange, rebuildHint, direction = null, onDirectionChange, gameLook = "auto", onGameLookChange }: PromptComposerProps) {
+export function PromptComposer({ prompt, onPromptChange, onPickIdea, onBuild, isStarting, isAuthenticated, notice, designChoice, onDesignChoiceChange, visualPack, onVisualPackChange, targetLocale, targetMarket, onTargetLocaleChange, onTargetMarketChange, composerMode, onComposerModeChange, rebuildHint, direction = null, onDirectionChange, gameLook = "auto", onGameLookChange, animatedCharacters = true, onAnimatedCharactersChange }: PromptComposerProps) {
   const { credits } = useModelChoice();
   const total = credits + visualPackImages(visualPack) * VISUAL_ASSET_COST_CREDITS;
   const isGame = composerMode === "game";
@@ -191,6 +194,20 @@ export function PromptComposer({ prompt, onPromptChange, onPickIdea, onBuild, is
                 </button>
               ))}
             </div>
+          ) : null}
+          {isGame && onAnimatedCharactersChange && gameLook !== "3d" ? (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={animatedCharacters}
+              className={`composer-anim${animatedCharacters ? " active" : ""}`}
+              onClick={() => onAnimatedCharactersChange(!animatedCharacters)}
+              disabled={isStarting}
+              title="2D games: characters are modelled in 3D, rigged and rendered to real animation frames (adds a few minutes to the build)"
+            >
+              <span className="composer-anim-dot" aria-hidden="true" />
+              Animated characters
+            </button>
           ) : null}
           {!isGame ? (
             <TargetMarketControls locale={targetLocale} market={targetMarket} onLocaleChange={onTargetLocaleChange} onMarketChange={onTargetMarketChange} disabled={isStarting} />

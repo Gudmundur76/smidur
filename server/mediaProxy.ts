@@ -62,7 +62,9 @@ export function createMediaProxyHandler(deps: { sign?: (key: string) => Promise<
       const isImage = /^image\/(jpeg|png|webp|avif|gif)$/.test(mediaType);
       // Phase 44: GLB 3D models for game builds (extension-pinned; the CDN does not always keep the type).
       const isModel = key.endsWith(".glb") && (mediaType === "model/gltf-binary" || mediaType === "application/octet-stream");
-      if (!upstream.ok || !upstream.body || (!isImage && !isModel)) {
+      // Phase 82: sprite atlas metadata (frame grid + clips) next to its WebP sheet.
+      const isAtlas = /-atlas_[A-Za-z0-9]+\.json$/.test(key) && (mediaType === "application/json" || mediaType === "application/octet-stream" || mediaType === "text/plain");
+      if (!upstream.ok || !upstream.body || (!isImage && !isModel && !isAtlas)) {
         if (!upstream.ok) signedUrls.delete(key);
         res.status(404).end();
         return;

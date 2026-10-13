@@ -1,3 +1,4 @@
+import { withAnimatedCharacters } from "./animatedSprites";
 import { encodeSelectionRequest, normalizeSelection } from "../shared/elementSelection";
 import { ensureGameListing, parseStoredListing } from "./gameListing";
 import { clearPublishedPageCache } from "./publishedPages";
@@ -672,6 +673,8 @@ export const appRouter = router({
         game: z.boolean().optional(),
         /** Phase 79: game look (2D pixel/painted/vector or 3D); appended to the brief as a "Visual look" line. */
         look: z.enum(GAME_LOOKS).optional(),
+        /** Phase 82: 3D-rendered animation atlases for 2D characters (appended as a brief line). */
+        animated: z.boolean().optional(),
       }))
       .mutation(async ({ ctx, input }) => {
         const modelChoice = requireModelChoice(input.modelChoice);
@@ -698,7 +701,7 @@ export const appRouter = router({
           const started = await createStartedProject({
             ownerOpenId: ctx.user.openId,
             idempotencyKey: input.idempotencyKey,
-            prompt: input.game === true ? withGameLook(input.prompt, input.look) : input.prompt,
+            prompt: input.game === true ? withAnimatedCharacters(withGameLook(input.prompt, input.look), input.animated && input.look !== "3d") : input.prompt,
             name: source ? source.name.slice(0, 160) : DEFAULT_PROJECT_NAME,
             credits,
             modelChoice,

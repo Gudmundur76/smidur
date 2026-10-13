@@ -146,11 +146,12 @@ export const GAME_RUNTIME_3D = `- GRAFÍKKJARNI (Phase 67) — SKYLDA í ÖLLUM 
 /** Phase 79: the Canvas 2D graphics core (2D games). */
 export const GAME_RUNTIME_2D = `
 - 2D-GRAFÍKKJARNI (Phase 79) — SKYLDA í ÞESSUM leik (hann er 2D): EKKERT three.js, EKKERT "@amplify/game/render" (engin createRenderKit/createHumanoid) og EKKI createFX (það er 3D). Allur leikheimurinn teiknast á EITT <canvas> í gegnum "@amplify/game/2d":
-    import { createStage2D, createPuppet, loadImages, drawParallax, drawSkyGradient, createTilemap, drawTilemap, createBody2D, createPlatformerController, moveTopDown, moveAndCollide, overlaps, createFx2D, createLighting2D, createWeather2D, drawVignette, drawFog, drawSprite, drawShadow, drawText, drawBar, damp, clamp, lerp } from "@amplify/game/2d";
+    import { createStage2D, createPuppet, loadImage, loadImages, loadPuppetAtlas, drawParallax, drawSkyGradient, createTilemap, drawTilemap, createBody2D, createPlatformerController, moveTopDown, moveAndCollide, overlaps, createFx2D, createLighting2D, createWeather2D, drawVignette, drawFog, drawSprite, drawShadow, drawText, drawBar, damp, clamp, lerp } from "@amplify/game/2d";
     const stage = createStage2D({ canvas, height: 360, pixelArt: true });   // pixel art: 360 + pixelArt; painted/vector: height 540, pixelArt false
     //   Sýndarupplausn: hæðin er föst, breiddin fylgir skjáhlutfalli (stage.width). ALLAR tölur leiksins eru í sýndarpixlum. Stage sér um DPR/resize — EKKI stilla canvas.width/height sjálf/ur; canvasinn er 100% × 100% með CSS.
     const art = await loadImages({ hero: "<SPRITE-URL>", grunt: "<SPRITE-URL>", far: "<FAR-URL>", mid: "<MID-URL>" });  // EINU sinni í useEffect; mynd sem mistekst verður null → teiknaðu einfalda procedural varamynd
     const hero = createPuppet(art.hero, { height: 64, gait: "biped" });    // EIN samræmd mynd per persóna, hreyfð sem brúða (squash/stretch, skref, lunge, hurt, die) — ALDREI ný mynd per ramma
+    // Hreyfð persóna (ef Visual Kit gefur sheet + atlas): const heroAtlas = await loadPuppetAtlas(ATLAS_URL); const hero = createPuppet(heroAtlas ? await loadImage(SHEET_URL) : art.hero, { height: 64, atlas: heroAtlas }); — sömu set()/update()/draw() köll, raunverulegir rammar í stað brúðu
     //   gait: "biped" | "quadruped" (hundar/úlfar) | "serpent" (ormar/drekar, bylgjast í sneiðum) | "float" (draugar/andar); weight: 1.6 fyrir risa
     hero.facing = body.vx < 0 ? -1 : 1;
     hero.state = !body.onGround ? (body.vy < 0 ? "jump" : "fall") : Math.abs(body.vx) > 20 ? "run" : "idle";   // idle run jump fall attack heavy dodge hurt die cast

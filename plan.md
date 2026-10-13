@@ -795,3 +795,13 @@ Greining á FÚÞARK-smíðinni sýndi að grafíkin var léleg af fjórum ást�
 - `bakeSpriteAtlas` skilar líka WebP (≈5× minna) og `bodyHeight`. `render_sprites.py`: grunnlína = fætur í idle (rise/sink-hreyfingar lyfta ekki persónu).
 - FÚÞARK v3 (birt): Seeker, Draugr (skeleton_warrior hreyfingar) og Frost Jötunn (+ Hrímgrímnir/Surtr's Herald) úr Tripo-líkönum → autorig → Blender → atlas.
 - Næst: sjálfvirkt í codegen-ferli (T-pose mynd → 3D → autorig → render → atlas) sem valkvætt „Animated 2D" stig.
+
+## Phase 82 — Hreyfðar 2D-persónur (AI 3D → Blender → atlas) í production
+- Production-gámur stækkaður í 4 vCPU / 8 GB (ákvörðun notanda: leið A).
+- `server/tripo.ts`: Tripo V3 image-to-model biðlari (v3.1 → v3.0 varaleið, polling, GLB-staðfesting). Lykill: `TRIPO_API_KEY`.
+- `server/blenderRuntime.ts`: klippt Blender 4.2.3 (≈340 MB gz) sótt úr storage við fyrstu notkun í /tmp, KayKit-gjafar (rogue, skeleton, axe), ein Blender-keyrsla í einu, neitað ef minni < 3,5 GB. Dockerfile afritar `scripts/blender`.
+- `server/animatedSprites.ts`: A-pose viðmiðunarmynd → Tripo GLB → autorig.py → render_sprites.py → bakeSpriteAtlas → WebP-sheet + atlas-JSON í storage. Archetypes: armed / unarmed / undead (dýr/ormar halda cut-out brúðu). Mest 3 persónur, 24 mín. heildarfjárhagur, fail-soft.
+- Skema: `gameSprite.rig`, `visualAsset.atlasSrc/atlasMeta`; CodegenAsset `atlas`; media-proxy hleypir `-atlas_*.json`.
+- Prompt: game2dArtBlock lýsir `loadPuppetAtlas` + `createPuppet(sheet, { atlas })` með cut-out varaleið; games.ts uppfært.
+- UI: „Animated characters“ rofi í leikja-composer (sjálfgefið á fyrir 2D) → `start.animated` → lína í brief.
+- Mælt í sandkassa (4 kjarnar): Blender sótt+afpakkað 12 s, autorig 20 s, render 71 ramma ≈3 mín.

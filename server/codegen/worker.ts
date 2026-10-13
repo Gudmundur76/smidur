@@ -5,7 +5,10 @@ import { InsufficientCreditsError, applyBuildPlan, completeProjectBuild, failPro
 import { applyDesignToSpec, pickDesignSkill, resolveDesign, skillForEngineTheme, type ArtDirection, type DesignSpec } from "../../shared/designSkills";
 import { generateArtDirections } from "../artDirector";
 import { planGameArt } from "../gameArtPlanner";
-import { DEFAULT_GAME_PALETTE, extractPromptPalette, gameDesignFromPalette, normalizeGameSpec, style2dPrompt, type GameArtPlan } from "../../shared/gameArt";
+import { generateAnimatedSprite, pickAnimatedSprites, wantsAnimatedCharacters, type AnimatedSpriteResult } from "../animatedSprites";
+import { blenderAvailability } from "../blenderRuntime";
+import { tripoConfigured } from "../tripo";
+import { DEFAULT_GAME_PALETTE, extractPromptPalette, gameDesignFromPalette, normalizeGameSpec, style2dPrompt, type GameArtPlan, type GameStyle2d } from "../../shared/gameArt";
 import { generateGameKeyArt, generateGameSprite, generateGameTexture, generateVisualAsset, visualAssetIdFor, withVisualDeadline } from "../visualKit";
 import { planDesign } from "../design";
 import { compileProject } from "./compile";
@@ -365,6 +368,8 @@ async function generateGame2dArt(work: Work, spec: AppSpec, plan: GameArtPlan, t
   if (plan.keyArt) {
     jobs.push(() => withVisualDeadline(signal => generateGameKeyArt({ prompt: `${style2dPrompt(style)}. ${plan.keyArt}`.slice(0, 900), assetId: visualAssetIdFor(projectId, "key-art"), signal })));
   }
+  // Phase 82: 3D-rendered animation atlases run alongside the image pool (fail-soft per character).
+  const animation = startCharacterAnimation(work, plan, style, palette);
   for (const sprite of plan.sprites) {
     jobs.push(() => withVisualDeadline(signal => generateGameSprite({ sprite, style, ...(palette ? { palette } : {}), ...(plan.mood ? { mood: plan.mood } : {}), assetId: visualAssetIdFor(projectId, `sprite-${sprite.id}`), signal })));
   }
@@ -389,8 +394,17 @@ async function generateGame2dArt(work: Work, spec: AppSpec, plan: GameArtPlan, t
     }
   }));
   if (!assets.length) {
+    animation?.abort();
     report("failed", 0);
     return spec;
+  }
+  if (animation) {
+    tracker.visual({ status: "generating", label: "Hreyfðar persónur (3D-teiknaðir rammar)", count: animation.total });
+    const atlases = await animation.done;
+    for (const asset of assets) {
+      const atlas = atlases.get(asset.id);
+      if (atlas) Object.assign(asset, { atlasSrc: atlas.atlasSrc, atlasMeta: atlas.atlasMetaSrc, clips: atlas.clips.slice(0, 16) });
+    }
   }
   const updated = await persistVisualAssets({ ownerOpenId, projectId, assets }).catch(error => {
     console.warn(`[Codegen] build ${work.build.id}: 2D art not stored`, error instanceof Error ? error.message : "unknown");
@@ -398,6 +412,43 @@ async function generateGame2dArt(work: Work, spec: AppSpec, plan: GameArtPlan, t
   });
   report("done", assets.length);
   return updated ? appSpecSchema.parse(updated.spec) : spec;
+}
+/** Whole-stage budget for animated characters (Tripo runs in parallel, Blender one at a time). */
+const CHARACTER_ANIMATION_BUDGET_MS = 24 * 60_000;
+/**
+ * Phase 82: starts the animated-character pipeline when the brief asks for it and the host can run
+ * Blender. Resolves a map of Visual Kit asset id → atlas; characters that fail keep their puppet.
+ */
+function startCharacterAnimation(work: Work, plan: GameArtPlan, style: GameStyle2d, palette: string | undefined) {
+  if (!wantsAnimatedCharacters(work.base.prompt) || !tripoConfigured()) return null;
+  const picked = pickAnimatedSprites(plan.sprites, 3);
+  if (!picked.length) return null;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), CHARACTER_ANIMATION_BUDGET_MS);
+  const projectId = work.project.id;
+  const done = (async () => {
+    const results = new Map<string, AnimatedSpriteResult>();
+    const availability = await blenderAvailability();
+    if (!availability.ok) {
+      console.warn(`[Codegen] build ${work.build.id}: animated characters skipped (${availability.reason})`);
+      return results;
+    }
+    await Promise.all(picked.map(async ({ sprite, rig }) => {
+      const assetId = visualAssetIdFor(projectId, `sprite-${sprite.id}`);
+      try {
+        const result = await generateAnimatedSprite({
+          sprite, rig, style, ...(palette ? { palette } : {}), assetId, signal: controller.signal,
+          log: message => console.log(`[Codegen] build ${work.build.id}: ${sprite.id} ${message}`),
+        });
+        results.set(assetId, result);
+        console.log(`[Codegen] build ${work.build.id}: ${sprite.id} animated (${result.frames} frames, ${Math.round(result.ms / 1000)}s)`);
+      } catch (error) {
+        console.warn(`[Codegen] build ${work.build.id}: ${sprite.id} animation skipped`, error instanceof Error ? error.message.slice(0, 300) : "unknown");
+      }
+    }));
+    return results;
+  })().finally(() => clearTimeout(timer));
+  return { total: picked.length, done, abort: () => controller.abort() };
 }
 /** Runs one build to completion. Never throws: failures are recorded on the build row (and refunded). */
 export async function runCodeBuild(buildId: number) {

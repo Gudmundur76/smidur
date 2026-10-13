@@ -53,6 +53,9 @@ export const visualAssetSchema = z.object({
   spriteKind: z.enum(["hero", "enemy", "boss", "prop", "far", "mid"]).optional(),
   /** Phase 48: animation clip names for rigged GLB models (parsed from the GLB at registration). */
   clips: z.array(z.string().max(64)).max(16).optional(),
+  /** Phase 82: 3D-rendered animation atlas of a 2D character (WebP sheet + atlas JSON). */
+  atlasSrc: z.string().max(2048).optional().transform(value => safeStorageSrc(value)),
+  atlasMeta: z.string().max(2048).optional().transform(value => safeStorageSrc(value)),
   /** Non-storage sources are dropped on parse (defence in depth for every renderer). */
   src: z.string().max(2048).optional().transform(value => safeStorageSrc(value)),
   /** Phase 31: where the asset is meant to be used in the app (design skill recipe). */

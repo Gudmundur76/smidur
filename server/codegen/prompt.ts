@@ -38,7 +38,7 @@ export type CodegenTheme = {
 /** A Visual Kit image the generated code may use (exact project-storage URL). */
 /** Phase 76/79: the parts of the game art plan the code prompt reads. */
 export type GameArtInput = { zones?: Array<{ name: string; preset: string; mood?: string }>; characters?: string[]; mood?: string; dimension?: "2d" | "3d"; style2d?: string };
-export type CodegenAsset = { url: string; label: string; alt?: string; usage?: "hero" | "atmosphere" | "detail" | "social"; textSafe?: string; imported?: "logo" | "photo" | "partner" | "icon"; kind?: "model" | "texture" | "sprite"; spriteKind?: "hero" | "enemy" | "boss" | "prop" | "far" | "mid"; clips?: string[] };
+export type CodegenAsset = { url: string; label: string; alt?: string; usage?: "hero" | "atmosphere" | "detail" | "social"; textSafe?: string; imported?: "logo" | "photo" | "partner" | "icon"; kind?: "model" | "texture" | "sprite"; spriteKind?: "hero" | "enemy" | "boss" | "prop" | "far" | "mid"; clips?: string[]; atlas?: { sheet: string; meta: string } };
 
 function targetBlock(locale?: SupportedLocale, market?: SupportedMarket) {
   return `MARKTUNGUMÁL OG MARKAÐUR: ${marketLocaleGuidance(locale ?? DEFAULT_LOCALE, market ?? DEFAULT_MARKET)}`;
@@ -139,6 +139,12 @@ export function game2dArtBlock(assets: CodegenAsset[], style2d?: string): string
   if (cutouts.length) {
     lines.push("- Persónur/óvinir/hlutir (gegnsæ PNG, snúa til HÆGRI, fætur neðst) — hlaðið með loadImages og hreyfið með createPuppet:");
     for (const asset of cutouts) lines.push(`  · [${asset.spriteKind ?? "sprite"}] ${asset.url} — ${asset.alt ?? asset.label}`);
+    const animated = cutouts.filter(asset => asset.atlas);
+    if (animated.length) {
+      lines.push("- HREYFÐAR PERSÓNUR (3D-teiknaðir rammar, alvöru frame-hreyfing) — skylda fyrir þessar persónur:");
+      for (const asset of animated) lines.push(`  · [${asset.spriteKind ?? "sprite"}] sheet ${asset.atlas!.sheet} + atlas ${asset.atlas!.meta}${asset.clips?.length ? ` — clips: ${asset.clips.join(", ")}` : ""}`);
+      lines.push("  Hleðsla: `const [sheet, atlas] = await Promise.all([loadImage(SHEET), loadPuppetAtlas(ATLAS)]);` og `createPuppet(atlas ? sheet : cutoutImg, { height, atlas })` — ef atlas er null (net/villa) er sama cut-out myndin notuð. puppet.set(\"idle\"|\"run\"|\"attack\"|\"attack2\"|\"heavy\"|\"dodge\"|\"jump\"|\"fall\"|\"land\"|\"hurt\"|\"cast\"|\"die\"|\"rise\") spilar klippuna; vantar klippu → næsta sambærilega (attack2→attack, heavy→attack, land→idle). Ekki tint/flip-a rammana sjálf/ur — createPuppet sér um facing. Óvinur án eigin atlas má endurnýta atlas annars óvinar með tint og annarri hæð.");
+    }
     lines.push("  Óvinategund án eigin myndar: endurnýttu næstu mynd með tint (t.d. frost = glacier blue) og annarri stærð/gait — eða procedural skuggamynd. Boss = stærri brúða (weight 1.6) með fasa-tint.");
   }
   for (const asset of layers) {

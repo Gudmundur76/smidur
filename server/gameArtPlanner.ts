@@ -32,8 +32,8 @@ const SYSTEM_2D = `You are the art director of a premium 2D game studio. From a 
   "zones": [{ "name": "zone or level group name", "preset": "one of ${LIGHTING_PRESET_NAMES.join("|")}", "mood": "fog colour, key light, light sources" }],
   "characters": ["one line per hero/enemy/boss"],
   "sprites": [
-    { "id": "hero", "kind": "hero", "subject": "ONE character, full body, side view: silhouette, proportions, outfit, weapon, signature colours" },
-    { "id": "kebab-id", "kind": "enemy | boss | prop", "subject": "..." },
+    { "id": "hero", "kind": "hero", "rig": "armed", "subject": "ONE character, full body, side view: silhouette, proportions, outfit, weapon, signature colours" },
+    { "id": "kebab-id", "kind": "enemy | boss | prop", "rig": "armed | unarmed | undead | none", "subject": "..." },
     { "id": "far", "kind": "far", "subject": "the distant sky + landscape of the first level (no characters)" },
     { "id": "mid", "kind": "mid", "subject": "mid-ground silhouettes of the first level (trees, rocks, ruins, structures)" }
   ],
@@ -41,6 +41,7 @@ const SYSTEM_2D = `You are the art director of a premium 2D game studio. From a 
   "bodyFont": "one of ${RUNTIME_FONTS.filter(f => f.category === "sans").map(f => f.family).join(", ")}"
 }
 At most ${MAX_GAME_SPRITES} sprites in total. A sprite with kind "hero" (the PLAYER character) is REQUIRED and comes first, then the most important enemies/boss, then exactly one "far" and one "mid". Each subject describes exactly ONE thing (it is generated as its own image and animated as a cut-out puppet), so no groups, no scenes, no text.
+"rig" (characters only): "armed" = humanoid fighting with a one-handed weapon, "unarmed" = humanoid brute/giant fighting with fists or throwing, "undead" = skeletal/undead humanoid, "none" = not a two-legged humanoid (beasts, hounds, serpents, dragons, flying things) or a prop.
 Respect the palette and every "do not" in the brief. Never include extremist or hate symbols. JSON only.`;
 export async function planGameArt(input: {
   prompt: string;
