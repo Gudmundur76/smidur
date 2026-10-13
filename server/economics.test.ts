@@ -287,7 +287,7 @@ describe("admin.economics authorization", () => {
     if (!role) return base;
     return {
       ...base,
-      user: { id: 9, openId: `econ-${role}`, email: "notandi@example.is", name: "Notandi", loginMethod: "manus", role, createdAt: new Date(), updatedAt: new Date(), lastSignedIn: new Date() },
+      user: { id: 9, openId: `econ-${role}`, email: "notandi@example.is", name: "Notandi", loginMethod: "manus", role, createdAt: new Date(), updatedAt: new Date(), lastSignedIn: new Date(), tenantId: null },
     };
   }
 

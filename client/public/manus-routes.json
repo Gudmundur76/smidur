@@ -51,6 +51,14 @@
     {
       "path": "/404",
       "title": "Amplify — Fannst ekki"
+    },
+    {
+      "path": "/white-label",
+      "title": "White-label"
+    },
+    {
+      "path": "/w/:slug",
+      "title": "White-label builder"
     }
   ]
 }

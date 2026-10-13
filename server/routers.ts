@@ -36,6 +36,8 @@ import { ModelChoiceUnavailableError, assertModelChoiceAvailable, listModelChoic
 import { marketingRouter } from "./marketing/router";
 import { socialRouter } from "./social/router";
 import { githubRouter } from "./github/router";
+import { whiteLabelRouter, assertTenantEngine } from "./whiteLabel/router";
+import { toPublicTenant } from "./whiteLabel/store";
 import { apiTokensRouter } from "./mcp/router";
 import { InsightsAccessError, loadProjectInsights, recordPublicView } from "./insights";
 import { INSIGHTS_PERIODS } from "../shared/insights";
@@ -173,6 +175,7 @@ export const appRouter = router({
   social: socialRouter,
   github: githubRouter,
   apiTokens: apiTokensRouter,
+  whiteLabel: whiteLabelRouter,
   deploy: deployRouter,
   system: systemRouter,
   auth: router({
@@ -221,6 +224,7 @@ export const appRouter = router({
     checkout: protectedProcedure
       .input(z.object({ packId: z.enum(CREDIT_PACK_IDS), returnOrigin: z.string().trim().url().max(300) }))
       .mutation(async ({ ctx, input }) => {
+        if (ctx.tenant) throw new TRPCError({ code: "FORBIDDEN", message: "Use this builder's own credit packs." });
         try {
           enforceCheckoutRateLimit(ctx.user.openId);
           return await createCreditCheckout({ user: { openId: ctx.user.openId, email: ctx.user.email, name: ctx.user.name }, packId: input.packId, returnOrigin: input.returnOrigin, originContext: { requestOrigin: ctx.req.headers.origin ?? null } });
@@ -679,6 +683,13 @@ export const appRouter = router({
         animated: z.boolean().optional(),
       }))
       .mutation(async ({ ctx, input }) => {
+        if (ctx.tenant) {
+          // Phase 84: a white-label builder only offers its chosen engines; web/app content
+          // follows the partner's language (games stay English by rule).
+          assertTenantEngine(ctx.tenant.row, input.game ? "game" : "web");
+          input.locale = toPublicTenant(ctx.tenant.row, ctx.tenant.basePath).outputLocale;
+          input.importId = undefined;
+        }
         const modelChoice = requireModelChoice(input.modelChoice);
         const credits = creditsForChoice(modelChoice);
         const direction = input.direction === undefined || input.direction === null ? null : normalizeArtDirection(input.direction);

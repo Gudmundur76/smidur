@@ -19,7 +19,7 @@ function context(role: "user" | "admin" | null): TrpcContext {
   if (!role) return base;
   return {
     ...base,
-    user: { id: 9, openId: `grant-${role}`, email: "notandi@example.is", name: "Notandi", loginMethod: "manus", role, createdAt: new Date(), updatedAt: new Date(), lastSignedIn: new Date() },
+    user: { id: 9, openId: `grant-${role}`, email: "notandi@example.is", name: "Notandi", loginMethod: "manus", role, createdAt: new Date(), updatedAt: new Date(), lastSignedIn: new Date(), tenantId: null },
     identity: { userId: 9, subject: `grant-${role}`, provider: "manus", email: "notandi@example.is", name: "Notandi" },
   };
 }

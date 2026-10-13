@@ -70,7 +70,7 @@ function createMemoryStore() {
   const store: BillingStore = {
     async insertPurchase(row: NewCreditPurchase) {
       const now = new Date();
-      state.purchases.push({ id: nextId++, status: "pending", paymentIntentId: null, paidAt: null, createdAt: now, updatedAt: now, ...row });
+      state.purchases.push({ id: nextId++, status: "pending", paymentIntentId: null, paidAt: null, createdAt: now, updatedAt: now, tenantId: null, currency: "isk", amountMinor: null, ...row });
     },
     async hasEvent(eventId) {
       return state.events.has(eventId);

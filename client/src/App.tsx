@@ -17,6 +17,9 @@ import Connections from "./pages/Connections";
 import Economics from "./pages/Economics";
 import MarketingStudio from "./pages/MarketingStudio";
 import Insights from "./pages/Insights";
+import TenantApp from "./whiteLabel/TenantApp";
+import WhiteLabelAdmin from "./pages/WhiteLabelAdmin";
+import { detectTenantMode } from "./whiteLabel/tenantEnv";
 
 // OAuth always returns to "/"; continue to the page the visitor was heading to.
 function ReturnAfterLogin() {
@@ -25,7 +28,9 @@ function ReturnAfterLogin() {
   useEffect(() => {
     if (!isAuthenticated) return;
     const path = takeReturnPath();
-    if (path) setLocation(path);
+    // White-label paths are a separate app shell; load them fresh.
+    if (path?.startsWith("/w/") && !window.location.pathname.startsWith("/w/")) window.location.replace(path);
+    else if (path) setLocation(path);
   }, [isAuthenticated, setLocation]);
   return null;
 }
@@ -52,6 +57,7 @@ function Router() {
       <Route path={"/share/:slug"} component={PublishedPreview} />
       <Route path={"/inneign"} component={Credits} />
       <Route path={"/tengingar"} component={Connections} />
+      <Route path={"/white-label"} component={WhiteLabelAdmin} />
       <Route path={"/kostnadur"} component={Economics} />
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route */}
@@ -66,6 +72,19 @@ function Router() {
 // - If you want to make theme switchable, pass `switchable` ThemeProvider and use `useTheme` hook
 
 function App() {
+  // Phase 84: partner domains and amplify.is/w/<slug> render the white-label builder instead.
+  const tenantMode = detectTenantMode();
+  if (tenantMode) {
+    return (
+      <ErrorBoundary>
+        <TooltipProvider>
+          <Toaster />
+          <ReturnAfterLogin />
+          <TenantApp mode={tenantMode} />
+        </TooltipProvider>
+      </ErrorBoundary>
+    );
+  }
   return (
     <ErrorBoundary>
       <ThemeProvider

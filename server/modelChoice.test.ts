@@ -121,7 +121,7 @@ describe("model chain per choice", () => {
 describe("router validation", () => {
   function context(): TrpcContext {
     return {
-      user: { id: 41, openId: "model-choice-user", email: "notandi@example.is", name: "Notandi", loginMethod: "manus", role: "user", createdAt: new Date(), updatedAt: new Date(), lastSignedIn: new Date() },
+      user: { id: 41, openId: "model-choice-user", email: "notandi@example.is", name: "Notandi", loginMethod: "manus", role: "user", createdAt: new Date(), updatedAt: new Date(), lastSignedIn: new Date(), tenantId: null },
       identity: { userId: 41, subject: "model-choice-user", provider: "manus", email: "notandi@example.is", name: "Notandi" },
       req: { protocol: "https", headers: {} } as TrpcContext["req"],
       res: { clearCookie: () => undefined } as unknown as TrpcContext["res"],

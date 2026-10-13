@@ -30,7 +30,7 @@ function userContext(role: "user" | "admin" = "user"): TrpcContext {
       role,
       createdAt: new Date(),
       updatedAt: new Date(),
-      lastSignedIn: new Date(),
+      lastSignedIn: new Date(), tenantId: null,
     },
   };
 }

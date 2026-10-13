@@ -6,6 +6,7 @@ describe("provider-neutral auth identity", () => {
     const identity = identityFromManusUser({
       id: 42,
       openId: "manus-user-42",
+      tenantId: null,
       name: "Anna",
       email: "anna@example.is",
       loginMethod: "google",

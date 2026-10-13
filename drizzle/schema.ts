@@ -29,6 +29,8 @@ export const users = pgTable("users", {
   createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull(),
   lastSignedIn: timestamp("lastSignedIn", { withTimezone: true }).defaultNow().notNull(),
+  /** Phase 84: white-label tenant this namespaced user belongs to (null = amplify.is). */
+  tenantId: integer("tenantId"),
 });
 
 export const authIdentities = pgTable("auth_identities", {
@@ -298,6 +300,10 @@ export const creditPurchases = pgTable("credit_purchases", {
   // Cached list price in whole krónur so the purchase history needs no Stripe
   // round-trip per row. Stripe remains the source of truth for the charge.
   amountIsk: integer("amountIsk").notNull(),
+  /** Phase 84: white-label sale (null = Amplify's own packs), its currency and Stripe minor amount. */
+  tenantId: integer("tenantId"),
+  currency: varchar("currency", { length: 3 }).default("isk").notNull(),
+  amountMinor: integer("amountMinor"),
   status: creditPurchaseStatusEnum("status").default("pending").notNull(),
   checkoutSessionId: varchar("checkoutSessionId", { length: 255 }).notNull(),
   paymentIntentId: varchar("paymentIntentId", { length: 255 }),
@@ -647,3 +653,32 @@ export const apiTokens = pgTable("api_tokens", {
   tokenHashUnique: uniqueIndex("api_tokens_hash_unique").on(table.tokenHash),
   userIndex: index("api_tokens_user_idx").on(table.userOpenId),
 }));
+
+
+/** Phase 84: white-label partners. Settings JSON follows shared/whiteLabel.ts wlSettingsSchema. */
+export const tenants = pgTable("tenants", {
+  id: serial("id").primaryKey(),
+  slug: varchar("slug", { length: 40 }).notNull().unique(),
+  ownerOpenId: varchar("ownerOpenId", { length: 64 }).notNull().references(() => users.openId, { onDelete: "restrict" }),
+  status: varchar("status", { length: 16 }).default("active").notNull(),
+  plan: varchar("plan", { length: 16 }).default("studio").notNull(),
+  settings: jsonb("settings").notNull(),
+  /** Machine-translated interface strings (key -> text) for settings.locale. */
+  messages: jsonb("messages"),
+  messagesLocale: varchar("messagesLocale", { length: 35 }),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
+}, table => ({
+  ownerIndex: index("tenants_owner_idx").on(table.ownerOpenId),
+}));
+export type Tenant = typeof tenants.$inferSelect;
+
+export const tenantDomains = pgTable("tenant_domains", {
+  id: serial("id").primaryKey(),
+  tenantId: integer("tenantId").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  host: varchar("host", { length: 253 }).notNull().unique(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+}, table => ({
+  tenantIndex: index("tenant_domains_tenant_idx").on(table.tenantId),
+}));
+export type TenantDomain = typeof tenantDomains.$inferSelect;

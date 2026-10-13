@@ -813,3 +813,11 @@ Greining á FÚÞARK-smíðinni sýndi að grafíkin var léleg af fjórum ást�
 - Hraðatakmörk: 60 köll/mín og 6 útflutningar/mín á lykil; útflutningur geymdur í 10 mín cache.
 - Síða `/tengingar` (íslenska): slóð, tól, búa til/afturkalla lykla, JSON-stillingar fyrir MCP-forrit.
 - Útflutningslagfæringar: leikir sem setja saman `BASE + "nafn_hash.png"` fá allar myndir og atlas-JSON með í `assets/`; `lang="en"` fyrir leiki; leturslóðavilla (`fonts/runtime/fonts/`) löguð fyrir alla útflutninga.
+
+## Phase 84 — White-label (samstarfsaðilar selja eigin inneign)
+- Töflur `tenants`, `tenant_domains`; `tenantId` á users/credit_purchases (+currency). Notendur samstarfsaðila fá eigið nafnrými (`t<id>:<openId>`) → aðskilin verkefni, inneign og lyklar.
+- Leigjandi leystur úr host (eigið lén) eða `x-amplify-tenant` (slóð `/w/<slug>`). Innskráning fer um amplify.is og `/api/wl/claim` flytur lotu yfir á lén samstarfsaðila.
+- Valkvæðar vélar per leigjanda: web / app / game (takmarkað af leið). Viðmót á hvaða tungumáli sem er (enska sjálfgefin), vélþýtt úr enskri orðabók (`shared/whiteLabelMessages.ts`), staðgenglar sannreyndir. Leikjaviðmót alltaf enskt.
+- Viðskiptamódel: Game Engine 19.900 kr/mán (14 kr/inneign heildsala, 1 lén), Studio 49.900 (12 kr, 3 lén), Agency 149.000 (9 kr, 10 lén). Amplify = merchant of record; mánaðarlegt uppgjör: sala − VSK − greiðslugjöld − heildsala − áskrift = útborgun.
+- Viðmót: `/white-label` (íslenskt stjórnborð: vörumerki, litir, vélar, tungumál, pakkar, lén, uppgjör) og `TenantApp` (vörumerkt byggjaraviðmót).
+- Sýnis-leigjandi: `futhark` (FÚÞARK Forge, Game Engine, prufa) á amplify.is/w/futhark.

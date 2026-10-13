@@ -211,6 +211,13 @@
       "when": 1791921831981,
       "tag": "0029_brainy_excalibur",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1791925173798,
+      "tag": "0030_omniscient_namorita",
+      "breakpoints": true
     }
   ]
 }

@@ -49,7 +49,8 @@ export class WebhookSignatureError extends Error {
 // ---------------------------------------------------------------------------
 // Persistence boundary. Production uses Drizzle/Neon; tests use memory.
 // ---------------------------------------------------------------------------
-export type NewCreditPurchase = Pick<CreditPurchase, "userOpenId" | "packId" | "credits" | "amountIsk" | "checkoutSessionId">;
+export type NewCreditPurchase = Pick<CreditPurchase, "userOpenId" | "packId" | "credits" | "amountIsk" | "checkoutSessionId"> &
+  Partial<Pick<CreditPurchase, "tenantId" | "currency" | "amountMinor">>;
 
 export interface BillingTx {
   /** Records a processed Stripe event id. Returns false when it was already recorded. */
@@ -313,7 +314,19 @@ export type SessionFacts = Pick<
 >;
 export type FulfilOutcome = "fulfilled" | "already_paid" | "pending" | "expired" | "rejected" | "unknown_session";
 
-export function checkSessionMatchesPurchase(session: SessionFacts, purchase: Pick<CreditPurchase, "packId" | "amountIsk" | "userOpenId">) {
+export function checkSessionMatchesPurchase(
+  session: SessionFacts,
+  purchase: Pick<CreditPurchase, "packId" | "amountIsk" | "userOpenId"> & Partial<Pick<CreditPurchase, "tenantId" | "currency" | "amountMinor">>,
+) {
+  if (purchase.tenantId) {
+    // Phase 84: white-label sale. The pack was validated against the tenant's own price list at
+    // checkout and its exact currency/minor amount stored; Stripe must agree with both.
+    if (!purchase.currency || !purchase.amountMinor) return false;
+    if ((session.currency ?? "").toLowerCase() !== purchase.currency.toLowerCase()) return false;
+    if (session.amount_subtotal !== purchase.amountMinor) return false;
+    if (session.client_reference_id && session.client_reference_id !== purchase.userOpenId) return false;
+    return true;
+  }
   if (!getCreditPack(purchase.packId)) return false;
   if ((session.currency ?? "").toLowerCase() !== "isk") return false;
   // Subtotal is before promotion codes, so discounts do not break the match.
@@ -342,7 +355,7 @@ async function applySession(tx: BillingTx, session: SessionFacts, now: Date): Pr
   const paymentIntentId = typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id ?? null;
   const updated = await tx.markPaid(purchase.id, paymentIntentId, now);
   if (!updated) return { outcome: "already_paid", purchase };
-  const packName = getCreditPack(purchase.packId)?.name ?? purchase.packId;
+  const packName = purchase.tenantId ? purchase.packId : getCreditPack(purchase.packId)?.name ?? purchase.packId;
   await tx.grantCredits({
     ownerOpenId: purchase.userOpenId,
     amount: purchase.credits,
@@ -353,6 +366,13 @@ async function applySession(tx: BillingTx, session: SessionFacts, now: Date): Pr
 }
 
 function notifyPurchase(purchase: CreditPurchase) {
+  if (purchase.tenantId) {
+    void notifyOwner({
+      title: "Ný white-label sala",
+      content: `${purchase.credits} inneignir (${purchase.packId}, ${((purchase.amountMinor ?? 0) / 100).toLocaleString("is-IS")} ${purchase.currency.toUpperCase()}) seldar á white-label síðu #${purchase.tenantId}.`,
+    }).catch(() => undefined);
+    return;
+  }
   const packName = getCreditPack(purchase.packId)?.name ?? purchase.packId;
   void notifyOwner({
     title: "Ný inneignakaup í Amplify",
@@ -463,4 +483,65 @@ function toPurchaseView(row: CreditPurchase) {
     createdAt: row.createdAt,
     paidAt: row.paidAt,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Phase 84: white-label checkout — the partner's own packs, currency and domain.
+// ---------------------------------------------------------------------------
+export type TenantCheckoutInput = {
+  user: CheckoutUser;
+  tenant: { id: number; name: string; currency: string; packs: Array<{ id: string; name: string; credits: number; price: number }>; origins: string[]; basePath: string };
+  packId: string;
+  returnOrigin: string;
+  originContext?: ReturnOriginContext;
+  now?: number;
+};
+
+export async function createTenantCheckout(input: TenantCheckoutInput) {
+  const pack = input.tenant.packs.find(item => item.id === input.packId);
+  if (!pack) throw new UnknownPackError();
+  const { origin } = normalizeOrigin(input.returnOrigin);
+  const allowed = new Set(input.tenant.origins.map(item => normalizeOrigin(item).origin));
+  const returnOrigin = allowed.has(origin) ? origin : resolveReturnOrigin(input.returnOrigin, input.originContext);
+  const currency = input.tenant.currency.toLowerCase();
+  const amountMinor = Math.round(pack.price * 100);
+  const { amountMinorToIsk } = await import("../shared/whiteLabel");
+  const email = input.user.email?.trim() || undefined;
+  const nowSeconds = Math.floor((input.now ?? Date.now()) / 1000);
+  const base = `${returnOrigin}${input.tenant.basePath}`;
+  const session = await stripe().checkout.sessions.create({
+    mode: "payment",
+    line_items: [{
+      quantity: 1,
+      price_data: {
+        currency,
+        unit_amount: amountMinor,
+        product_data: { name: `${input.tenant.name} — ${pack.name}`, description: `${pack.credits} credits` },
+      },
+    }],
+    customer_email: email,
+    client_reference_id: input.user.openId,
+    metadata: { user_id: input.user.openId, pack_id: pack.id, credits: String(pack.credits), tenant_id: String(input.tenant.id) },
+    payment_intent_data: { metadata: { user_id: input.user.openId, pack_id: pack.id, tenant_id: String(input.tenant.id) } },
+    expires_at: nowSeconds + 31 * 60,
+    success_url: `${base}/credits?purchase={CHECKOUT_SESSION_ID}`,
+    cancel_url: `${base}/credits?cancelled=1`,
+  });
+  if (!session.url) throw new Error("Stripe returned a session without a URL");
+  try {
+    await store().insertPurchase({
+      userOpenId: input.user.openId,
+      packId: pack.id,
+      credits: pack.credits,
+      amountIsk: amountMinorToIsk(amountMinor, currency as Parameters<typeof amountMinorToIsk>[1]),
+      checkoutSessionId: session.id,
+      tenantId: input.tenant.id,
+      currency,
+      amountMinor,
+    });
+  } catch (error) {
+    await stripe().checkout.sessions.expire(session.id).catch(() => undefined);
+    throw error;
+  }
+  return { url: session.url, sessionId: session.id };
 }

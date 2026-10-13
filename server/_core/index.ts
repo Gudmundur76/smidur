@@ -1,3 +1,4 @@
+import { registerWhiteLabelRoutes } from "../whiteLabel/http";
 import { registerMcpRoutes } from "../mcp/server";
 import { registerAppBackendRoutes } from "../appRoutes";
 import { hostCapacity } from "../hostCapacity";
@@ -109,6 +110,7 @@ async function startServer() {
   registerGithubRoutes(app);
   // Phase 83: Amplify MCP server (personal tokens) + export downloads.
   registerMcpRoutes(app);
+  registerWhiteLabelRoutes(app);
   // tRPC API
   app.use(
     "/api/trpc",
