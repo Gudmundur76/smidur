@@ -450,7 +450,38 @@ export type PuppetOptions = {
   weight?: number;
   /** Quadrupeds/serpents: the whole body undulates instead of striding legs. */
   gait?: "biped" | "quadruped" | "serpent" | "float";
+  /**
+   * Pre-rendered animation atlas (from Amplify's 3D sprite pipeline). When set, `image` is the
+   * atlas sheet and every state plays real frame-by-frame animation instead of cut-out motion.
+   */
+  atlas?: PuppetAtlas | null;
 };
+/** Atlas metadata as produced by the sprite pipeline (`<id>.atlas.json`). */
+export type PuppetAtlas = {
+  frameWidth: number;
+  frameHeight: number;
+  columns: number;
+  count: number;
+  /** Feet anchor inside a frame (0..1). */
+  anchorX: number;
+  anchorY: number;
+  /** Which way the rendered character faces (1 = right). */
+  facing?: 1 | -1;
+  /** Standing body height as a fraction of the frame height (default anchorY * 0.9). */
+  bodyHeight?: number;
+  clips: Record<string, { frames: number[]; fps: number; loop?: boolean }>;
+};
+/** Loads an atlas JSON next to its sheet; resolves null when missing (puppet falls back to cut-out). */
+export async function loadPuppetAtlas(url: string): Promise<PuppetAtlas | null> {
+  try {
+    const response = await fetch(url);
+    if (!response.ok) return null;
+    const data = (await response.json()) as PuppetAtlas;
+    return data && data.clips && data.frameWidth ? data : null;
+  } catch {
+    return null;
+  }
+}
 export type Puppet = {
   state: PuppetState;
   /** 1 = facing right, -1 = facing left. */
@@ -485,6 +516,67 @@ export function createPuppet(image: Drawable | null | undefined, options: Puppet
   let actionDuration = 0.35;
   const trail: Array<{ x: number; y: number; life: number; facing: 1 | -1 }> = [];
   let lastDraw: Vec2 | null = null;
+  const atlas = options.atlas && options.atlas.clips ? options.atlas : null;
+  let attackCount = 0;
+  const atlasClip = (): { frames: number[]; fps: number; loop?: boolean } | null => {
+    if (!atlas) return null;
+    const c = atlas.clips;
+    const pick = (...names: string[]) => names.map((n) => c[n]).find((clip) => clip && clip.frames.length) ?? null;
+    switch (state) {
+      case "run": return pick("run", "walk", "idle");
+      case "jump": return pick("jump", "fall", "idle");
+      case "fall": return pick("fall", "jump", "idle");
+      case "attack": return attackCount % 2 ? pick("attack2", "attack", "heavy") : pick("attack", "attack2", "heavy");
+      case "heavy": return pick("heavy", "attack2", "attack");
+      case "dodge": return pick("dodge", "run");
+      case "hurt": return pick("hurt", "idle");
+      case "die": return pick("die", "hurt");
+      case "cast": return pick("cast", "attack2", "attack");
+      default: return pick("idle", "run");
+    }
+  };
+  const atlasFrame = (): number => {
+    const clip = atlasClip();
+    if (!clip) return 0;
+    const n = clip.frames.length;
+    const timed = state === "attack" || state === "heavy" || state === "dodge" || state === "cast";
+    let i: number;
+    if (timed) i = Math.min(n - 1, Math.floor(clamp(stateTime / actionDuration, 0, 0.999) * n));
+    else if (clip.loop === false) i = Math.min(n - 1, Math.floor(stateTime * clip.fps));
+    else i = Math.floor(stateTime * clip.fps * (state === "run" ? clamp(speed || 1, 0.6, 1.4) : 1)) % n;
+    return clip.frames[Math.max(0, i)] ?? 0;
+  };
+  const drawAtlasFrame = (ctx: Ctx, x: number, y: number, drawOptions: { alpha?: number; tint?: string; tintAmount?: number; shadow?: boolean; afterimages?: boolean }) => {
+    if (!atlas || !image) return;
+    const scale = options.height / (atlas.frameHeight * (atlas.bodyHeight ?? atlas.anchorY * 0.9));
+    const fw = atlas.frameWidth;
+    const fh = atlas.frameHeight;
+    const w = fw * scale;
+    const h = fh * scale;
+    const flip = puppet.facing !== (atlas.facing ?? 1);
+    let alpha = drawOptions.alpha ?? 1;
+    if (state === "die") alpha *= 1 - clamp((stateTime - 1.6) / 0.8, 0, 1);
+    const frameAt = (index: number) => ({ sx: (index % atlas.columns) * fw, sy: Math.floor(index / atlas.columns) * fh });
+    const index = atlasFrame();
+    const sxq = 1 - squash * 0.05;
+    const syq = 1 + squash * 0.05;
+    const blit = (source: Drawable, i: number, px: number, a: number) => {
+      const { sx, sy } = frameAt(i);
+      ctx.save();
+      ctx.translate(px, y);
+      ctx.scale(sxq * (flip ? -1 : 1), syq);
+      ctx.globalAlpha *= a;
+      ctx.drawImage(source, sx, sy, fw, fh, -w * atlas.anchorX, -h * atlas.anchorY, w, h);
+      ctx.restore();
+    };
+    if (drawOptions.shadow !== false && state !== "die") drawShadow(ctx, x, y, options.height * 0.42, 0.35 * alpha);
+    if (drawOptions.afterimages !== false) {
+      for (const ghost of trail) blit(image, index, ghost.x, ghost.life * 0.22 * alpha);
+    }
+    blit(image, index, x, alpha);
+    if (drawOptions.tint) blit(silhouette(image, drawOptions.tint), index, x, (drawOptions.tintAmount ?? 0.4) * alpha);
+    if (flashAmount > 0.01) blit(silhouette(image, "#ffffff"), index, x, flashAmount * alpha);
+  };
   const puppet: Puppet = {
     state,
     facing: 1,
@@ -496,6 +588,7 @@ export function createPuppet(image: Drawable | null | undefined, options: Puppet
     },
     set(next, restart = false) {
       if (next !== state || restart) {
+        if (next === "attack") attackCount++;
         state = next;
         puppet.state = next;
         stateTime = 0;
@@ -528,6 +621,10 @@ export function createPuppet(image: Drawable | null | undefined, options: Puppet
       if (!image) return;
       const size = imageSize(image);
       if (!size.w || !size.h) return;
+      if (atlas) {
+        drawAtlasFrame(ctx, x, y, drawOptions);
+        return;
+      }
       const h = options.height;
       const w = (size.w / size.h) * h;
       const flip = puppet.facing !== sourceFacing;

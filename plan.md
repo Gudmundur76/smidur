@@ -789,3 +789,9 @@ Greining á FÚÞARK-smíðinni sýndi að grafíkin var léleg af fjórum ást�
 - Sömu staðreyndir birtast sýnilega undir leiknum (`GameAbout`), enskur haus/fótur fyrir leiki — ekki cloaking.
 - Óþekkt `/share/<slug>` skilar raunverulegu 404 + noindex (ekki soft-404). Slóðir umrita þ→th, ð→d, æ→ae.
 - `/llms.txt` er kraftmikið: kyrrstæða yfirlitið + listi yfir birta leiki á ensku.
+
+## Phase 81b — 3D → 2D animation atlas í runtime
+- `createPuppet(sheet, { atlas })` + `loadPuppetAtlas(url)` í `@amplify/game/2d`: sama viðmót og cut-out puppet (idle/run/jump/fall/attack/heavy/dodge/hurt/die/cast), en spilar raunverulega ramma úr Blender-atlasi; attack skiptist á attack/attack2; tímastýrðar aðgerðir fylgja actionDuration; fallback í cut-out ef atlas vantar.
+- `bakeSpriteAtlas` skilar líka WebP (≈5× minna) og `bodyHeight`. `render_sprites.py`: grunnlína = fætur í idle (rise/sink-hreyfingar lyfta ekki persónu).
+- FÚÞARK v3 (birt): Seeker, Draugr (skeleton_warrior hreyfingar) og Frost Jötunn (+ Hrímgrímnir/Surtr's Herald) úr Tripo-líkönum → autorig → Blender → atlas.
+- Næst: sjálfvirkt í codegen-ferli (T-pose mynd → 3D → autorig → render → atlas) sem valkvætt „Animated 2D" stig.

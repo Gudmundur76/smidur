@@ -279,8 +279,9 @@ def main():
     ilo, ihi = bounds_over_animation(armature, meshes, idle)
     ref = max(ihi.z - ilo.z, 0.1)
     # Frame size follows the standing body (headroom x idle height); wild swings/thrown props may clip.
-    hi = Vector((hi.x, hi.y, min(hi.z, lo.z + ref * float(cfg.get('headroom', 1.12)))))
-    lo = Vector((max(lo.x, (ilo.x + ihi.x) / 2 - ref * 0.6), lo.y, lo.z))
+    hi = Vector((hi.x, hi.y, min(hi.z, ilo.z + ref * float(cfg.get('headroom', 1.12)))))
+    # Feet baseline = standing feet (rise-from-ground / sink clips must not lift the character).
+    lo = Vector((max(lo.x, (ilo.x + ihi.x) / 2 - ref * 0.6), lo.y, max(lo.z, ilo.z - ref * 0.02)))
     hi = Vector((min(hi.x, (ilo.x + ihi.x) / 2 + ref * 0.6), hi.y, hi.z))
     print(f"[sprites] bounds lo={tuple(round(x,2) for x in lo)} hi={tuple(round(x,2) for x in hi)} idleH={ref:.2f} meshes={[m.name for m in meshes]}")
     size, cx, cz = setup_camera(lo, hi, float(cfg.get("elevation", 8)))

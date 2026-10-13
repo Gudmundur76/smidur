@@ -42,6 +42,7 @@ export type SpriteAtlasMeta = {
   anchorY: number;
   /** Faces right in the source frames. */
   facing: 1 | -1;
+  bodyHeight?: number;
   clips: Record<string, { frames: number[]; fps: number; loop: boolean }>;
 };
 
@@ -162,11 +163,12 @@ export async function bakeSpriteAtlas(dir: string, options: { grade?: SpriteGrad
   // Feet: lowest opaque row of the idle/first clip, measured on the source cell.
   const firstState = Object.keys(manifest.states)[0];
   const footRaws = raws.filter((_, i) => order[i].state === firstState);
-  let footY = 0, footX = 0, footCount = 0;
+  let footY = 0, footX = 0, footCount = 0, topY = cell;
   for (const raw of footRaws) {
     const b = opaqueBounds(raw);
     if (!b) continue;
     footY = Math.max(footY, b.y1);
+    topY = Math.min(topY, b.y0);
     footX += (b.x0 + b.x1) / 2;
     footCount++;
   }
@@ -186,7 +188,10 @@ export async function bakeSpriteAtlas(dir: string, options: { grade?: SpriteGrad
     anchorX: Number(((footX - x0) / cropW).toFixed(4)),
     anchorY: Number(((footY - y0 + 1) / cropH).toFixed(4)),
     facing: options.facing ?? 1,
+    bodyHeight: Number(Math.min(1, (footY - topY + 1) / cropH).toFixed(4)),
     clips,
   };
-  return { png, meta };
+  // WebP keeps alpha at a fraction of the PNG size (atlases are 70+ painted frames).
+  const webp = await sharp(png).webp({ quality: 84, alphaQuality: 90, effort: 5 }).toBuffer();
+  return { png, webp, meta };
 }
