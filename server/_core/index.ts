@@ -1,3 +1,4 @@
+import { registerMcpRoutes } from "../mcp/server";
 import { registerAppBackendRoutes } from "../appRoutes";
 import { hostCapacity } from "../hostCapacity";
 import { isCodeSaveRequest, isVisualReviewRequest } from "./bodyLimits";
@@ -106,6 +107,8 @@ async function startServer() {
   registerAppBackendRoutes(app);
   registerBetaPublicRoutes(app);
   registerGithubRoutes(app);
+  // Phase 83: Amplify MCP server (personal tokens) + export downloads.
+  registerMcpRoutes(app);
   // tRPC API
   app.use(
     "/api/trpc",

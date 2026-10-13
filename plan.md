@@ -805,3 +805,11 @@ Greining á FÚÞARK-smíðinni sýndi að grafíkin var léleg af fjórum ást�
 - Prompt: game2dArtBlock lýsir `loadPuppetAtlas` + `createPuppet(sheet, { atlas })` með cut-out varaleið; games.ts uppfært.
 - UI: „Animated characters“ rofi í leikja-composer (sjálfgefið á fyrir 2D) → `start.animated` → lína í brief.
 - Mælt í sandkassa (4 kjarnar): Blender sótt+afpakkað 12 s, autorig 20 s, render 71 ramma ≈3 mín.
+
+## Phase 83 — Amplify MCP-þjónn + leikjaútflutningur
+- `POST /api/mcp` (Streamable HTTP, stateless JSON, `@modelcontextprotocol/sdk`), auðkenning `Authorization: Bearer amp_…`.
+- `api_tokens` (drizzle 0029): aðeins sha256 hash geymt, lykill birtist einu sinni, hámark 10 virkir, gildistími 30/90/365/aldrei, afturköllun.
+- Tól (öll read-only): `amplify_list_projects`, `amplify_get_project`, `amplify_export_project` (ZIP-slóð `/api/mcp/download/<expiry>-<random>.zip`, 1 klst), `amplify_read_export_file`, `amplify_get_build_status`.
+- Hraðatakmörk: 60 köll/mín og 6 útflutningar/mín á lykil; útflutningur geymdur í 10 mín cache.
+- Síða `/tengingar` (íslenska): slóð, tól, búa til/afturkalla lykla, JSON-stillingar fyrir MCP-forrit.
+- Útflutningslagfæringar: leikir sem setja saman `BASE + "nafn_hash.png"` fá allar myndir og atlas-JSON með í `assets/`; `lang="en"` fyrir leiki; leturslóðavilla (`fonts/runtime/fonts/`) löguð fyrir alla útflutninga.

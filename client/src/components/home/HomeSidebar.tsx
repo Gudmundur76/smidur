@@ -1,4 +1,4 @@
-import { ArrowUpRight, BarChart3, Box, Command, CreditCard, LayoutTemplate, LogIn, MessageCircle, X } from "lucide-react";
+import { ArrowUpRight, BarChart3, Box, Command, CreditCard, LayoutTemplate, Plug, LogIn, MessageCircle, X } from "lucide-react";
 import { Link } from "wouter";
 import { initials } from "./homeData";
 
@@ -37,6 +37,7 @@ export function HomeSidebar({ open, onClose, isAuthenticated, userName, projectC
         <Link className="nav-link" href="/inneign" onClick={onClose} aria-label={isAuthenticated ? `Inneignir: ${creditBalance ?? "hleð"} — kaupa meira` : "Inneignir og verð"}>
           <CreditCard size={16} />Inneignir<span className="nav-count">{isAuthenticated ? creditBalance ?? "—" : "—"}</span>
         </Link>
+        <Link className="nav-link" href="/tengingar" onClick={onClose}><Plug size={16} />Tengingar · MCP</Link>
         {isAdmin && (
           <Link className="nav-link" href="/kostnadur" onClick={onClose}><BarChart3 size={16} />Kostnaður og framlegð</Link>
         )}

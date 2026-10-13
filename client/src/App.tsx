@@ -13,6 +13,7 @@ import Builder from "./pages/Builder";
 import Workspace from "./pages/Workspace";
 import PublishedPreview from "./pages/PublishedPreview";
 import Credits from "./pages/Credits";
+import Connections from "./pages/Connections";
 import Economics from "./pages/Economics";
 import MarketingStudio from "./pages/MarketingStudio";
 import Insights from "./pages/Insights";
@@ -50,6 +51,7 @@ function Router() {
       <Route path={"/projects/:id/innsyn"} component={Insights} />
       <Route path={"/share/:slug"} component={PublishedPreview} />
       <Route path={"/inneign"} component={Credits} />
+      <Route path={"/tengingar"} component={Connections} />
       <Route path={"/kostnadur"} component={Economics} />
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route */}

@@ -10,14 +10,17 @@ import path from "node:path";
 import { existsSync } from "node:fs";
 import { zipSync, strToU8 } from "fflate";
 import { escapeInlineScript, escapeInlineStyle, sandboxMediaPaths, RUNTIME_VERSION } from "../shared/codeFrame";
-import { runtimeFontFaceCss } from "../shared/runtimeFonts";
+import { RUNTIME_FONT_PATH, runtimeFontFaceCss } from "../shared/runtimeFonts";
 import { storageGetSignedUrl } from "./storage";
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
 const IMAGE_TIMEOUT_MS = 15_000;
-const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
-const MAX_IMAGES = 24;
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+const MAX_IMAGES = 48;
+const VISUAL_KIT_PREFIX = "/manus-storage/visual-kit/";
+/** Phase 83: games join a base path with hashed file names (`BASE + "hero_1a2b3c4d.png"`). */
+const BARE_KEY_PATTERN = /(?<![A-Za-z0-9/._~-])([A-Za-z0-9][A-Za-z0-9-]{1,119}_[0-9a-f]{8}\.(?:png|jpe?g|webp|json))(?![A-Za-z0-9])/g;
 
 /** Uppruni Amplify fyrir form innsendingar útfluttra vefja (CORS-index). */
 export function amplifySubmitBase(env: NodeJS.ProcessEnv = process.env) {
@@ -54,6 +57,14 @@ export function imageKeysFrom(sources: string[]): string[] {
     }
     if (found.size >= MAX_IMAGES) break;
   }
+  if (sources.some(source => source.includes(VISUAL_KIT_PREFIX))) {
+    for (const source of sources) {
+      for (const match of source.matchAll(BARE_KEY_PATTERN)) {
+        if (found.size >= MAX_IMAGES) break;
+        found.add(`visual-kit/${match[1]}`);
+      }
+    }
+  }
   return [...found];
 }
 
@@ -65,33 +76,38 @@ export async function fetchExportAssets(
   bundle: string,
   css: string,
   deps: { fetchImpl?: FetchLike; sign?: (key: string) => Promise<string> } = {},
-): Promise<{ files: Record<string, Uint8Array>; rewrites: Map<string, string>; notes: string[] }> {
+): Promise<{ files: Record<string, Uint8Array>; rewrites: Map<string, string>; notes: string[]; prefixLocal: boolean }> {
   const fetchImpl = deps.fetchImpl ?? fetch;
   const sign = deps.sign ?? storageGetSignedUrl;
   const files: Record<string, Uint8Array> = {};
   const rewrites = new Map<string, string>();
   const notes: string[] = [];
   const keys = imageKeysFrom([bundle, css]);
+  let prefixLocal = keys.length > 0;
   await Promise.all(keys.map(async key => {
     try {
       const signed = await sign(key);
       const upstream = await fetchImpl(signed, { signal: AbortSignal.timeout(IMAGE_TIMEOUT_MS) });
       if (!upstream.ok) throw new Error(`status ${upstream.status}`);
       const type = (upstream.headers.get("content-type") ?? "").toLowerCase();
-      if (!type.startsWith("image/")) throw new Error("wrong content type");
+      const isJson = key.endsWith(".json");
+      if (isJson ? !/json|text\/plain|octet-stream/.test(type) : !type.startsWith("image/")) throw new Error("wrong content type");
       const bytes = new Uint8Array(await upstream.arrayBuffer());
       if (bytes.byteLength > MAX_IMAGE_BYTES) throw new Error("too large");
-      const name = assetNameFor(key.replace(/^visual-kit\//, ""), type);
+      const base = key.replace(/^visual-kit\//, "");
+      // Hashed names keep their exact file name so `BASE + name` joins still resolve locally.
+      const name = /_[0-9a-f]{8}\.(?:png|jpe?g|webp|json)$/.test(base) ? base : assetNameFor(base, type);
       let finalName = name;
       let counter = 2;
       while (files[`assets/${finalName}`]) finalName = name.replace(/(\.[a-z]+)?$/, `-${counter}$1`);
       files[`assets/${finalName}`] = bytes;
       rewrites.set(`/manus-storage/${key}`, `assets/${finalName}`);
     } catch {
+      prefixLocal = false;
       notes.push(`Myndin „${key}“ komst ekki með (skippuð).`);
     }
   }));
-  return { files, rewrites, notes };
+  return { files, rewrites, notes, prefixLocal };
 }
 
 function replaceAll(source: string, rewrites: Map<string, string>) {
@@ -106,12 +122,15 @@ export type StaticExportInput = {
   css: string;
   /** Phase 43: public slug of the published project; enables submits + leaderboards in exports. */
   publicSlug?: string | null;
+  /** Phase 83: document language (games are English). */
+  lang?: string;
 };
 
 /** Builds the standalone index.html for a compiled code version. */
-export function buildExportDocument(input: StaticExportInput & { submitBase: string | null; images: Map<string, string> }) {
-  let css = sandboxMediaPaths(replaceAll(input.css, input.images));
-  let bundle = sandboxMediaPaths(replaceAll(input.bundle, input.images));
+export function buildExportDocument(input: StaticExportInput & { submitBase: string | null; images: Map<string, string>; prefixLocal?: boolean }) {
+  const localPrefix = (source: string) => input.prefixLocal ? source.split(VISUAL_KIT_PREFIX).join("assets/") : source;
+  let css = sandboxMediaPaths(localPrefix(replaceAll(input.css, input.images)));
+  let bundle = sandboxMediaPaths(localPrefix(replaceAll(input.bundle, input.images)));
   if (input.submitBase) {
     // Sandbox builds rewrite to the same-origin proxy; an exported site must reach Amplify instead.
     css = css.split("/api/media/visual-kit/").join(`${input.submitBase}/api/media/visual-kit/`);
@@ -130,7 +149,7 @@ export function buildExportDocument(input: StaticExportInput & { submitBase: str
     "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
     "worker-src blob:",
     "style-src 'unsafe-inline'",
-    `img-src 'self' data: blob:${usesLibrary ? ` ${input.submitBase}` : ""}`,
+    `img-src 'self' data: blob:${usesLibrary || (input.submitBase && bundle.includes(`${input.submitBase}/api/media/`)) ? ` ${input.submitBase}` : ""}`,
     "font-src 'self' data:",
     `connect-src 'self' blob: data:${input.submitBase ? ` ${input.submitBase}` : ""}`,
     "base-uri 'none'",
@@ -138,13 +157,13 @@ export function buildExportDocument(input: StaticExportInput & { submitBase: str
     "object-src 'none'",
   ].join("; ");
   return `<!doctype html>
-<html lang="is">
+<html lang="${input.lang === "en" ? "en" : "is"}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <title>${title}</title>
-<style>${runtimeFontFaceCss("fonts")}</style>
+<style>${runtimeFontFaceCss("").split(RUNTIME_FONT_PATH).join("fonts/")}</style>
 <script>globalThis.__AMPLIFY_EXPORT_SUBMIT_URL__ = ${submit};</script>
 <script>globalThis.__AMPLIFY_EXPORT_SLUG__ = ${slug};globalThis.__AMPLIFY_EXPORT_LIST_URL__ = ${list};</script>
 <script src="runtime/tailwind.js?v=${RUNTIME_VERSION}"></script>
@@ -213,7 +232,7 @@ export async function buildStaticExport(input: StaticExportInput & { submitBase:
   const assets = await fetchExportAssets(input.bundle, input.css, { fetchImpl: input.fetchImpl, sign: input.sign });
   const runtime = await readRuntimeFiles({ draco: input.bundle.includes("draco_wasm_wrapper") });
   if (!runtime["runtime/vendor.js"] || !runtime["runtime/tailwind.js"]) throw new Error("Keyrsluskrár runtime vantar í útflutning.");
-  const html = buildExportDocument({ ...input, images: assets.rewrites });
+  const html = buildExportDocument({ ...input, images: assets.rewrites, prefixLocal: assets.prefixLocal });
   const files: Record<string, Uint8Array> = {
     "index.html": strToU8(html),
     ...runtime,

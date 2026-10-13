@@ -36,6 +36,7 @@ import { ModelChoiceUnavailableError, assertModelChoiceAvailable, listModelChoic
 import { marketingRouter } from "./marketing/router";
 import { socialRouter } from "./social/router";
 import { githubRouter } from "./github/router";
+import { apiTokensRouter } from "./mcp/router";
 import { InsightsAccessError, loadProjectInsights, recordPublicView } from "./insights";
 import { INSIGHTS_PERIODS } from "../shared/insights";
 import { creditShortfallError } from "./creditShortfall";
@@ -171,6 +172,7 @@ export const appRouter = router({
   marketing: marketingRouter,
   social: socialRouter,
   github: githubRouter,
+  apiTokens: apiTokensRouter,
   deploy: deployRouter,
   system: systemRouter,
   auth: router({

@@ -2101,3 +2101,38 @@ a { color:inherit; text-decoration:none; }
 .game-about details p { margin:8px 0 0; }
 .published-footer a { color:inherit; text-decoration:underline; text-underline-offset:3px; }
 @media (max-width:760px) { .game-about { padding:40px 18px 56px; } .game-about-grid { grid-template-columns:1fr; gap:8px; } }
+
+/* Phase 83: Tengingar · MCP */
+.connections-page .credits-hero { grid-template-columns:minmax(0,1fr); }
+.connections-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:18px; }
+.connections-card { border:1px solid var(--line); border-radius:18px; background:var(--panel); padding:22px; display:flex; flex-direction:column; gap:12px; min-width:0; }
+.connections-card h2 { margin:0; font:400 24px/1.15 var(--serif); }
+.connections-card h3 { margin:10px 0 0; font-size:11px; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); font-weight:600; }
+.connections-muted { margin:0; color:var(--muted); font-size:13px; line-height:1.55; }
+.connections-code-row { display:flex; align-items:center; gap:8px; border:1px solid var(--line); border-radius:12px; background:var(--panel-2); padding:8px 8px 8px 12px; min-width:0; }
+.connections-code-row code { flex:1; min-width:0; overflow-x:auto; white-space:nowrap; font:12.5px/1.5 var(--mono); color:var(--ink); }
+.connections-card code { font-family:var(--mono); font-size:12px; }
+.connections-icon-btn { flex:none; display:inline-grid; place-items:center; width:32px; height:32px; border:1px solid var(--line); border-radius:9px; background:transparent; color:var(--ink); cursor:pointer; transition:border-color .2s, color .2s; }
+.connections-icon-btn:hover:not(:disabled) { border-color:var(--lime); color:var(--lime); }
+.connections-icon-btn.is-danger:hover:not(:disabled) { border-color:#e0622a; color:#e0622a; }
+.connections-tools { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px; }
+.connections-tools li { display:grid; gap:2px; font-size:13px; color:var(--muted); }
+.connections-tools code { color:var(--lime); }
+.connections-form { display:grid; grid-template-columns:1fr 1fr; gap:10px; align-items:end; }
+.connections-form label { display:flex; flex-direction:column; gap:6px; font-size:12px; color:var(--muted); }
+.connections-form input, .connections-form select { height:40px; border:1px solid var(--line); border-radius:10px; background:var(--panel-2); color:var(--ink); padding:0 12px; font:inherit; font-size:14px; }
+.connections-form input:focus-visible, .connections-form select:focus-visible { outline:2px solid var(--lime); outline-offset:1px; }
+.connections-primary { grid-column:1 / -1; display:inline-flex; align-items:center; justify-content:center; gap:8px; height:42px; border:0; border-radius:11px; background:var(--lime); color:#0b0d0a; font-weight:700; cursor:pointer; }
+.connections-primary:disabled { opacity:.5; cursor:not-allowed; }
+.connections-fresh { display:flex; flex-direction:column; gap:8px; border:1px solid var(--lime-dim); border-radius:14px; padding:12px; background:color-mix(in srgb, var(--lime) 7%, transparent); font-size:13px; }
+.connections-code-block { position:relative; border:1px solid var(--line); border-radius:12px; background:var(--panel-2); }
+.connections-code-block pre { margin:0; padding:14px 48px 14px 14px; overflow-x:auto; font:12px/1.55 var(--mono); color:var(--ink); }
+.connections-code-block .connections-icon-btn { position:absolute; top:8px; right:8px; }
+.connections-list ul { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; }
+.connections-list li { display:grid; grid-template-columns:minmax(0,auto) minmax(0,1fr) auto; align-items:center; gap:14px; padding:12px 0; border-top:1px solid var(--line); }
+.connections-list li > div { display:flex; gap:10px; align-items:baseline; }
+@media (max-width:640px) {
+  .connections-form { grid-template-columns:1fr; }
+  .connections-list li { grid-template-columns:minmax(0,1fr) auto; }
+  .connections-list li > .connections-muted { grid-column:1 / -1; grid-row:2; }
+}

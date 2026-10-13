@@ -630,3 +630,20 @@ export const buildCandidates = pgTable("build_candidates", {
   buildIndex: uniqueIndex("build_candidates_build_unique").on(table.buildId),
   projectIndex: index("build_candidates_project_idx").on(table.projectId),
 }));
+
+/** Phase 83: personal API tokens for the Amplify MCP server (sha256 hash only; the token is shown once). */
+export const apiTokens = pgTable("api_tokens", {
+  id: serial("id").primaryKey(),
+  userOpenId: varchar("userOpenId", { length: 64 }).notNull().references(() => users.openId, { onDelete: "cascade" }),
+  name: varchar("name", { length: 80 }).notNull(),
+  tokenHash: varchar("tokenHash", { length: 64 }).notNull(),
+  prefix: varchar("prefix", { length: 16 }).notNull(),
+  scopes: varchar("scopes", { length: 120 }).default("read,export").notNull(),
+  lastUsedAt: timestamp("lastUsedAt", { withTimezone: true }),
+  expiresAt: timestamp("expiresAt", { withTimezone: true }),
+  revokedAt: timestamp("revokedAt", { withTimezone: true }),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+}, table => ({
+  tokenHashUnique: uniqueIndex("api_tokens_hash_unique").on(table.tokenHash),
+  userIndex: index("api_tokens_user_idx").on(table.userOpenId),
+}));

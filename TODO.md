@@ -467,3 +467,4 @@
 - [x] Phase 80: SEO/GEO fyrir birta leiki — ensk LLM-leikjalýsing geymd á projects.listing (migration 0028), VideoGame/FAQPage/Breadcrumb JSON-LD, lang=en, og.jpg úr titilmynd, crawler-HTML í #root + sýnilegur GameAbout-hluti, raunverulegt 404 fyrir óþekktar share-slóðir, kraftmikið /llms.txt með leikjum, íslensk umritun í slóðum. FÚÞARK 2D lýsing búin til. Próf 830/830.
 - [x] Phase 81b: 3D-teiknuð hreyfi-atlös í FÚÞARK (hetja, draugr, jötunn + 2 bossar), createPuppet({atlas}), v3 birt.
 - [x] Phase 82: hreyfðar 2D-persónur í production (Tripo → Blender autorig/render → atlas), 4 vCPU/8 GB, Animated characters rofi. 839 próf.
+- [x] Phase 83: Amplify MCP-þjónn (/api/mcp, 5 tól, persónulegir lyklar, /tengingar). FÚÞARK 2D flyst út sjálfstætt (35 skrár, 6,1 MB) og keyrir utan amplify.is.

@@ -17,7 +17,7 @@ describe("image extraction", () => {
 
   it("caps the number of images", () => {
     const many = Array.from({ length: 30 }, (_, i) => `/manus-storage/visual-kit/asset-${i}.jpg`).join(" ");
-    expect(imageKeysFrom([many]).length).toBeLessThanOrEqual(24);
+    expect(imageKeysFrom([many]).length).toBeLessThanOrEqual(48);
   });
 
   it("maps content types to safe extensions", () => {
