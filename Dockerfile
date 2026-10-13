@@ -9,6 +9,11 @@ RUN pnpm build && pnpm prune --prod
 
 FROM node:22-bookworm-slim AS runtime
 WORKDIR /app
+# Shared libraries for headless Blender (animated 2D sprite rendering).
+# The Blender build itself is fetched lazily at runtime (server/blenderRuntime.ts).
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ca-certificates libgl1 libegl1 libx11-6 libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libice6 libxext6 libbsd0 \
+  && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production
 ENV PORT=3000
 COPY --from=build --chown=node:node /app/package.json ./package.json

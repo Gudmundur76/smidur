@@ -1,4 +1,5 @@
 import { registerAppBackendRoutes } from "../appRoutes";
+import { hostCapacity } from "../hostCapacity";
 import { isCodeSaveRequest, isVisualReviewRequest } from "./bodyLimits";
 import "dotenv/config";
 import express from "express";
@@ -79,6 +80,11 @@ async function startServer() {
   registerMediaProxy(app);
   registerGameAssetRoutes(app);
   app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
+  // Coarse host capacity (no secrets): used to decide whether heavy jobs
+  // such as Blender sprite rendering can run on this instance.
+  app.get("/api/health/host", async (_req, res) => {
+    res.json(await hostCapacity());
+  });
   app.get("/api/health/ready", async (_req, res) => {
     res.setHeader("Cache-Control", "no-store");
     const startedAt = Date.now();
