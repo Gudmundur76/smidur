@@ -1,4 +1,5 @@
 import { encodeSelectionRequest, normalizeSelection } from "../shared/elementSelection";
+import { GAME_LOOKS, withGameLook } from "../shared/gameArt";
 import { listAppUsersForOwner, updateAppUserForOwner } from "./appRoutes";
 import { COOKIE_NAME, DEFAULT_PROJECT_NAME } from "@shared/const";
 import { appSpecSchema, isPlaceholderSpec } from "@shared/appSpec";
@@ -660,6 +661,8 @@ export const appRouter = router({
         market: marketSchema.optional().default(DEFAULT_MARKET),
         /** Phase 43: explicit game mode from the composer toggle. */
         game: z.boolean().optional(),
+        /** Phase 79: game look (2D pixel/painted/vector or 3D); appended to the brief as a "Visual look" line. */
+        look: z.enum(GAME_LOOKS).optional(),
       }))
       .mutation(async ({ ctx, input }) => {
         const modelChoice = requireModelChoice(input.modelChoice);
@@ -686,7 +689,7 @@ export const appRouter = router({
           const started = await createStartedProject({
             ownerOpenId: ctx.user.openId,
             idempotencyKey: input.idempotencyKey,
-            prompt: input.prompt,
+            prompt: input.game === true ? withGameLook(input.prompt, input.look) : input.prompt,
             name: source ? source.name.slice(0, 160) : DEFAULT_PROJECT_NAME,
             credits,
             modelChoice,

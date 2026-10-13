@@ -9,7 +9,7 @@
  * split that the prompts can rely on.
  */
 import { buildCreatePrompt } from "./prompt";
-import { GAME_QUALITY_CHECKLIST } from "../../shared/games";
+import { GAME_QUALITY_CHECKLIST, GAME_QUALITY_CHECKLIST_2D } from "../../shared/games";
 import { CodeOutputError, parseCodeOutput, type CodeFile } from "./files";
 import type { CodegenContext } from "./generate";
 
@@ -86,9 +86,37 @@ const STAGES: GameStage[] = [
   },
 ];
 
+/**
+ * Phase 79 — the same five stages for 2D games: the world stage builds the level (tilemap,
+ * parallax, lighting, weather) for `@amplify/game/2d`, and the view draws through createStage2D.
+ */
+const STAGES_2D: GameStage[] = STAGES.map(stage => {
+  if (stage.id === "world") {
+    return {
+      ...stage,
+      focus: [
+        "- src/game/scene.ts byggir 2D-heiminn fyrir \"@amplify/game/2d\": borð sem createTilemap (textaraðir, \"#\" solid, \"-\" one-way, merki fyrir spawn/pickups/hlið), TILE_STYLES í litaspjaldi briefsins per svæði, parallax-stillingar (far/mid úr 2D-LIST), þoka, veður og 2D-ljósgjafar (kyndlar, glóð, lífljómi) — EKKERT three.js.",
+        "- Útflutnings-samningur: `export function buildWorld(level: number): WorldHandles` þar sem WorldHandles (skilgreint í types.ts!) inniheldur t.d. map, TILE_STYLES, spawn-punkta, ljósgjafa, himinliti og veðurtegund. Importaðu tegundir úr ./types.",
+        "- GÆÐASTIG (á að standast): 3+ dýptarlög (far, mid, flísar, forgrunnsþoka/veður), borð með hæðarmun, pöllum og földum leiðum; hvert svæði með sína liti og stemmningu; engin einlit, flöt sena.",
+      ].join("\n"),
+    };
+  }
+  if (stage.id === "gameplay") {
+    return {
+      ...stage,
+      focus: [
+        "- src/game/GameView.tsx tengir allt saman: EITT <canvas> → createStage2D (stage.begin/end á hverjum ramma, stage.dispose() í cleanup), loadImages fyrir sprite-myndir 2D-LIST, createPuppet fyrir hverja persónu, createPlatformerController (eða moveTopDown), myndavél (stage.camera.follow/shake/punch), useGameLoop, inntak (lyklaborð/mús/gamepad + createTouchControls) — og kallar í createCombatSystem úr ./combat, createAudioDirector úr ./audio og buildWorld úr ./scene.",
+        "- Importaðu ALLAR tegundir úr ./types. Kallar onStateChange til App með HUD-gögnum; createFx2D (burst/slash/ring/text) fyrir högg; stigatafla (submit/list ef til). Hreinsaðu listeners og stöðvaðu lykkju í cleanup. EKKERT three.js, EKKI createRenderKit/createFX.",
+        "- GÆÐASTIG (á að standast): brúður með réttum ástöndum (idle/run/jump/fall/attack/hurt/die), hit-flash + fx.slash + camera.shake + hit-stop, HUD (drawBar með ghost eða HTML), drawVignette (rauð við lágt líf), engin per-frame allocation í heitu braut.",
+        "- Ætluð stærð: 30–45 KB.",
+      ].join("\n"),
+    };
+  }
+  return stage;
+});
 
 /** Phase 59 — which @amplify/game systems the brief demands (prompt-signal driven). */
-export function requiredGameSystems(prompt: string): string[] {
+export function requiredGameSystems(prompt: string, dimension: "2d" | "3d" = "3d"): string[] {
   const text = prompt.toLowerCase();
   const required: string[] = [];
   if (/fps|first[- ]person|shooter|bylgju|survival|wave/.test(text)) required.push("createWaveManager", "createPlayerStats");
@@ -107,6 +135,11 @@ export function requiredGameSystems(prompt: string): string[] {
   if (/\b3d\b|3-d|fps|first[- ]person|þrívídd|three\.?js/.test(text)) required.push("createRenderKit");
   // Phase 76: a visible third-person / melee hero is a real jointed character, not a capsule.
   if (/third[- ]person|þriðju persónu|melee|axe|sword|arena|warrior|viking|knight|hooded/.test(text) && !/fps|first[- ]person/.test(text)) required.push("createHumanoid");
+  if (dimension === "2d") {
+    // Phase 79: 2D games draw through the Canvas 2D core; the three.js systems do not apply.
+    const threeOnly = new Set(["createRenderKit", "createHumanoid", "createViewmodelRig", "createWeather", "createPuddles"]);
+    return [...required.filter(name => !threeOnly.has(name)), "createStage2D"];
+  }
   return required;
 }
 
@@ -116,8 +149,8 @@ export function systemsCompliance(files: CodeFile[], required: string[]): string
   return required.filter(name => !new RegExp(`[\\s{,]${name}[\\s,}]`).test(all));
 }
 /** The whole deterministic stage plan (currently always three stages). */
-export function planGameStages(): GameStage[] {
-  return STAGES;
+export function planGameStages(dimension: "2d" | "3d" = "3d"): GameStage[] {
+  return dimension === "2d" ? STAGES_2D : STAGES;
 }
 
 const COMPLEXITY_SIGNALS = /fps|first[- ]?person|bylgj|wave|boss|stjór|vopn|weapon|skjöld|shield|augment|mercenar/i;
@@ -234,6 +267,7 @@ export function buildPolishPrompt(input: { prompt: string; suggestion: string; n
     locale: input.context.locale,
     market: input.context.market,
     game: true,
+    ...(input.context.gameArt ? { gameArt: input.context.gameArt } : {}),
   });
   const sources = input.files
     .filter(f => POLISHABLE.has(f.path))
@@ -241,7 +275,7 @@ export function buildPolishPrompt(input: { prompt: string; suggestion: string; n
     .join("\n");
   return [
     base,
-    GAME_QUALITY_CHECKLIST,
+    input.context.gameArt?.dimension === "2d" ? GAME_QUALITY_CHECKLIST_2D : GAME_QUALITY_CHECKLIST,
     "",
     "GÆÐAPÚSSUN — leikurinn er BYGGÐUR OG ÞÝÐIST (engar villur). Betra er að skila engu en að brjóta það sem virkar:",
     "- Farðu gæðayfirlitinð línu fyrir línu og skrifaðu aðeins þær skrár sem verða VÆRILEGA betri — heilt innihald, ekki brot.",

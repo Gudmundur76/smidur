@@ -21,10 +21,11 @@ export function wantsGame(text: string | null | undefined) {
  * Runtime-contract addendum appended to the codegen system prompt in game mode: the extra
  * packages and the exact @amplify/game API the model may use.
  */
-export const GAME_RUNTIME_ADDENDUM = `
+/** Phase 79: engine-neutral part (loop, input, audio, game systems). */
+export const GAME_RUNTIME_CORE = `
 LEIKJA-VIÐBÓT VIÐ KEYRSLUUMHVERFIÐ (á við ÞETTA verkefni):
 - Aukaleyfðir pakkar: "three" (3D-senan; notaðu NEFNDAN innflutning til að halda bundle litlu: \`import { Scene, PerspectiveCamera, Mesh, BoxGeometry, CylinderGeometry, MeshStandardMaterial, PointLight, Group, Color, Vector3, MathUtils } from "three"\` — renderer, sól, himinn og þoka koma úr "@amplify/game/render") og "@amplify/game" (leikjalykkja, inntak og hljóð).
-- 2D leikir mega líka nota <canvas> með CanvasRenderingContext2D beint án three.
+- 2D leikir nota "@amplify/game/2d" (sjá 2D-GRAFÍKKJARNI þegar leikurinn er 2D) — ekki three.
 - "@amplify/game" veitir:
     import { useGameLoop, useKeys, usePointer, sfx, music, useBestScore, createFX, createPool, getGamepad, createAnimator } from "@amplify/game";
     useGameLoop((dt, t) => { /* dt = sekúndur síðan síðasti rammi (klemd ≤ 0.05) */ }, running);
@@ -80,7 +81,9 @@ LEIKJA-VIÐBÓT VIÐ KEYRSLUUMHVERFIÐ (á við ÞETTA verkefni):
     const dmg = createDamageNumbers(); dmg.spawn(x, y, "12");   // Phase 58: floating damage numbers
     fx.vignette(lowHealth ? 0.8 : 0);             // Phase 58: blood-red edge vignette — EKKI blur/chromatic split
   Survival/FPS leikir SKULU nota createWaveManager + createPlayerStats; leikir með vopnum SKULU nota createWeaponRig.
-- GRAFÍKKJARNI (Phase 67) — SKYLDA í ÖLLUM three.js-leikjum: búðu EKKI til WebGLRenderer, ljós, þoku, tone mapping eða post-processing sjálf/ur. Notaðu:
+`;
+/** Phase 67–77: the three.js graphics core (3D games). */
+export const GAME_RUNTIME_3D = `- GRAFÍKKJARNI (Phase 67) — SKYLDA í ÖLLUM three.js-leikjum: búðu EKKI til WebGLRenderer, ljós, þoku, tone mapping eða post-processing sjálf/ur. Notaðu:
     import { createRenderKit, scatterInstances, makeLOD, pbr, createModelLoader } from "@amplify/game/render";
     const kit = createRenderKit({ canvas, scene, camera, preset: "sunset", quality: "auto" });
     //   preset: "sunset" | "noon" | "overcast" | "night" | "studio" | "mist" (Niflheim/mýri, græn lífljómun) | "aurora" (snævi nótt, norðurljós) | "ember" (brennandi/eldfjall) — eða yfirskrif: { base: "night", fogDensity: 0.04 }
@@ -140,7 +143,56 @@ LEIKJA-VIÐBÓT VIÐ KEYRSLUUMHVERFIÐ (á við ÞETTA verkefni):
     Reglur: fáar líkamar (< 40), endurnýttu Body í stað þess að búa til nýja í lykkjunni, stilltu body.sleepSpeedLimit/sleepTimeLimit fyrir kyrrstæða hluti, og haltu three-meshenum og cannon-líkömum í sama uppfærslulykkjunni. Einfaldar hreyfingar (jump gravity, beinlínuleg skot) þurfa EKKI cannon-es — notaðu þá bara stærðfræði beint.
 - Það má EKKI hlaða textúrum eða hljóðskrám af netinu — byggðu úr three.js primitives (Box, Sphere, Cylinder, Cone, Torus, Plane), litum, ljósum og skyggnum. EINSTAKINGA UNDANÞÁGUR: (1) GLB-líkön sem listuð eru undir „3D-MÓDEL TIL ÞÁTTA“ (þau eru hluti af Visual Kit verkefnisins) — má hlaða með createModelLoader() úr "@amplify/game/render" eins og þar stendur; (2) vefja-myndirnar undir „VEFJUR“ (TextureLoader með RepeatWrapping, sjá þá blokk); (3) eignir úr „EIGNASAFN“ (CC0-líkön, persónur með hreyfingum, HDRI og PBR-yfirborð) — hlaðið með "@amplify/game/assets" (loadAsset/loadCharacter/loadEnvironment/loadSurfaceSet) og AÐEINS með þeim id-um sem eru listuð; þær eru fyrsti kostur fyrir persónur, gróður, byggingar og leikmuni — allt ALLTAF með procedural-fallback í try/catch.
 `;
-
+/** Phase 79: the Canvas 2D graphics core (2D games). */
+export const GAME_RUNTIME_2D = `
+- 2D-GRAFÍKKJARNI (Phase 79) — SKYLDA í ÞESSUM leik (hann er 2D): EKKERT three.js, EKKERT "@amplify/game/render" (engin createRenderKit/createHumanoid) og EKKI createFX (það er 3D). Allur leikheimurinn teiknast á EITT <canvas> í gegnum "@amplify/game/2d":
+    import { createStage2D, createPuppet, loadImages, drawParallax, drawSkyGradient, createTilemap, drawTilemap, createBody2D, createPlatformerController, moveTopDown, moveAndCollide, overlaps, createFx2D, createLighting2D, createWeather2D, drawVignette, drawFog, drawSprite, drawShadow, drawText, drawBar, damp, clamp, lerp } from "@amplify/game/2d";
+    const stage = createStage2D({ canvas, height: 360, pixelArt: true });   // pixel art: 360 + pixelArt; painted/vector: height 540, pixelArt false
+    //   Sýndarupplausn: hæðin er föst, breiddin fylgir skjáhlutfalli (stage.width). ALLAR tölur leiksins eru í sýndarpixlum. Stage sér um DPR/resize — EKKI stilla canvas.width/height sjálf/ur; canvasinn er 100% × 100% með CSS.
+    const art = await loadImages({ hero: "<SPRITE-URL>", grunt: "<SPRITE-URL>", far: "<FAR-URL>", mid: "<MID-URL>" });  // EINU sinni í useEffect; mynd sem mistekst verður null → teiknaðu einfalda procedural varamynd
+    const hero = createPuppet(art.hero, { height: 64, gait: "biped" });    // EIN samræmd mynd per persóna, hreyfð sem brúða (squash/stretch, skref, lunge, hurt, die) — ALDREI ný mynd per ramma
+    //   gait: "biped" | "quadruped" (hundar/úlfar) | "serpent" (ormar/drekar, bylgjast í sneiðum) | "float" (draugar/andar); weight: 1.6 fyrir risa
+    hero.facing = body.vx < 0 ? -1 : 1;
+    hero.state = !body.onGround ? (body.vy < 0 ? "jump" : "fall") : Math.abs(body.vx) > 20 ? "run" : "idle";   // idle run jump fall attack heavy dodge hurt die cast
+    hero.set("attack", true); hero.update(dt, { speed: Math.abs(body.vx) / 260, vy: body.vy, actionDuration: 0.3 });  // hero.actionProgress 0..1 → hit-gluggi (t.d. 0.4–0.6)
+    hero.impact(1) við lendingu · hero.flash(1) við högg · hero.draw(ctx, body.x, body.y, { tint, tintAmount, alpha })
+    // Rammi (inni í useGameLoop):
+    stage.camera.follow({ x: body.x, y: body.y - 40 }, dt, { lookAhead: 0.25, velocityX: body.vx }); stage.camera.bounds = { minX, maxX, minY, maxY }; stage.camera.update(dt);
+    stage.begin();
+    drawSkyGradient(stage, [[0, "#0d1b24"], [1, "#24343a"]]);        // ef far-mynd vantar
+    drawParallax(stage, art.far, { factor: 0.08 }); drawParallax(stage, art.mid, { factor: 0.35, height: stage.height * 0.75 });
+    drawFog(stage, { color: "#7fb7c9", alpha: 0.25 });
+    stage.world(ctx => { drawTilemap(ctx, map, stage, TILE_STYLES); for (const e of enemies) e.puppet.draw(ctx, e.body.x, e.body.y); hero.draw(ctx, body.x, body.y); fx.draw(ctx); });
+    lighting.light({ x: body.x, y: body.y - 30, radius: 170, color: "#e0622a", flicker: 0.15 }); lighting.draw(dt);   // dimmir heimar (nótt, hellir, undirheimar)
+    weather.update(dt); weather.draw(); drawVignette(stage, { strength: 0.5 });   // lágt líf: drawVignette(stage, { color: "#8a0000", strength: 0.6 })
+    stage.screen(ctx => { drawBar(ctx, 16, 16, 160, 10, hp / maxHp, { color: "#c0392b", ghost }); drawText(ctx, "NIGHT 01 / 09", stage.width / 2, 24, { size: 16, align: "center" }); });
+    stage.end();
+    //   Valmyndir/hnappar mega vera HTML/CSS yfir canvasinu, en allur leikheimurinn er teiknaður í stage.
+    FLÍSAKORT & HREYFING:
+    const map = createTilemap({ tileSize: 32, rows: ["..........E.....", ".....----.......", "################"] });   // "#" solid, "-" one-way; aðrir stafir eru merki: map.find("E") → spawn-punktar
+    const TILE_STYLES = { "#": { fill: "#2a3a2c", fillBottom: "#151d16", top: "#5f8f4a", edge: "#0c120d", speckle: "#3d5240" }, "-": { fill: "#5a4330", top: "#8a6a48", edge: "#2a1e14" } };
+    //   litir úr litaspjaldi briefsins; top = mosi/snjór/frost/glóð eftir svæði. Kortið forteiknast í bútum (hratt); kallaðu drawTilemap bara inni í stage.world.
+    const body = createBody2D(x, y, 22, 48);   // x,y = miðja undir fótum
+    const pc = createPlatformerController({ speed: 260, jumpSpeed: 620, gravity: 1800, airJumps: 1 });
+    const ev = pc.update(body, map, { left, right, jump, down }, dt); if (ev.jumped) sfx.play("jump"); if (ev.landed) hero.impact(1);
+    //   coyote time, jump buffer, breytileg stökkhæð og drop-through (niður + stökk) eru innbyggð. Óvinir: moveAndCollide(e.body, map, dt, { gravity: 1800 }). Top-down: moveTopDown(body, map, { x, y }, dt, { speed: 200 }).
+    overlaps(a, b) fyrir högg, skot og pickups (AABB úr x/y/w/h).
+    ÁHRIF:
+    const fx = createFx2D();
+    fx.burst(x, y, { count: 18, color: ["#ffd28a", "#e0622a"], speed: 260, glow: true, shape: "spark" });   // shape: "dot" | "spark" | "square" (pixel) | "smoke"
+    fx.slash(x + 20 * dir, y - 30, { radius: 46, from: -1.2, to: 1.0 });   // vopnasveifla (radíanar; speglaðu fyrir vinstri: from: Math.PI + 1.2, to: Math.PI - 1.0)
+    fx.ring(x, y, { to: 140, color: "#7fb7c9" }); fx.text(x, y - 60, "12", { color: "#ffd28a" }); fx.update(dt);
+    stage.camera.shake(6, 0.25); stage.camera.punch(0.05);   // hit-stop: frystu leikjatíma (dt × 0) í 0.05–0.08 s við kill/þungt högg
+    const lighting = createLighting2D(stage, { darkness: 0.7, ambient: "#05070c" });
+    const weather = createWeather2D(stage, "rain" | "snow" | "embers" | "spores" | "ash");
+    drawSprite(ctx, img, x, y, { height: 40, flipX, flash, tint, tintAmount, additive }) fyrir hluti/pickups/skot; drawShadow(ctx, x, y, breidd) undir persónum.
+- 2D-REGLUR: stage.begin() … stage.end() EINU sinni á ramma; myndir hlaðnar EINU sinni; engin hlutasköpun í heitu lykkjunni (nema agnir í fx); stage.dispose() í cleanup. Snertistýring: createTouchControls úr "@amplify/game". Hljóð/tónlist, bylgjur, stats, style-meter og boss-fasar koma áfram úr "@amplify/game".
+`;
+export const GAME_RUNTIME_ADDENDUM = `${GAME_RUNTIME_CORE}${GAME_RUNTIME_3D}`;
+/** The runtime addendum for the game's engine. */
+export function gameRuntimeAddendum(dimension: "2d" | "3d" = "3d") {
+  return dimension === "2d" ? `${GAME_RUNTIME_CORE}${GAME_RUNTIME_2D}` : GAME_RUNTIME_ADDENDUM;
+}
 /** Quality rules for playable games, added to the create/edit user prompt in game mode. */
 export const GAME_RULES = `
 LEIKJAREGLUR (þetta er spilandi leikur, EKKI vefsíða með síðum):
@@ -150,6 +202,19 @@ LEIKJAREGLUR (þetta er spilandi leikur, EKKI vefsíða með síðum):
 - Stýring: lyklaborð (örvar/Space eða WASD) OG snerti/mús. Sýndu on-screen stýringu (t.d. „Ýttu til að hoppa“ svæði eða vinstri/hægri takkar) á farsímum. Leikurinn verður að vera spilæanlegur án lyklaborðs.
 - Afköst: endurnýttu geometriur/efni (engin new í lykkjunni); endurteknir hlutir sem scatterInstances; hreinsaðu upp (kit.dispose() + dispose á geometriu/efni) þegar component unmount-ar. Pixel ratio og gæðastig sér createRenderKit um — EKKI setPixelRatio sjálf/ur.
 - three.js: búðu til Scene/Camera einu sinni í useEffect með canvas-ref og síðan createRenderKit (sjá GRAFÍKKJARNI); veldu preset sem passar stemmningu leiksins og notaðu litaspil HÖNNUNARSKILLS í efnum/HUD. 2D leikir mega nota eitt <canvas> með 2D-context í staðinn.
+- Hljóð: sfx.play() við atburði (stökk, stig, árekstur, tap) — en aldrei fyrr en notandinn hefur ýtt.
+- MÁL: Allur texti INNI Í leiknum (valmyndir, HUD, stig, leiðbeiningar, game over, hnappar) er á ENSKU — leikmenn búast við ensku umhverfi, líka á íslenskum markaði. Þetta yfirskrifar MARKTUNGUMÁL-regluna fyrir leikjaefnið sjálft.
+`;
+
+/** Phase 79: the same rules for 2D games (Canvas 2D instead of three.js). */
+export const GAME_RULES_2D = `
+LEIKJAREGLUR (þetta er spilandi leikur, EKKI vefsíða með síðum):
+- Byggðu EINN fullspilæanlegan leik — ekki margar síður. Valmynd, leiðbeiningar og stiga töflur eru hlutir inni í leiknum, ekki aðrar slóðir.
+- Stöðuvél með useState: "menu" | "playing" | "over". Menu-skjár: titill leiksins, einar línur leiðbeiningar og „Byrja“-hnappur (sem kallar sfx.unlock()). Game-over-skjár: stig, besta útkoma og „Spila aftur“-hnappur sem endurstillir allt.
+- Öll leikjastaða (staðsetningar, hraði, stig, árekstrar) býr í useRef og er uppfærð í useGameLoop — ALDREI setState fyrir hvern ramma. React state er bara fyrir menu/HUD (stig, líf, best).
+- Stýring: lyklaborð (örvar/Space eða WASD) OG snerti/mús. Sýndu on-screen stýringu (t.d. „Ýttu til að hoppa“ svæði eða vinstri/hægri takkar) á farsímum. Leikurinn verður að vera spilæanlegur án lyklaborðs.
+- Afköst: myndir hlaðnar einu sinni, engin hlutasköpun í heitu lykkjunni, stage.dispose() þegar component unmount-ar. DPR og resize sér createStage2D um.
+- 2D: EITT <canvas> og createStage2D úr "@amplify/game/2d" (sjá 2D-GRAFÍKKJARNI); persónur eru createPuppet-brúður úr sprite-myndum Visual Kit, heimurinn tilemap + parallax-lög + 2D-lýsing; litaspjald briefsins í flísum, ljósum og HUD.
 - Hljóð: sfx.play() við atburði (stökk, stig, árekstur, tap) — en aldrei fyrr en notandinn hefur ýtt.
 - MÁL: Allur texti INNI Í leiknum (valmyndir, HUD, stig, leiðbeiningar, game over, hnappar) er á ENSKU — leikmenn búast við ensku umhverfi, líka á íslenskum markaði. Þetta yfirskrifar MARKTUNGUMÁL-regluna fyrir leikjaefnið sjálft.
 `;
@@ -181,6 +246,19 @@ GÆÐAYFIRLIT — metið leikinn gegn þessu og bætið því sem fer undir stig
 6. Flæði: bylgjur með hléum, escalation eftir bylgju, boss-fasar með sýnilegum viðsnúnum.
 7. Afköst: engin hlutasköpun í heitu lykkjunni; kit.render() í stað renderer.render; engin eigin WebGLRenderer; Graphics-val (Auto/Low/Medium/High) í pásuvalmynd.
 Farið hverju staki fram og bætið kóðanum þar sem stigið nærst ekki — án þess að brýta compile-samninginn.
+`;
+
+/** Phase 79: the quality bar for 2D games. */
+export const GAME_QUALITY_CHECKLIST_2D = `
+GÆÐAYFIRLIT (2D) — metið leikinn gegn þessu og bætið því sem fer undir stigin:
+1. List: allar sprite-myndir Visual Kit notaðar (createPuppet fyrir persónur, drawParallax fyrir far/mid); engin persóna er bara kassi þegar mynd er til.
+2. Dýpt: 3+ lög (himinn/far, mid, flísaheimur, forgrunnsþoka eða veður) + drawVignette; dimmir heimar fá createLighting2D með ljósgjöfum.
+3. Tilfinning: coyote/jump buffer (createPlatformerController), squash við lendingu, hit-flash, fx.burst + fx.slash við högg, camera.shake + hit-stop við kill.
+4. Óvinir: 3+ tegundir með ólíkri hegðun (eltir, stökkvari, skotmaður/kastari), boss með sýnilegum fösum.
+5. HUD: líf (drawBar með ghost), stig/combo, bylgja/borð, skýr ENSK texti.
+6. Flæði: hækkandi erfiðleikar, hlé á milli bylgja/borða, game over → spila aftur.
+7. Afköst: stage.begin/end einu sinni á ramma, engin hlutasköpun í heitu lykkjunni, myndir hlaðnar einu sinni.
+Farið hverju staki fram og bætið kóðanum þar sem stigið næst ekki — án þess að brjóta compile-samninginn.
 `;
 
 export const GAME_LEADERBOARD_ENTITY = {

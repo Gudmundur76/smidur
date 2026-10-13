@@ -1,6 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import { generateTextFreeImage } from "./imageProvider";
 import { storagePut } from "./storage";
+import { keySprite, prepareParallaxLayer } from "./sprites2d";
+import { style2dPrompt, type GameSprite, type GameStyle2d } from "../shared/gameArt";
 import { visualAssetSchema, visualTemplate, type VisualAsset, type VisualAssetRole, type VisualTemplateId } from "../shared/visualKit";
 import { designPalette, resolveDesign, usageRole, visualRecipe, type VisualUsage } from "../shared/designSkills";
 import type { AppSpec } from "../shared/appSpec";
@@ -202,5 +204,47 @@ export async function generateGameKeyArt(input: { prompt: string; assetId: strin
     usage: "hero",
     src: `/manus-storage/${stored.key}`,
     aspect: "16:9",
+  });
+}
+
+/**
+ * Phase 79: one 2D game image. Cut-outs (hero/enemy/boss/prop) are generated on flat magenta and
+ * keyed to a transparent PNG — ONE consistent image per character, animated in-game as a puppet.
+ * "far" is an opaque seamless sky/landscape layer, "mid" a keyed seamless mid-ground layer.
+ */
+export async function generateGameSprite(input: { sprite: GameSprite; style: GameStyle2d; palette?: string; mood?: string; assetId: string; signal?: AbortSignal }): Promise<VisualAsset> {
+  const style = style2dPrompt(input.style);
+  const palette = input.palette ? ` Colour palette: ${input.palette}.` : "";
+  const mood = input.mood ? ` Mood: ${input.mood.slice(0, 160)}.` : "";
+  const subject = input.sprite.subject.slice(0, 240);
+  const cutout = input.sprite.kind !== "far" && input.sprite.kind !== "mid";
+  const prompt = cutout
+    ? `${style}. Single 2D game ${input.sprite.kind === "prop" ? "object" : "character"} sprite: ${subject}. ${input.sprite.kind === "prop" ? "One object, centered" : "Full body from head to feet, strict side view facing right, neutral ready stance, arms and weapon clearly separated from the body"}, entire subject inside the frame with margin, isolated on a perfectly flat solid pure magenta #FF00FF background, no ground, no cast shadow, no scenery, no text, no border, crisp clean silhouette edges, no magenta or pink on the subject itself.${palette}${mood}`
+    : input.sprite.kind === "far"
+      ? `${style}. Side-scrolling 2D game background, far distance layer: ${subject}. Wide panoramic landscape and sky, strong atmospheric depth, horizon in the lower third, calm low-detail areas, no characters, no text, no UI, no frame, left and right edges continue naturally.${palette}${mood}`
+      : `${style}. Side-scrolling 2D game mid-ground parallax layer: ${subject}. Silhouettes rising from the bottom edge across the whole width, top half empty, isolated on a perfectly flat solid pure magenta #FF00FF sky, no characters, no text, no UI, no magenta on the shapes.${palette}${mood}`;
+  const generated = await generateTextFreeImage({ prompt, aspect: cutout ? "1:1" : "16:9", quality: "standard", ...(input.signal ? { signal: input.signal } : {}) });
+  if (input.signal?.aborted) throw new Error(VISUAL_TIMEOUT_MESSAGE);
+  const pixel = input.style === "pixel";
+  const processed = cutout
+    ? await keySprite(generated.buffer, { pixel, pixelHeight: input.sprite.kind === "boss" ? 192 : input.sprite.kind === "prop" ? 64 : 112 })
+    : await prepareParallaxLayer(generated.buffer, { keyed: input.sprite.kind === "mid", pixel });
+  const jpeg = input.sprite.kind === "far";
+  const stored = await storagePut(`visual-kit/${input.assetId}.${jpeg ? "jpg" : "png"}`, processed.buffer, jpeg ? "image/jpeg" : "image/png");
+  return visualAssetSchema.parse({
+    id: input.assetId,
+    role: "sprite",
+    templateId: "game-sprite",
+    label: `${input.sprite.id} (${input.sprite.kind})`.slice(0, 80),
+    prompt,
+    alt: `2D ${input.sprite.kind}: ${subject}`.slice(0, 240),
+    crop: { desktop: "center", mobile: "center", textSafe: "center" },
+    variationBudget: "eitt líkan",
+    status: "generated",
+    archived: false,
+    kind: "sprite",
+    spriteKind: input.sprite.kind,
+    src: `/manus-storage/${stored.key}`,
+    aspect: cutout ? "1:1" : "16:9",
   });
 }

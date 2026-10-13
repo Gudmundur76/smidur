@@ -57,6 +57,11 @@ type Deps = {
   onText?: (text: string, context: { step: "generate" | "fix"; model: string }) => void;
 };
 
+/** Phase 79: which engine the game runs on (3D unless the art plan says 2D). */
+export function gameDimension(context: Pick<CodegenContext, "gameArt">): "2d" | "3d" {
+  return context.gameArt?.dimension === "2d" ? "2d" : "3d";
+}
+
 const defaultDeps: Deps = { callModel: callCodegenModel, compile: compileProject };
 
 /** Design skill, data model and Visual Kit images that the generated code must respect. */
@@ -87,8 +92,9 @@ export function codegenContextFromSpec(spec: AppSpec): CodegenContext {
     })),
     assets: spec.visualKit.assets
       .filter(asset => asset.src && !asset.archived && asset.src.startsWith("/manus-storage/"))
-      .slice(-12)
-      .map(asset => ({ url: asset.src as string, label: asset.label, alt: asset.alt, usage: asset.usage, textSafe: asset.crop.textSafe, ...(asset.kind === "model" || asset.kind === "texture" ? { kind: asset.kind } : {}), ...(asset.importedKind ? { imported: asset.importedKind } : {}), ...(asset.clips?.length ? { clips: asset.clips } : {}) })),
+      // Phase 79: the latest 12 assets, plus every 2D sprite (a 2D game needs all of them).
+      .filter((asset, index, list) => asset.kind === "sprite" || index >= list.length - 12)
+      .map(asset => ({ url: asset.src as string, label: asset.label, alt: asset.alt, usage: asset.usage, textSafe: asset.crop.textSafe, ...(asset.kind === "model" || asset.kind === "texture" || asset.kind === "sprite" ? { kind: asset.kind } : {}), ...(asset.spriteKind ? { spriteKind: asset.spriteKind } : {}), ...(asset.importedKind ? { imported: asset.importedKind } : {}), ...(asset.clips?.length ? { clips: asset.clips } : {}) })),
     locale: spec.designSystem.locale,
     market: spec.designSystem.market,
     game: spec.designSystem.game === true,
@@ -170,6 +176,7 @@ async function compileAndFix(
       locale: request.context.locale,
       market: request.context.market,
       game: request.context.game,
+      gameDimension: gameDimension(request.context),
     });
     let fixed = false;
     let fixReason = "";
@@ -182,7 +189,7 @@ async function compileAndFix(
       try {
         const fixReply = await deps.callModel({
           model,
-          system: `${codegenSystemPrompt(request.context.game)}\n${CODEGEN_EDIT_RULES}`,
+          system: `${codegenSystemPrompt(request.context.game, gameDimension(request.context))}\n${CODEGEN_EDIT_RULES}`,
           user: tryIndex === 0 ? fixUser : `${fixUser}\n\nLAGFÆRING: síðasta tilraun brást (${fixReason}). Skilaðu NÁKVÆMlega sömu skrám aftur, lagfærðum.`,
           onText: deps.onText ? text => deps.onText?.(text, { step: "fix", model }) : undefined,
         });
@@ -247,7 +254,7 @@ export async function generateNewApp(
     return generateStagedGame(input, context, onStage, deps);
   }
   return runWithFallback({
-    system: codegenSystemPrompt(context.game),
+    system: codegenSystemPrompt(context.game, gameDimension(context)),
     user: buildCreatePrompt({ prompt: input.prompt, suggestion: input.suggestion, name: input.name, ...context, ...(input.source ? { source: input.source } : {}), game: context.game }),
     base: [],
     originalPrompt: input.prompt,
@@ -265,8 +272,8 @@ export async function generateAppEdit(
   const decoded = decodeSelectionRequest(input.request);
   const request = decoded.selection ? `${decoded.text}\n\n${describeSelection(decoded.selection, input.files)}` : decoded.text;
   return runWithFallback({
-    system: `${codegenSystemPrompt(context.game)}\n${CODEGEN_EDIT_RULES}`,
-    user: buildEditPrompt({ request, originalPrompt: input.originalPrompt, files: input.files, theme: context.theme, design: context.design, entities: context.entities, assets: context.assets, locale: context.locale, market: context.market, game: context.game }),
+    system: `${codegenSystemPrompt(context.game, gameDimension(context))}\n${CODEGEN_EDIT_RULES}`,
+    user: buildEditPrompt({ request, originalPrompt: input.originalPrompt, files: input.files, theme: context.theme, design: context.design, entities: context.entities, assets: context.assets, locale: context.locale, market: context.market, game: context.game, gameDimension: gameDimension(context) }),
     base: input.files,
     originalPrompt: input.originalPrompt,
     context,
@@ -317,7 +324,7 @@ export async function generateStagedGame(
   onStage: (stage: CodegenStage) => Promise<void> | void = () => undefined,
   deps: Deps = defaultDeps,
 ): Promise<CodegenResult> {
-  const stages = planGameStages();
+  const stages = planGameStages(gameDimension(context));
   // Phase 61: the staged default chain leads with the strongest codegen model — flash-class
   // models are below the expected game-quality bar (the fast chain stays as fallback).
   const models = deps.models ?? resolveModelsForChoice(null, process.env, true);
@@ -347,7 +354,7 @@ export async function generateStagedGame(
         try {
           reply = await deps.callModel({
             model,
-            system: codegenSystemPrompt(true),
+            system: codegenSystemPrompt(true, gameDimension(context)),
             user: retry === 0 ? user : `${user}\n\nLAGFÆRING: síðasta tilraun skilaði ekki öllum skrám áfangans (${lastReason}). Skrifaðu NÁKVÆMILEGA skrárnar: ${stage.files.join(", ")}.`,
             onText: deps.onText ? text => deps.onText?.(text, { step: "generate", model }) : undefined,
           });
@@ -377,7 +384,7 @@ export async function generateStagedGame(
 
   // Phase 59 — enforce @amplify/game systems: one bounded corrective stage re-wires the
   // combat/gameplay files when the brief demanded systems the model ignored.
-  const required = requiredGameSystems(input.prompt);
+  const required = requiredGameSystems(input.prompt, gameDimension(context));
   const missing = systemsCompliance(files, required);
   if (missing.length) {
     console.warn("[Staged] kerfis-samræmi vantar:", missing.join(", "));
@@ -400,6 +407,7 @@ export async function generateStagedGame(
       "KERFIS-SAMRÆMI: þessir @amplify/game-kerfi vanta í kóðann sem áfangar skiluðu: " + missing.join(", ") + ".",
       "- ÞÚ INNLEIDUR EKKI kerfin sjálf/ur — importeraðu þau frá @amplify/game og tengdu rökfræðina þína á þau (bylgjur → createWaveManager, líkami/armor → createPlayerStats, vopn → createWeaponRig, style-rank → createStyleMeter, augments → createAugmentDeck, overdrive → createOverdrive, boss-fasar → createBossPhases, touch → createTouchControls, damage numbers → createDamageNumbers; renderer/ljós/himinn/þoka/post → createRenderKit úr \"@amplify/game/render\" með kit.render() og kit.followShadow(); vopnahreyfing → createViewmodelRig + applyViewmodel; veður → createWeather; pollar → createPuddles — öll úr \"@amplify/game/render\").",
       "- Eigin bylgjustjórnun/spawn-ítrun, health/armor-reikningur og style-rank inni í eigin kóða eru BÖNNUÐ — kerfin bera þau.",
+      ...(missing.includes("createStage2D") ? ["- 2D-leikur: createStage2D (og createPuppet, drawParallax, createTilemap, createFx2D) koma úr \"@amplify/game/2d\" — teiknaðu heiminn í gegnum stage, ekki eigin canvas-uppsetningu."] : []),
       "- ÞESSAR SKRÁR ERU ÞEGAR SKRIFAÐAR (bindandi samningur):",
       correctivePaths.map(path => { const f = files.find(x => x.path === path)!; return `<contract-file path="${f.path}">\n${f.content}\n</contract-file>`; }).join("\n"),
       "- Skrifaðu NÁKVÆMlega þær skrár sem verða að breyta (skiptu út eigin innleiðingu fyrir kerfin) — heildar skrár, ekki brot.",
@@ -410,7 +418,7 @@ export async function generateStagedGame(
       try {
         const reply = await deps.callModel({
           model,
-          system: codegenSystemPrompt(true),
+          system: codegenSystemPrompt(true, gameDimension(context)),
           user: corrective,
           onText: deps.onText ? text => deps.onText?.(text, { step: "generate", model }) : undefined,
         });
@@ -438,7 +446,7 @@ export async function generateStagedGame(
     const polishUser = buildPolishPrompt({ prompt: input.prompt, suggestion: input.suggestion, name: input.name, context, files: compiled.files });
     const polishReply = await deps.callModel({
       model: lastModel,
-      system: codegenSystemPrompt(true),
+      system: codegenSystemPrompt(true, gameDimension(context)),
       user: polishUser,
       onText: deps.onText ? text => deps.onText?.(text, { step: "generate", model: lastModel }) : undefined,
     });

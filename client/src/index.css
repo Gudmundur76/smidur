@@ -2058,3 +2058,12 @@ a { color:inherit; text-decoration:none; }
 /* Phase 75 — hidden desktop frame for the second fix alternative */
 .builder-candidate-probe { position: fixed; left: 0; bottom: 0; width: 1280px; height: 800px; opacity: 0; pointer-events: none; z-index: -1; overflow: hidden; contain: strict; }
 .builder-candidate-probe-frame { width: 1280px; height: 800px; border: 0; display: block; }
+/* Phase 79: game look selector (Auto / 2D Pixel / 2D Painted / 2D Vector / 3D) */
+.composer-look { display:inline-flex; flex-wrap:wrap; align-items:center; gap:4px; padding:4px; border:1px solid var(--line); border-radius:12px; background:rgba(16,18,16,.72); }
+.composer-look .composer-look-label { padding:0 8px 0 6px; color:var(--muted); font:600 11px var(--sans); letter-spacing:.08em; text-transform:uppercase; }
+.composer-look button { min-height:32px; padding:6px 12px; border:1px solid transparent; border-radius:9px; background:transparent; color:var(--muted); font:600 12px var(--sans); cursor:pointer; transition:background-color .18s ease, color .18s ease, border-color .18s ease; }
+.composer-look button:hover:not(:disabled) { color:#f4f1ea; }
+.composer-look button.active { background:rgba(255,255,255,.09); border-color:rgba(255,255,255,.16); color:#f4f1ea; }
+.composer-look button:focus-visible { outline:2px solid rgba(244,241,234,.6); outline-offset:1px; }
+.composer-look button:disabled { opacity:.5; cursor:default; }
+@media (max-width: 560px) { .composer-look { width:100%; } .composer-look button { flex:1 1 auto; padding:6px 8px; } }

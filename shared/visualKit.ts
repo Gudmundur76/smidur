@@ -11,7 +11,7 @@ export function safeStorageSrc(src: unknown): string | undefined {
 
 const visualId = z.string().regex(/^[a-z][a-z0-9-]{1,48}$/, "Visual ID er ógilt.");
 
-export const visualAssetRoleSchema = z.enum(["hero", "product", "brand", "social", "background", "icon", "texture"]);
+export const visualAssetRoleSchema = z.enum(["hero", "product", "brand", "social", "background", "icon", "texture", "sprite"]);
 export type VisualAssetRole = z.infer<typeof visualAssetRoleSchema>;
 
 export const visualAssetStatusSchema = z.enum(["planned", "generated", "failed"]);
@@ -26,6 +26,7 @@ export const visualTemplateIdSchema = z.enum([
   "realistic-photography",
   "game-3d-model",
   "game-texture",
+  "game-sprite",
 ]);
 export type VisualTemplateId = z.infer<typeof visualTemplateIdSchema>;
 
@@ -47,7 +48,9 @@ export const visualAssetSchema = z.object({
   status: visualAssetStatusSchema.default("planned"),
   archived: z.boolean().default(false),
   /** Phase 44: GLB 3D models live alongside images; renderers must check kind before <img>. */
-  kind: z.enum(["image", "model", "texture"]).default("image"),
+  kind: z.enum(["image", "model", "texture", "sprite"]).default("image"),
+  /** Phase 79: 2D game art — cut-out character/prop (transparent PNG) or a parallax layer. */
+  spriteKind: z.enum(["hero", "enemy", "boss", "prop", "far", "mid"]).optional(),
   /** Phase 48: animation clip names for rigged GLB models (parsed from the GLB at registration). */
   clips: z.array(z.string().max(64)).max(16).optional(),
   /** Non-storage sources are dropped on parse (defence in depth for every renderer). */

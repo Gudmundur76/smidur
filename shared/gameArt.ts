@@ -127,6 +127,72 @@ export const gameZoneSchema = z.object({
   /** Short English mood line used in the code prompt (fog colour, light sources). */
   mood: z.string().trim().max(200).default(""),
 });
+/**
+ * Phase 79: the "Look" of a game. 2D games run on `@amplify/game/2d` (Canvas 2D, AI sprites +
+ * parallax backgrounds); 3D games on three.js + `@amplify/game/render`.
+ */
+export const GAME_LOOKS = ["auto", "2d-pixel", "2d-painted", "2d-vector", "3d"] as const;
+export type GameLook = (typeof GAME_LOOKS)[number];
+export const gameStyle2dSchema = z.enum(["pixel", "painted", "vector"]);
+export type GameStyle2d = z.infer<typeof gameStyle2dSchema>;
+export const GAME_LOOK_LABELS: Record<GameLook, string> = {
+  auto: "Auto",
+  "2d-pixel": "2D Pixel",
+  "2d-painted": "2D Painted",
+  "2d-vector": "2D Vector",
+  "3d": "3D",
+};
+/** The line appended to the brief when the user picks a look (the planners and codegen read it). */
+export function gameLookLine(look: GameLook | undefined): string | null {
+  switch (look) {
+    case "2d-pixel": return "Visual look: 2D pixel art (Amplify 2D engine).";
+    case "2d-painted": return "Visual look: 2D hand-painted (Amplify 2D engine).";
+    case "2d-vector": return "Visual look: 2D clean vector (Amplify 2D engine).";
+    case "3d": return "Visual look: 3D (Amplify 3D engine).";
+    default: return null;
+  }
+}
+/** Appends the look line once (no-op for auto / web builds). */
+export function withGameLook(prompt: string, look: GameLook | undefined): string {
+  const line = gameLookLine(look);
+  if (!line || prompt.includes("Visual look:")) return prompt;
+  return `${prompt.trimEnd()}\n\n${line}`;
+}
+const TWO_D_HINTS = /\b(2d|2\.5d|side[- ]?scroll\w*|platformer|metroidvania|pixel[- ]?art|pixel|sprite\w*|top[- ]?down|twin[- ]?stick|bullet[- ]?hell|shmup|match[- ]?3|puzzle|tetris|breakout|pong|snake|flappy|endless runner|roguelite? 2d|card game|tower defen[cs]e)\b/i;
+const THREE_D_HINTS = /\b(3d|third[- ]?person|first[- ]?person|fps|open[- ]?world|voxel|three\.js)\b/i;
+/** Which engine a brief needs: an explicit look line wins, then 3D keywords, then 2D keywords. */
+export function detectGameLook(prompt: string): { dimension: "2d" | "3d"; style2d?: GameStyle2d } {
+  const line = /Visual look:\s*(2D|3D)\s*(pixel|hand-painted|painted|clean vector|vector)?/i.exec(prompt);
+  if (line) {
+    if (line[1].toUpperCase() === "3D") return { dimension: "3d" };
+    const word = (line[2] ?? "").toLowerCase();
+    return { dimension: "2d", style2d: word.startsWith("pixel") ? "pixel" : word.includes("vector") ? "vector" : "painted" };
+  }
+  if (THREE_D_HINTS.test(prompt)) return { dimension: "3d" };
+  if (TWO_D_HINTS.test(prompt)) {
+    const style2d: GameStyle2d = /pixel|8-bit|16-bit|retro/i.test(prompt) ? "pixel" : /vector|flat|minimal|neon|geometric/i.test(prompt) ? "vector" : "painted";
+    return { dimension: "2d", style2d };
+  }
+  return { dimension: "3d" };
+}
+/** Sprite art for 2D games: characters on a transparent background and parallax layers. */
+export const gameSpriteSchema = z.object({
+  id: z.string().regex(/^[a-z][a-z0-9-]{1,30}$/),
+  /** English visual description of exactly one subject. */
+  subject: z.string().trim().min(3).max(240),
+  /** hero/enemy/boss/prop = cut-out sprite; far = opaque sky/landscape layer; mid = keyed mid-ground layer. */
+  kind: z.enum(["hero", "enemy", "boss", "prop", "far", "mid"]),
+});
+export type GameSprite = z.infer<typeof gameSpriteSchema>;
+export const MAX_GAME_SPRITES = 6;
+/** Style words shared by every 2D image so the sprites and backgrounds match. */
+export function style2dPrompt(style: GameStyle2d): string {
+  switch (style) {
+    case "pixel": return "detailed 16-bit pixel art, crisp hard-edged pixels, limited cohesive palette, no anti-aliasing, no blur, retro console sprite quality";
+    case "vector": return "clean flat vector game art, bold simple shapes, crisp outlines, smooth subtle gradients, modern premium mobile game style";
+    default: return "hand-painted 2D game art, painterly digital illustration, rich brush texture, dramatic rim light, premium indie metroidvania quality";
+  }
+}
 export const gameArtPlanSchema = z.object({
   /** English subjects for 4 tileable materials (ground, walls/rock, wood/organic, accent). */
   textures: z.array(z.string().trim().min(3).max(120)).min(1).max(6),
@@ -138,6 +204,10 @@ export const gameArtPlanSchema = z.object({
   mood: z.string().trim().max(200).default(""),
   displayFont: z.string().optional(),
   bodyFont: z.string().optional(),
+  /** Phase 79: which engine (2D games skip PBR textures and get sprites + parallax instead). */
+  dimension: z.enum(["2d", "3d"]).default("3d"),
+  style2d: gameStyle2dSchema.optional(),
+  sprites: z.array(gameSpriteSchema).max(10).default([]),
 });
 export type GameArtPlan = z.infer<typeof gameArtPlanSchema>;
 export type GameZone = z.infer<typeof gameZoneSchema>;
@@ -176,7 +246,10 @@ function zonesFromPrompt(prompt: string): GameZone[] {
 export function fallbackGameArtPlan(prompt: string): GameArtPlan {
   const theme = THEMES.find(entry => entry.re.test(prompt)) ?? GENERIC;
   const zones = zonesFromPrompt(prompt);
+  const look = detectGameLook(prompt);
   return gameArtPlanSchema.parse({
+    dimension: look.dimension,
+    ...(look.dimension === "2d" ? { style2d: look.style2d ?? "painted", sprites: fallbackSprites(prompt) } : {}),
     textures: theme.textures,
     keyArt: `Cinematic video game key art, ${theme.mood}. ${prompt.replace(/\s+/g, " ").slice(0, 380)}`.slice(0, 600),
     zones: zones.length ? zones : [{ name: "World", preset: theme.preset, mood: theme.mood }],
@@ -185,27 +258,59 @@ export function fallbackGameArtPlan(prompt: string): GameArtPlan {
   });
 }
 
+function fallbackSprites(prompt: string): GameSprite[] {
+  const brief = prompt.replace(/Visual look:[^\n]*/i, "").replace(/\s+/g, " ").trim().slice(0, 170);
+  return [
+    { id: "hero", kind: "hero", subject: `the main playable hero character of this game: ${brief}` },
+    { id: "enemy", kind: "enemy", subject: `the most common enemy creature of this game: ${brief}` },
+    { id: "far", kind: "far", subject: `distant sky and landscape of the game world: ${brief}` },
+    { id: "mid", kind: "mid", subject: `mid-ground silhouettes (trees, rocks, ruins) of the game world: ${brief}` },
+  ];
+}
+/** 2D plans keep at most one far + one mid layer and MAX_GAME_SPRITES images in total (hero first). */
+function clampSprites(sprites: GameSprite[]): GameSprite[] {
+  const seen = new Set<string>();
+  const unique = sprites.filter(sprite => !seen.has(sprite.id) && seen.add(sprite.id));
+  const far = unique.find(sprite => sprite.kind === "far");
+  const mid = unique.find(sprite => sprite.kind === "mid");
+  const order = { hero: 0, boss: 1, enemy: 2, prop: 3, far: 9, mid: 9 } as const;
+  const cutouts = unique.filter(sprite => sprite.kind !== "far" && sprite.kind !== "mid").sort((a, b) => order[a.kind] - order[b.kind]);
+  const layers = [far, mid].filter((sprite): sprite is GameSprite => Boolean(sprite));
+  return [...cutouts.slice(0, MAX_GAME_SPRITES - layers.length), ...layers];
+}
+/** The dimension always follows the brief (look line / keywords); the planner fills in the art. */
+function finalizeDimension(plan: GameArtPlan, prompt: string, fallback: GameArtPlan): GameArtPlan {
+  const look = detectGameLook(prompt);
+  if (look.dimension === "3d") return { ...plan, dimension: "3d", sprites: [] };
+  const sprites = clampSprites(plan.sprites.length ? plan.sprites : fallback.sprites);
+  const withLayers = sprites.some(sprite => sprite.kind === "hero") ? sprites : clampSprites([...fallback.sprites.filter(s => s.kind === "hero"), ...sprites]);
+  return { ...plan, dimension: "2d", style2d: look.style2d && /Visual look:/i.test(prompt) ? look.style2d : plan.style2d ?? look.style2d ?? "painted", sprites: withLayers };
+}
 /** Keeps a planner reply within the schema; falls back per field. */
 export function normalizeGameArtPlan(value: unknown, prompt: string): GameArtPlan {
   const fallback = fallbackGameArtPlan(prompt);
   const parsed = gameArtPlanSchema.safeParse(value);
   if (parsed.success) {
-    return {
+    return finalizeDimension({
       ...parsed.data,
       textures: parsed.data.textures.slice(0, 4),
       zones: parsed.data.zones.length ? parsed.data.zones : fallback.zones,
-    };
+    }, prompt, fallback);
   }
   const dict = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
   const textures = Array.isArray(dict.textures) ? dict.textures.filter((t): t is string => typeof t === "string" && t.trim().length >= 3).map(t => t.slice(0, 120)).slice(0, 4) : [];
   const zones = Array.isArray(dict.zones) ? dict.zones.map(zone => gameZoneSchema.safeParse(zone)).filter(r => r.success).map(r => r.data) : [];
-  return {
+  const sprites = Array.isArray(dict.sprites) ? dict.sprites.map(sprite => gameSpriteSchema.safeParse(sprite)).filter(r => r.success).map(r => r.data) : [];
+  const style = gameStyle2dSchema.safeParse(dict.style2d);
+  return finalizeDimension({
     ...fallback,
+    ...(style.success ? { style2d: style.data } : {}),
+    sprites,
     textures: textures.length ? textures : fallback.textures,
     keyArt: typeof dict.keyArt === "string" && dict.keyArt.trim().length >= 10 ? dict.keyArt.trim().slice(0, 600) : fallback.keyArt,
     zones: zones.length ? zones.slice(0, 6) : fallback.zones,
     mood: typeof dict.mood === "string" ? dict.mood.slice(0, 200) : fallback.mood,
-  };
+  }, prompt, fallback);
 }
 
 type SpecShape = {

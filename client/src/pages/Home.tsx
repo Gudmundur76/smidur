@@ -5,6 +5,7 @@ import { useLocation } from "wouter";
 import { FeedbackDialog } from "@/components/FeedbackDialog";
 import { HomeSidebar } from "@/components/home/HomeSidebar";
 import { ProjectsSection } from "@/components/home/ProjectsSection";
+import type { GameLook } from "@shared/gameArt";
 import { PromptComposer, type ComposerDesignChoice, type ComposerEngine, type ComposerNotice, type ComposerVisualPack } from "@/components/home/PromptComposer";
 import { RebuildComposer, type SiteImportSummary } from "@/components/home/RebuildComposer";
 import { defaultRebuildInstruction, displayHost, extractUrlFromText, normalizeSiteUrl } from "@shared/siteImport";
@@ -114,6 +115,7 @@ export default function Home() {
   const [targetLocale, setTargetLocale] = useState<SupportedLocale>(DEFAULT_LOCALE);
   // Phase 51: two separate command frames — websites/apps vs the game engine.
   const [composerMode, setComposerMode] = useState<ComposerEngine>("web");
+  const [gameLook, setGameLook] = useState<GameLook>("auto");
   const [targetMarket, setTargetMarket] = useState<SupportedMarket>(DEFAULT_MARKET);
   const inspectSite = trpc.siteImport.inspect.useMutation({
     onSuccess: result => {
@@ -261,6 +263,7 @@ export default function Home() {
       direction: composerMode === "game" ? undefined : direction ?? undefined,
       visualPack,
       game: composerMode === "game" || undefined,
+      ...(composerMode === "game" && gameLook !== "auto" ? { look: gameLook } : {}),
     });
   };
 
@@ -470,6 +473,8 @@ export default function Home() {
             onTargetLocaleChange={value => { setTargetLocale(value); setRequestId(crypto.randomUUID()); }}
             onTargetMarketChange={value => { setTargetMarket(value); setRequestId(crypto.randomUUID()); }}
             onComposerModeChange={value => { setComposerMode(value); setRequestId(crypto.randomUUID()); }}
+            gameLook={gameLook}
+            onGameLookChange={value => { setGameLook(value); setRequestId(crypto.randomUUID()); }}
           />
           )}
           </div>

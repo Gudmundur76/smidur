@@ -73,6 +73,20 @@ function resolveThreeExampleEntry(specifier: string) {
 export const GAME_RENDER_SPECIFIER = "@amplify/game/render";
 /** Phase 77: the asset library loaders live in the same pre-bundled graphics core. */
 export const GAME_ASSETS_SPECIFIER = "@amplify/game/assets";
+/** Phase 79: the dependency-free 2D graphics core (Canvas 2D stage, puppets, tiles, platformer). */
+export const GAME_2D_SPECIFIER = "@amplify/game/2d";
+let game2dEntry: string | null = null;
+function resolveGame2dEntry() {
+  if (!game2dEntry) {
+    const candidates = [
+      path.resolve(import.meta.dirname, "..", "..", "client", "src", "runtime", "twod.ts"),
+      path.resolve(import.meta.dirname, "runtime-libs", "game-2d.js"),
+      path.resolve(process.cwd(), "dist", "runtime-libs", "game-2d.js"),
+    ];
+    game2dEntry = candidates.find(candidate => existsSync(candidate)) ?? candidates[1];
+  }
+  return game2dEntry;
+}
 let gameRenderEntry: string | null = null;
 function resolveGameRenderEntry() {
   if (!gameRenderEntry) {
@@ -109,11 +123,12 @@ function virtualFiles(files: CodeFile[]): Plugin {
         if (args.path === "three") return { path: resolveThreeEntry(), namespace: "file" };
         if (args.path === "cannon-es") return { path: resolveCannonEntry(), namespace: "file" };
         if (args.path === GAME_RENDER_SPECIFIER || args.path === GAME_ASSETS_SPECIFIER) return { path: resolveGameRenderEntry(), namespace: "file" };
+        if (args.path === GAME_2D_SPECIFIER) return { path: resolveGame2dEntry(), namespace: "file" };
         if (THREE_EXAMPLES_ALLOWED[args.path]) return { path: resolveThreeExampleEntry(args.path), namespace: "file" };
         // Inside the real lucide-react package: let esbuild resolve its own relative modules.
         if (args.namespace === "file") return undefined;
         if (!args.path.startsWith(".")) {
-          return { errors: [{ text: `Pakkinn „${args.path}“ er ekki leyfður. Leyfðir pakkar: react, lucide-react, @amplify/sdk, @amplify/motion (í leikjaverkefnum einnig three, three/examples/jsm/loaders/GLTFLoader.js, three/examples/jsm/utils/SkeletonUtils.js, cannon-es, @amplify/game, @amplify/game/render og @amplify/game/assets).` }] };
+          return { errors: [{ text: `Pakkinn „${args.path}“ er ekki leyfður. Leyfðir pakkar: react, lucide-react, @amplify/sdk, @amplify/motion (í leikjaverkefnum einnig three, three/examples/jsm/loaders/GLTFLoader.js, three/examples/jsm/utils/SkeletonUtils.js, cannon-es, @amplify/game, @amplify/game/render, @amplify/game/assets og @amplify/game/2d).` }] };
         }
         const base = path.posix.normalize(path.posix.join(path.posix.dirname(args.importer), args.path));
         if (base.endsWith(".css")) return { path: base, namespace: "amplify-empty" };

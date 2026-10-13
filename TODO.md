@@ -461,3 +461,4 @@
 - [x] Sjónræn prufa á öllum þremur sviðum Yggdrasils; 786 próf græn
 
 - [x] Phase 77: CC0-eignasafn (2.375 eignir), @amplify/game/assets, import.meta-hrun og blob:-áferðavilla lagaðar.
+- [x] Phase 79: 2D-braut — @amplify/game/2d runtime, Look-val (Auto/2D Pixel/2D Painted/2D Vector/3D), AI-sprites með chroma-key í gegnsætt PNG, parallax-lög, 2D-prompt/áfangar/samræmi; raunprufa (painted Yggdrasil-sena) og 835 próf græn.

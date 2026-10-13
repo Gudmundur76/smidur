@@ -5,8 +5,8 @@ import { InsufficientCreditsError, applyBuildPlan, completeProjectBuild, failPro
 import { applyDesignToSpec, pickDesignSkill, resolveDesign, skillForEngineTheme, type ArtDirection, type DesignSpec } from "../../shared/designSkills";
 import { generateArtDirections } from "../artDirector";
 import { planGameArt } from "../gameArtPlanner";
-import { DEFAULT_GAME_PALETTE, extractPromptPalette, gameDesignFromPalette, normalizeGameSpec, type GameArtPlan } from "../../shared/gameArt";
-import { generateGameKeyArt, generateGameTexture, generateVisualAsset, visualAssetIdFor, withVisualDeadline } from "../visualKit";
+import { DEFAULT_GAME_PALETTE, extractPromptPalette, gameDesignFromPalette, normalizeGameSpec, style2dPrompt, type GameArtPlan } from "../../shared/gameArt";
+import { generateGameKeyArt, generateGameSprite, generateGameTexture, generateVisualAsset, visualAssetIdFor, withVisualDeadline } from "../visualKit";
 import { planDesign } from "../design";
 import { compileProject } from "./compile";
 import { CodeOutputError } from "./files";
@@ -305,6 +305,7 @@ async function generateGameTextures(work: Work, spec: AppSpec, tracker: ReturnTy
   const projectId = work.project.id;
   // Phase 76: materials come from the game art plan (the brief's own world), not a fixed concrete/rust/asphalt set.
   const plan = spec.designSystem.gameArt;
+  if (plan?.dimension === "2d") return generateGame2dArt(work, spec, plan, tracker);
   const themed = TEXTURE_THEMES.find(([re]) => re.test(work.base.prompt))?.[1];
   const subjects = (plan?.textures.length ? plan.textures : [
     "weathered rough concrete",
@@ -349,6 +350,55 @@ async function generateGameTextures(work: Work, spec: AppSpec, tracker: ReturnTy
   return updated ? appSpecSchema.parse(updated.spec) : spec;
 }
 type VisualAssetResult = Awaited<ReturnType<typeof generateGameTexture>>;
+
+/**
+ * Phase 79: the 2D art pack — key art, cut-out sprites (one consistent image per character,
+ * keyed to transparent PNG) and the far/mid parallax layers, all in one shared 2D style.
+ * Three at a time (smaller images than PBR textures), fail-soft per image.
+ */
+async function generateGame2dArt(work: Work, spec: AppSpec, plan: GameArtPlan, tracker: ReturnType<typeof createProgressTracker>): Promise<AppSpec> {
+  const ownerOpenId = work.build.requestedBy ?? work.build.ownerOpenId;
+  const projectId = work.project.id;
+  const style = plan.style2d ?? "painted";
+  const palette = extractPromptPalette(work.base.prompt).map(color => color.hex).slice(0, 6).join(", ") || undefined;
+  const jobs: Array<() => Promise<VisualAssetResult>> = [];
+  if (plan.keyArt) {
+    jobs.push(() => withVisualDeadline(signal => generateGameKeyArt({ prompt: `${style2dPrompt(style)}. ${plan.keyArt}`.slice(0, 900), assetId: visualAssetIdFor(projectId, "key-art"), signal })));
+  }
+  for (const sprite of plan.sprites) {
+    jobs.push(() => withVisualDeadline(signal => generateGameSprite({ sprite, style, ...(palette ? { palette } : {}), ...(plan.mood ? { mood: plan.mood } : {}), assetId: visualAssetIdFor(projectId, `sprite-${sprite.id}`), signal })));
+  }
+  const total = jobs.length;
+  const report = (status: NonNullable<BuildProgress["visual"]>["status"], done: number) =>
+    tracker.visual({ status, label: "2D-list leiksins (persónur og bakgrunnar)", count: total, ...(done ? { imported: done } : {}) });
+  if (!total) return spec;
+  report("generating", 0);
+  const assets: VisualAssetResult[] = [];
+  let cursor = 0;
+  let done = 0;
+  await Promise.all(Array.from({ length: Math.min(3, jobs.length) }, async () => {
+    while (cursor < jobs.length) {
+      const job = jobs[cursor++];
+      try {
+        assets.push(await job());
+        done += 1;
+        report("generating", done);
+      } catch (error) {
+        console.warn(`[Codegen] build ${work.build.id}: 2D image skipped`, error instanceof Error ? error.message : "unknown");
+      }
+    }
+  }));
+  if (!assets.length) {
+    report("failed", 0);
+    return spec;
+  }
+  const updated = await persistVisualAssets({ ownerOpenId, projectId, assets }).catch(error => {
+    console.warn(`[Codegen] build ${work.build.id}: 2D art not stored`, error instanceof Error ? error.message : "unknown");
+    return null;
+  });
+  report("done", assets.length);
+  return updated ? appSpecSchema.parse(updated.spec) : spec;
+}
 /** Runs one build to completion. Never throws: failures are recorded on the build row (and refunded). */
 export async function runCodeBuild(buildId: number) {
   // Phase 66: keep queued builds alive while they wait for a slot (otherwise a long queue

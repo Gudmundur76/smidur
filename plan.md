@@ -773,3 +773,12 @@ Greining á FÚÞARK-smíðinni sýndi að grafíkin var léleg af fjórum ást�
   - (1) `DRACOLoader` í three r186 reiknar `new URL(..., import.meta.url)` við hleðslu. Í IIFE-bundle hrundi allt appið (gilti líka um `createModelLoader`). Nú skilgreinir compile `import.meta.url`.
   - (2) Chrome sækir innfelldar GLB-áferðir með `fetch(blob:)`, en `connect-src` leyfði ekki `blob:`. Því birtust öll GLB-líkön án áferða. Nú er `blob: data:` í CSP rammans og útflutnings.
 - RUNTIME_VERSION 51.
+
+## Phase 79 — 2D-braut leikjavélarinnar (@amplify/game/2d)
+
+**Markmið:** einfaldari leikir með samræmda grafík. Notandi velur „Look“ (Auto / 2D Pixel / 2D Painted / 2D Vector / 3D) í leikjaflipanum; Auto greinir 2D úr briefi (platformer, side-scroller, pixel art …).
+
+- **Runtime** `client/src/runtime/twod.ts` → `@amplify/game/2d` (dev: src, prod: `dist/runtime-libs/game-2d.js`, ~45 KB, engin háð). Stage2D með sýndarupplausn og pixel-art buffer, myndavél (follow/look-ahead/shake/punch), brúðu-hreyfing (cut-out puppet) á EINNI mynd per persónu (idle/run/jump/fall/attack/heavy/dodge/hurt/die/cast, biped/quadruped/serpent/float), parallax, flísakort með chunk-cache og dýptar-gradient, platformer-stýring (coyote, buffer, variable jump, one-way), top-down, fx (burst/slash/ring/text), 2D-ljós, veður, þoka, vignette, HUD-hjálparar.
+- **List:** `gameArt` plan fær `dimension`, `style2d`, `sprites[]` (hero/enemy/boss/prop/far/mid, max 8). Worker býr til key art + sprites (3 samhliða, fail-soft). Sprites eru teiknaðir á #FF00FF og chroma-keyed í `server/sprites2d.ts` (border-flood, lokaðar holur, despill, trim, pixel-quantize); far-lag er ógegnsætt seamless JPEG, mid-lag keyed PNG. Ný eignategund `kind: "sprite"` (role sprite, templateId game-sprite, spriteKind).
+- **Kóðagerð:** `codegenSystemPrompt(game, "2d")` notar GAME_RUNTIME_CORE + 2D-viðbót (ekki three.js-kjarna); `game2dArtBlock` listar sprite-slóðir; GAME_RULES_2D, GAME_QUALITY_CHECKLIST_2D; staged STAGES_2D og `requiredGameSystems(prompt, "2d")` krefst createStage2D.
+- RUNTIME_VERSION 52.

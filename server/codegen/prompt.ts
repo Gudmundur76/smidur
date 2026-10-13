@@ -8,7 +8,7 @@ import { GENERIC_AI_TELLS, fontWeightsLabel, type ArtDirection, type EffectiveDe
 import { CRAFT_RULES } from "../../shared/craft";
 import { CINEMATIC_RULES, isCinematicRequest, wantsCinematic } from "../../shared/cinematic";
 import { DEFAULT_LOCALE, DEFAULT_MARKET, marketLocaleGuidance, type SupportedLocale, type SupportedMarket } from "../../shared/locales";
-import { GAME_CREATE_DIRECTIVE, GAME_RULES, GAME_RUNTIME_ADDENDUM, GAME_SIZE_GUIDANCE, leaderboardRules } from "../../shared/games";
+import { GAME_CREATE_DIRECTIVE, GAME_RULES, GAME_RULES_2D, GAME_SIZE_GUIDANCE, gameRuntimeAddendum, leaderboardRules } from "../../shared/games";
 import { detectGenre } from "../../shared/gameGenres";
 
 /**
@@ -36,7 +36,9 @@ export type CodegenTheme = {
 };
 
 /** A Visual Kit image the generated code may use (exact project-storage URL). */
-export type CodegenAsset = { url: string; label: string; alt?: string; usage?: "hero" | "atmosphere" | "detail" | "social"; textSafe?: string; imported?: "logo" | "photo" | "partner" | "icon"; kind?: "model" | "texture"; clips?: string[] };
+/** Phase 76/79: the parts of the game art plan the code prompt reads. */
+export type GameArtInput = { zones?: Array<{ name: string; preset: string; mood?: string }>; characters?: string[]; mood?: string; dimension?: "2d" | "3d"; style2d?: string };
+export type CodegenAsset = { url: string; label: string; alt?: string; usage?: "hero" | "atmosphere" | "detail" | "social"; textSafe?: string; imported?: "logo" | "photo" | "partner" | "icon"; kind?: "model" | "texture" | "sprite"; spriteKind?: "hero" | "enemy" | "boss" | "prop" | "far" | "mid"; clips?: string[] };
 
 function targetBlock(locale?: SupportedLocale, market?: SupportedMarket) {
   return `MARKTUNGUMÁL OG MARKAÐUR: ${marketLocaleGuidance(locale ?? DEFAULT_LOCALE, market ?? DEFAULT_MARKET)}`;
@@ -117,8 +119,35 @@ ${CRAFT_RULES}
 ${OUTPUT_FORMAT}`;
 
 /** Phase 42: game builds get the @amplify/game + three runtime addendum appended to the contract. */
-export function codegenSystemPrompt(game: boolean) {
-  return game ? `${CODEGEN_SYSTEM_PROMPT}\n${GAME_RUNTIME_ADDENDUM}` : CODEGEN_SYSTEM_PROMPT;
+export function codegenSystemPrompt(game: boolean, dimension: "2d" | "3d" = "3d") {
+  return game ? `${CODEGEN_SYSTEM_PROMPT}\n${gameRuntimeAddendum(dimension)}` : CODEGEN_SYSTEM_PROMPT;
+}
+/** Phase 79: the AI sprite art of a 2D game (one consistent image per character + parallax layers). */
+export function game2dArtBlock(assets: CodegenAsset[], style2d?: string): string | null {
+  const sprites = assets.filter(asset => asset.kind === "sprite");
+  const pixel = style2d === "pixel";
+  const lines = [
+    "2D-LIST LEIKSINS (Visual Kit) — skylda:",
+    `- Stíll: ${style2d ?? "painted"} → createStage2D({ canvas, height: ${pixel ? "360, pixelArt: true" : "540, pixelArt: false"} }).`,
+  ];
+  if (!sprites.length) {
+    lines.push("- Engar sprite-myndir eru til: teiknaðu persónur sem skýrar procedural skuggamyndir (Path2D/form með litaspjaldi briefsins, augu/ljómi, útlínur) og hreyfðu þær með sömu brúðu-hugsun (squash/stretch, skref, lunge). Himinn: drawSkyGradient + procedural fjallalög.");
+    return lines.join("\n");
+  }
+  const cutouts = sprites.filter(asset => asset.spriteKind !== "far" && asset.spriteKind !== "mid");
+  const layers = sprites.filter(asset => asset.spriteKind === "far" || asset.spriteKind === "mid");
+  if (cutouts.length) {
+    lines.push("- Persónur/óvinir/hlutir (gegnsæ PNG, snúa til HÆGRI, fætur neðst) — hlaðið með loadImages og hreyfið með createPuppet:");
+    for (const asset of cutouts) lines.push(`  · [${asset.spriteKind ?? "sprite"}] ${asset.url} — ${asset.alt ?? asset.label}`);
+    lines.push("  Óvinategund án eigin myndar: endurnýttu næstu mynd með tint (t.d. frost = glacier blue) og annarri stærð/gait — eða procedural skuggamynd. Boss = stærri brúða (weight 1.6) með fasa-tint.");
+  }
+  for (const asset of layers) {
+    lines.push(asset.spriteKind === "far"
+      ? `- Fjarlag (himinn + landslag, ógegnsætt, endurtekst lárétt): ${asset.url} → drawParallax(stage, art.far, { factor: 0.06–0.12 }).`
+      : `- Miðlag (gegnsætt PNG, skuggamyndir neðst): ${asset.url} → drawParallax(stage, art.mid, { factor: 0.3–0.45, height: stage.height * 0.7–0.85 }); dekktu/þokaðu með drawFog fyrir dýpt.`);
+  }
+  lines.push("- Flísar (jörð/pallar) eru procedural: TILE_STYLES í litaspjaldi briefsins (fill/fillBottom/top-brún/edge/speckle) — samræmdar stíl myndanna.");
+  return lines.join("\n");
 }
 
 export const CODEGEN_EDIT_RULES = `
@@ -190,17 +219,18 @@ function describeGameModels(assets: CodegenAsset[]) {
 }
 
 /** Phase 76: the game art plan (zones, characters, key art) the art planner derived from the brief. */
-export function gameArtBlock(plan: { zones?: Array<{ name: string; preset: string; mood?: string }>; characters?: string[]; mood?: string } | undefined, assets: CodegenAsset[]): string | null {
+export function gameArtBlock(plan: GameArtInput | undefined, assets: CodegenAsset[]): string | null {
   if (!plan) return null;
-  const keyArt = assets.find(asset => asset.kind !== "texture" && asset.kind !== "model" && asset.usage === "hero");
+  const twoD = plan.dimension === "2d";
+  const keyArt = assets.find(asset => asset.kind !== "texture" && asset.kind !== "model" && asset.kind !== "sprite" && asset.usage === "hero");
   const lines = ["LISTAPLAN LEIKSINS (skylda — þetta er sjónræn sýn briefsins):"];
   if (plan.mood) lines.push(`- Stemmning: ${plan.mood}`);
   if (plan.zones?.length) {
-    lines.push("- Svæði/heimar (hvert svæði fær sitt kit.setPreset + þokulit + ljósgjafa; skiptu við svæðaskipti):");
+    lines.push(twoD ? "- Svæði/heimar (hvert svæði fær sinn himinlit, þokulit, flísaliti, veður og 2D-ljósgjafa; preset-nafnið lýsir stemmningunni):" : "- Svæði/heimar (hvert svæði fær sitt kit.setPreset + þokulit + ljósgjafa; skiptu við svæðaskipti):");
     for (const zone of plan.zones) lines.push(`  · ${zone.name}: preset "${zone.preset}"${zone.mood ? ` — ${zone.mood}` : ""}`);
   }
   if (plan.characters?.length) {
-    lines.push("- Persónur (smíðaðu með createHumanoid / createQuadruped / createSerpent nema GLB sé til; skuggamynd hverrar á að lesast strax):");
+    lines.push(twoD ? "- Persónur (createPuppet úr sprite-myndunum; skuggamynd hverrar á að lesast strax):" : "- Persónur (smíðaðu með createHumanoid / createQuadruped / createSerpent nema GLB sé til; skuggamynd hverrar á að lesast strax):");
     for (const character of plan.characters) lines.push(`  · ${character}`);
   }
   if (keyArt) lines.push(`- KEY ART titilskjás: ${keyArt.url} — fullskjás bakgrunnur titil- og hleðsluskjás (object-fit: cover, dökkur gradient yfir vinstri hlutann undir titlinum). Titillinn sjálfur er HTML/CSS-texti með leturgerð og ljóma, ekki í myndinni.`);
@@ -301,7 +331,8 @@ function describeDesign(design: EffectiveDesign) {
   return lines.join("\n");
 }
 
-function describeAssets(assets: CodegenAsset[], mode: "create" | "edit") {
+function describeAssets(allAssets: CodegenAsset[], mode: "create" | "edit") {
+  const assets = allAssets.filter(asset => asset.kind !== "sprite");
   if (!assets.length) return mode === "create" ? "VISUAL KIT MYNDIR: engar enn — notaðu CSS/SVG myndefni í anda hönnunarskillsins." : "VISUAL KIT MYNDIR: engar.";
   const list = assets.map(asset => {
     const usage = asset.imported === "logo" ? "merki fyrirtækisins (af gamla vefnum)"
@@ -335,10 +366,14 @@ export function buildCreatePrompt(input: {
   game?: boolean;
   /** Phase 34: content block of the website being recreated (server/siteImport/prompt.ts). */
   source?: string;
-  /** Phase 76: game art plan (zones, characters, key art). */
-  gameArt?: { zones?: Array<{ name: string; preset: string; mood?: string }>; characters?: string[]; mood?: string };
+  /** Phase 76: game art plan (zones, characters, key art); Phase 79: dimension + 2D style. */
+  gameArt?: GameArtInput;
 }) {
   const game = input.game === true && !input.source;
+  const twoD = game && input.gameArt?.dimension === "2d";
+  const gameBlocks = twoD
+    ? [GAME_RULES_2D.trim(), ...(detectGenre(input.prompt) ? [detectGenre(input.prompt)!.guidance] : []), game2dArtBlock(input.assets, input.gameArt?.style2d)!, ...(gameArtBlock(input.gameArt, input.assets) ? [gameArtBlock(input.gameArt, input.assets)!] : [])]
+    : [GAME_RULES.trim(), ...(detectGenre(input.prompt) ? [detectGenre(input.prompt)!.guidance] : []), ...(describeGameModels(input.assets) ? [describeGameModels(input.assets)!] : []), ...(gameTextureBlock(input.assets) ? [gameTextureBlock(input.assets)!] : []), ...(gameArtBlock(input.gameArt, input.assets) ? [gameArtBlock(input.gameArt, input.assets)!] : []), ...(gameLibraryBlock(input.prompt) ? [gameLibraryBlock(input.prompt)!] : [])];
   return [
     targetBlock(input.locale, input.market),
     input.source
@@ -351,7 +386,7 @@ export function buildCreatePrompt(input: {
     ...(input.source ? [input.source] : []),
     input.design ? describeDesign(input.design) : `ÞEMA:\n${describeTheme(input.theme)}`,
     ...(input.design?.cinematic || wantsCinematic(input.prompt) ? [CINEMATIC_RULES.trim()] : []),
-    ...(game ? [GAME_RULES.trim(), ...(detectGenre(input.prompt) ? [detectGenre(input.prompt)!.guidance] : []), ...(describeGameModels(input.assets) ? [describeGameModels(input.assets)!] : []), ...(gameTextureBlock(input.assets) ? [gameTextureBlock(input.assets)!] : []), ...(gameArtBlock(input.gameArt, input.assets) ? [gameArtBlock(input.gameArt, input.assets)!] : []), ...(gameLibraryBlock(input.prompt) ? [gameLibraryBlock(input.prompt)!] : [])] : []),
+    ...(game ? gameBlocks : []),
     game ? describeGameEntities(input.entities) : `GAGNALÍKAN (fyrir submit, data og useList):\n${describeEntities(input.entities)}`,
     describeAssets(input.assets, "create"),
     game
@@ -379,6 +414,8 @@ export function buildEditPrompt(input: {
   market?: SupportedMarket;
   /** Phase 42: keeps game rules present across edits of a game project. */
   game?: boolean;
+  /** Phase 79: 2D games keep the 2D rules on edits. */
+  gameDimension?: "2d" | "3d";
 }) {
   const fileDump = input.files.map(file => `<file path="${file.path}">\n${file.content}\n</file>`).join("\n");
   return [
@@ -386,7 +423,8 @@ export function buildEditPrompt(input: {
     `UPPRUNALEG HUGMYND:\n${input.originalPrompt}`,
     input.design ? describeDesign(input.design) : `ÞEMA:\n${describeTheme(input.theme)}`,
     ...(input.design?.cinematic || isCinematicRequest(input.request) ? [CINEMATIC_RULES.trim()] : []),
-    ...(input.game ? [GAME_RULES.trim()] : []),
+    ...(input.game ? [(input.gameDimension === "2d" ? GAME_RULES_2D : GAME_RULES).trim()] : []),
+    ...(input.game && input.gameDimension === "2d" && input.assets?.some(asset => asset.kind === "sprite") ? [game2dArtBlock(input.assets)!] : []),
     input.game ? describeGameEntities(input.entities) : `GAGNALÍKAN (fyrir submit, data og useList):\n${describeEntities(input.entities)}`,
     describeAssets(input.assets ?? [], "edit"),
     `NÚVERANDI SKRÁR:\n${fileDump}`,

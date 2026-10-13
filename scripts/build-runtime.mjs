@@ -65,6 +65,17 @@ await build({
   legalComments: "none",
   logLevel: "warning",
 });
+// Phase 79: `@amplify/game/2d` (no dependencies) is bundled per game the same way.
+await build({
+  entryPoints: [path.join(root, "client/src/runtime/twod.ts")],
+  outfile: path.join(root, "dist/runtime-libs/game-2d.js"),
+  bundle: true,
+  format: "esm",
+  platform: "browser",
+  target: "es2020",
+  legalComments: "none",
+  logLevel: "warning",
+});
 // Phase 77: the CC0 asset catalogue ships inside dist/ (the production image only keeps dist/).
 {
   const catalogSource = path.join(root, "shared/gameAssetCatalog.json");
@@ -73,4 +84,4 @@ await build({
     copyFileSync(catalogSource, path.join(root, "dist/runtime-libs/game-asset-catalog.json"));
   }
 }
-console.log(`[runtime] built client/public/runtime/{vendor,tailwind}.js + ${fonts.length} fonts + draco + dist/runtime-libs/game-render.js`);
+console.log(`[runtime] built client/public/runtime/{vendor,tailwind}.js + ${fonts.length} fonts + draco + dist/runtime-libs/{game-render,game-2d}.js`);

@@ -7,6 +7,7 @@ import { VISUAL_ASSET_COST_CREDITS } from "@shared/const";
 import { SUPPORTED_LOCALES, SUPPORTED_MARKETS, inferMarketFromLocale, localeLabel, marketLabel, type SupportedLocale, type SupportedMarket } from "@shared/locales";
 import { TargetSelect } from "./TargetSelect";
 import { GAME_PROMPT_IDEAS, PROMPT_IDEAS } from "./homeData";
+import { GAME_LOOKS, GAME_LOOK_LABELS, type GameLook } from "@shared/gameArt";
 
 export type ComposerDesignChoice = DesignSkillId | "auto";
 /** Phase 51 — separate command frames: websites/apps vs the game engine. */
@@ -73,6 +74,9 @@ type PromptComposerProps = {
   /** Phase 72: an art direction picked from the art director's three proposals. */
   direction?: ArtDirection | null;
   onDirectionChange?: (value: ArtDirection | null) => void;
+  /** Phase 79: game look — 2D (pixel/painted/vector) on the 2D engine or 3D. */
+  gameLook?: GameLook;
+  onGameLookChange?: (value: GameLook) => void;
 };
 
 /** Design skill chips shared by the idea composer and the "Endurgera vef" composer. */
@@ -104,7 +108,7 @@ export function DesignSkillChips({ value, onChange, disabled }: { value: Compose
   );
 }
 
-export function PromptComposer({ prompt, onPromptChange, onPickIdea, onBuild, isStarting, isAuthenticated, notice, designChoice, onDesignChoiceChange, visualPack, onVisualPackChange, targetLocale, targetMarket, onTargetLocaleChange, onTargetMarketChange, composerMode, onComposerModeChange, rebuildHint, direction = null, onDirectionChange }: PromptComposerProps) {
+export function PromptComposer({ prompt, onPromptChange, onPickIdea, onBuild, isStarting, isAuthenticated, notice, designChoice, onDesignChoiceChange, visualPack, onVisualPackChange, targetLocale, targetMarket, onTargetLocaleChange, onTargetMarketChange, composerMode, onComposerModeChange, rebuildHint, direction = null, onDirectionChange, gameLook = "auto", onGameLookChange }: PromptComposerProps) {
   const { credits } = useModelChoice();
   const total = credits + visualPackImages(visualPack) * VISUAL_ASSET_COST_CREDITS;
   const isGame = composerMode === "game";
@@ -168,9 +172,29 @@ export function PromptComposer({ prompt, onPromptChange, onPickIdea, onBuild, is
               <Gamepad2 size={13} aria-hidden="true" />
               Leikjaviðmót er á ensku (leikmenn búast við því) · stigatafla og sjálfvirk leikprófun fylgja
             </div>
-          ) : (
+          ) : null}
+          {isGame && onGameLookChange ? (
+            <div className="composer-look" role="radiogroup" aria-label="Game look">
+              <span className="composer-look-label">Look</span>
+              {GAME_LOOKS.map(look => (
+                <button
+                  key={look}
+                  type="button"
+                  role="radio"
+                  aria-checked={gameLook === look}
+                  className={gameLook === look ? "active" : undefined}
+                  onClick={() => onGameLookChange(look)}
+                  disabled={isStarting}
+                  title={look === "auto" ? "Amplify picks 2D or 3D from your brief" : look === "3d" ? "three.js 3D engine" : "Canvas 2D engine with AI sprites"}
+                >
+                  {GAME_LOOK_LABELS[look]}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {!isGame ? (
             <TargetMarketControls locale={targetLocale} market={targetMarket} onLocaleChange={onTargetLocaleChange} onMarketChange={onTargetMarketChange} disabled={isStarting} />
-          )}
+          ) : null}
         </div>
         <div className="composer-design">
           <span className="composer-design-label"><Palette size={13} /> Hönnunarskill</span>
