@@ -7,7 +7,7 @@ import sharp from "sharp";
 import { detectGameLook, fallbackGameArtPlan, GAME_LOOKS, MAX_GAME_SPRITES, normalizeGameArtPlan, style2dPrompt, withGameLook } from "../shared/gameArt";
 import { gameRuntimeAddendum, GAME_RUNTIME_ADDENDUM, GAME_RULES_2D } from "../shared/games";
 import { visualAssetSchema } from "../shared/visualKit";
-import { alphaBounds, keyRaw, keySprite, prepareParallaxLayer, seamlessX } from "./sprites2d";
+import { alphaBounds, borderKey, keyRaw, keyResidue, keySprite, prepareParallaxLayer, seamlessX, topOpacity } from "./sprites2d";
 import { buildCreatePrompt, codegenSystemPrompt, game2dArtBlock, type CodegenAsset } from "./codegen/prompt";
 import { planGameStages, requiredGameSystems } from "./codegen/staged";
 import { gameDimension } from "./codegen/generate";
@@ -156,6 +156,41 @@ describe("Phase 79 — parallax layers", () => {
   });
 });
 
+describe("Phase 79 — FÚÞARK mid-layer regression", () => {
+  // Scenery fills the bottom edge and lower sides; the magenta sky carries painted fog.
+  const midSvg = (w = 640, h = 360) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">
+    <defs><radialGradient id="fog" cx="0.4" cy="0.45" r="0.5"><stop offset="0" stop-color="#a03ea3"/><stop offset="1" stop-color="#ff00ff"/></radialGradient></defs>
+    <rect width="${w}" height="${h}" fill="url(#fog)"/>
+    <rect y="${h * 0.5}" width="${w}" height="${h * 0.5}" fill="#1b2a1e"/>
+    <path d="M0 ${h * 0.5} L${w * 0.2} ${h * 0.3} L${w * 0.4} ${h * 0.5} Z" fill="#26362a"/>
+  </svg>`);
+  it("borderKey picks the magenta backdrop even when half the ring is scenery", async () => {
+    const { data, info } = await sharp(midSvg()).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const key = borderKey({ data, width: info.width, height: info.height });
+    expect(key[0]).toBeGreaterThan(200);
+    expect(key[1]).toBeLessThan(40);
+    expect(key[2]).toBeGreaterThan(200);
+  });
+  it("keys a fog-shaded magenta sky out of a mid layer", async () => {
+    const out = await prepareParallaxLayer(await sharp(midSvg()).png().toBuffer(), { keyed: true });
+    const { data, info } = await sharp(out.buffer).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const raw = { data, width: info.width, height: info.height };
+    expect(topOpacity(raw, 0.25)).toBeLessThan(0.05);
+    expect(keyResidue(raw)).toBeLessThan(0.01);
+    expect(data[(Math.round(info.height * 0.8) * info.width + 10) * 4 + 3]).toBe(255);
+  });
+  it("rejects a mid layer whose sky is not keyable", async () => {
+    const solid = await sharp({ create: { width: 320, height: 180, channels: 3, background: "#203020" } }).png().toBuffer();
+    await expect(prepareParallaxLayer(solid, { keyed: true })).rejects.toThrow(/not keyable/);
+  });
+  it("characters keep purple cloth that touches the backdrop", async () => {
+    const svg = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="200" height="200" fill="#ff00ff"/><rect x="60" y="40" width="80" height="140" fill="#7a2fa0"/></svg>`);
+    const { data, info } = await sharp(svg).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    keyRaw({ data, width: info.width, height: info.height });
+    expect(data[(100 * 200 + 100) * 4 + 3]).toBe(255);
+    expect(data[(100 * 200 + 62) * 4 + 3]).toBeGreaterThan(200);
+  });
+});
 describe("Phase 79 — 2D prompt contract", () => {
   const sprites: CodegenAsset[] = [
     { url: "/manus-storage/visual-kit/hero.png", label: "hero (hero)", alt: "2D hero: a fox", kind: "sprite", spriteKind: "hero" },

@@ -223,12 +223,22 @@ export async function generateGameSprite(input: { sprite: GameSprite; style: Gam
     : input.sprite.kind === "far"
       ? `${style}. Side-scrolling 2D game background, far distance layer: ${subject}. Wide panoramic landscape and sky, strong atmospheric depth, horizon in the lower third, calm low-detail areas, no characters, no text, no UI, no frame, left and right edges continue naturally.${palette}${mood}`
       : `${style}. Side-scrolling 2D game mid-ground parallax layer: ${subject}. Silhouettes rising from the bottom edge across the whole width, top half empty, isolated on a perfectly flat solid pure magenta #FF00FF sky, no characters, no text, no UI, no magenta on the shapes.${palette}${mood}`;
-  const generated = await generateTextFreeImage({ prompt, aspect: cutout ? "1:1" : "16:9", quality: "standard", ...(input.signal ? { signal: input.signal } : {}) });
-  if (input.signal?.aborted) throw new Error(VISUAL_TIMEOUT_MESSAGE);
   const pixel = input.style === "pixel";
-  const processed = cutout
-    ? await keySprite(generated.buffer, { pixel, pixelHeight: input.sprite.kind === "boss" ? 192 : input.sprite.kind === "prop" ? 64 : 112 })
-    : await prepareParallaxLayer(generated.buffer, { keyed: input.sprite.kind === "mid", pixel });
+  // A model sometimes paints scenery onto the magenta backdrop; such an image fails the key check
+  // and is drawn once more rather than shipped with a magenta sky.
+  let processed: Awaited<ReturnType<typeof keySprite>> | null = null;
+  for (let attempt = 0; attempt < 2 && !processed; attempt += 1) {
+    const generated = await generateTextFreeImage({ prompt, aspect: cutout ? "1:1" : "16:9", quality: "standard", ...(input.signal ? { signal: input.signal } : {}) });
+    if (input.signal?.aborted) throw new Error(VISUAL_TIMEOUT_MESSAGE);
+    try {
+      processed = cutout
+        ? await keySprite(generated.buffer, { pixel, pixelHeight: input.sprite.kind === "boss" ? 192 : input.sprite.kind === "prop" ? 64 : 112 })
+        : await prepareParallaxLayer(generated.buffer, { keyed: input.sprite.kind === "mid", pixel });
+    } catch (error) {
+      if (attempt === 1 || !(error instanceof Error) || !/not keyable/.test(error.message)) throw error;
+    }
+  }
+  if (!processed) throw new Error("sprite background was not keyable");
   const jpeg = input.sprite.kind === "far";
   const stored = await storagePut(`visual-kit/${input.assetId}.${jpeg ? "jpg" : "png"}`, processed.buffer, jpeg ? "image/jpeg" : "image/png");
   return visualAssetSchema.parse({

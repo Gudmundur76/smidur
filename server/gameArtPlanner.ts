@@ -40,7 +40,7 @@ const SYSTEM_2D = `You are the art director of a premium 2D game studio. From a 
   "displayFont": "one of ${RUNTIME_FONTS.filter(f => f.category !== "mono").map(f => f.family).join(", ")}",
   "bodyFont": "one of ${RUNTIME_FONTS.filter(f => f.category === "sans").map(f => f.family).join(", ")}"
 }
-At most ${MAX_GAME_SPRITES} sprites in total: the hero first, then the most important enemies/boss, then exactly one "far" and one "mid". Each subject describes exactly ONE thing (it is generated as its own image and animated as a cut-out puppet), so no groups, no scenes, no text.
+At most ${MAX_GAME_SPRITES} sprites in total. A sprite with kind "hero" (the PLAYER character) is REQUIRED and comes first, then the most important enemies/boss, then exactly one "far" and one "mid". Each subject describes exactly ONE thing (it is generated as its own image and animated as a cut-out puppet), so no groups, no scenes, no text.
 Respect the palette and every "do not" in the brief. Never include extremist or hate symbols. JSON only.`;
 export async function planGameArt(input: {
   prompt: string;

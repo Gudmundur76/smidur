@@ -209,6 +209,7 @@ LEIKJAREGLUR (þetta er spilandi leikur, EKKI vefsíða með síðum):
 /** Phase 79: the same rules for 2D games (Canvas 2D instead of three.js). */
 export const GAME_RULES_2D = `
 LEIKJAREGLUR (þetta er spilandi leikur, EKKI vefsíða með síðum):
+- If the brief says "3D", "third-person" or "camera orbit" but the look is 2D: translate it to a 2D side view (mouse aims attacks/casts toward the cursor, Space jumps, Shift dodges). Keep every enemy, boss phase, ability, rune and HUD element from the brief.
 - Byggðu EINN fullspilæanlegan leik — ekki margar síður. Valmynd, leiðbeiningar og stiga töflur eru hlutir inni í leiknum, ekki aðrar slóðir.
 - Stöðuvél með useState: "menu" | "playing" | "over". Menu-skjár: titill leiksins, einar línur leiðbeiningar og „Byrja“-hnappur (sem kallar sfx.unlock()). Game-over-skjár: stig, besta útkoma og „Spila aftur“-hnappur sem endurstillir allt.
 - Öll leikjastaða (staðsetningar, hraði, stig, árekstrar) býr í useRef og er uppfærð í useGameLoop — ALDREI setState fyrir hvern ramma. React state er bara fyrir menu/HUD (stig, líf, best).

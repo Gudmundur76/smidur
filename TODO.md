@@ -462,3 +462,4 @@
 
 - [x] Phase 77: CC0-eignasafn (2.375 eignir), @amplify/game/assets, import.meta-hrun og blob:-áferðavilla lagaðar.
 - [x] Phase 79: 2D-braut — @amplify/game/2d runtime, Look-val (Auto/2D Pixel/2D Painted/2D Vector/3D), AI-sprites með chroma-key í gegnsætt PNG, parallax-lög, 2D-prompt/áfangar/samræmi; raunprufa (painted Yggdrasil-sena) og 835 próf græn.
+- [x] Phase 79b: FÚÞARK í 2D Painted (42 mín, 7/7 myndir, 5 áfangar). Lagað: mid-lag með magenta-himni (borderKey velur magenta-pixla, skyggð magenta-þoka lykluð í parallax, sannprófun + 1 endurtilraun), hetjulýsing úr „the player is …“, 2D-look gengur framar „3D/third-person“ orðalagi; 819 próf græn.

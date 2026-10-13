@@ -145,9 +145,9 @@ export const GAME_LOOK_LABELS: Record<GameLook, string> = {
 /** The line appended to the brief when the user picks a look (the planners and codegen read it). */
 export function gameLookLine(look: GameLook | undefined): string | null {
   switch (look) {
-    case "2d-pixel": return "Visual look: 2D pixel art (Amplify 2D engine).";
-    case "2d-painted": return "Visual look: 2D hand-painted (Amplify 2D engine).";
-    case "2d-vector": return "Visual look: 2D clean vector (Amplify 2D engine).";
+    case "2d-pixel": return "Visual look: 2D pixel art (Amplify 2D engine). This overrides any 3D / third-person wording above: build it as a 2D side-view game with the same story, enemies, bosses, abilities and UI.";
+    case "2d-painted": return "Visual look: 2D hand-painted (Amplify 2D engine). This overrides any 3D / third-person wording above: build it as a 2D side-view game with the same story, enemies, bosses, abilities and UI.";
+    case "2d-vector": return "Visual look: 2D clean vector (Amplify 2D engine). This overrides any 3D / third-person wording above: build it as a 2D side-view game with the same story, enemies, bosses, abilities and UI.";
     case "3d": return "Visual look: 3D (Amplify 3D engine).";
     default: return null;
   }
@@ -258,10 +258,19 @@ export function fallbackGameArtPlan(prompt: string): GameArtPlan {
   });
 }
 
-function fallbackSprites(prompt: string): GameSprite[] {
+/** The playable hero: the planner's first character, the brief's "the player is …", else the brief. */
+function heroSubject(prompt: string, characters: string[] = []): string {
+  const named = characters.find(character => character.trim().length >= 8);
+  if (named) return `${named.trim().slice(0, 220)}, full body side view`;
+  const clean = prompt.replace(/Visual look:[^\n]*/i, "").replace(/\s+/g, " ");
+  const player = /(?:the player is|you play as|play as|player character is|the hero is)\s+([^.]{6,180})/i.exec(clean);
+  if (player) return `${player[1].replace(/["“”]/g, "").trim()}, the playable hero, full body side view`;
+  return `the main playable hero character of this game: ${clean.trim().slice(0, 170)}`;
+}
+function fallbackSprites(prompt: string, characters: string[] = []): GameSprite[] {
   const brief = prompt.replace(/Visual look:[^\n]*/i, "").replace(/\s+/g, " ").trim().slice(0, 170);
   return [
-    { id: "hero", kind: "hero", subject: `the main playable hero character of this game: ${brief}` },
+    { id: "hero", kind: "hero", subject: heroSubject(prompt, characters) },
     { id: "enemy", kind: "enemy", subject: `the most common enemy creature of this game: ${brief}` },
     { id: "far", kind: "far", subject: `distant sky and landscape of the game world: ${brief}` },
     { id: "mid", kind: "mid", subject: `mid-ground silhouettes (trees, rocks, ruins) of the game world: ${brief}` },
@@ -283,7 +292,7 @@ function finalizeDimension(plan: GameArtPlan, prompt: string, fallback: GameArtP
   const look = detectGameLook(prompt);
   if (look.dimension === "3d") return { ...plan, dimension: "3d", sprites: [] };
   const sprites = clampSprites(plan.sprites.length ? plan.sprites : fallback.sprites);
-  const withLayers = sprites.some(sprite => sprite.kind === "hero") ? sprites : clampSprites([...fallback.sprites.filter(s => s.kind === "hero"), ...sprites]);
+  const withLayers = sprites.some(sprite => sprite.kind === "hero") ? sprites : clampSprites([{ id: "hero", kind: "hero", subject: heroSubject(prompt, plan.characters) }, ...sprites]);
   return { ...plan, dimension: "2d", style2d: look.style2d && /Visual look:/i.test(prompt) ? look.style2d : plan.style2d ?? look.style2d ?? "painted", sprites: withLayers };
 }
 /** Keeps a planner reply within the schema; falls back per field. */

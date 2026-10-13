@@ -27,21 +27,38 @@ function median(values: number[]) {
   return sorted[Math.floor(sorted.length / 2)] ?? 0;
 }
 
-/** Median colour of the outermost 2px ring. */
+/** Backdrop-magenta: red and blue both clearly above green (also when shaded by painted fog). */
+function isMagentaHue(r: number, g: number, b: number) {
+  return r > 70 && b > 70 && Math.min(r, b) - g > 55 && Math.abs(r - b) < 70;
+}
+/**
+ * Backdrop colour of the outermost 2px ring. We always ask for #FF00FF, so when a fair share of
+ * the ring is magenta we take the median of those pixels only — a mid layer's bottom edge and
+ * lower sides are scenery, which would otherwise pull a plain median to a muddy mix.
+ */
 export function borderKey(raw: Raw): [number, number, number] {
   const { data, width, height } = raw;
   const r: number[] = [];
   const g: number[] = [];
   const b: number[] = [];
+  const mr: number[] = [];
+  const mg: number[] = [];
+  const mb: number[] = [];
   const push = (x: number, y: number) => {
     const i = (y * width + x) * 4;
     r.push(data[i]);
     g.push(data[i + 1]);
     b.push(data[i + 2]);
+    if (isMagentaHue(data[i], data[i + 1], data[i + 2])) {
+      mr.push(data[i]);
+      mg.push(data[i + 1]);
+      mb.push(data[i + 2]);
+    }
   };
   const step = Math.max(1, Math.floor(Math.max(width, height) / 400));
   for (let x = 0; x < width; x += step) for (const y of [0, 1, height - 2, height - 1]) push(x, Math.max(0, y));
   for (let y = 0; y < height; y += step) for (const x of [0, 1, width - 2, width - 1]) push(Math.max(0, x), y);
+  if (mr.length >= r.length * 0.15) return [median(mr), median(mg), median(mb)];
   return [median(r), median(g), median(b)];
 }
 
@@ -49,7 +66,7 @@ export function borderKey(raw: Raw): [number, number, number] {
  * Removes the background connected to the image border. `soft`..`hard` is the colour distance band
  * where alpha ramps from 0 to 255 (anti-aliased edges).
  */
-export function keyRaw(raw: Raw, options: { soft?: number; hard?: number; key?: [number, number, number] } = {}) {
+export function keyRaw(raw: Raw, options: { soft?: number; hard?: number; key?: [number, number, number]; shaded?: boolean } = {}) {
   const { data, width, height } = raw;
   const key = options.key ?? borderKey(raw);
   const soft = options.soft ?? 70;
@@ -62,6 +79,14 @@ export function keyRaw(raw: Raw, options: { soft?: number; hard?: number; key?: 
     const dg = data[i + 1] - key[1];
     const db = data[i + 2] - key[2];
     dist[p] = Math.sqrt(dr * dr + dg * dg * 1.2 + db * db);
+  }
+  // Parallax layers: painted fog/glow on a magenta sky shades it (e.g. 160,62,163); such pixels
+  // count as backdrop too. Not for characters, whose purple cloth must survive.
+  if (options.shaded && isMagentaHue(key[0], key[1], key[2])) {
+    for (let p = 0; p < total; p += 1) {
+      const i = p * 4;
+      if (dist[p] >= soft && isMagentaHue(data[i], data[i + 1], data[i + 2])) dist[p] = Math.min(dist[p], soft + (hard - soft) * 0.25);
+    }
   }
   // Flood fill from the border through "near-key" pixels only.
   const visited = new Uint8Array(total);
@@ -189,7 +214,7 @@ export function alphaBounds(raw: Raw, threshold = 16) {
 export async function keySprite(input: Buffer, options: { maxEdge?: number; pixel?: boolean; pixelHeight?: number } = {}): Promise<KeyedImage> {
   const raw = await toRaw(input, options.maxEdge ?? 1024);
   const { coverage } = keyRaw(raw);
-  if (coverage > 0.92) throw new Error("sprite background was not keyable");
+  if (coverage > 0.92 || keyResidue(raw) > 0.01) throw new Error("sprite background was not keyable");
   if (coverage < 0.01) throw new Error("sprite subject is empty");
   const bounds = alphaBounds(raw);
   if (!bounds) throw new Error("sprite subject is empty");
@@ -237,13 +262,33 @@ export function seamlessX(raw: Raw, bandFraction = 0.12): Raw {
   return { data: out, width: outWidth, height };
 }
 
+/** Share of opaque pixels in the top `fraction` of the image. */
+export function topOpacity(raw: Raw, fraction: number) {
+  const rows = Math.max(1, Math.round(raw.height * fraction));
+  let opaque = 0;
+  for (let p = 0; p < raw.width * rows; p += 1) if (raw.data[p * 4 + 3] > 127) opaque += 1;
+  return opaque / (raw.width * rows);
+}
+/** Share of visible pixels that are still backdrop magenta after keying. */
+export function keyResidue(raw: Raw) {
+  let visible = 0;
+  let magenta = 0;
+  for (let i = 0; i < raw.data.length; i += 4) {
+    if (raw.data[i + 3] < 128) continue;
+    visible += 1;
+    if (raw.data[i] > 150 && raw.data[i + 2] > 150 && raw.data[i + 1] < 110) magenta += 1;
+  }
+  return visible ? magenta / visible : 0;
+}
 /** A parallax layer: opaque far layers are only made seamless; mid layers are keyed first. */
 export async function prepareParallaxLayer(input: Buffer, options: { keyed: boolean; maxWidth?: number; pixel?: boolean }): Promise<KeyedImage> {
   const raw = await toRaw(input, options.maxWidth ?? 1600);
   let coverage = 1;
   if (options.keyed) {
-    coverage = keyRaw(raw).coverage;
+    coverage = keyRaw(raw, { shaded: true }).coverage;
     if (coverage > 0.97 || coverage < 0.03) throw new Error("parallax layer was not keyable");
+    // A mid layer must have an open sky: the top quarter mostly transparent and no key colour left.
+    if (topOpacity(raw, 0.25) > 0.45 || keyResidue(raw) > 0.01) throw new Error("parallax layer was not keyable");
   }
   let seamless = seamlessX(raw);
   let image = sharp(seamless.data, { raw: { width: seamless.width, height: seamless.height, channels: 4 } });
