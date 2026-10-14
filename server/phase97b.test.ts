@@ -48,3 +48,12 @@ describe("Phase 97b — engine hardening from the first benchmark", () => {
     expect(readFileSync("server/codegen/generate.ts", "utf8")).toMatch(/úttak of langt\/\.test\(lastReason\)/);
   });
 });
+
+describe("Phase 97b — bounded reasoning", () => {
+  it("caps thinking for Claude/Gemini on OpenRouter only", async () => {
+    const { openRouterReasoning, OPENROUTER_REASONING_BUDGET } = await import("./codegen/llm");
+    expect(openRouterReasoning("anthropic/claude-sonnet-5.5")).toEqual({ max_tokens: OPENROUTER_REASONING_BUDGET });
+    expect(openRouterReasoning("google/gemini-3-pro")).toEqual({ max_tokens: OPENROUTER_REASONING_BUDGET });
+    expect(openRouterReasoning("openai/gpt-5.2")).toBeUndefined();
+  });
+});

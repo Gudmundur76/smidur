@@ -27,7 +27,16 @@ const OPENROUTER_PREFIX = "openrouter:";
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 const MAX_OUTPUT_TOKENS = 32_000;
 /** Headroom for verbose OpenRouter models; the size budget in the prompt targets ~18k tokens. */
-const OPENROUTER_MAX_OUTPUT_TOKENS = 40_000;
+const OPENROUTER_MAX_OUTPUT_TOKENS = 48_000;
+/**
+ * Phase 97b: reasoning is mandatory on current Claude endpoints and counts against max_tokens —
+ * unbounded thinking made whole game stages end with finish_reason "length" (~10 min each).
+ * A fixed thinking budget keeps room for ≥42k tokens of code.
+ */
+export const OPENROUTER_REASONING_BUDGET = 6_000;
+export function openRouterReasoning(model: string): { max_tokens: number } | undefined {
+  return /^(anthropic|google)\//.test(model) ? { max_tokens: OPENROUTER_REASONING_BUDGET } : undefined;
+}
 const TIMEOUT_MS = 200_000;
 /**
  * OpenRouter is streamed: long generations (30k tokens can take 3–5 minutes) are bounded by an
@@ -138,6 +147,7 @@ function buildProviderRequest(input: { model: string; system: string; user: stri
         max_tokens: OPENROUTER_MAX_OUTPUT_TOKENS,
         messages,
         stream: true,
+        ...(openRouterReasoning(modelLabel(input.model)) ? { reasoning: openRouterReasoning(modelLabel(input.model)) } : {}),
         // Customer prompts may contain personal data: only route to providers that do not store or train on it.
         // Builds are interactive, so prefer the fastest endpoint among those allowed.
         provider: { data_collection: "deny", sort: "throughput", ...(env.OPENROUTER_ZDR === "true" ? { zdr: true } : {}) },

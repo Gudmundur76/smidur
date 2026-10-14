@@ -911,3 +911,4 @@ Baseline (5 genres): pass 0.4, mean score 3.8. Root causes fixed in the runtime,
 - `wantsGame` detects shmup/bullet-hell/match-3/kart/roguelike/metroidvania.
 - Staged codegen: per-stage size budget + length-specific half-size retry (runaway 40k-token answers cost ~10 min each).
 - `scripts/game-bench.mts` mirrors the worker (game design + QA + one repair round) and reports first→final score.
+- Root cause of the 33–40 min builds: reasoning is mandatory on Claude via OpenRouter and counts against max_tokens, so long stages ended with finish_reason "length". Codegen now sends `reasoning: { max_tokens: 6000 }` for anthropic/google models and max_tokens 48k.
