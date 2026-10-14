@@ -1,4 +1,5 @@
 import sharp from "sharp";
+import { GRADLE_RELEASE_SIGNING_LINE, GRADLE_SIGNING_BLOCK, KEYSTORE_SCRIPT, SIGNING_GITIGNORE, SIGNING_MARKER } from "./nativeSigning";
 import { strToU8, zipSync } from "fflate";
 import { buildStaticExport, type StaticExportInput } from "./exportStatic";
 import { PWA_THEME_COLOR, projectIconSvg, shortAppName, slugHue } from "./publishedPwa";
@@ -118,7 +119,9 @@ export function nativePackageJson(appId: string, appName: string, versionName: s
       "android:open": "cap open android",
       "ios:open": "cap open ios",
       "android:debug": "cd android && ./gradlew assembleDebug",
+      "android:keystore": "node scripts/android-keystore.mjs",
       "android:release": "cd android && ./gradlew bundleRelease",
+      "android:apk-release": "cd android && ./gradlew assembleRelease",
     },
     dependencies: {
       "@capacitor/android": CAPACITOR_VERSION,
@@ -144,6 +147,16 @@ const VERSION_CODE = Number(process.env.APP_VERSION_CODE || ${versionCode});
 const only = process.argv.slice(2); // e.g. "android" in CI on Linux
 const want = only.length ? only : process.platform === "darwin" ? ["android", "ios"] : ["android"];
 const run = cmd => { console.log("> " + cmd); execSync(cmd, { stdio: "inherit" }); };
+// Release signing: env vars (CI) or android-signing.properties (local, from npm run android:keystore).
+const SIGNING_MARKER = ${JSON.stringify(SIGNING_MARKER)};
+const SIGNING_BLOCK = ${JSON.stringify(GRADLE_SIGNING_BLOCK)};
+const RELEASE_LINE = ${JSON.stringify(GRADLE_RELEASE_SIGNING_LINE)};
+function patchSigning(g) {
+  if (g.includes(SIGNING_MARKER)) return g;
+  const w = g.replace(/\\n(\\s*)buildTypes\\s*\\{/, m => "\\n" + SIGNING_BLOCK + "\\n" + m.slice(1));
+  if (w === g) return g;
+  return w.replace(/(buildTypes\\s*\\{\\s*release\\s*\\{)/, "$1\\n" + RELEASE_LINE);
+}
 
 for (const platform of want) if (!existsSync(platform)) run("npx cap add " + platform);
 run("npx capacitor-assets generate " + want.map(p => "--" + p).join(" ") + " --iconBackgroundColor '${PWA_THEME_COLOR}' --splashBackgroundColor '${PWA_THEME_COLOR}'");
@@ -162,7 +175,7 @@ if (want.includes("android")) {
     if (value) out = out.replace(/<activity(\\s)/, '<activity android:screenOrientation="' + value + '"$1');
     return out;
   });
-  patch("android/app/build.gradle", gradle => gradle
+  patch("android/app/build.gradle", gradle => patchSigning(gradle)
     .replace(/versionCode\\s*=?\\s*\\d+/, "versionCode = " + VERSION_CODE)
     .replace(/versionName\\s*=?\\s*"[^"]*"/, 'versionName = "' + VERSION_NAME + '"'));
 }
@@ -197,6 +210,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       HAS_KEYSTORE: \${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+      HAS_PLAY: \${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -205,31 +219,39 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - uses: android-actions/setup-android@v3
       - run: npm install --no-audit --no-fund
+      - run: echo "APP_ID=$(node -p "require('./capacitor.config.json').appId")" >> "$GITHUB_ENV"
       - run: npm run native:setup -- android
         env:
           APP_VERSION_CODE: \${{ github.run_number }}
       - name: Debug APK (install directly on a phone)
         run: cd android && ./gradlew assembleDebug --no-daemon
-      - name: Signed release bundle for Google Play
+      - name: Signed release bundle (.aab) for Google Play
         if: env.HAS_KEYSTORE == 'true'
         env:
           KEYSTORE_B64: \${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: \${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: \${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: \${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEYSTORE_PASSWORD: \${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: \${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: \${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
-          cd android && ./gradlew bundleRelease --no-daemon \\
-            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/upload.jks" \\
-            -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \\
-            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \\
-            -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+          export ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/upload.jks"
+          cd android && ./gradlew bundleRelease assembleRelease --no-daemon
+      - name: Upload to Google Play (internal testing)
+        if: env.HAS_KEYSTORE == 'true' && env.HAS_PLAY == 'true'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: \${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: \${{ env.APP_ID }}
+          releaseFiles: android/app/build/outputs/bundle/release/app-release.aab
+          track: internal
+          status: draft
       - uses: actions/upload-artifact@v4
         with:
           name: android
           path: |
             android/app/build/outputs/apk/debug/*.apk
             android/app/build/outputs/bundle/release/*.aab
+            android/app/build/outputs/apk/release/*.apk
           if-no-files-found: warn
 `;
 
@@ -289,9 +311,16 @@ Push this folder to a (private) GitHub repository. \`.github/workflows/android.y
 open the run and download the **android** artifact. \`ios.yml\` (run manually) checks the iOS build on a macOS runner.
 
 ### Store releases
-- **Google Play:** create an upload key once (\`keytool -genkeypair -v -keystore upload.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000\`),
-  then add repository secrets ANDROID_KEYSTORE_BASE64 (\`base64 -w0 upload.jks\`), ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD.
-  The workflow then also produces a signed \`.aab\` to upload in Play Console. Keep \`upload.jks\` safe — you need it for every update.
+- **Google Play — signed release:**
+  1. \`npm run android:keystore\` once. It creates \`upload.jks\`, \`android-signing.properties\` and \`github-secrets.txt\` (all gitignored).
+     Back up \`upload.jks\` + its password: every future update must be signed with the same key (Play App Signing can reset a lost upload key, but it takes days).
+  2. Local: \`npm run native:setup && npm run android:release\` → \`android/app/build/outputs/bundle/release/app-release.aab\`. Upload it in Play Console.
+  3. CI: paste the four lines from \`github-secrets.txt\` as repository secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD),
+     then delete the file. Every push builds a signed \`.aab\` + release APK (artifact **android**).
+  4. Optional auto-upload: create the app in Play Console and upload the first \`.aab\` by hand (Google requires this), then add a service account with
+     release access and store its JSON key as secret PLAY_SERVICE_ACCOUNT_JSON. Each push then uploads a draft to the **internal testing** track.
+  - Play needs: a developer account (USD 25 once), app listing, privacy policy URL, content rating and data-safety form. New personal accounts must run a
+    closed test with at least 12 testers for 14 days before production.
 - **App Store:** needs an Apple Developer account (99 USD/year). Add secrets APPSTORE_API_KEY_ID, APPSTORE_API_ISSUER_ID,
   APPSTORE_API_KEY_P8 and APPLE_TEAM_ID (App Store Connect → Users and Access → Integrations). The iOS workflow archives and uploads to TestFlight.
 
@@ -328,7 +357,8 @@ export async function buildNativeExport(input: NativeExportInput): Promise<Nativ
   files["scripts/native-setup.mjs"] = strToU8(nativeSetupScript(orientation, versionName, versionCode));
   files[".github/workflows/android.yml"] = strToU8(ANDROID_WORKFLOW);
   files[".github/workflows/ios.yml"] = strToU8(IOS_WORKFLOW);
-  files[".gitignore"] = strToU8("node_modules/\nandroid/\nios/\n*.jks\n*.keystore\n*.p8\n");
+  files[".gitignore"] = strToU8(["node_modules/", "android/", "ios/", ...SIGNING_GITIGNORE, ""].join("\n"));
+  files["scripts/android-keystore.mjs"] = strToU8(KEYSTORE_SCRIPT);
   files["README.md"] = strToU8(nativeReadme(appName, appId, Boolean(input.isGame)));
   const zip = zipSync(files, { level: 6 });
   return { fileName: `${appId.split(".").pop()}-native-amplify.zip`, files, zip, notes: web.notes, appId };

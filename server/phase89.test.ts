@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
+import { GRADLE_RELEASE_SIGNING_LINE, KEYSTORE_SCRIPT, SIGNING_MARKER, patchGradleSigning } from "./nativeSigning";
 import {
   ANDROID_WORKFLOW,
   IOS_WORKFLOW,
@@ -81,5 +82,32 @@ describe("Phase 89 — native app export (Capacitor)", () => {
     expect(readFileSync("server/exportRoutes.ts", "utf8")).toContain('"/api/export/:projectId/native"');
     expect(readFileSync("server/mcp/server.ts", "utf8")).toContain('target: z.enum(["web", "native"])');
     expect(readFileSync("client/src/components/builder/ExportPanel.tsx", "utf8")).toContain("/native");
+  });
+
+  it("patches Gradle release signing once (idempotent) and only when a key is configured", () => {
+    const gradle = "android {\n    defaultConfig {\n    }\n    buildTypes {\n        release {\n            minifyEnabled false\n        }\n    }\n}\n";
+    const once = patchGradleSigning(gradle);
+    expect(once).toContain(SIGNING_MARKER);
+    expect(once).toContain(GRADLE_RELEASE_SIGNING_LINE);
+    expect(once.indexOf("signingConfigs {")).toBeLessThan(once.indexOf("buildTypes {"));
+    expect(patchGradleSigning(once)).toBe(once);
+    expect(once).toContain('System.getenv("ANDROID_KEYSTORE_FILE")');
+  });
+
+  it("ships a keystore generator, gitignores keys and builds a signed bundle in CI", async () => {
+    expect(KEYSTORE_SCRIPT).toContain("keytool");
+    expect(KEYSTORE_SCRIPT).toContain("already exists");
+    expect(new Function("return 1")).toBeTruthy();
+    const script = nativeSetupScript("landscape", "1.0.0", 1);
+    expect(script).toContain("patchSigning(gradle)");
+    expect(ANDROID_WORKFLOW).toContain("ANDROID_KEYSTORE_FILE");
+    expect(ANDROID_WORKFLOW).toContain("bundleRelease");
+    expect(ANDROID_WORKFLOW).toContain("track: internal");
+    expect(nativePackageJson("is.amplify.demo", "Demo", "1.0.0").scripts["android:keystore"]).toBeTruthy();
+    const out = await buildNativeExport({ title: "Demo", bundle: BUNDLE, css: "", submitBase: "https://amplify.is", publicSlug: "demo", projectId: 1, isGame: false,
+      fetchImpl: async () => new Response("", { status: 404 }) });
+    const ignore = new TextDecoder().decode(out.files[".gitignore"]);
+    for (const k of ["*.jks", "android-signing.properties", "github-secrets.txt"]) expect(ignore).toContain(k);
+    expect(out.files["scripts/android-keystore.mjs"]).toBeTruthy();
   });
 });

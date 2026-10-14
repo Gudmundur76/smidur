@@ -474,3 +474,4 @@
 - [x] Phase 87: SEO/GEO úttekt — lýsing, raunverulegt 404, efni á share-síðum, placeholder-noindex, llms-full.txt.
 - [x] Phase 88: greiðslur í öppum (Connect, vörur, checkout, pantanir, /greidslur). 882/882 próf.
 - [x] Phase 89: native app export (Capacitor 8, Android APK sannreynt, iOS workflow, MCP target native). 891 próf.
+- [x] Phase 89b: signed Play release (keystore script, Gradle signing, CI .aab + internal track upload). 893 próf.
