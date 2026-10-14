@@ -143,3 +143,10 @@ describe("Phase 88 — app payments API", () => {
     expect((await handlePaymentsApi({ method: "GET", segments: ["payments", "order", "nope"], body: {} }, app, null)).status).toBe(400);
   });
 });
+
+describe("Phase 88 — route is crawlable, not a soft 404", () => {
+  it("treats /greidslur as a known SPA route", async () => {
+    const { isKnownSpaRoute } = await import("./_core/static");
+    expect(isKnownSpaRoute("/greidslur")).toBe(true);
+  });
+});

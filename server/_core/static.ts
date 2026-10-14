@@ -42,7 +42,7 @@ const KNOWN_SPA_ROUTES: RegExp[] = [
   /^\/stofa$/,
   /^\/projects\/[^/]+(\/(smidja|preview|markadsefni|innsyn))?$/,
   /^\/share\/[^/]+$/,
-  /^\/(inneign|tengingar|white-label|kostnadur)$/,
+  /^\/(inneign|tengingar|white-label|kostnadur|greidslur)$/,
   /^\/w\/[^/]+(\/.*)?$/,
 ];
 const CANONICAL_HOSTS = new Set(["amplify.is", "www.amplify.is"]);
