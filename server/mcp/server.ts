@@ -18,7 +18,8 @@ import { amplifySubmitBase, buildStaticExport, type StaticExportResult } from ".
 import { buildNativeExport } from "../nativeExport";
 import { storageGetSignedUrl, storagePut } from "../storage";
 import { isGameSpec, gameDimensionOfSpec } from "../../shared/gameListing";
-import { bearerToken, verifyApiToken, type TokenIdentity } from "./tokens";
+import { bearerToken, isApiTokenActive, verifyApiToken, type TokenIdentity } from "./tokens";
+import { clientIp, sharedRateBlocked, sharedRateHit } from "../sharedRateLimit";
 
 export const MCP_PATH = "/api/mcp";
 export const MCP_DOWNLOAD_PREFIX = "/api/mcp/download/";
@@ -29,6 +30,9 @@ const MAX_FILE_BYTES = 4 * 1024 * 1024;
 const TEXT_FILE = /\.(?:html?|css|js|mjs|json|txt|svg|xml|md)$/i;
 const CALLS_PER_MINUTE = 60;
 const EXPORTS_PER_MINUTE = 6;
+/** Pre-auth budget per client IP (all requests) and failed-auth lockout per IP. */
+const IP_REQUESTS_PER_MINUTE = 240;
+const AUTH_FAILURES_PER_MINUTE = 10;
 
 type ProjectType = "website" | "game";
 
@@ -41,6 +45,13 @@ export function enforceMcpRateLimit(key: string, limit: number, now = Date.now()
   recent.push(now);
   windows.set(key, recent);
   if (windows.size > 5000) windows.clear();
+}
+
+/** Global (all instances) limit; throws McpRateLimitError when exceeded. */
+export async function enforceSharedMcpLimit(key: string, limit: number) {
+  const hit = await sharedRateHit(`mcp:${key}`, limit);
+  if (!hit.ok) throw new McpRateLimitError(`Rate limit: at most ${limit} requests per minute. Retry in ${hit.retryAfterSec}s.`);
+  enforceMcpRateLimit(key, limit);
 }
 
 // ---------------------------------------------------------------- helpers
@@ -96,13 +107,14 @@ const exportCache = new Map<string, CachedExport>();
 const EXPORT_CACHE_MS = 10 * 60 * 1000;
 
 async function buildExport(identity: TokenIdentity, projectId: number, versionNumber?: number, target: "web" | "native" = "web") {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  // Access is checked on every call (also cache hits) so a removed collaborator loses access at once.
+  const access = await requireProjectAccess(db, identity.openId, projectId, "editor");
   const key = `${identity.openId}:${projectId}:${versionNumber ?? "current"}:${target}`;
   const cached = exportCache.get(key);
   if (cached && Date.now() - cached.at < EXPORT_CACHE_MS) return cached;
-  enforceMcpRateLimit(`export:${identity.tokenId}`, EXPORTS_PER_MINUTE);
-  const db = await getDb();
-  if (!db) throw new Error("Database is not available");
-  const access = await requireProjectAccess(db, identity.openId, projectId, "editor");
+  await enforceSharedMcpLimit(`export:${identity.tokenId}`, EXPORTS_PER_MINUTE);
   const version = await getProjectCodeVersion(identity.openId, projectId, versionNumber);
   if (!version || version.kind !== "code" || !version.bundle) {
     throw new UserFacingError(versionNumber
@@ -131,16 +143,20 @@ async function buildExport(identity: TokenIdentity, projectId: number, versionNu
 
 class UserFacingError extends Error {}
 
-/** Download names embed their expiry; the random part is the capability (unguessable). */
-export function downloadName(now = Date.now()) {
-  return `${now + DOWNLOAD_TTL_MS}-${randomBytes(24).toString("base64url")}.zip`;
+/**
+ * Download names embed their expiry and the issuing token id; the random part (192 bits) is the
+ * capability. The download route re-checks that the token is still active, so revoking a token
+ * kills its links immediately instead of after the 1 h TTL.
+ */
+export function downloadName(tokenId: number, now = Date.now()) {
+  return `${now + DOWNLOAD_TTL_MS}-${tokenId}-${randomBytes(24).toString("base64url")}.zip`;
 }
 
 export function parseDownloadName(name: string, now = Date.now()) {
-  const match = /^(\d{13})-([A-Za-z0-9_-]{32})(?:_[0-9a-f]{8})?\.zip$/.exec(name);
+  const match = /^(\d{13})-(\d{1,10})-([A-Za-z0-9_-]{32})(?:_[0-9a-f]{8})?\.zip$/.exec(name);
   if (!match) return null;
   if (Number(match[1]) <= now) return "expired" as const;
-  return name;
+  return { name, tokenId: Number(match[2]) };
 }
 
 // ---------------------------------------------------------------- MCP server
@@ -234,7 +250,7 @@ export function createAmplifyMcpServer(identity: TokenIdentity, req?: Request) {
   }, async ({ projectId, version, target }) => {
     try {
       const built = await buildExport(identity, projectId, version, target ?? "web");
-      const stored = await storagePut(`mcp-exports/${downloadName()}`, Buffer.from(built.result.zip), "application/zip");
+      const stored = await storagePut(`mcp-exports/${downloadName(identity.tokenId)}`, Buffer.from(built.result.zip), "application/zip");
       // storagePut appends `_<hash8>` before the extension; the stored basename is the download name.
       const name = stored.key.slice(stored.key.lastIndexOf("/") + 1);
       const files = Object.entries(built.result.files).map(([path, bytes]) => ({ path, bytes: bytes.byteLength }));
@@ -268,9 +284,15 @@ export function createAmplifyMcpServer(identity: TokenIdentity, req?: Request) {
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, async ({ projectId, path, version }) => {
     try {
+      const key = path.replace(/^\/+/, "");
+      // Exports live in memory (no filesystem), so traversal cannot escape; still only accept
+      // plain manifest paths and own properties (never prototype keys like __proto__).
+      if (!/^[A-Za-z0-9._\/-]+$/.test(key) || key.split("/").some(part => part === ".." || part === ".")) {
+        return fail(`Invalid path '${path.slice(0, 200)}'. Use a path from the export manifest, e.g. 'index.html'.`);
+      }
       const built = await buildExport(identity, projectId, version);
-      const bytes = built.result.files[path.replace(/^\/+/, "")];
-      if (!bytes) return fail(`No file '${path}' in this export. Call amplify_export_project to get the file manifest.`);
+      const bytes = Object.hasOwn(built.result.files, key) ? built.result.files[key] : undefined;
+      if (!(bytes instanceof Uint8Array)) return fail(`No file '${path}' in this export. Call amplify_export_project to get the file manifest.`);
       if (bytes.byteLength > MAX_FILE_BYTES) return fail(`'${path}' is ${bytes.byteLength} bytes (max ${MAX_FILE_BYTES}). Use the ZIP downloadUrl from amplify_export_project instead.`);
       const text = TEXT_FILE.test(path);
       const content = text ? Buffer.from(bytes).toString("utf8") : Buffer.from(bytes).toString("base64");
@@ -328,8 +350,20 @@ export function registerMcpRoutes(app: Express) {
   app.post(MCP_PATH, async (req, res) => {
     cors(res);
     res.setHeader("Cache-Control", "no-store");
+    const ip = clientIp(req);
+    const tooMany = (retry: number, message: string) => {
+      res.setHeader("Retry-After", String(retry));
+      return jsonRpcError(res, 429, -32002, message);
+    };
+    if (await sharedRateBlocked(`mcp:authfail:${ip}`, AUTH_FAILURES_PER_MINUTE)) {
+      return tooMany(60, "Too many failed authentication attempts from this address. Wait a minute and retry.");
+    }
+    const ipHit = await sharedRateHit(`mcp:ip:${ip}`, IP_REQUESTS_PER_MINUTE);
+    if (!ipHit.ok) return tooMany(ipHit.retryAfterSec, `Rate limit: at most ${IP_REQUESTS_PER_MINUTE} requests per minute per address.`);
+    const authFailed = () => sharedRateHit(`mcp:authfail:${ip}`, AUTH_FAILURES_PER_MINUTE);
     const token = bearerToken(req.get("authorization"));
     if (!token) {
+      await authFailed();
       res.setHeader("WWW-Authenticate", 'Bearer realm="amplify", error="invalid_token"');
       return jsonRpcError(res, 401, -32001, "Missing or malformed token. Create a personal token at https://amplify.is/tengingar and send 'Authorization: Bearer amp_…'.");
     }
@@ -341,13 +375,14 @@ export function registerMcpRoutes(app: Express) {
       return jsonRpcError(res, 503, -32603, "Token check unavailable. Try again shortly.");
     }
     if (!identity) {
+      await authFailed();
       res.setHeader("WWW-Authenticate", 'Bearer realm="amplify", error="invalid_token"');
       return jsonRpcError(res, 401, -32001, "Token is invalid, expired or revoked. Create a new one at https://amplify.is/tengingar.");
     }
     try {
-      enforceMcpRateLimit(`calls:${identity.tokenId}`, CALLS_PER_MINUTE);
+      await enforceSharedMcpLimit(`calls:${identity.tokenId}`, CALLS_PER_MINUTE);
     } catch (error) {
-      return jsonRpcError(res, 429, -32002, (error as Error).message);
+      return tooMany(60, (error as Error).message);
     }
     try {
       const server = createAmplifyMcpServer(identity, req);
@@ -367,11 +402,14 @@ export function registerMcpRoutes(app: Express) {
 
   app.get(`${MCP_DOWNLOAD_PREFIX}:name`, async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
-    const name = parseDownloadName(String(req.params.name ?? ""));
-    if (!name) return void res.status(404).end();
-    if (name === "expired") return void res.status(410).json({ ok: false, error: "This download link has expired. Call amplify_export_project again." });
+    const parsed = parseDownloadName(String(req.params.name ?? ""));
+    if (!parsed) return void res.status(404).end();
+    if (parsed === "expired") return void res.status(410).json({ ok: false, error: "This download link has expired. Call amplify_export_project again." });
     try {
-      const signed = await storageGetSignedUrl(`mcp-exports/${name}`);
+      if (!(await isApiTokenActive(parsed.tokenId))) {
+        return void res.status(410).json({ ok: false, error: "The token that created this link was revoked or expired." });
+      }
+      const signed = await storageGetSignedUrl(`mcp-exports/${parsed.name}`);
       const upstream = await fetch(signed, { signal: AbortSignal.timeout(30_000) });
       if (!upstream.ok) return void res.status(404).end();
       const bytes = Buffer.from(await upstream.arrayBuffer());

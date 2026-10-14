@@ -495,3 +495,9 @@
 - [x] Every game spec keeps the persistent leaderboard (`withGameLeaderboard`), prompt prefers `leikstig`
 - [x] `device.id()` in @amplify/sdk with host-side per-app storage (CodeFrame) and export fallback
 - [x] FÚÞARK v11: real Valhöll leaderboard "The Einherjar" + auto-saved "Your Saga" via app database entities
+
+## Phase 93 — MCP security hardening
+- [x] Shared (cross-instance) rate limits for MCP calls/exports, per-IP pre-auth limit, failed-auth lockout
+- [x] read_export_file: own-property lookup and strict manifest paths
+- [x] Access checked before export cache; download links die when the token is revoked
+- [ ] (follow-up) move app-backend appRateLimit and public submit limits to the shared limiter

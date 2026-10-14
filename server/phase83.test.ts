@@ -28,10 +28,10 @@ describe("Phase 83 — MCP tokens", () => {
 describe("Phase 83 — downloads and limits", () => {
   it("download names embed expiry and accept the storage hash suffix", () => {
     const now = 1_800_000_000_000;
-    const name = downloadName(now);
-    expect(parseDownloadName(name, now)).toBe(name);
+    const name = downloadName(7, now);
+    expect(parseDownloadName(name, now)).toEqual({ name, tokenId: 7 });
     const hashed = name.replace(/\.zip$/, "_1a2b3c4d.zip");
-    expect(parseDownloadName(hashed, now)).toBe(hashed);
+    expect(parseDownloadName(hashed, now)).toEqual({ name: hashed, tokenId: 7 });
     expect(parseDownloadName(name, now + 2 * 60 * 60 * 1000)).toBe("expired");
     expect(parseDownloadName("../../etc/passwd", now)).toBeNull();
     expect(parseDownloadName("123-abc.zip", now)).toBeNull();

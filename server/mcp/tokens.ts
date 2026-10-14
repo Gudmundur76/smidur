@@ -112,3 +112,13 @@ export async function verifyApiToken(token: string, now = new Date()): Promise<T
   }
   return { tokenId: row.token.id, openId: row.token.userOpenId, scopes: row.token.scopes.split(",").filter(Boolean) };
 }
+
+/** Phase 93 — true while the token exists, is not revoked and has not expired (download links). */
+export async function isApiTokenActive(tokenId: number, now = new Date()) {
+  if (!Number.isSafeInteger(tokenId) || tokenId <= 0) return false;
+  const db = requireDb(await getDb());
+  const [row] = await db.select({ revokedAt: apiTokens.revokedAt, expiresAt: apiTokens.expiresAt })
+    .from(apiTokens).where(eq(apiTokens.id, tokenId)).limit(1);
+  if (!row || row.revokedAt) return false;
+  return !row.expiresAt || row.expiresAt.getTime() > now.getTime();
+}

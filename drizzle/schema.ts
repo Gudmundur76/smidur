@@ -742,3 +742,10 @@ export const appOrders = pgTable("app_orders", {
   projectIndex: index("app_orders_project_idx").on(table.projectId, table.createdAt),
   userIndex: index("app_orders_user_idx").on(table.projectId, table.appUserId),
 }));
+
+/** Phase 93 — shared fixed-window rate limits (works across all server instances). */
+export const rateWindows = pgTable("rate_windows", {
+  key: varchar("key", { length: 160 }).primaryKey(),
+  windowStart: timestamp("windowStart", { withTimezone: true }).defaultNow().notNull(),
+  count: integer("count").default(0).notNull(),
+});
