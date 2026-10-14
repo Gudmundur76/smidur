@@ -497,7 +497,7 @@ export type Puppet = {
   /** White hit flash (0..1), fades by itself. */
   flash(amount?: number): void;
   update(dt: number, motion?: { speed?: number; vy?: number; actionDuration?: number }): void;
-  draw(ctx: Ctx, x: number, y: number, options?: { alpha?: number; tint?: string; tintAmount?: number; shadow?: boolean; afterimages?: boolean }): void;
+  draw(ctx: Ctx, x: number, y: number, options?: { alpha?: number; tint?: string; tintAmount?: number; shadow?: boolean; afterimages?: boolean; rim?: string; rimBlur?: number; rimAlpha?: number }): void;
 };
 export function createPuppet(image: Drawable | null | undefined, options: PuppetOptions): Puppet {
   const weight = options.weight ?? 1;
@@ -546,7 +546,7 @@ export function createPuppet(image: Drawable | null | undefined, options: Puppet
     else i = Math.floor(stateTime * clip.fps * (state === "run" ? clamp(speed || 1, 0.6, 1.4) : 1)) % n;
     return clip.frames[Math.max(0, i)] ?? 0;
   };
-  const drawAtlasFrame = (ctx: Ctx, x: number, y: number, drawOptions: { alpha?: number; tint?: string; tintAmount?: number; shadow?: boolean; afterimages?: boolean }) => {
+  const drawAtlasFrame = (ctx: Ctx, x: number, y: number, drawOptions: { alpha?: number; tint?: string; tintAmount?: number; shadow?: boolean; afterimages?: boolean; rim?: string; rimBlur?: number; rimAlpha?: number }) => {
     if (!atlas || !image) return;
     const scale = options.height / (atlas.frameHeight * (atlas.bodyHeight ?? atlas.anchorY * 0.9));
     const fw = atlas.frameWidth;
@@ -572,6 +572,14 @@ export function createPuppet(image: Drawable | null | undefined, options: Puppet
     if (drawOptions.shadow !== false && state !== "die") drawShadow(ctx, x, y, options.height * 0.42, 0.35 * alpha);
     if (drawOptions.afterimages !== false) {
       for (const ghost of trail) blit(image, index, ghost.x, ghost.life * 0.22 * alpha);
+    }
+    if (drawOptions.rim) {
+      // Outer glow in the scene's light colour so dark sprites separate from dark backdrops.
+      ctx.save();
+      ctx.shadowColor = drawOptions.rim;
+      ctx.shadowBlur = drawOptions.rimBlur ?? 12;
+      blit(silhouette(image, drawOptions.rim), index, x, (drawOptions.rimAlpha ?? 0.6) * alpha);
+      ctx.restore();
     }
     blit(image, index, x, alpha);
     if (drawOptions.tint) blit(silhouette(image, drawOptions.tint), index, x, (drawOptions.tintAmount ?? 0.4) * alpha);
@@ -918,6 +926,18 @@ export type TileStyle = {
   /** Image tile drawn instead of the fill (tileset frame or full image). */
   image?: Drawable | null;
   frame?: SpriteFrame;
+  /** Seamless texture repeated in WORLD space across all tiles of this style (no per-tile grid). */
+  texture?: Drawable | null;
+  /** World pixels per texture pixel (default 1). */
+  textureScale?: number;
+  /** 0–1: how strongly `fillBottom` darkens the texture with depth below the surface (default 0.8). */
+  depthShade?: number;
+  /** Horizontal strip (root beam, snow crust, grass) drawn continuously along exposed top edges. */
+  cap?: Drawable | null;
+  /** Cap height in world pixels (default tileSize × 0.75). */
+  capHeight?: number;
+  /** Vertical offset of the cap top from the tile top (default −capHeight × 0.3, i.e. overhangs). */
+  capOffset?: number;
 };
 const tileCaches = new WeakMap<Tilemap, { version: number; chunks: Map<string, HTMLCanvasElement>; styleKey: string }>();
 const CHUNK = 512;
@@ -931,7 +951,9 @@ function hash(col: number, row: number) {
  * lips, edge shading and speckles, so even a pure-code map looks crafted.
  */
 export function drawTilemap(ctx: Ctx, map: Tilemap, stage: Stage2D, styles: Record<string, TileStyle>) {
-  const styleKey = Object.keys(styles).join("");
+  // Images may finish loading after the first frame; include readiness so chunks re-bake.
+  const ready = (d?: Drawable | null) => (d && imageSize(d).w > 0 ? "1" : "0");
+  const styleKey = Object.entries(styles).map(([k, st]) => k + ready(st.image) + ready(st.texture) + ready(st.cap)).join("");
   let cache = tileCaches.get(map);
   if (!cache || cache.version !== map.version || cache.styleKey !== styleKey) {
     cache = { version: map.version, chunks: new Map(), styleKey };
@@ -953,6 +975,7 @@ export function drawTilemap(ctx: Ctx, map: Tilemap, stage: Stage2D, styles: Reco
         c.imageSmoothingEnabled = !stage.pixelArt;
         const colStart = Math.floor((cx * CHUNK) / size);
         const rowStart = Math.floor((cy * CHUNK) / size);
+        const patterns = new Map<string, CanvasPattern | null>();
         for (let row = rowStart; row < rowStart + CHUNK / size + 1; row += 1) {
           for (let col = colStart; col < colStart + CHUNK / size + 1; col += 1) {
             const char = map.get(col, row);
@@ -965,6 +988,27 @@ export function drawTilemap(ctx: Ctx, map: Tilemap, stage: Stage2D, styles: Reco
             if (style.image) {
               const s = style.frame ?? { sx: 0, sy: 0, sw: imageSize(style.image).w, sh: imageSize(style.image).h };
               c.drawImage(style.image, s.sx, s.sy, s.sw, s.sh, x, y, size, tileH);
+            } else if (style.texture && imageSize(style.texture).w > 0) {
+              let pattern = patterns.get(char);
+              if (!pattern) {
+                pattern = c.createPattern(style.texture as CanvasImageSource, "repeat");
+                const k = style.textureScale ?? 1;
+                // Anchor to world space so the texture flows across tiles and chunk borders.
+                pattern?.setTransform(new DOMMatrix().translate(-cx * CHUNK, -cy * CHUNK).scale(k, k));
+                patterns.set(char, pattern);
+              }
+              if (pattern) {
+                c.fillStyle = pattern;
+                c.fillRect(x, y, size, tileH);
+              }
+              if (style.fillBottom) {
+                let depth = 0;
+                while (depth < 5 && styles[map.get(col, row - depth - 1)] && !map.isOneWay(col, row - depth - 1)) depth += 1;
+                c.globalAlpha = Math.min(1, (depth + 0.6) / 5) * (style.depthShade ?? 0.8);
+                c.fillStyle = style.fillBottom;
+                c.fillRect(x, y, size, tileH);
+                c.globalAlpha = 1;
+              }
             } else {
               if (style.fillBottom) {
                 // One gradient over the top 4 tiles of a column (surface → depth), not per tile,
@@ -1017,6 +1061,7 @@ export function drawTilemap(ctx: Ctx, map: Tilemap, stage: Stage2D, styles: Reco
             }
           }
         }
+        drawTileCaps(c, map, styles, size, colStart, rowStart, cx, cy);
         cache.chunks.set(key, chunk);
       }
       ctx.drawImage(chunk, cx * CHUNK, cy * CHUNK);
@@ -1024,6 +1069,34 @@ export function drawTilemap(ctx: Ctx, map: Tilemap, stage: Stage2D, styles: Reco
   }
 }
 
+/** Continuous cap strips along exposed tile tops (world-anchored, wraps across tiles and chunks). */
+function drawTileCaps(c: Ctx, map: Tilemap, styles: Record<string, TileStyle>, size: number, colStart: number, rowStart: number, cx: number, cy: number) {
+  const span = CHUNK / size + 1;
+  // Caps overhang upward, so also visit rows just below this chunk.
+  for (let row = rowStart; row < rowStart + span + 3; row += 1) {
+    if (row >= map.rows) break;
+    for (let col = colStart; col < colStart + span; col += 1) {
+      const style = styles[map.get(col, row)];
+      const cap = style?.cap;
+      if (!style || !cap) continue;
+      const { w: iw, h: ih } = imageSize(cap);
+      if (!iw || !ih) continue;
+      const thin = map.isOneWay(col, row);
+      const above = map.get(col, row - 1);
+      if (!thin && styles[above] && !map.isOneWay(col, row - 1)) continue;
+      const dh = style.capHeight ?? size * 0.75;
+      const k = dh / ih;
+      const dw = iw * k;
+      const worldX = col * size;
+      const u = ((worldX % dw) + dw) % dw;
+      const x = worldX - cx * CHUNK;
+      const y = row * size - cy * CHUNK + (style.capOffset ?? -dh * 0.3);
+      const first = Math.min(size, dw - u);
+      c.drawImage(cap, u / k, 0, first / k, ih, x, y, first, dh);
+      if (first < size) c.drawImage(cap, 0, 0, (size - first) / k, ih, x + first, y, size - first, dh);
+    }
+  }
+}
 // --- physics ------------------------------------------------------------------------------------
 export type Body2D = {
   /** Centre-bottom (feet) position. */
@@ -2256,3 +2329,158 @@ export function createThreeLayer(THREE: any, options: { width?: number; height?:
   };
 }
 export type ThreeLayer = ReturnType<typeof createThreeLayer>;
+
+// --- atmosphere & depth (Phase 95) ----------------------------------------------------------------
+const rayCache = new Map<string, HTMLCanvasElement>();
+function rayBeam(color: string) {
+  let beam = rayCache.get(color);
+  if (beam) return beam;
+  beam = makeCanvas(64, 256);
+  const c = beam.getContext("2d") as Ctx;
+  const v = c.createLinearGradient(0, 0, 0, 256);
+  v.addColorStop(0, rgba(color, 1));
+  v.addColorStop(0.55, rgba(color, 0.45));
+  v.addColorStop(1, rgba(color, 0));
+  c.fillStyle = v;
+  c.fillRect(0, 0, 64, 256);
+  // Soft horizontal falloff so beams have no hard edges.
+  c.globalCompositeOperation = "destination-in";
+  const h = c.createLinearGradient(0, 0, 64, 0);
+  h.addColorStop(0, "rgba(255,255,255,0)");
+  h.addColorStop(0.5, "rgba(255,255,255,1)");
+  h.addColorStop(1, "rgba(255,255,255,0)");
+  c.fillStyle = h;
+  c.fillRect(0, 0, 64, 256);
+  rayCache.set(color, beam);
+  return beam;
+}
+export type LightRayOptions = {
+  color?: string;
+  /** Number of beams across ~1.4 screen widths (default 5). */
+  count?: number;
+  /** Tilt in degrees (positive leans right, default 16). */
+  angle?: number;
+  alpha?: number;
+  /** Seconds, for slow breathing. */
+  time?: number;
+  /** Average beam width in screen px (default 9% of width). */
+  width?: number;
+  /** Beam length in screen px (default 1.3 × height). */
+  length?: number;
+  /** Horizontal parallax vs camera (default 0.15). */
+  factor?: number;
+  seed?: number;
+};
+/** Additive god rays from above, in screen space. Call between background and world passes. */
+export function drawLightRays(stage: Stage2D, options: LightRayOptions = {}) {
+  const color = options.color ?? "#cfe8c0";
+  const beam = rayBeam(color);
+  const count = options.count ?? 5;
+  const angle = ((options.angle ?? 16) * Math.PI) / 180;
+  const t = options.time ?? 0;
+  const len = options.length ?? stage.height * 1.3;
+  const baseW = options.width ?? stage.width * 0.09;
+  const span = stage.width * 1.4;
+  stage.screen(ctx => {
+    ctx.globalCompositeOperation = "lighter";
+    for (let i = 0; i < count; i += 1) {
+      const r = hash(i * 17 + (options.seed ?? 0), 3);
+      let x = r * span - stage.camera.x * (options.factor ?? 0.15);
+      x = ((x % span) + span) % span - stage.width * 0.2;
+      const w = baseW * (0.5 + hash(i, 9));
+      ctx.save();
+      ctx.globalAlpha = (options.alpha ?? 0.12) * (0.55 + 0.45 * Math.sin(t * 0.5 + i * 1.7));
+      ctx.translate(x, -stage.height * 0.05);
+      ctx.rotate(-angle);
+      ctx.drawImage(beam, -w / 2, 0, w, len);
+      ctx.restore();
+    }
+  });
+}
+let mistSheet: HTMLCanvasElement | null = null;
+function mistTexture() {
+  if (mistSheet) return mistSheet;
+  mistSheet = makeCanvas(512, 128);
+  const c = mistSheet.getContext("2d") as Ctx;
+  for (let i = 0; i < 46; i += 1) {
+    const x = hash(i, 1) * 512;
+    const y = 50 + hash(i, 2) * 60;
+    const r = 26 + hash(i, 3) * 54;
+    for (const ox of [-512, 0, 512]) {
+      const g = c.createRadialGradient(x + ox, y, 0, x + ox, y, r);
+      g.addColorStop(0, `rgba(255,255,255,${0.16 + hash(i, 4) * 0.2})`);
+      g.addColorStop(1, "rgba(255,255,255,0)");
+      c.fillStyle = g;
+      c.fillRect(x + ox - r, y - r, r * 2, r * 2);
+    }
+  }
+  return mistSheet;
+}
+export type GroundMistOptions = {
+  /** World y of the ground line the mist hugs. */
+  y: number;
+  color?: string;
+  alpha?: number;
+  time?: number;
+  /** Band height in world px (default 90). */
+  height?: number;
+  /** Drifting layers (default 2). */
+  layers?: number;
+  /** Drift speed in world px/s (default 14). */
+  speed?: number;
+};
+/** Drifting low mist hugging a ground line. Call inside `stage.world(ctx => …)` after the tilemap. */
+export function drawGroundMist(ctx: Ctx, stage: Stage2D, options: GroundMistOptions) {
+  const tex = silhouette(mistTexture(), options.color ?? "#9fc7a8");
+  const view = stage.view();
+  const h = options.height ?? 90;
+  const w = h * 4;
+  const layers = options.layers ?? 2;
+  ctx.save();
+  for (let l = 0; l < layers; l += 1) {
+    const off = (((options.time ?? 0) * (options.speed ?? 14) * (l % 2 ? -0.7 : 1) + l * 157) % w + w) % w;
+    ctx.globalAlpha = (options.alpha ?? 0.5) * (1 - l * 0.25);
+    const y = options.y - h * (0.78 - l * 0.14);
+    for (let x = Math.floor((view.left - off) / w) * w + off; x < view.right; x += w) ctx.drawImage(tex, x, y, w, h);
+  }
+  ctx.restore();
+}
+export type PropItem = { image: Drawable | null | undefined; x: number; y: number; height: number; flip?: boolean; alpha?: number };
+export type PropLayerOptions = {
+  /** >1 = foreground (moves faster than the world), <1 = background. Default 1.35. */
+  factor?: number;
+  /** Silhouette tint for foreground depth (e.g. near-black), with amount 0–1. */
+  tint?: string;
+  tintAmount?: number;
+  alpha?: number;
+};
+/**
+ * Discrete parallax props (roots, rocks, wrecks) anchored at world x / ground y (feet), drawn in
+ * screen space. Use factor ≈ 1.3–1.6 with a dark tint for blurred-looking foreground framing.
+ */
+export function drawPropLayer(stage: Stage2D, items: PropItem[], options: PropLayerOptions = {}) {
+  const f = options.factor ?? 1.35;
+  const zoom = effectiveZoom(stage.camera);
+  stage.screen(ctx => {
+    for (const p of items) {
+      if (!p.image) continue;
+      const size = imageSize(p.image);
+      if (!size.w || !size.h) continue;
+      const h = p.height * zoom * f;
+      const w = (size.w / size.h) * h;
+      const sx = stage.width / 2 + (p.x - stage.camera.x) * zoom * f;
+      const sy = stage.height / 2 + (p.y - stage.camera.y) * zoom * Math.max(1, f * 0.85);
+      if (sx + w / 2 < 0 || sx - w / 2 > stage.width || sy - h > stage.height || sy < 0) continue;
+      ctx.save();
+      ctx.globalAlpha = (options.alpha ?? 1) * (p.alpha ?? 1);
+      ctx.translate(sx, sy);
+      if (p.flip) ctx.scale(-1, 1);
+      ctx.drawImage(p.image, -w / 2, -h, w, h);
+      if (options.tint && (options.tintAmount ?? 0) > 0) {
+        ctx.globalAlpha *= options.tintAmount ?? 0;
+        ctx.drawImage(silhouette(p.image, options.tint), -w / 2, -h, w, h);
+      }
+      ctx.restore();
+    }
+  });
+}

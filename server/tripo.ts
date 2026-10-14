@@ -51,6 +51,10 @@ export type TripoTask = {
 
 export type ImageToModelOptions = {
   faceLimit?: number;
+  /** Texture fidelity: standard (30 cr), detailed (+10 cr), extreme (8K, +20 cr). */
+  textureQuality?: "standard" | "detailed" | "extreme";
+  /** Geometry fidelity: standard or detailed (Ultra, +20 cr). */
+  geometryQuality?: "standard" | "detailed";
   timeoutMs?: number;
   pollMs?: number;
   signal?: AbortSignal;
@@ -73,7 +77,8 @@ export async function tripoImageToModel(imageUrl: string, options: ImageToModelO
           model: candidate,
           texture: true,
           pbr: true,
-          texture_quality: "standard",
+          texture_quality: options.textureQuality ?? "standard",
+          ...(options.geometryQuality && options.geometryQuality !== "standard" ? { geometry_quality: options.geometryQuality } : {}),
           face_limit: options.faceLimit ?? 30000,
           enable_image_autofix: true,
         }),

@@ -506,3 +506,9 @@
 - [x] TRIPO_API_KEY configured (all environments); v3 base + image-to-model params verified against docs
 - [x] End-to-end run in sandbox: reference → Tripo v3.1 mesh (5.3 MB) → autorig → Blender render → atlas (7 clips, 54 frames) in 267 s, 30 credits ($0.30)
 - [ ] `undead` die/rise clips stretch the cloak mesh horizontally (weights) — fix in autorig weight smoothing
+
+## Phase 95 — FÚÞARK graphics upgrade
+- [x] Tripo v3 re-mesh + Blender re-render of all 7 characters (p95 atlases)
+- [x] Tripo set pieces → cap strips, props, seamless textures (Blender render)
+- [x] Runtime: textured tiles + caps, light rays, ground mist, prop layers, puppet rim; docs + RUNTIME_VERSION 57; phase95 tests
+- [x] FÚÞARK wired (zoom, zone dressing, rim) — saved as new version of project 51 and republished

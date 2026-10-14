@@ -109,7 +109,7 @@ def setup_world(palette):
     world.use_nodes = True
     bg = world.node_tree.nodes["Background"]
     bg.inputs[0].default_value = (*srgb_to_linear(hex_rgb(palette.get("ambient", "#1E2B1F"))), 1)
-    bg.inputs[1].default_value = 0.9
+    bg.inputs[1].default_value = float(palette.get("ambientEnergy", 0.9))
 
 
 def add_light(name, kind, energy, color, rotation, size=1.0):
@@ -126,9 +126,10 @@ def add_light(name, kind, energy, color, rotation, size=1.0):
 
 def setup_lights(palette, style):
     # Warm key from front-left-top, cool strong rim from behind-right: readable silhouette on dark scenes.
-    add_light("Key", "SUN", 3.2, palette.get("key", "#FFD7A8"), (50, 0, -40), 6)
-    add_light("Rim", "SUN", 5.5 if style != "clean" else 3.0, palette.get("rim", "#9FD3FF"), (60, 0, 150), 2)
-    add_light("Fill", "SUN", 0.9, "#FFFFFF", (80, 0, 60), 20)
+    # Energies are overridable per job (palette.keyEnergy / rimEnergy / fillEnergy) for dark game scenes.
+    add_light("Key", "SUN", float(palette.get("keyEnergy", 3.2)), palette.get("key", "#FFD7A8"), (50, 0, -40), 6)
+    add_light("Rim", "SUN", float(palette.get("rimEnergy", 5.5 if style != "clean" else 3.0)), palette.get("rim", "#9FD3FF"), (60, 0, 150), 2)
+    add_light("Fill", "SUN", float(palette.get("fillEnergy", 0.9)), "#FFFFFF", (80, 0, 60), 20)
 
 
 def material_tweaks(objects, style):
