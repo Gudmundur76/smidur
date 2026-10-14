@@ -274,7 +274,8 @@ export function gameTextureBlock(assets: CodegenAsset[]): string | null {
 /** Game mode data block: leaderboard rules when the spec has an entity, otherwise no submit at all. */
 function describeGameEntities(entities: CodegenEntity[]) {
   if (!entities.length) return "GAGNALÍKAN: ekkert — leikurinn notar ekki submit() eða list().";
-  const entity = entities[0];
+  // Phase 92: the platform leaderboard ("leikstig") wins over the architect's other game entities.
+  const entity = entities.find(item => item.id === "leikstig") ?? entities[0];
   const playerField = entity.fields.find(field => field.type === "text")?.id ?? entity.fields[0].id;
   const scoreField = entity.fields.find(field => field.type === "number")?.id ?? entity.fields[entity.fields.length - 1].id;
   return `GAGNALÍKAN (stigatafla):

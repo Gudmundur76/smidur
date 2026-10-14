@@ -124,7 +124,7 @@ describe("list() í runtime og export", () => {
     const vendor = readFileSync(join(process.cwd(), "client/src/runtime/vendor.tsx"), "utf8");
     expect(vendor).toContain("amplify:list");
     expect(vendor).toContain("amplify:list-result");
-    expect(vendor).toMatch(/const sdk = \{ Link, navigate, useRoute, submit, list, auth, data, useUser, useList, RequireUser(, payments, usePaymentReturn)? \};/);
+    expect(vendor).toMatch(/const sdk = \{ Link, navigate, useRoute, submit, list, auth, data,( device,)? useUser, useList, RequireUser(, payments, usePaymentReturn)? \};/);
     expect(vendor).toContain("__AMPLIFY_EXPORT_LIST_URL__");
     expect(vendor).toContain("__AMPLIFY_EXPORT_SLUG__");
     expect(Number(RUNTIME_VERSION)).toBeGreaterThanOrEqual(36);

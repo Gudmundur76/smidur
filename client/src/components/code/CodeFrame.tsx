@@ -41,6 +41,25 @@ type Props = {
   className?: string;
 };
 
+/** Phase 92: anonymous, per-app id stored on the Amplify origin (apps cannot read each other's ids). */
+function hostDeviceId(appKey: string) {
+  const key = `amplify:device:${appKey.slice(0, 90)}`;
+  const fresh = () => {
+    const bytes = new Uint8Array(12);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+  };
+  try {
+    const stored = window.localStorage.getItem(key);
+    if (stored && /^[a-f0-9]{24}$/.test(stored)) return stored;
+    const next = fresh();
+    window.localStorage.setItem(key, next);
+    return next;
+  } catch {
+    return fresh();
+  }
+}
+
 type FrameMessage = {
   protocol?: string;
   type?: string;
@@ -157,6 +176,11 @@ export function CodeFrame({ bundle, css, title, onSubmit, onList, onRuntimeError
             reply({ type: "amplify:list-result", id, ok: result.ok, entries, error: result.error });
           })
           .catch(() => reply({ type: "amplify:list-result", id, ok: false, error: "Ekki tókst að sækja listann." }));
+      } else if (message.type === "amplify:device") {
+        // Phase 92: anonymous per-app device id kept by the host (the opaque-origin frame has no storage).
+        const id = typeof message.id === "string" ? message.id.slice(0, 64) : "";
+        if (!id) return;
+        reply({ type: "amplify:device-result", id, deviceId: hostDeviceId(handlers.current.appKey ?? "preview") });
       } else if (message.type === "amplify:api") {
         // Phase 69: auth + data calls. The host attaches the session token; the frame never sees it.
         const id = typeof message.id === "string" ? message.id.slice(0, 64) : "";

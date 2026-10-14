@@ -252,10 +252,62 @@ export function useList<T = Record<string, unknown>>(entityId: string, query?: L
   return { ...state, reload: () => setTick(value => value + 1) };
 }
 
+// --- device (Phase 92) ---------------------------------------------------------------------------
+// A stable, anonymous id per app and browser (save data / "my scores" without sign-in). The sandboxed
+// frame has no storage, so inside Amplify the host keeps it (scoped to this app); exports use localStorage.
+const DEVICE_ID = /^[a-f0-9]{24}$/;
+let devicePromise: Promise<string> | null = null;
+const devicePending = new Map<string, (value: unknown) => void>();
+function randomDeviceId() {
+  const bytes = new Uint8Array(12);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+}
+function localDeviceId() {
+  const key = `amplify:device:${EXPORT_BASE ?? window.location.pathname}`;
+  try {
+    const stored = window.localStorage.getItem(key);
+    if (stored && DEVICE_ID.test(stored)) return stored;
+    const next = randomDeviceId();
+    window.localStorage.setItem(key, next);
+    return next;
+  } catch {
+    return randomDeviceId();
+  }
+}
+export const device = {
+  /** Anonymous per-app player id that survives reloads (not an account; never send it as a secret). */
+  id(): Promise<string> {
+    if (devicePromise) return devicePromise;
+    devicePromise = new Promise(resolve => {
+      if (EXPORT_BASE || window.parent === window) {
+        resolve(localDeviceId());
+        return;
+      }
+      const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+      const timer = window.setTimeout(() => {
+        devicePending.delete(id);
+        resolve(randomDeviceId());
+      }, 3000);
+      devicePending.set(id, value => {
+        window.clearTimeout(timer);
+        resolve(typeof value === "string" && DEVICE_ID.test(value) ? value : randomDeviceId());
+      });
+      window.parent.postMessage({ protocol: PROTOCOL, type: "amplify:device", id }, "*");
+    });
+    return devicePromise;
+  },
+};
+
 // --- host messages -------------------------------------------------------------------------------
 
 /** Called by the runtime's single message listener (vendor.tsx) for backend replies. Returns true if handled. */
-export function handleBackendMessage(message: { type?: string; id?: unknown; status?: unknown; body?: unknown; user?: unknown; available?: unknown }) {
+export function handleBackendMessage(message: { type?: string; id?: unknown; status?: unknown; body?: unknown; user?: unknown; available?: unknown; deviceId?: unknown }) {
+  if (message.type === "amplify:device-result" && typeof message.id === "string") {
+    devicePending.get(message.id)?.(message.deviceId);
+    devicePending.delete(message.id);
+    return true;
+  }
   if (message.type === "amplify:api-result" && typeof message.id === "string") {
     const body = message.body && typeof message.body === "object" ? (message.body as Record<string, unknown>) : { ok: false, error: "Empty response." };
     pending.get(message.id)?.({ status: typeof message.status === "number" ? message.status : 0, body });

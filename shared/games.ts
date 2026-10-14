@@ -298,6 +298,15 @@ export const GAME_LEADERBOARD_ENTITY = {
   ],
 } as const;
 
+/**
+ * Phase 92: every game keeps a persistent, public leaderboard — also when the architect planned its own
+ * entities (FÚÞARK had runes/enemies/runs and silently lost "leikstig", so its Valhöll never saved).
+ */
+export function withGameLeaderboard<T extends { id: string }>(entities: T[]): T[] {
+  if (entities.some(entity => entity.id === GAME_LEADERBOARD_ENTITY.id) || entities.length >= 30) return entities;
+  const board = { ...GAME_LEADERBOARD_ENTITY, access: "public", fields: GAME_LEADERBOARD_ENTITY.fields.map(field => ({ ...field })) };
+  return [...entities, board as unknown as T];
+}
 /** Prompt block describing how a game uses its leaderboard entity (submit + list from @amplify/sdk). */
 export function leaderboardRules(entityId: string, playerField: string, scoreField: string) {
   return `
@@ -305,5 +314,6 @@ STIGATAFLA (gagnalíkan „${entityId}“ — varanleg, sameiginleg):
 - Við game over: biðdu leikmanninn um nafn eða upphengi (stuttur textareitur) og vistaðu með \`await submit("${entityId}", { ${playerField}: nafn, ${scoreField}: stig })\` — \`import { submit, list } from "@amplify/sdk"\`. Sýndu hleðslustöðu, staðfestingu og villuboð á ensku (allur leikjatexti er enskur). Leyfðu líka að sleppa („Skip“).
 - Á menu- og game-over-skjám: sæktu töfluna með \`const result = await list("${entityId}")\` inni í useEffect (ALDREI í leikjalykkjunni). \`result.ok === true\` → \`result.entries\` er fylki af \`{ data, createdAt }\`; raðaðu í lækkandi röð eftir \`Number(data.${scoreField})\` og sýndu topp 5–10 með \`data.${playerField}\`. Ef \`result.ok\` er false eða listinn tómur: sýndu vingjarnlegan tóman texta á ensku (t.d. „No scores yet — be the first!“). Stigataflan má ALDREI brjóta leikinn.
 - Birtu bestu útkomu leikmannsins (useBestScore) við hlið heildarlistans.
+- „Mín stig“ milli heimsókna án innskráningar: \`const me = await device.id()\` (\`import { device } from "@amplify/sdk"\`) gefur nafnlaust, stöðugt auðkenni fyrir þennan vafra og þetta app. Ef gagnalíkanið hefur auka textareit fyrir það má vista það með færslunni og sía á það með \`data.list(entityId, { where: { reitur: me }, sort: "-stig" })\`. Aldrei sýna auðkennið í viðmótinu.
 `;
 }

@@ -490,3 +490,8 @@
 - [x] Hel-hound, Níðhöggr, Hrímgrímnir and Surtr's Herald each have their own animated 3D-rendered atlas (idle/run/attack/jump/hurt/die where the donor has them)
 - [x] Quadruped/serpent auto-rig (autorig_fit.py) without flying vertices; render bounds and clip selection fixed
 - [x] FÚÞARK v9 saved and republished; atlases load (probe) and the game runs without console errors
+
+## Phase 92 — Valhöll (step 8)
+- [x] Every game spec keeps the persistent leaderboard (`withGameLeaderboard`), prompt prefers `leikstig`
+- [x] `device.id()` in @amplify/sdk with host-side per-app storage (CodeFrame) and export fallback
+- [x] FÚÞARK v11: real Valhöll leaderboard "The Einherjar" + auto-saved "Your Saga" via app database entities

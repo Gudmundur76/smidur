@@ -3,6 +3,7 @@ import { appSectionSchema, appSpecSchema, inquiryEntity, type AppAction, type Ap
 import { PlanningLlmError, planningChat } from "./planningLlm";
 import { DEFAULT_PROJECT_NAME } from "../shared/const";
 import { inferGeneratedAppType, injectDesignPlan, planDesign, type DesignPlan } from "./design";
+import { withGameLeaderboard } from "../shared/games";
 import { recordAiUsageEvents } from "./db";
 import { marketLocaleGuidance } from "../shared/locales";
 
@@ -216,7 +217,7 @@ export function normalizeArchitectOutput(raw: unknown, context: { name: string; 
     name,
     pages,
     navigation,
-    entities,
+    entities: context.plan.game ? withGameLeaderboard(entities) : entities,
     actions,
     permissions: { public: appType === "website", roles: appType === "website" ? ["owner"] : ["owner", "member"] },
   });
