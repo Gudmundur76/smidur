@@ -12,7 +12,7 @@ import { createRoot } from "react-dom/client";
 import { motion } from "./motion";
 import { game } from "./game";
 import { configureInspect, setInspect } from "./inspect";
-import { auth, data, handleBackendMessage, RequireUser, useList, useUser } from "./backend";
+import { auth, data, handleBackendMessage, handlePaymentMessage, payments, RequireUser, useList, usePaymentReturn, useUser } from "./backend";
 
 type SubmitResult = { ok: boolean; error?: string };
 type ListEntry = { data: Record<string, unknown>; createdAt: string };
@@ -199,6 +199,7 @@ window.addEventListener("message", event => {
   const message = event.data as (ParentMessage & { protocol?: string }) | null;
   if (!message || message.protocol !== PROTOCOL) return;
   if (handleBackendMessage(message as Parameters<typeof handleBackendMessage>[0])) return;
+  if (handlePaymentMessage(message as Parameters<typeof handlePaymentMessage>[0])) return;
   if (message.type === "amplify:submit-result") {
     pendingSubmits.get(message.id)?.({ ok: Boolean(message.ok), error: message.error });
     pendingSubmits.delete(message.id);
@@ -389,7 +390,7 @@ function mount(App: React.ComponentType | undefined) {
   }, 3000);
 }
 
-const sdk = { Link, navigate, useRoute, submit, list, auth, data, useUser, useList, RequireUser };
+const sdk = { Link, navigate, useRoute, submit, list, auth, data, useUser, useList, RequireUser, payments, usePaymentReturn };
 
 (globalThis as unknown as { __AMPLIFY_DEPS__: Record<string, unknown> }).__AMPLIFY_DEPS__ = {
   react: React,

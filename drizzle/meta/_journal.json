@@ -218,6 +218,13 @@
       "when": 1791925173798,
       "tag": "0030_omniscient_namorita",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1791975183494,
+      "tag": "0031_abandoned_warhawk",
+      "breakpoints": true
     }
   ]
 }

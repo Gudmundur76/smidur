@@ -268,3 +268,133 @@ export function handleBackendMessage(message: { type?: string; id?: unknown; sta
   }
   return false;
 }
+
+// --- payments (Phase 88) -------------------------------------------------------------------------
+export type Product = { id: string; name: string; description: string; amount: number; currency: string; price: string };
+export type Order = {
+  id: number;
+  product: string;
+  productName: string;
+  quantity: number;
+  amount: number;
+  currency: string;
+  total: string;
+  status: "pending" | "paid" | "expired" | "refunded";
+  createdAt: string;
+  paidAt: string | null;
+};
+export type PaymentReturn = { sessionId: string | null; cancelled: boolean };
+let paymentReturn: PaymentReturn | null = null;
+const paymentListeners = new Set<() => void>();
+function setPaymentReturn(next: PaymentReturn | null) {
+  paymentReturn = next;
+  paymentListeners.forEach(listener => listener());
+}
+const SESSION_ID = /^cs_(test|live)_[A-Za-z0-9]{10,200}$/;
+if (EXPORT_BASE && typeof window !== "undefined") {
+  // Exported sites: Stripe sends the buyer back to this page with the session id in the query.
+  try {
+    const url = new URL(window.location.href);
+    const paid = url.searchParams.get("amplify_paid");
+    const cancelled = url.searchParams.get("amplify_cancelled");
+    if ((paid && SESSION_ID.test(paid)) || cancelled) {
+      paymentReturn = { sessionId: paid && SESSION_ID.test(paid) ? paid : null, cancelled: Boolean(cancelled) && !paid };
+      url.searchParams.delete("amplify_paid");
+      url.searchParams.delete("amplify_cancelled");
+      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    }
+  } catch {
+    // ignore malformed URLs
+  }
+}
+function isCheckoutUrl(value: string) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.hostname === "checkout.stripe.com";
+  } catch {
+    return false;
+  }
+}
+export const payments = {
+  /** Active products the app owner sells (managed in the Amplify dashboard). `enabled` is false until the owner connects Stripe. */
+  async products() {
+    return toResult(await call("GET", "/payments/products"), body => ({
+      enabled: body.enabled === true,
+      items: (Array.isArray(body.items) ? body.items : []) as Product[],
+    }));
+  },
+  /** Opens Stripe Checkout for one product. The page navigates away on success; handle `ok: false` by showing `error`. */
+  async checkout(product: string, quantity = 1) {
+    const result = toResult(await call("POST", "/payments/checkout", { product, quantity }), body => ({ url: String(body.url ?? "") }));
+    // Exported sites navigate themselves; inside Amplify the host page performs the navigation.
+    if (result.ok && EXPORT_BASE && isCheckoutUrl(result.url)) window.location.assign(result.url);
+    return result;
+  },
+  /** Status of one Checkout session (used after the buyer returns). */
+  async order(sessionId: string) {
+    return toResult(await call("GET", `/payments/order/${encodeURIComponent(sessionId)}`), body => ({ order: body.order as Order }));
+  },
+  /** The signed-in user's purchases in this app. */
+  async myOrders() {
+    return toResult(await call("GET", "/payments/orders"), body => ({ items: (Array.isArray(body.items) ? body.items : []) as Order[] }));
+  },
+  /** Set when the buyer just came back from Stripe Checkout (paid or cancelled). */
+  returned(): PaymentReturn | null {
+    return paymentReturn;
+  },
+  clearReturn() {
+    setPaymentReturn(null);
+  },
+};
+type PaymentReturnState = { state: "none" | "checking" | "paid" | "pending" | "cancelled" | "error"; order: Order | null; clear: () => void };
+/** React hook: confirms a returning Checkout session once and reports `paid`, `pending`, `cancelled` or `error`. */
+export function usePaymentReturn(): PaymentReturnState {
+  const [current, setCurrent] = React.useState<PaymentReturn | null>(paymentReturn);
+  const [state, setState] = React.useState<PaymentReturnState["state"]>("none");
+  const [order, setOrder] = React.useState<Order | null>(null);
+  React.useEffect(() => {
+    const listener = () => setCurrent(paymentReturn);
+    paymentListeners.add(listener);
+    return () => {
+      paymentListeners.delete(listener);
+    };
+  }, []);
+  React.useEffect(() => {
+    if (!current) {
+      setState("none");
+      setOrder(null);
+      return;
+    }
+    if (current.cancelled || !current.sessionId) {
+      setState("cancelled");
+      return;
+    }
+    let alive = true;
+    let tries = 0;
+    setState("checking");
+    const check = async () => {
+      const result = await payments.order(current.sessionId as string);
+      if (!alive) return;
+      if (!result.ok) return setState("error");
+      setOrder(result.order);
+      if (result.order.status === "paid") return setState("paid");
+      if (result.order.status === "pending" && tries++ < 5) {
+        window.setTimeout(check, 2000);
+        return;
+      }
+      setState(result.order.status === "pending" ? "pending" : "error");
+    };
+    void check();
+    return () => {
+      alive = false;
+    };
+  }, [current]);
+  return { state, order, clear: () => setPaymentReturn(null) };
+}
+/** Host → frame: the buyer returned from Stripe (inside Amplify previews and share pages). */
+export function handlePaymentMessage(message: { type?: string; sessionId?: unknown; cancelled?: unknown }) {
+  if (message.type !== "amplify:payment-return") return false;
+  const sessionId = typeof message.sessionId === "string" && SESSION_ID.test(message.sessionId) ? message.sessionId : null;
+  setPaymentReturn({ sessionId, cancelled: message.cancelled === true && !sessionId });
+  return true;
+}

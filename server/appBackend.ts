@@ -144,7 +144,7 @@ export function parseListQuery(query: Record<string, unknown>, fieldIds: Set<str
   return { ok: true, value: { where, sort, limit, offset, search, mine } };
 }
 
-async function resolveViewer(app: AppContext, token: string | null, store: AppStore, now: number): Promise<{ viewer: AccessViewer; user: AppUser | null }> {
+export async function resolveViewer(app: AppContext, token: string | null, store: AppStore, now: number): Promise<{ viewer: AccessViewer; user: AppUser | null }> {
   if (!token || token.length > 200) return { viewer: null, user: null };
   const session = await store.findSession(hashToken(token));
   if (!session || session.projectId !== app.projectId || session.expiresAt.getTime() <= now) return { viewer: null, user: null };

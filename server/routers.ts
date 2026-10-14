@@ -1,3 +1,4 @@
+import { paymentsRouter } from "./payments/router";
 import { withAnimatedCharacters } from "./animatedSprites";
 import { encodeSelectionRequest, normalizeSelection } from "../shared/elementSelection";
 import { ensureGameListing, parseStoredListing } from "./gameListing";
@@ -176,6 +177,7 @@ export const appRouter = router({
   github: githubRouter,
   apiTokens: apiTokensRouter,
   whiteLabel: whiteLabelRouter,
+  payments: paymentsRouter,
   deploy: deployRouter,
   system: systemRouter,
   auth: router({

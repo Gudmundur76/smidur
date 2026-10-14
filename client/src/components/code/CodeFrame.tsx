@@ -2,6 +2,7 @@ import { normalizeSelection, type ElementSelection } from "@shared/elementSelect
 import { appApiRequest, currentAppUser } from "@/lib/appSession";
 import { buildCodeFrameDocument, CODE_FRAME_PROTOCOL, CODE_FRAME_SANDBOX } from "@shared/codeFrame";
 import { useEffect, useMemo, useRef } from "react";
+import { CHECKOUT_SESSION_ID, isStripeCheckoutUrl, PAYMENT_CANCEL_PARAM, PAYMENT_RETURN_PARAM } from "@shared/appPayments";
 
 export type CodeFrameSubmit = (entityId: string, data: Record<string, unknown>) => Promise<{ ok: boolean; error?: string }>;
 export type CodeFrameListEntry = { data: Record<string, unknown>; createdAt: string };
@@ -86,6 +87,17 @@ export function CodeFrame({ bundle, css, title, onSubmit, onList, onRuntimeError
       frameRef.current?.contentWindow?.postMessage({ protocol: CODE_FRAME_PROTOCOL, ...message }, "*");
     }
 
+    function pushPaymentReturn() {
+      // Phase 88: Stripe returns the buyer to this page with ?amplify_paid=cs_… or ?amplify_cancelled=1.
+      const url = new URL(window.location.href);
+      const sessionId = url.searchParams.get(PAYMENT_RETURN_PARAM);
+      const cancelled = url.searchParams.get(PAYMENT_CANCEL_PARAM);
+      if (!(sessionId && CHECKOUT_SESSION_ID.test(sessionId)) && !cancelled) return;
+      reply({ type: "amplify:payment-return", sessionId: sessionId && CHECKOUT_SESSION_ID.test(sessionId) ? sessionId : null, cancelled: !sessionId });
+      url.searchParams.delete(PAYMENT_RETURN_PARAM);
+      url.searchParams.delete(PAYMENT_CANCEL_PARAM);
+      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    }
     function pushUser() {
       const key = handlers.current.appKey;
       if (!key) {
@@ -157,6 +169,11 @@ export function CodeFrame({ bundle, css, title, onSubmit, onList, onRuntimeError
         appApiRequest(key, message.method, message.path, message.body)
           .then(result => {
             reply({ type: "amplify:api-result", id, status: result.status, body: JSON.parse(JSON.stringify(result.body)) });
+            // Phase 88: the sandboxed frame cannot leave the page; the host opens Stripe Checkout itself.
+            const checkoutUrl = (result.body as Record<string, unknown>)?.url;
+            if (message.method === "POST" && message.path === "/payments/checkout" && result.status === 200 && isStripeCheckoutUrl(checkoutUrl)) {
+              window.location.assign(checkoutUrl);
+            }
             if (result.authChanged) pushUser();
           })
           .catch(() => reply({ type: "amplify:api-result", id, status: 0, body: { ok: false, error: "Ekki tókst að ná í gögnin." } }));
@@ -183,6 +200,7 @@ export function CodeFrame({ bundle, css, title, onSubmit, onList, onRuntimeError
       } else if (message.type === "amplify:ready") {
         handlers.current.onReady?.();
         pushUser();
+        pushPaymentReturn();
         if (handlers.current.inspecting) reply({ type: "amplify:inspect", on: true });
         if (handlers.current.reviewOnReady && !handlers.current.autoPlaytest) window.setTimeout(() => reply({ type: "amplify:screenshot" }), 2500);
         if (handlers.current.autoPlaytest) window.setTimeout(() => reply({ type: "amplify:playtest" }), 800);

@@ -2159,3 +2159,41 @@ a { color:inherit; text-decoration:none; }
 .wl-statement td { text-align:right; color:var(--ink); font-variant-numeric:tabular-nums; }
 .wl-statement tr.total th, .wl-statement tr.total td { color:var(--ink); font-weight:700; border-bottom:0; }
 @media (max-width:640px) { .wl-pack-row { grid-template-columns:1fr 1fr; } .wl-pack-row span { grid-column:1 / -1; } }
+
+/* Phase 88 — app payments (/greidslur) */
+.payments-page .credits-hero { grid-template-columns:minmax(0,1fr); }
+.payments-page .credits-main { display:flex; flex-direction:column; gap:16px; }
+.pay-card { border:1px solid var(--line); border-radius:18px; background:var(--panel); padding:22px; display:flex; flex-direction:column; gap:12px; min-width:0; }
+.pay-card h2 { margin:0; font:400 24px/1.15 var(--serif); }
+.pay-card p { margin:0; color:var(--muted); font-size:14px; line-height:1.6; }
+.pay-card code { font:12px var(--mono); color:var(--ink); }
+.pay-card-head { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.pay-badge { font:600 11px/1 var(--mono); letter-spacing:.08em; text-transform:uppercase; padding:6px 9px; border-radius:999px; border:1px solid var(--line); color:var(--muted); white-space:nowrap; }
+.pay-badge.is-ok { border-color:var(--lime); color:var(--lime); }
+.pay-badge.is-wait { border-color:#e0a42a; color:#e0a42a; }
+.pay-row { display:flex; flex-wrap:wrap; align-items:flex-end; gap:10px; }
+.pay-field { display:flex; flex-direction:column; gap:6px; min-width:0; font-size:12px; color:var(--muted); }
+.pay-field input, .pay-field select { height:40px; border:1px solid var(--line); border-radius:10px; background:var(--panel-2); color:var(--ink); padding:0 12px; font:14px inherit; min-width:0; }
+.pay-field input:focus-visible, .pay-field select:focus-visible { outline:2px solid var(--lime); outline-offset:1px; }
+.pay-form { display:grid; grid-template-columns:1.2fr 2fr .8fr .7fr auto; gap:10px; align-items:end; }
+.pay-hint { font-size:12.5px !important; }
+.payments-page .btn-primary, .payments-page .btn-ghost { display:inline-flex; align-items:center; justify-content:center; gap:8px; height:40px; padding:0 16px; border-radius:11px; font-weight:700; cursor:pointer; white-space:nowrap; }
+.payments-page .btn-primary { border:0; background:var(--lime); color:#0b0d0a; }
+.payments-page .btn-ghost { border:1px solid var(--line); background:transparent; color:var(--ink); }
+.payments-page .btn-primary:disabled, .payments-page .btn-ghost:disabled { opacity:.5; cursor:not-allowed; }
+.payments-page .btn-icon { display:inline-grid; place-items:center; width:32px; height:32px; border:1px solid var(--line); border-radius:9px; background:transparent; color:var(--ink); cursor:pointer; }
+.payments-page .btn-icon:hover { border-color:#e0622a; color:#e0622a; }
+.pay-list { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; }
+.pay-list li { display:flex; align-items:center; gap:12px; padding:12px 0; border-top:1px solid var(--line); }
+.pay-list li > div { flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; }
+.pay-list small { color:var(--muted); font-size:12.5px; overflow-wrap:anywhere; }
+.pay-mono { font:11px var(--mono); color:var(--muted); }
+.pay-price { font:600 14px var(--mono); white-space:nowrap; }
+.pay-empty { font-size:13px !important; }
+.pay-totals { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:10px; }
+.pay-totals > div { border:1px solid var(--line); border-radius:12px; padding:12px; display:flex; flex-direction:column; gap:4px; background:var(--panel-2); }
+.pay-totals span { font:600 10.5px var(--mono); letter-spacing:.1em; text-transform:uppercase; color:var(--muted); }
+.pay-totals strong { font:400 22px var(--serif); }
+.pay-totals small { color:var(--muted); font-size:12px; }
+@media (max-width: 760px) { .pay-form { grid-template-columns:1fr 1fr; } .pay-form .pay-wide { grid-column:1 / -1; } .pay-form button { grid-column:1 / -1; } }
+.pay-card > .btn-primary { align-self:flex-start; }

@@ -14,6 +14,7 @@ import Workspace from "./pages/Workspace";
 import PublishedPreview from "./pages/PublishedPreview";
 import Credits from "./pages/Credits";
 import Connections from "./pages/Connections";
+import Payments from "./pages/Payments";
 import Economics from "./pages/Economics";
 import MarketingStudio from "./pages/MarketingStudio";
 import Insights from "./pages/Insights";
@@ -57,6 +58,7 @@ function Router() {
       <Route path={"/share/:slug"} component={PublishedPreview} />
       <Route path={"/inneign"} component={Credits} />
       <Route path={"/tengingar"} component={Connections} />
+      <Route path={"/greidslur"} component={Payments} />
       <Route path={"/white-label"} component={WhiteLabelAdmin} />
       <Route path={"/kostnadur"} component={Economics} />
       <Route path={"/404"} component={NotFound} />

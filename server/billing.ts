@@ -162,6 +162,11 @@ export function isBillingConfigured() {
   return Boolean(stripeOverride || process.env.STRIPE_SECRET_KEY);
 }
 
+/** Phase 88: shared Stripe client for app payments (same platform account and test override). */
+export function platformStripe(): Stripe {
+  return stripe();
+}
+
 function stripe(): Stripe {
   if (stripeOverride) return stripeOverride;
   const key = process.env.STRIPE_SECRET_KEY;
@@ -384,6 +389,30 @@ function notifyPurchase(purchase: CreditPurchase) {
 // payment_intent.* events; the other session events are handled if sent.
 const SESSION_EVENTS = new Set(["checkout.session.completed", "checkout.session.async_payment_succeeded", "checkout.session.expired"]);
 
+async function routeAppPaymentEvent(event: Pick<Stripe.Event, "type" | "data">): Promise<boolean> {
+  const { applyAccountUpdated, applyAppOrderSession } = await import("./appPayments");
+  if (event.type === "account.updated") {
+    await applyAccountUpdated(event.data.object as Stripe.Account);
+    return true;
+  }
+  if (SESSION_EVENTS.has(event.type)) {
+    const session = event.data.object as Stripe.Checkout.Session;
+    if (session.metadata?.kind !== "app_order") return false;
+    await applyAppOrderSession(session);
+    return true;
+  }
+  if (event.type.startsWith("payment_intent.")) {
+    const intent = event.data.object as Stripe.PaymentIntent;
+    if (intent.metadata?.kind !== "app_order") return false;
+    if (event.type === "payment_intent.succeeded") {
+      const sessions = await stripe().checkout.sessions.list({ payment_intent: intent.id, limit: 1 });
+      if (sessions.data[0]) await applyAppOrderSession(sessions.data[0]);
+    }
+    return true;
+  }
+  return false;
+}
+
 /** Resolves the Checkout Session an event refers to, or null when it is not an Amplify credit purchase. */
 async function resolveSessionForEvent(event: Pick<Stripe.Event, "type" | "data">): Promise<SessionFacts | null> {
   if (SESSION_EVENTS.has(event.type)) return event.data.object as Stripe.Checkout.Session;
@@ -398,6 +427,9 @@ async function resolveSessionForEvent(event: Pick<Stripe.Event, "type" | "data">
 
 export async function processStripeEvent(event: Pick<Stripe.Event, "id" | "type" | "data">, now = new Date()) {
   const billing = store();
+  // Phase 88: purchases inside generated apps and Connect account updates.
+  const appEvent = await routeAppPaymentEvent(event);
+  if (appEvent) return { duplicate: false, outcome: null as FulfilOutcome | null };
   if (await billing.hasEvent(event.id)) return { duplicate: true, outcome: null as FulfilOutcome | null };
   // Stripe lookups happen before the transaction so no row lock is held across the network.
   const session = await resolveSessionForEvent(event);

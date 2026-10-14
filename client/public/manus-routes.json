@@ -67,6 +67,10 @@
     {
       "path": "/w/:slug",
       "title": "White-label builder"
+    },
+    {
+      "path": "/greidslur",
+      "title": "Greiðslur"
     }
   ]
 }

@@ -7,7 +7,8 @@ import { appSessions, appUsers, projectEntityRecords, projects, projectVersions 
 import { appSpecSchema } from "../shared/appSpec";
 import { APP_USER_ROLES, type AppUserRole } from "../shared/appAccess";
 import { sdk } from "./_core/sdk";
-import { appRateLimit, handleAppApi, rateKind, type AppContext, type AppRecord, type AppStore, type AppUser } from "./appBackend";
+import { handlePaymentsApi } from "./appPayments";
+import { appRateLimit, handleAppApi, resolveViewer, rateKind, type AppContext, type AppRecord, type AppStore, type AppUser } from "./appBackend";
 import { getDb, getPublishedProjectBySlug, requireProjectAccess } from "./db";
 import { visitorKey } from "./publicSubmit";
 
@@ -180,6 +181,15 @@ export function registerAppBackendRoutes(app: Express) {
       const context = await resolveAppContext(appKey, req);
       if ("error" in context) {
         res.status(context.status).json({ ok: false, error: context.error });
+        return;
+      }
+      if (path.split("/").filter(Boolean)[0] === "payments") {
+        const { user } = await resolveViewer(context, bearer(req), drizzleAppStore, Date.now());
+        const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? (req.body as Record<string, unknown>) : {};
+        const origin = typeof req.headers.origin === "string" ? req.headers.origin : "";
+        const returnOrigin = !isPreview && /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(origin) && !/(^|\.)amplify\.is$|manus\.(space|computer)$/i.test(new URL(origin).hostname) ? origin : undefined;
+        const paid = await handlePaymentsApi({ method: req.method, segments: path.split("/").filter(Boolean), body, returnOrigin }, { ...context, appKey }, user);
+        res.status(paid.status).json(paid.body);
         return;
       }
       const result = await handleAppApi({ method: req.method, path, query: req.query as Record<string, unknown>, body: req.body, token: bearer(req) }, context, drizzleAppStore);

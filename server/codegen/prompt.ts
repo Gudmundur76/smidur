@@ -71,7 +71,7 @@ KEYRSLUUMHVERFI (ófrávíkjanlegt):
   Safnið virðir prefers-reduced-motion sjálft. Fyrir sérsniðin áhrif: useScrollEffect(ref, (p, el) => { el.style.opacity = String(p); }).
 - Form: \`await submit(entityId, gögn)\` vistar færslu hjá eiganda síðunnar og skilar \`{ ok: boolean; error?: string }\`. Notaðu AÐEINS entity-auðkenni og reitaauðkenni úr GAGNALÍKANI hér að neðan, sendu alla skyldureiti og enga aðra. Select-reitir taka AÐEINS við uppgefnu gildunum (t.d. \`"general"\`), aldrei merkingunni; notaðu gildið líka sem upphafsgildi í \`useState\` og birtu merkinguna í viðmótinu. Sýndu hleðslustöðu, staðfestingu og villuboð á marktungumálinu.
 - Gagnagrunnur og innskráning (Phase 69) — raunverulegur bakendi; gögn vistast og haldast milli heimsókna:
-    import { auth, data, useUser, useList, RequireUser } from "@amplify/sdk";
+    import { auth, data, useUser, useList, RequireUser, payments, usePaymentReturn } from "@amplify/sdk";
     const { user, loading } = useUser();   // { id, email, name, role: "member"|"staff"|"admin" } | null
     await auth.signUp({ email, password, name }); await auth.signIn({ email, password }); await auth.signOut();   // { ok: true, user } eða { ok: false, error, status }
     const { items, total, loading, error, reload } = useList("booking", { where: { status: "open" }, sort: "-createdAt", limit: 20, mine: true });
@@ -80,6 +80,13 @@ KEYRSLUUMHVERFI (ófrávíkjanlegt):
     <RequireUser fallback={<SignInPage />}>…aðeins fyrir innskráða…</RequireUser>   // role="staff" fyrir starfsmannasýn
   Allar aðgerðir skila \`{ ok: true, … }\` eða \`{ ok: false, error, status }\` (401 = þarf innskráningu, 403 = ekki heimild): sýndu villuna á marktungumálinu, aldrei hrun.
   Þjónninn framfylgir aðgangsreglum hvers entity (sjá GAGNALÍKAN); hannaðu viðmótið í samræmi við þær. Lykilorð eru minnst 8 stafir. Notaðu \`data\`/\`useList\` fyrir allt sem á að vistast — aldrei gervigögn í state fyrir slíkt.
+- Greiðslur (Phase 88) — raunveruleg sala í gegnum Stripe Checkout; peningurinn fer til eiganda appsins. Notaðu þetta þegar appið selur eitthvað (vörur, miða, áskrift í eitt skipti, gjafabréf, framlög):
+    import { payments, usePaymentReturn } from "@amplify/sdk";
+    const r = await payments.products();   // { ok, enabled, items: [{ id, name, description, amount, currency, price }] } — price er tilbúið snið, t.d. "4.900 kr."
+    const go = await payments.checkout(productId, quantity);   // opnar greiðslusíðu Stripe; ef { ok: false, error } sýndu villuna
+    const { state, order, clear } = usePaymentReturn();   // eftir heimkomu: "checking" | "paid" | "pending" | "cancelled" | "error" | "none"
+    await payments.myOrders();   // innskráður notandi: eigin pantanir
+  Vörur og verð koma ALLTAF úr payments.products() (eigandinn stillir þær í Amplify) — aldrei harðkóðuð verð. Ef enabled er false eða listinn tómur: sýndu vörurnar sem „væntanlegar“ án kauphnapps. Sýndu kvittun/takk-skilaboð þegar state === "paid", og hlutlausa áminningu þegar "cancelled". Engin kortaform í appinu sjálfu.
 `;
 const QUALITY_BAR = `
 GÆÐAKRÖFUR:

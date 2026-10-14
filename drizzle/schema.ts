@@ -682,3 +682,63 @@ export const tenantDomains = pgTable("tenant_domains", {
   tenantIndex: index("tenant_domains_tenant_idx").on(table.tenantId),
 }));
 export type TenantDomain = typeof tenantDomains.$inferSelect;
+
+/** Phase 88: an Amplify user's Stripe Connect (Express) account that receives their apps' sales. */
+export const payoutAccounts = pgTable("payout_accounts", {
+  id: serial("id").primaryKey(),
+  ownerOpenId: varchar("ownerOpenId", { length: 64 }).notNull().references(() => users.openId, { onDelete: "cascade" }),
+  provider: varchar("provider", { length: 16 }).notNull().default("stripe"),
+  stripeAccountId: varchar("stripeAccountId", { length: 64 }).notNull(),
+  country: varchar("country", { length: 2 }).notNull(),
+  chargesEnabled: boolean("chargesEnabled").notNull().default(false),
+  payoutsEnabled: boolean("payoutsEnabled").notNull().default(false),
+  detailsSubmitted: boolean("detailsSubmitted").notNull().default(false),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull(),
+}, table => ({
+  ownerUnique: uniqueIndex("payout_accounts_owner_unique").on(table.ownerOpenId),
+  stripeUnique: uniqueIndex("payout_accounts_stripe_unique").on(table.stripeAccountId),
+}));
+
+/** Phase 88: products/prices an app owner sells inside one generated app. */
+export const appProducts = pgTable("app_products", {
+  id: serial("id").primaryKey(),
+  projectId: integer("projectId").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  slug: varchar("slug", { length: 48 }).notNull(),
+  name: varchar("name", { length: 120 }).notNull(),
+  description: varchar("description", { length: 500 }).notNull().default(""),
+  /** Stripe minor units (ISK is sent ×100). */
+  amount: integer("amount").notNull(),
+  currency: varchar("currency", { length: 3 }).notNull(),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull(),
+}, table => ({
+  projectSlugUnique: uniqueIndex("app_products_project_slug_unique").on(table.projectId, table.slug),
+}));
+
+/** Phase 88: one Stripe Checkout purchase made inside a generated app. */
+export const appOrders = pgTable("app_orders", {
+  id: serial("id").primaryKey(),
+  projectId: integer("projectId").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  productId: integer("productId").references(() => appProducts.id, { onDelete: "set null" }),
+  productSlug: varchar("productSlug", { length: 48 }).notNull(),
+  productName: varchar("productName", { length: 120 }).notNull(),
+  quantity: integer("quantity").notNull().default(1),
+  amount: integer("amount").notNull(),
+  currency: varchar("currency", { length: 3 }).notNull(),
+  feeAmount: integer("feeAmount").notNull().default(0),
+  status: varchar("status", { length: 16 }).$type<"pending" | "paid" | "expired" | "refunded">().notNull().default("pending"),
+  appUserId: integer("appUserId").references(() => appUsers.id, { onDelete: "set null" }),
+  customerEmail: varchar("customerEmail", { length: 200 }),
+  stripeAccountId: varchar("stripeAccountId", { length: 64 }).notNull(),
+  stripeSessionId: varchar("stripeSessionId", { length: 255 }),
+  stripePaymentIntentId: varchar("stripePaymentIntentId", { length: 255 }),
+  livemode: boolean("livemode").notNull().default(false),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  paidAt: timestamp("paidAt", { withTimezone: true }),
+}, table => ({
+  sessionUnique: uniqueIndex("app_orders_session_unique").on(table.stripeSessionId),
+  projectIndex: index("app_orders_project_idx").on(table.projectId, table.createdAt),
+  userIndex: index("app_orders_user_idx").on(table.projectId, table.appUserId),
+}));

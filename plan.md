@@ -840,3 +840,9 @@ Greining á FÚÞARK-smíðinni sýndi að grafíkin var léleg af fjórum ást�
 - Birtar vefsíður (ekki leikir) fá crawler-sýnilegt efni: H1, samantekt, „Um verkefnið“, „Byggt með Amplify“ (`publishedSiteBodyMarkup`).
 - Verkefni með sjálfgefnu nafni („Nýtt verkefni“, „Amplify“) fara ekki í sitemap og fá `noindex,follow`.
 - Nýtt `/llms-full.txt`: llms.txt + hreinn texti forsíðu, /samstarf og /mcp.
+
+## Phase 88 — Greiðslur í smíðuðum öppum (Stripe Connect)
+- `payout_accounts`, `app_products`, `app_orders` (migration 0031). Express Connect-reikningur á eiganda, destination charges með 3% `application_fee_amount`.
+- `/api/app/:key/payments/{products,checkout,order/:session,orders}`; verð alltaf úr gagnagrunni, magn 1–20, idempotency `app-order-<id>`, endurkoma `?amplify_paid=` → reconcile.
+- SDK: `payments.products()`, `payments.checkout(product, qty)`, `usePaymentReturn()`; CodeFrame leyfir aðeins checkout.stripe.com.
+- `/greidslur`: tenging Stripe, vörur (ISK án aura), pantanir og nettó eftir þóknun.
