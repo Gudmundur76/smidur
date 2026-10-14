@@ -501,3 +501,8 @@
 - [x] read_export_file: own-property lookup and strict manifest paths
 - [x] Access checked before export cache; download links die when the token is revoked
 - [ ] (follow-up) move app-backend appRateLimit and public submit limits to the shared limiter
+
+## Phase 94 — Tripo live
+- [x] TRIPO_API_KEY configured (all environments); v3 base + image-to-model params verified against docs
+- [x] End-to-end run in sandbox: reference → Tripo v3.1 mesh (5.3 MB) → autorig → Blender render → atlas (7 clips, 54 frames) in 267 s, 30 credits ($0.30)
+- [ ] `undead` die/rise clips stretch the cloak mesh horizontally (weights) — fix in autorig weight smoothing
