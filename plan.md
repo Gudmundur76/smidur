@@ -857,3 +857,10 @@ Greining á FÚÞARK-smíðinni sýndi að grafíkin var léleg af fjórum ást�
 - `scripts/ios-release.mjs` (npm run ios:release): xcodebuild archive + export með App Store Connect API-lykli (-allowProvisioningUpdates), hleður beint í TestFlight eða skilar undirrituðu .ipa.
 - Setup lagar Info.plist (ITSAppUsesNonExemptEncryption=false, útgáfa/byggingarnúmer) og fjarlægir alfa úr iOS-táknmyndum (ITMS-90717).
 - iOS workflow keyrir líka á `v*` tögum; forathugun á secrets (APPLE_TEAM_ID, APPSTORE_API_KEY_ID, APPSTORE_API_ISSUER_ID, APPSTORE_API_KEY_P8) — vantar alla → sleppir upphleðslu, vantar suma → villa.
+
+## Phase 90 — 2D genres + 3D elements in 2D (step 6)
+- `@amplify/game/2d` gains genre helpers: tweens/easing/timeline; top-down `findPath` (A*), `createFlowField` (BFS hordes), `sortByY`; shmup `createBulletPool` (pooled, glow, turn/accel, owner hit tests), `bulletPatterns` (aimed/spread/ring/spiral), `createStarfield`; puzzle `createGrid`, `findMatches`, `collapseGrid`, `fitGrid`.
+- 3D inside 2D: `drawMode7` (perspective floor from one top-down texture + `project()` for billboards, respects the stage DPR transform) and `createThreeLayer(THREE)` (live transparent three.js scene drawn as a sprite).
+- `gameGenres.ts`: new `topdown` genre and `guidance2d` for every genre (2D shmup, runner, platformer, match-3 puzzle, mode-7 racing, flow-field tower defense, twin-stick for FPS briefs); 2D create prompts use `genreGuidance(prompt, "2d")` (fixes 3D camera advice leaking into 2D games).
+- 2D-GRAFÍKKJARNI documents every new API; GAME_RULES_2D maps arena/dungeon briefs to top-down and racing to mode-7. RUNTIME_VERSION 55.
+- Tests: server/phase90.test.ts (18). Visual probe: shmup + 3D boss layer, rune match-3, mode-7 track — all render.

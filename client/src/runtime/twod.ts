@@ -1706,3 +1706,553 @@ export function bindTouchButtons(root: HTMLElement, opts: TouchButtonsOptions) {
   };
 }
 export type TouchButtons = ReturnType<typeof bindTouchButtons>;
+
+// =================================================================================================
+// Phase 90 — more 2D genres (top-down, shmup, puzzle) and 3D elements inside 2D scenes.
+// =================================================================================================
+
+// --- easing + tweens (puzzle moves, UI pops, pickups) --------------------------------------------
+export const ease = {
+  linear: (t: number) => t,
+  inQuad: (t: number) => t * t,
+  outQuad: (t: number) => 1 - (1 - t) * (1 - t),
+  inOutQuad: (t: number) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2),
+  outCubic: (t: number) => 1 - Math.pow(1 - t, 3),
+  outBack: (t: number) => 1 + 2.70158 * Math.pow(t - 1, 3) + 1.70158 * Math.pow(t - 1, 2),
+  outElastic: (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : Math.pow(2, -10 * t) * Math.sin((t * 10 - 0.75) * ((2 * Math.PI) / 3)) + 1),
+  outBounce: (t: number) => {
+    const n = 7.5625, d = 2.75;
+    if (t < 1 / d) return n * t * t;
+    if (t < 2 / d) return n * (t -= 1.5 / d) * t + 0.75;
+    if (t < 2.5 / d) return n * (t -= 2.25 / d) * t + 0.9375;
+    return n * (t -= 2.625 / d) * t + 0.984375;
+  },
+};
+export type EaseFn = (t: number) => number;
+export type TweenOptions = {
+  duration: number;
+  delay?: number;
+  ease?: EaseFn;
+  /** Called every frame with the eased progress 0..1. */
+  onUpdate: (k: number) => void;
+  onDone?: () => void;
+};
+/** Small tween runner: tweens.add({ duration: 0.2, ease: ease.outBack, onUpdate: k => (cell.scale = k) }); tweens.update(dt). */
+export function createTweens() {
+  type Item = TweenOptions & { t: number; cancelled: boolean };
+  const items: Item[] = [];
+  return {
+    add(options: TweenOptions) {
+      const item: Item = { ...options, t: -(options.delay ?? 0), cancelled: false };
+      items.push(item);
+      return { cancel: () => { item.cancelled = true; } };
+    },
+    /** Tween one numeric property of an object. */
+    to<T extends Record<string, any>>(target: T, key: keyof T, to: number, duration: number, options: { ease?: EaseFn; delay?: number; onDone?: () => void } = {}) {
+      const from = Number(target[key]) || 0;
+      return this.add({ duration, delay: options.delay, ease: options.ease, onDone: options.onDone, onUpdate: k => { (target as any)[key] = lerp(from, to, k); } });
+    },
+    update(dt: number) {
+      for (let i = items.length - 1; i >= 0; i--) {
+        const item = items[i];
+        if (item.cancelled) { items.splice(i, 1); continue; }
+        item.t += dt;
+        if (item.t < 0) continue;
+        const raw = item.duration <= 0 ? 1 : clamp(item.t / item.duration, 0, 1);
+        item.onUpdate((item.ease ?? ease.outQuad)(raw));
+        if (raw >= 1) { items.splice(i, 1); item.onDone?.(); }
+      }
+    },
+    get busy() { return items.length > 0; },
+    clear() { items.length = 0; },
+  };
+}
+export type Tweens = ReturnType<typeof createTweens>;
+
+/** Timed script for waves, boss patterns and cutscenes: createTimeline([{ at: 2, run: spawnWave }]).update(dt). */
+export function createTimeline(steps: Array<{ at: number; run: () => void }>, options: { loop?: number } = {}) {
+  const sorted = [...steps].sort((a, b) => a.at - b.at);
+  let time = 0;
+  let index = 0;
+  return {
+    get time() { return time; },
+    get done() { return !options.loop && index >= sorted.length; },
+    update(dt: number) {
+      time += dt;
+      while (index < sorted.length && sorted[index].at <= time) sorted[index++].run();
+      if (options.loop && index >= sorted.length && time >= options.loop) { time -= options.loop; index = 0; }
+    },
+    reset() { time = 0; index = 0; },
+  };
+}
+
+// --- depth sorting + pathfinding (top-down) ------------------------------------------------------
+/** Sorts drawables by their foot y (in place) so lower sprites overlap higher ones in top-down views. */
+export function sortByY<T>(items: T[], y: (item: T) => number = (item: any) => item.y): T[] {
+  return items.sort((a, b) => y(a) - y(b));
+}
+
+/**
+ * A* on a tilemap. Returns world-space waypoints (tile centres) from `from` to `to`, or [] when
+ * unreachable. Use for a few smart enemies; use createFlowField for hordes.
+ */
+export function findPath(map: Tilemap, from: Vec2, to: Vec2, options: { diagonal?: boolean; maxNodes?: number } = {}): Vec2[] {
+  const size = map.tileSize;
+  const sc = Math.floor(from.x / size), sr = Math.floor(from.y / size);
+  const tc = Math.floor(to.x / size), tr = Math.floor(to.y / size);
+  if (map.isSolid(tc, tr)) return [];
+  const key = (c: number, r: number) => r * map.cols + c;
+  const open: Array<{ c: number; r: number; f: number }> = [{ c: sc, r: sr, f: 0 }];
+  const g = new Map<number, number>([[key(sc, sr), 0]]);
+  const came = new Map<number, number>();
+  const dirs = options.diagonal
+    ? [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]
+    : [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const limit = options.maxNodes ?? 4000;
+  let visited = 0;
+  while (open.length && visited++ < limit) {
+    let best = 0;
+    for (let i = 1; i < open.length; i++) if (open[i].f < open[best].f) best = i;
+    const cur = open.splice(best, 1)[0];
+    if (cur.c === tc && cur.r === tr) {
+      const out: Vec2[] = [];
+      let k: number | undefined = key(tc, tr);
+      while (k !== undefined) {
+        out.push({ x: (k % map.cols) * size + size / 2, y: Math.floor(k / map.cols) * size + size / 2 });
+        k = came.get(k);
+      }
+      return out.reverse().slice(1);
+    }
+    for (const [dc, dr] of dirs) {
+      const c = cur.c + dc, r = cur.r + dr;
+      if (r < 0 || r >= map.rows || map.isSolid(c, r)) continue;
+      if (dc && dr && (map.isSolid(cur.c + dc, cur.r) || map.isSolid(cur.c, cur.r + dr))) continue; // no corner cutting
+      const cost = (g.get(key(cur.c, cur.r)) ?? 0) + (dc && dr ? 1.4142 : 1);
+      const k = key(c, r);
+      if (cost < (g.get(k) ?? Infinity)) {
+        g.set(k, cost);
+        came.set(k, key(cur.c, cur.r));
+        open.push({ c, r, f: cost + Math.hypot(tc - c, tr - r) });
+      }
+    }
+  }
+  return [];
+}
+
+/**
+ * Flow field toward one target (the player) — every enemy reads a direction in O(1).
+ * field.update(player.x, player.y) a few times per second; field.dir(e.x, e.y) → unit Vec2.
+ */
+export function createFlowField(map: Tilemap) {
+  const size = map.tileSize;
+  const dist = new Float32Array(map.cols * map.rows);
+  let tc = -1, tr = -1;
+  const field = {
+    update(x: number, y: number) {
+      const c = Math.floor(x / size), r = Math.floor(y / size);
+      if (c === tc && r === tr) return;
+      tc = c; tr = r;
+      dist.fill(Infinity);
+      if (r < 0 || r >= map.rows || c < 0 || c >= map.cols) return;
+      const queue = new Int32Array(map.cols * map.rows);
+      let head = 0, tail = 0;
+      dist[r * map.cols + c] = 0;
+      queue[tail++] = r * map.cols + c;
+      while (head < tail) {
+        const k = queue[head++];
+        const kc = k % map.cols, kr = (k / map.cols) | 0;
+        for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nc = kc + dc, nr = kr + dr;
+          if (nr < 0 || nr >= map.rows || nc < 0 || nc >= map.cols || map.isSolid(nc, nr)) continue;
+          const n = nr * map.cols + nc;
+          if (dist[n] !== Infinity) continue;
+          dist[n] = dist[k] + 1;
+          queue[tail++] = n;
+        }
+      }
+    },
+    /** Distance in tiles to the target (Infinity when unreachable). */
+    distance(x: number, y: number) {
+      const c = Math.floor(x / size), r = Math.floor(y / size);
+      return r < 0 || r >= map.rows || c < 0 || c >= map.cols ? Infinity : dist[r * map.cols + c];
+    },
+    /** Unit direction to walk from this world position (zero when at the target or stuck). */
+    dir(x: number, y: number): Vec2 {
+      const here = field.distance(x, y);
+      let best: Vec2 = { x: 0, y: 0 };
+      let bestD = here;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const d = field.distance(x + dx * size, y + dy * size);
+        if (d < bestD) {
+          if (dx && dy && (field.distance(x + dx * size, y) === Infinity || field.distance(x, y + dy * size) === Infinity)) continue;
+          bestD = d; best = { x: dx, y: dy };
+        }
+      }
+      if (here === 0) return { x: 0, y: 0 };
+      const len = Math.hypot(best.x, best.y) || 1;
+      return { x: best.x / len, y: best.y / len };
+    },
+  };
+  return field;
+}
+export type FlowField = ReturnType<typeof createFlowField>;
+
+// --- shmup: bullet pool, patterns, starfield ------------------------------------------------------
+export type Bullet = {
+  x: number; y: number; vx: number; vy: number;
+  r: number; life: number; damage: number;
+  owner: "player" | "enemy";
+  color: string; glow: boolean; alive: boolean;
+  /** Acceleration along velocity (px/s²), turn rate (rad/s) for curving/homing patterns. */
+  accel: number; turn: number;
+  shape: "orb" | "bolt";
+  data?: any;
+};
+export type BulletSpawn = Partial<Omit<Bullet, "alive">> & { x: number; y: number };
+/**
+ * Pooled bullets for shmups / bullet-hell / twin-stick shooters (no allocations per shot).
+ * bullets.spawn({ x, y, vx: 0, vy: -900, owner: "player" }); bullets.update(dt, stage.view());
+ * bullets.hit(enemy.x, enemy.y, enemy.radius, "player", b => { enemy.hp -= b.damage; }); bullets.draw(ctx);
+ */
+export function createBulletPool(max = 800) {
+  const pool: Bullet[] = Array.from({ length: max }, () => ({
+    x: 0, y: 0, vx: 0, vy: 0, r: 4, life: 0, damage: 1, owner: "enemy" as const, color: "#ffd28a",
+    glow: true, alive: false, accel: 0, turn: 0, shape: "orb" as const,
+  }));
+  let cursor = 0;
+  let count = 0;
+  return {
+    get count() { return count; },
+    spawn(s: BulletSpawn): Bullet | null {
+      for (let i = 0; i < max; i++) {
+        const b = pool[(cursor + i) % max];
+        if (b.alive) continue;
+        cursor = (cursor + i + 1) % max;
+        Object.assign(b, { vx: 0, vy: 0, r: 4, life: 4, damage: 1, owner: "enemy", color: "#ffd28a", glow: true, accel: 0, turn: 0, shape: "orb", data: undefined }, s, { alive: true });
+        count += 1;
+        return b;
+      }
+      return null;
+    },
+    /** Fires a pattern (see bulletPatterns) from x,y. */
+    fire(x: number, y: number, velocities: Vec2[], base: Partial<BulletSpawn> = {}) {
+      for (const v of velocities) this.spawn({ ...base, x, y, vx: v.x, vy: v.y });
+    },
+    update(dt: number, bounds?: { left: number; top: number; right: number; bottom: number }, margin = 64) {
+      for (const b of pool) {
+        if (!b.alive) continue;
+        if (b.turn) {
+          const a = Math.atan2(b.vy, b.vx) + b.turn * dt, sp = Math.hypot(b.vx, b.vy);
+          b.vx = Math.cos(a) * sp; b.vy = Math.sin(a) * sp;
+        }
+        if (b.accel) {
+          const sp = Math.hypot(b.vx, b.vy) || 1, ns = Math.max(0, sp + b.accel * dt);
+          b.vx *= ns / sp; b.vy *= ns / sp;
+        }
+        b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
+        const out = bounds && (b.x < bounds.left - margin || b.x > bounds.right + margin || b.y < bounds.top - margin || b.y > bounds.bottom + margin);
+        if (b.life <= 0 || out) { b.alive = false; count -= 1; }
+      }
+    },
+    /** Circle test against live bullets of one owner; calls onHit and removes them. Returns hits. */
+    hit(x: number, y: number, radius: number, owner: Bullet["owner"], onHit?: (b: Bullet) => void) {
+      let hits = 0;
+      for (const b of pool) {
+        if (!b.alive || b.owner !== owner) continue;
+        const dx = b.x - x, dy = b.y - y, rr = radius + b.r;
+        if (dx * dx + dy * dy <= rr * rr) { b.alive = false; count -= 1; hits += 1; onHit?.(b); }
+      }
+      return hits;
+    },
+    each(fn: (b: Bullet) => void) { for (const b of pool) if (b.alive) fn(b); },
+    clear(owner?: Bullet["owner"]) {
+      for (const b of pool) if (b.alive && (!owner || b.owner === owner)) { b.alive = false; count -= 1; }
+    },
+    draw(ctx: Ctx) {
+      ctx.save();
+      for (const pass of [0, 1]) {
+        ctx.globalCompositeOperation = pass === 0 ? "lighter" : "source-over";
+        for (const b of pool) {
+          if (!b.alive || (pass === 0 && !b.glow)) continue;
+          ctx.fillStyle = pass === 0 ? rgba(b.color, 0.35) : b.color;
+          const r = pass === 0 ? b.r * 2.6 : b.r;
+          if (b.shape === "bolt") {
+            const a = Math.atan2(b.vy, b.vx);
+            ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(a);
+            ctx.beginPath(); ctx.ellipse(0, 0, r * 2.4, r * 0.8, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+          } else {
+            ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, Math.PI * 2); ctx.fill();
+            if (pass === 1) { ctx.fillStyle = "rgba(255,255,255,0.85)"; ctx.beginPath(); ctx.arc(b.x, b.y, r * 0.45, 0, Math.PI * 2); ctx.fill(); }
+          }
+        }
+      }
+      ctx.restore();
+    },
+  };
+}
+export type BulletPool = ReturnType<typeof createBulletPool>;
+
+/** Velocity sets for bulletPool.fire(). Angles are radians (0 = right, Math.PI/2 = down). */
+export const bulletPatterns = {
+  /** One bullet toward a target. */
+  aimed(from: Vec2, to: Vec2, speed: number): Vec2[] {
+    const a = Math.atan2(to.y - from.y, to.x - from.x);
+    return [{ x: Math.cos(a) * speed, y: Math.sin(a) * speed }];
+  },
+  /** n bullets fanned over `arc` radians around `angle`. */
+  spread(angle: number, n: number, arc: number, speed: number): Vec2[] {
+    const out: Vec2[] = [];
+    for (let i = 0; i < n; i++) {
+      const a = n === 1 ? angle : angle - arc / 2 + (arc * i) / (n - 1);
+      out.push({ x: Math.cos(a) * speed, y: Math.sin(a) * speed });
+    }
+    return out;
+  },
+  /** n bullets evenly around a circle, rotated by `offset`. */
+  ring(n: number, speed: number, offset = 0): Vec2[] {
+    return Array.from({ length: n }, (_, i) => {
+      const a = offset + (i / n) * Math.PI * 2;
+      return { x: Math.cos(a) * speed, y: Math.sin(a) * speed };
+    });
+  },
+  /** Rotating spiral arms: call every ~0.08 s with the running time. */
+  spiral(time: number, arms: number, speed: number, spin = 2.4): Vec2[] {
+    return bulletPatterns.ring(arms, speed, time * spin);
+  },
+};
+
+/** Scrolling multi-layer starfield / dust for space shooters. direction: "down" (vertical shmup) or "left" (horizontal). */
+export function createStarfield(stage: Stage2D, options: { count?: number; layers?: number; color?: string; direction?: "down" | "left"; speed?: number } = {}) {
+  const layers = options.layers ?? 3;
+  const color = options.color ?? "#cfe6ff";
+  const stars = Array.from({ length: options.count ?? 160 }, () => ({ x: Math.random(), y: Math.random(), z: 1 + Math.floor(Math.random() * layers), tw: Math.random() * 6 }));
+  let t = 0;
+  return {
+    update(dt: number, boost = 1) {
+      t += dt;
+      const speed = (options.speed ?? 0.12) * boost;
+      for (const s of stars) {
+        const v = (speed * s.z) / layers;
+        if (options.direction === "left") { s.x -= v * dt * (stage.height / stage.width); if (s.x < 0) { s.x += 1; s.y = Math.random(); } }
+        else { s.y += v * dt; if (s.y > 1) { s.y -= 1; s.x = Math.random(); } }
+      }
+    },
+    draw(boost = 1) {
+      stage.screen(ctx => {
+        for (const s of stars) {
+          const a = (0.35 + (0.65 * s.z) / layers) * (0.75 + 0.25 * Math.sin(t * 3 + s.tw));
+          ctx.fillStyle = rgba(color, a);
+          const len = boost > 1.2 ? s.z * boost * 2 : 0;
+          const size = s.z * 0.8;
+          if (options.direction === "left") ctx.fillRect(s.x * stage.width, s.y * stage.height, size + len, size);
+          else ctx.fillRect(s.x * stage.width, s.y * stage.height, size, size + len);
+        }
+      });
+    },
+  };
+}
+
+// --- puzzle: grids, layout, match detection -------------------------------------------------------
+/** Generic 2D grid for puzzle boards (match-3, sliding, sokoban, minesweeper, 2048 ...). */
+export function createGrid<T>(cols: number, rows: number, fill: T | ((c: number, r: number) => T)) {
+  const cells: T[] = [];
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) cells.push(typeof fill === "function" ? (fill as (c: number, r: number) => T)(c, r) : fill);
+  const grid = {
+    cols, rows, cells,
+    inBounds: (c: number, r: number) => c >= 0 && r >= 0 && c < cols && r < rows,
+    get: (c: number, r: number): T | undefined => (grid.inBounds(c, r) ? cells[r * cols + c] : undefined),
+    set(c: number, r: number, value: T) { if (grid.inBounds(c, r)) cells[r * cols + c] = value; },
+    swap(a: { c: number; r: number }, b: { c: number; r: number }) {
+      const t = grid.get(a.c, a.r) as T; grid.set(a.c, a.r, grid.get(b.c, b.r) as T); grid.set(b.c, b.r, t);
+    },
+    neighbors(c: number, r: number, diagonal = false) {
+      const d = diagonal ? [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] : [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      return d.map(([dc, dr]) => ({ c: c + dc, r: r + dr })).filter(p => grid.inBounds(p.c, p.r));
+    },
+    forEach(fn: (value: T, c: number, r: number) => void) { for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) fn(cells[r * cols + c], c, r); },
+    clone() { return createGrid<T>(cols, rows, (c, r) => cells[r * cols + c]); },
+  };
+  return grid;
+}
+export type Grid<T> = ReturnType<typeof createGrid<T>>;
+
+/** Runs of ≥ min equal cells in rows and columns (match-3). Empty cells (null/undefined/"") never match. */
+export function findMatches<T>(grid: Grid<T>, min = 3, same: (a: T, b: T) => boolean = (a, b) => a === b) {
+  const hit = new Set<number>();
+  const runs: Array<Array<{ c: number; r: number }>> = [];
+  const empty = (v: T | undefined) => v === null || v === undefined || (v as any) === "";
+  for (const horizontal of [true, false]) {
+    const outer = horizontal ? grid.rows : grid.cols, inner = horizontal ? grid.cols : grid.rows;
+    for (let o = 0; o < outer; o++) {
+      let start = 0;
+      for (let i = 1; i <= inner; i++) {
+        const at = (k: number) => (horizontal ? grid.get(k, o) : grid.get(o, k));
+        const a = at(start), b = i < inner ? at(i) : undefined;
+        if (i < inner && !empty(a) && !empty(b) && same(a as T, b as T)) continue;
+        if (i - start >= min && !empty(a)) {
+          const run = Array.from({ length: i - start }, (_, j) => (horizontal ? { c: start + j, r: o } : { c: o, r: start + j }));
+          runs.push(run);
+          for (const p of run) hit.add(p.r * grid.cols + p.c);
+        }
+        start = i;
+      }
+    }
+  }
+  return { runs, cells: [...hit].map(k => ({ c: k % grid.cols, r: Math.floor(k / grid.cols) })) };
+}
+
+/** Drops cells down into empty slots column by column; returns the moves (for fall tweens) and the emptied top slots to refill. */
+export function collapseGrid<T>(grid: Grid<T>, isEmpty: (v: T | undefined) => boolean = v => v === null || v === undefined) {
+  const moves: Array<{ c: number; from: number; to: number }> = [];
+  const holes: Array<{ c: number; r: number }> = [];
+  for (let c = 0; c < grid.cols; c++) {
+    let write = grid.rows - 1;
+    for (let r = grid.rows - 1; r >= 0; r--) {
+      const v = grid.get(c, r);
+      if (isEmpty(v)) continue;
+      if (write !== r) { grid.set(c, write, v as T); grid.set(c, r, null as any); moves.push({ c, from: r, to: write }); }
+      write -= 1;
+    }
+    for (let r = write; r >= 0; r--) holes.push({ c, r });
+  }
+  return { moves, holes };
+}
+
+/** Fits a cols×rows board into the stage (virtual screen) with padding; maps pointer ↔ cells. */
+export function fitGrid(stage: Stage2D, cols: number, rows: number, options: { padding?: number; top?: number; bottom?: number; maxCell?: number } = {}) {
+  const pad = options.padding ?? 24, top = options.top ?? 56, bottom = options.bottom ?? 24;
+  const cell = Math.floor(Math.min((stage.width - pad * 2) / cols, (stage.height - top - bottom) / rows, options.maxCell ?? 120));
+  const ox = Math.round((stage.width - cell * cols) / 2);
+  const oy = Math.round(top + (stage.height - top - bottom - cell * rows) / 2);
+  return {
+    cell, ox, oy, width: cell * cols, height: cell * rows,
+    /** Top-left of a cell in virtual screen px. */
+    pos: (c: number, r: number) => ({ x: ox + c * cell, y: oy + r * cell }),
+    center: (c: number, r: number) => ({ x: ox + c * cell + cell / 2, y: oy + r * cell + cell / 2 }),
+    /** Cell under a virtual-screen point (use stage.clientToScreen first), or null. */
+    cellAt(x: number, y: number) {
+      const c = Math.floor((x - ox) / cell), r = Math.floor((y - oy) / cell);
+      return c >= 0 && r >= 0 && c < cols && r < rows ? { c, r } : null;
+    },
+  };
+}
+
+// --- 3D elements inside 2D: mode-7 floor + live three.js layer ------------------------------------
+export type Mode7Camera = { x: number; y: number; angle: number };
+export type Mode7Options = {
+  /** Screen row of the horizon (default 40 % of the stage height). */
+  horizon?: number;
+  /** Camera height above the floor in world units (default 60). Higher = flatter. */
+  height?: number;
+  /** Focal length in virtual px (default stage.width * 0.8). */
+  focal?: number;
+  /** Fog colour blended toward the horizon. */
+  fog?: string;
+  fogAmount?: number;
+  /** Row step in virtual px (2 = half the draw calls; default 1 in pixel-art, 2 otherwise). */
+  step?: number;
+  /** Repeat the texture forever (default true). */
+  repeat?: boolean;
+};
+/**
+ * Pseudo-3D perspective floor (SNES "mode 7") from one top-down texture: kart racers, flying
+ * over a map, top-down arenas with depth. Returns a projector for billboards on the floor.
+ *   const floor = drawMode7(stage, art.track, cam, { horizon: 120, height: 48, fog: "#0d1b24" });
+ *   const p = floor.project(kart.x, kart.y); if (p) drawSprite(ctx, art.kart, p.x, p.y, { scale: p.scale });
+ */
+export function drawMode7(stage: Stage2D, image: Drawable | null | undefined, cam: Mode7Camera, options: Mode7Options = {}) {
+  const W = stage.width, H = stage.height;
+  const horizon = options.horizon ?? Math.round(H * 0.4);
+  const camH = options.height ?? 60;
+  const focal = options.focal ?? W * 0.8;
+  const step = options.step ?? (stage.pixelArt ? 1 : 2);
+  const fx = Math.cos(cam.angle), fy = Math.sin(cam.angle);      // forward
+  const rx = -fy, ry = fx;                                        // right
+  const ctx = stage.ctx;
+  const iw = image ? ((image as any).naturalWidth || (image as any).width || 0) : 0;
+  const ih = image ? ((image as any).naturalHeight || (image as any).height || 0) : 0;
+  if (image && iw && ih) {
+    const pattern = options.repeat === false ? null : ctx.createPattern(image as CanvasImageSource, "repeat");
+    ctx.save();
+    const base = ctx.getTransform();                 // the stage's own DPR / pixel-art scale
+    for (let sy = horizon + 1; sy < H; sy += step) {
+      const d = sy - horizon;
+      const z = (camH * focal) / d;                    // forward distance of this row
+      const s = focal / z;                             // screen px per world unit on this row
+      const cx = cam.x + fx * z, cy = cam.y + fy * z; // world point at screen centre of the row
+      ctx.save();
+      ctx.beginPath(); ctx.rect(0, sy, W, step + 0.5); ctx.clip();
+      // world → screen: x' = s·(right·(w−c)) + W/2 ; y' = sy + s·(forward·(w−c))  (any y works: one row is visible)
+      ctx.setTransform(base.multiply(new DOMMatrix([s * rx, s * fx, s * ry, s * fy, W / 2 - s * (rx * cx + ry * cy), sy - s * (fx * cx + fy * cy)])));
+      const half = (W / s) * 0.75 + 8;
+      if (pattern) { ctx.fillStyle = pattern; ctx.fillRect(cx - half, cy - half, half * 2, half * 2); }
+      else ctx.drawImage(image as CanvasImageSource, 0, 0);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+  if (options.fog) {
+    const g = ctx.createLinearGradient(0, horizon, 0, H);
+    g.addColorStop(0, rgba(options.fog, options.fogAmount ?? 0.9));
+    g.addColorStop(0.45, rgba(options.fog, 0));
+    ctx.save(); ctx.fillStyle = g; ctx.fillRect(0, horizon, W, H - horizon); ctx.restore();
+  }
+  return {
+    horizon,
+    /** Screen position + scale of a point on the floor, or null when behind the camera. */
+    project(wx: number, wy: number) {
+      const dx = wx - cam.x, dy = wy - cam.y;
+      const z = dx * fx + dy * fy;
+      if (z <= 1) return null;
+      const s = focal / z;
+      return { x: W / 2 + (dx * rx + dy * ry) * s, y: horizon + (camH * focal) / z, scale: s, depth: z };
+    },
+  };
+}
+
+/**
+ * A live three.js scene rendered into its own transparent canvas and drawn into the 2D stage like
+ * a sprite: a rotating 3D boss, coins, dice, a ship model from the asset library, a 3D title.
+ * Pass the three module so this runtime stays dependency-free:
+ *   import * as THREE from "three";
+ *   const layer = createThreeLayer(THREE, { width: 256, height: 256 });
+ *   layer.scene.add(model); layer.camera.position.set(0, 1.2, 3);
+ *   (frame) model.rotation.y += dt; layer.render(); stage.world(ctx => layer.draw(ctx, boss.x, boss.y, { anchorY: 1 }));
+ */
+export function createThreeLayer(THREE: any, options: { width?: number; height?: number; fov?: number; pixelRatio?: number; lights?: boolean; exposure?: number } = {}) {
+  const width = options.width ?? 256, height = options.height ?? 256;
+  const canvas = makeCanvas(width, height);
+  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, premultipliedAlpha: false, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(options.pixelRatio ?? 1);
+  renderer.setSize(width, height, false);
+  renderer.setClearColor(0x000000, 0);
+  if ("outputColorSpace" in renderer && THREE.SRGBColorSpace) renderer.outputColorSpace = THREE.SRGBColorSpace;
+  if (THREE.ACESFilmicToneMapping) { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = options.exposure ?? 1.1; }
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(options.fov ?? 35, width / height, 0.05, 200);
+  camera.position.set(0, 1, 4);
+  camera.lookAt(0, 0.6, 0);
+  if (options.lights !== false) {
+    scene.add(new THREE.HemisphereLight(0xdfe9ff, 0x1a1410, 1.1));
+    const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(2, 4, 3); scene.add(key);
+    const rim = new THREE.DirectionalLight(0x88b8ff, 1.2); rim.position.set(-3, 2, -2); scene.add(rim);
+  }
+  return {
+    THREE, renderer, scene, camera, canvas, width, height,
+    render() { renderer.render(scene, camera); return canvas; },
+    /** Draws the last render centred on x,y (anchorY 1 = feet at y). size defaults to the layer size. */
+    draw(ctx: Ctx, x: number, y: number, o: { width?: number; height?: number; anchorX?: number; anchorY?: number; alpha?: number; flipX?: boolean } = {}) {
+      const w = o.width ?? width, h = o.height ?? (o.width ? (o.width * height) / width : height);
+      ctx.save();
+      if (o.alpha !== undefined) ctx.globalAlpha *= o.alpha;
+      ctx.translate(x, y);
+      if (o.flipX) ctx.scale(-1, 1);
+      ctx.drawImage(canvas, -w * (o.anchorX ?? 0.5), -h * (o.anchorY ?? 0.5), w, h);
+      ctx.restore();
+    },
+    resize(w: number, h: number) { canvas.width = w; canvas.height = h; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); },
+    dispose() { renderer.dispose(); scene.traverse((o: any) => { o.geometry?.dispose?.(); const m = o.material; (Array.isArray(m) ? m : m ? [m] : []).forEach((x: any) => x.dispose?.()); }); },
+  };
+}
+export type ThreeLayer = ReturnType<typeof createThreeLayer>;

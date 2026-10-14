@@ -476,3 +476,12 @@
 - [x] Phase 89: native app export (Capacitor 8, Android APK sannreynt, iOS workflow, MCP target native). 891 próf.
 - [x] Phase 89b: signed Play release (keystore script, Gradle signing, CI .aab + internal track upload). 893 próf.
 - [x] Phase 89c: iOS TestFlight-útgáfa (ios-release.mjs, plist/icon-lagfæringar, gated CI). Prófað: plist idempotent á Capacitor-sniðmáti, tákn RGB, YAML gilt.
+
+## Phase 90 — 2D genres (done)
+- [x] Top-down (findPath, flow field, sortByY), shmup (bullet pool, patterns, starfield), puzzle (grid, matches, collapse, fitGrid), tweens/timeline
+- [x] 3D elements in 2D: drawMode7 + createThreeLayer
+- [x] 2D genre guidance (guidance2d + topdown) wired into the 2D create prompt; API docs; RUNTIME_VERSION 55; phase90 tests
+## Phase 91 — FÚÞARK animated enemies/bosses (next)
+- [ ] Hel-hound, Níðhöggr, Hrímgrímnir, Surtr's Herald atlases (generate_3d_model → autorig → Blender → atlas), wired into project 51 and republished
+## Phase 92 — Valhöll leaderboard + saves
+- [ ] Real leaderboard ("The Einherjar", score = kills × ÓÐR multiplier + time bonus) and save data via @amplify/sdk in FÚÞARK

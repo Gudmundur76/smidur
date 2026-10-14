@@ -146,7 +146,8 @@ export const GAME_RUNTIME_3D = `- GRAFÍKKJARNI (Phase 67) — SKYLDA í ÖLLUM 
 /** Phase 79: the Canvas 2D graphics core (2D games). */
 export const GAME_RUNTIME_2D = `
 - 2D-GRAFÍKKJARNI (Phase 79) — SKYLDA í ÞESSUM leik (hann er 2D): EKKERT three.js, EKKERT "@amplify/game/render" (engin createRenderKit/createHumanoid) og EKKI createFX (það er 3D). Allur leikheimurinn teiknast á EITT <canvas> í gegnum "@amplify/game/2d":
-    import { createStage2D, createPuppet, loadImage, loadImages, loadPuppetAtlas, drawParallax, drawSkyGradient, createTilemap, drawTilemap, createBody2D, createPlatformerController, moveTopDown, moveAndCollide, overlaps, createFx2D, createLighting2D, createWeather2D, drawVignette, drawFog, drawSprite, drawShadow, drawText, drawBar, damp, clamp, lerp } from "@amplify/game/2d";
+    import { createStage2D, createPuppet, loadImage, loadImages, loadPuppetAtlas, drawParallax, drawSkyGradient, createTilemap, drawTilemap, createBody2D, createPlatformerController, moveTopDown, moveAndCollide, overlaps, createFx2D, createLighting2D, createWeather2D, drawVignette, drawFog, drawSprite, drawShadow, drawText, drawBar, damp, clamp, lerp,
+      createTweens, ease, createTimeline, sortByY, findPath, createFlowField, createBulletPool, bulletPatterns, createStarfield, createGrid, findMatches, collapseGrid, fitGrid, drawMode7, createThreeLayer } from "@amplify/game/2d";   // flyttu bara inn það sem leikurinn notar
     const stage = createStage2D({ canvas, height: 360, pixelArt: true });   // pixel art: 360 + pixelArt; painted/vector: height 540, pixelArt false
     //   Sýndarupplausn: hæðin er föst, breiddin fylgir skjáhlutfalli (stage.width). ALLAR tölur leiksins eru í sýndarpixlum. Stage sér um DPR/resize — EKKI stilla canvas.width/height sjálf/ur; canvasinn er 100% × 100% með CSS.
     const art = await loadImages({ hero: "<SPRITE-URL>", grunt: "<SPRITE-URL>", far: "<FAR-URL>", mid: "<MID-URL>" });  // EINU sinni í useEffect; mynd sem mistekst verður null → teiknaðu einfalda procedural varamynd
@@ -188,6 +189,29 @@ export const GAME_RUNTIME_2D = `
     const weather = createWeather2D(stage, "rain" | "snow" | "embers" | "spores" | "ash");
     const touch = bindTouchButtons(touchRootEl, { onAction: (name, down) => input[name] = down });  // <button data-touch="left">◀</button> …; touch.dispose() í cleanup
     drawSprite(ctx, img, x, y, { height: 40, flipX, flash, tint, tintAmount, additive }) fyrir hluti/pickups/skot; drawShadow(ctx, x, y, breidd) undir persónum.
+    TEGUNDIR (veldu eftir leiknum — ekki allir leikir eru pallaleikir):
+    // TOP-DOWN (Zelda / roguelite / survivors / twin-stick): engin þyngdarafl, moveTopDown + dýptarröð
+    const field = createFlowField(map); field.update(player.x, player.y);          // ~5×/s; hópar elta: const d = field.dir(e.body.x, e.body.y); e.body.vx = d.x * 90; e.body.vy = d.y * 90; moveAndCollide(e.body, map, dt, { gravity: 0 })
+    const path = findPath(map, from, to, { diagonal: true });                      // [] ef engin leið; fáir snjallir óvinir / turnavörn (staðfestu að leið sé enn opin)
+    sortByY(drawables, d => d.y); for (const d of drawables) d.draw(ctx);         // inni í stage.world — lægri hlutir skarast yfir hærri (2.5D)
+    // SHMUP / BULLET-HELL / SKOTLEIKIR: EIN kúlupöttur fyrir allt
+    const bullets = createBulletPool(900);
+    bullets.spawn({ x, y: y - 20, vx: 0, vy: -900, owner: "player", r: 3, color: "#ffd28a", shape: "bolt", damage: 1 });
+    bullets.fire(boss.x, boss.y, bulletPatterns.ring(18, 160, t), { owner: "enemy", color: "#e0622a", r: 5 });   // aimed(from, to, speed) · spread(angle, n, arc, speed) · ring(n, speed, offset) · spiral(time, arms, speed); turn/accel fyrir sveigð skot
+    bullets.update(dt, stage.view()); bullets.hit(e.x, e.y, e.r, "player", b => (e.hp -= b.damage)); bullets.hit(ship.x, ship.y, 3, "enemy", hurt); stage.world(ctx => bullets.draw(ctx));   // glóð innbyggð
+    const stars = createStarfield(stage, { direction: "down" | "left", layers: 3 }); stars.update(dt, boost); stars.draw(boost);   // teikna fyrst eftir stage.begin()
+    const script = createTimeline([{ at: 1, run: () => spawn("arc") }, { at: 6, run: () => spawn("boss") }]); script.update(dt);   // bylgjur, stjóramynstur, cutscenes
+    // PÚSL (match-3 / renniþraut / sokoban / 2048): React state óþarfi fyrir borðið — grid + tweens í refs
+    const grid = createGrid(8, 8, () => randomGem()); const layout = fitGrid(stage, 8, 8, { top: 70 });
+    const p = stage.clientToScreen(e.clientX, e.clientY); const cell = layout.cellAt(p.x, p.y);   // pointerdown/pointerup → swap
+    grid.swap(a, b); const m = findMatches(grid); if (!m.cells.length) grid.swap(a, b); else { m.cells.forEach(c => grid.set(c.c, c.r, null)); const { moves, holes } = collapseGrid(grid); }
+    const tweens = createTweens(); tweens.to(gem, "y", target, 0.25, { ease: ease.outBounce }); tweens.update(dt); if (tweens.busy) return;   // ease.outBack/outElastic/inOutQuad …
+    // 3D-ÁHRIF INNI Í 2D:
+    const floor = drawMode7(stage, art.track, { x: car.x, y: car.y, angle: car.angle }, { horizon: 110, height: 46, fog: "#0d1b24" });   // gervi-3D gólf úr top-down mynd (kappakstur, flug, risastór völlur)
+    const q = floor.project(rival.x, rival.y); if (q) stage.screen(ctx => drawSprite(ctx, art.kart, q.x, q.y, { height: 40 * q.scale / 4 }));   // billboards, raðaðir eftir q.depth (fjærst fyrst)
+    import * as THREE from "three"; const layer3d = createThreeLayer(THREE, { width: 320, height: 320 });   // lifandi 3D-líkan sem sprite (stjóri, skip, mynt, teningur, 3D-titill)
+    layer3d.scene.add(model); model.rotation.y += dt; layer3d.render(); stage.world(ctx => layer3d.draw(ctx, boss.x, boss.y, { width: 220, anchorY: 1 }));   // GLB: new GLTFLoader().load(MODEL_URL, g => layer3d.scene.add(g.scene)); layer3d.dispose() í cleanup
+    // Dýpt án 3D: 3–4 drawParallax-lög + forgrunnslag (factor 1.2) + drawFog + createLighting2D + skuggar = 2.5D.
 - 2D-REGLUR: stage.begin() … stage.end() EINU sinni á ramma; myndir hlaðnar EINU sinni; engin hlutasköpun í heitu lykkjunni (nema agnir í fx); stage.dispose() í cleanup. Snertistýring (landscape farsími): HTML-hnappar með data-touch="left|right|jump|attack|…" í einum gámi + bindTouchButtons(rootEl, { onAction: (name, down) => … }) úr "@amplify/game/2d" (fylgir hverjum fingri, heldur inni gegnum iOS/Android bendingar, leyfir að renna þumli milli ◀ ▶, multi-touch); ALDREI onPointerDown/setPointerCapture á haldhnappa; hnappar ≥ 1.5rem frá skjábrún (iOS bakk-bending). Mús/lyklaborð áfram eins. Hljóð/tónlist, bylgjur, stats, style-meter og boss-fasar koma áfram úr "@amplify/game".
 `;
 export const GAME_RUNTIME_ADDENDUM = `${GAME_RUNTIME_CORE}${GAME_RUNTIME_3D}`;
@@ -211,13 +235,13 @@ LEIKJAREGLUR (þetta er spilandi leikur, EKKI vefsíða með síðum):
 /** Phase 79: the same rules for 2D games (Canvas 2D instead of three.js). */
 export const GAME_RULES_2D = `
 LEIKJAREGLUR (þetta er spilandi leikur, EKKI vefsíða með síðum):
-- If the brief says "3D", "third-person" or "camera orbit" but the look is 2D: translate it to a 2D side view (mouse aims attacks/casts toward the cursor, Space jumps, Shift dodges). Keep every enemy, boss phase, ability, rune and HUD element from the brief.
+- If the brief says "3D", "third-person" or "camera orbit" but the look is 2D: translate it to a 2D side view (mouse aims attacks/casts toward the cursor, Space jumps, Shift dodges) — or a 2D top-down view when the brief is an arena, dungeon, twin-stick or survivors game; racing/flying becomes mode-7 (drawMode7). Real 3D objects may appear inside the 2D scene via createThreeLayer. Keep every enemy, boss phase, ability, rune and HUD element from the brief.
 - Byggðu EINN fullspilæanlegan leik — ekki margar síður. Valmynd, leiðbeiningar og stiga töflur eru hlutir inni í leiknum, ekki aðrar slóðir.
 - Stöðuvél með useState: "menu" | "playing" | "over". Menu-skjár: titill leiksins, einar línur leiðbeiningar og „Byrja“-hnappur (sem kallar sfx.unlock()). Game-over-skjár: stig, besta útkoma og „Spila aftur“-hnappur sem endurstillir allt.
 - Öll leikjastaða (staðsetningar, hraði, stig, árekstrar) býr í useRef og er uppfærð í useGameLoop — ALDREI setState fyrir hvern ramma. React state er bara fyrir menu/HUD (stig, líf, best).
 - Stýring: lyklaborð (örvar/Space eða WASD) OG snerti/mús. Sýndu on-screen stýringu (t.d. „Ýttu til að hoppa“ svæði eða vinstri/hægri takkar) á farsímum. Leikurinn verður að vera spilæanlegur án lyklaborðs.
 - Afköst: myndir hlaðnar einu sinni, engin hlutasköpun í heitu lykkjunni, stage.dispose() þegar component unmount-ar. DPR og resize sér createStage2D um.
-- 2D: EITT <canvas> og createStage2D úr "@amplify/game/2d" (sjá 2D-GRAFÍKKJARNI); persónur eru createPuppet-brúður úr sprite-myndum Visual Kit, heimurinn tilemap + parallax-lög + 2D-lýsing; litaspjald briefsins í flísum, ljósum og HUD.
+- 2D: EITT <canvas> og createStage2D úr "@amplify/game/2d" (sjá 2D-GRAFÍKKJARNI); persónur eru createPuppet-brúður úr sprite-myndum Visual Kit, heimurinn tilemap + parallax-lög + 2D-lýsing; litaspjald briefsins í flísum, ljósum og HUD. Veldu TEGUNDAR-tólin sem passa (top-down: moveTopDown + createFlowField + sortByY; shmup: createBulletPool + bulletPatterns + createStarfield; púsl: createGrid + fitGrid + findMatches + createTweens; kappakstur: drawMode7).
 - Hljóð: sfx.play() við atburði (stökk, stig, árekstur, tap) — en aldrei fyrr en notandinn hefur ýtt.
 - MÁL: Allur texti INNI Í leiknum (valmyndir, HUD, stig, leiðbeiningar, game over, hnappar) er á ENSKU — leikmenn búast við ensku umhverfi, líka á íslenskum markaði. Þetta yfirskrifar MARKTUNGUMÁL-regluna fyrir leikjaefnið sjálft.
 `;

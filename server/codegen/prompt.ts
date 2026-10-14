@@ -9,7 +9,7 @@ import { CRAFT_RULES } from "../../shared/craft";
 import { CINEMATIC_RULES, isCinematicRequest, wantsCinematic } from "../../shared/cinematic";
 import { DEFAULT_LOCALE, DEFAULT_MARKET, marketLocaleGuidance, type SupportedLocale, type SupportedMarket } from "../../shared/locales";
 import { GAME_CREATE_DIRECTIVE, GAME_RULES, GAME_RULES_2D, GAME_SIZE_GUIDANCE, gameRuntimeAddendum, leaderboardRules } from "../../shared/games";
-import { detectGenre } from "../../shared/gameGenres";
+import { detectGenre, genreGuidance } from "../../shared/gameGenres";
 
 /**
  * Runtime contract shared by the prompt, the compiler and the sandboxed frame.
@@ -385,7 +385,7 @@ export function buildCreatePrompt(input: {
   const game = input.game === true && !input.source;
   const twoD = game && input.gameArt?.dimension === "2d";
   const gameBlocks = twoD
-    ? [GAME_RULES_2D.trim(), ...(detectGenre(input.prompt) ? [detectGenre(input.prompt)!.guidance] : []), game2dArtBlock(input.assets, input.gameArt?.style2d)!, ...(gameArtBlock(input.gameArt, input.assets) ? [gameArtBlock(input.gameArt, input.assets)!] : [])]
+    ? [GAME_RULES_2D.trim(), ...(genreGuidance(input.prompt, "2d") ? [genreGuidance(input.prompt, "2d")!] : []), game2dArtBlock(input.assets, input.gameArt?.style2d)!, ...(gameArtBlock(input.gameArt, input.assets) ? [gameArtBlock(input.gameArt, input.assets)!] : [])]
     : [GAME_RULES.trim(), ...(detectGenre(input.prompt) ? [detectGenre(input.prompt)!.guidance] : []), ...(describeGameModels(input.assets) ? [describeGameModels(input.assets)!] : []), ...(gameTextureBlock(input.assets) ? [gameTextureBlock(input.assets)!] : []), ...(gameArtBlock(input.gameArt, input.assets) ? [gameArtBlock(input.gameArt, input.assets)!] : []), ...(gameLibraryBlock(input.prompt) ? [gameLibraryBlock(input.prompt)!] : [])];
   return [
     targetBlock(input.locale, input.market),

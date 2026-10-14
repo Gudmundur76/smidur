@@ -4,7 +4,7 @@
  * generated version already plays well.
  */
 
-export type GameGenreId = "space" | "runner" | "platformer" | "puzzle" | "racing" | "defense" | "fps";
+export type GameGenreId = "topdown" | "space" | "runner" | "platformer" | "puzzle" | "racing" | "defense" | "fps";
 
 export type GameGenre = {
   id: GameGenreId;
@@ -12,9 +12,27 @@ export type GameGenre = {
   match: RegExp;
   /** Icelandic mechanics guidance appended to the create prompt when the genre is detected. */
   guidance: string;
+  /** Phase 90: guidance for the 2D look (Canvas 2D runtime "@amplify/game/2d"); falls back to `guidance`. */
+  guidance2d?: string;
 };
 
 export const GAME_GENRES: GameGenre[] = [
+  {
+    id: "topdown",
+    label: "Top-down hasarleikur",
+    match: /top[- ]?down|ofan ?fr[áa]|zelda|rogue[- ]?(like|lite)|dungeon|dýflis|twin[- ]?stick|survivors?|bullet[- ]?heaven|\barpg\b|action rpg/i,
+    guidance: `TEGUND — TOP-DOWN HASARLEIKUR:
+- Myndavél ofan frá og örlítið á ská; leikmaður í miðju, heimurinn herbergi/svæði með veggjum.
+- WASD hreyfir, músin miðar, smellur ræðst á; dash með stuttum ódauðleika; óvinir elta og umkringja.`,
+    guidance2d: `TEGUND — 2D TOP-DOWN HASARLEIKUR (Zelda / roguelite / survivors, Canvas 2D):
+- Heimur: createTilemap ofan frá (veggir "#", gólf ".", merki fyrir spawn/kistur/hurðir); drawTilemap fyrir gólf og veggi; herbergi tengd með hurðum eða eitt stórt kort með stage.camera.follow + bounds.
+- Hreyfing: moveTopDown(body, map, { x, y }, dt, { speed }) — x/y úr WASD/örvum eða sýndarstýripinna á farsíma; dash (Shift/Space) með i-frames og fx-slóð.
+- Árás: músin miðar (stage.screenToWorld) — sveifla (fx.slash í átt að mús) og/eða skot úr createBulletPool; knockback á óvini.
+- Óvinir: hópar elta með createFlowField(map) (field.update(player.x, player.y) ~5×/s, e.vx = dir.x × speed); fáir snjallir með findPath; aðskilnaður (separation) svo þeir hrúgist ekki; skyttur með bulletPatterns.
+- Dýpt (2.5D): sortByY(allir hlutir, e => e.body.y) áður en teiknað er svo lægri hlutir skarist yfir hærri; mjúkir skuggar undir persónum; háir hlutir (tré, súlur) teiknaðir hærri en reitur þeirra; createLighting2D í dýflissum (blys, galdrar); createWeather2D úti.
+- Persónur: createPuppet úr sprite-myndum (facing eftir x-átt músar), eða atlas með hreyfirömmum.
+- Framvinda: bylgjur/herbergi með createTimeline, XP-gimsteinar og val á 1 af 3 uppfærslum við level-up (survivors) eða lyklar/kistur (Zelda); stjóri með fösum; HUD: líf, XP-bar, tími/bylgja.`,
+  },
   {
     id: "space",
     label: "Geimskotaleikur",
@@ -24,6 +42,14 @@ export const GAME_GENRES: GameGenre[] = [
 - Stýring: örvar/WASD færa skipið í plani, Space eða snertihnappur skýtur. Skot hafa hraða, líftíma og hámarksfjölda í einu.
 - Lykkja: hindranir (asteróídar) myndast með tíðni sem hækkar; safna-hlutir gefa stig; árekstur = líf. Eðlisfræði: einföld fernings/kúlu-áreksturspróf (AABB eða fjarlægð), engin physics-vél.
 - Erfiðleikar: hraði og tíðni skalast með stigum; sýndu hækkunartilfinningu (t.d. „Flýtir!“).`,
+    guidance2d: `TEGUND — 2D SHMUP (geimskotaleikur, Canvas 2D):
+- Lóðrétt (skip neðst, óvinir að ofan; createStarfield(stage, { direction: "down" })) EÐA lárétt („horizontal“/„side“ í lýsingu → direction: "left", skip vinstra megin).
+- Skot: EIN createBulletPool(900) fyrir öll skot (owner "player" | "enemy"); bullets.update(dt, stage.view()); bullets.hit(e.x, e.y, e.r, "player", b => damage(e, b.damage)); bullets.hit(ship.x, ship.y, 3, "enemy", hurtPlayer) — lítill hitbox (3–4 px) sýndur sem glóandi punktur þegar Shift (focus/hægt) er haldið.
+- Óvinamynstur: bulletPatterns.aimed / spread / ring / spiral; bylgjur skrifaðar með createTimeline([{ at: 1.5, run: () => spawnWave("v-formation") }, ...]); óvinir fljúga eftir ferlum (sin-bylgja, sveigja inn og út), ekki beint niður.
+- Stjóri: 2–3 fasar með stærri mynstrum; HP-bar efst; skjár hreinsast af kúlum við fasaskipti (bullets.clear("enemy") + fx.ring).
+- Power-ups: vopnastig 1–5 (fleiri/breiðari skot), sprengja (hreinsar kúlur, stutt ódauðleiki), stigamargfaldari.
+- 3D-dýpt: skipið og stjórinn mega vera createThreeLayer-líkön (GLB úr eignasafni) teiknuð sem sprite með smá halla (roll) í beygjum; annars sprite með glow.
+- Áhrif: fx.burst við sprengingar, stage.camera.shake, createLighting2D-ljós við skot/sprengingar, glóð á kúlum (innbyggð).`,
   },
   {
     id: "runner",
@@ -34,6 +60,11 @@ export const GAME_GENRES: GameGenre[] = [
 - Stýring: Space/ör upp eða snerting = hopp (með þyngdarhöggi); hugsanlega „sveim“ fyrir flappy-stíl.
 - Lykkja: hindranir myndast í hólfum sem alltaf eru klárlegri; stig = fjarlægð/tími + aukastig fyrir safnhluti.
 - Aðeins ETT líf eða þrjú — game-over við árekstur, endurræsa með einum smelli/snarli.`,
+    guidance2d: `TEGUND — 2D RUNNER (Canvas 2D):
+- Hliðarsýn; leikmaður nærri vinstri, heimurinn (tilemap-bútar eða hindranir) rennur að; drawParallax 3–4 lög (factor 0.05 → 0.6) fyrir dýpt.
+- Stökk með createPlatformerController (coyote + jump buffer innbyggt); renna/beygja sig = niður.
+- Bútar (chunks) myndaðir af handahófi úr 6–10 handsmíðuðum mynstrum sem verða erfiðari; hraði hækkar jafnt.
+- Safnhlutir með createTweens-pop, stig = fjarlægð + safn; game over með einni snertingu til að byrja aftur.`,
   },
   {
     id: "platformer",
@@ -44,6 +75,10 @@ export const GAME_GENRES: GameGenre[] = [
 - Heimurinn er breiðari en skjárinn — myndavélin fylgir leikmanninum mjúkt (lerp).
 - Pollar, mynt/safnhlutir, óvinir sem ganga fram og til baka; fall út fyrir = líf.
 - Haltu heiminum litlum (3–5 skjáir) og fullkláruðum: byrjun → safna → markfáni sem klárar borðið.`,
+    guidance2d: `TEGUND — 2D PALLALEIKUR (Canvas 2D):
+- createTilemap + createPlatformerController + createPuppet; myndavél stage.camera.follow með lookAhead; 3–5 skjáir á borð.
+- Óvinir: patrol (snúa við á brún/vegg), stökkvarar, skyttur (bulletPatterns.aimed með createBulletPool).
+- Dýpt: drawParallax lög + drawFog + createLighting2D í hellum; forgrunnslag (factor 1.2) yfir leikmanni gefur 2.5D-tilfinningu.`,
   },
   {
     id: "puzzle",
@@ -54,6 +89,13 @@ export const GAME_GENRES: GameGenre[] = [
 - Skýr markmiðsregla (para, raða, hreinsa); smelli/snerti velur reiti; sjáanlegt feedback við rétt/röng val (litur, hreyfing, sfx).
 - Stig: færri tilvik eða styttri tími = fleiri stig; sýndu framgang („3 af 8 pörum“).
 - Alltaf „Nýr leikur“-hnappur og skýr sigur-skár.`,
+    guidance2d: `TEGUND — 2D PÚSL (Canvas 2D, match-3 / renniþraut / sokoban / 2048 / minni):
+- Borð = createGrid(cols, rows, fill); útlit = fitGrid(stage, cols, rows) → layout.center(c, r) teiknar reiti, layout.cellAt(stage.clientToScreen(e.clientX, e.clientY)) les smelli/snertingu. Styður bæði smell-smell og draga (swipe) á farsíma.
+- Match-3: swap → findMatches(grid) → ef engin run, swap til baka (createTweens); annars fjarlægja reiti (fx.burst í lit reitsins + stig × keðja), collapseGrid(grid) → fall-tweens (ease.outBounce) → fylla holes → endurtaka findMatches (keðjur/cascade) þar til stöðugt.
+- Hreyfing: ALLAR breytingar sjáanlegar með createTweens (swap 0.15 s, fall 0.25 s, pop ease.outBack); inntak lokað meðan tweens.busy.
+- Reitir: fallegir gimsteinar/rúnir teiknaðir með gradient + highlight + skugga (ekki flatir ferningar), eða sprite-myndir úr Visual Kit.
+- Markmið og framgangur: hreyfingar eða tími takmarkaður, markmið („Clear 30 blue runes“), stjörnur 1–3, borð 1..N með hækkandi erfiðleika; „Restart“ og „Next level“.
+- 3D-snerting: valinn reitur lyftist (scale 1.1 + skuggi), createThreeLayer fyrir 3D-tening/verðlaunagrip á sigurskjá ef það passar.`,
   },
   {
     id: "racing",
@@ -63,6 +105,12 @@ export const GAME_GENRES: GameGenre[] = [
 - Braut sem streymir niður/áfram; bíllinn stýrist vinstri/hægri (örvar/A-D, snerti: halla eða takkar).
 - Hraði eykst með fjarlægð; umferðarhindranir; út af braut = hægja eða líf.
 - Stig: fjarlægð + tímaaukar á viðvarðamörkum; sýndu hraðamæli í HUD.`,
+    guidance2d: `TEGUND — 2D KAPPAKSTUR (Canvas 2D):
+- Gervi-3D (mode-7) sjálfgefið: drawMode7(stage, art.track, cam, { horizon, height: 40–60, fog }) þar sem art.track er top-down mynd af brautinni (eða procedural canvas sem teiknar brautina); cam = { x, y, angle } fylgir bílnum aftan frá.
+- Bíll leikmanns teiknaður sem sprite neðst í miðju; keppinautar/hlutir á brautinni með floor.project(x, y) → sprite skalaður með p.scale, raðað eftir p.depth (fjærst fyrst).
+- Eðlisfræði: hraði, hröðun, bremsa, rek (drift) í beygjum, utan brautar = hægja (lesa lit/maska brautarmyndar eða fjarlægð frá miðlínu).
+- Hringir (laps) með checkpoints, tímataka, staða (1st/2nd ...), „Final lap!“; minimap í horni.
+- Annar kostur: top-down kappakstur með moveTopDown-líkri eðlisfræði og sortByY.`,
   },
   {
     id: "defense",
@@ -72,6 +120,11 @@ export const GAME_GENRES: GameGenre[] = [
 - Byggðu/staðsettu einingar á reiti; bylgjur af óvinum koma með hækkandi styrk.
 - Auðlind (gull/orka) fæst af sigri; verð á einingum; skýr „Bylgja N“ framvinda.
 - Leikmaður tapar þegar bylgjur brjótast í gegn; sýndu líf/heimaborg í HUD.`,
+    guidance2d: `TEGUND — 2D TURNAVÖRN (Canvas 2D):
+- Kort = createTilemap; óvinir ganga eftir createFlowField(map) að heimastöð (field.update(base.x, base.y) þegar turn er settur → leiðin breytist); eða föst slóð úr findPath.
+- Turnar settir á reiti með smelli; leyfa aðeins ef findPath frá spawn að heimastöð er enn til (aldrei loka leiðinni).
+- Skot = createBulletPool (owner "player"), turnar miða með bulletPatterns.aimed (forspá: miða á framtíðarstöðu).
+- Bylgjur með createTimeline; gull per kill, uppfærslur á turnum (3 stig), sala; sortByY fyrir óvini/turna.`,
   },
   {
     id: "fps",
@@ -91,6 +144,11 @@ export const GAME_GENRES: GameGenre[] = [
 - Lág-heitja-athugas: þegar health er lágt mýktu EKKI myndina — notaðu fx.vignette(0.6-1.0) með dökkrauðum enni.
 - Snjallstýring: createTouchControls (landscape) fyrir mobile; leikjastýring (gamepad) virk inni í useGameLoop.
 - Hleðslu-röð: titil-hljóð og fyrsta bylgju-assets fyrst; seinni bylgjur síðar — pause background loading í háspennu-baráttu.`,
+    guidance2d: `TEGUND — 2D TOP-DOWN SKOTLEIKUR (twin-stick, Canvas 2D — FPS-lýsing þýdd í 2D):
+- Myndavél ofan frá; WASD hreyfir (moveTopDown), músin miðar (stage.screenToWorld), vinstri smellur skýtur; á farsíma tveir sýndarstýripinnar (bindTouchButtons + snertisvæði).
+- Vopn úr lýsingunni (riffill, haglabyssa = bulletPatterns.spread, eldflaug = hægt skot + sprenging fx.ring) í createBulletPool; muzzle-flash = stutt createLighting2D-ljós.
+- Óvinir elta með createFlowField (hópar) eða findPath (fáir snjallir); skjól = solid flísar; sortByY fyrir dýptarröð.
+- Bylgjur og stjóri með fösum eins og í lýsingunni; drops (health/armor/ammo) við kill; hit-stop og camera.shake.`,
   },
 ];
 
@@ -98,4 +156,10 @@ export const GAME_GENRES: GameGenre[] = [
 export function detectGenre(text: string | null | undefined): GameGenre | null {
   if (!text) return null;
   return GAME_GENRES.find(genre => genre.match.test(text)) ?? null;
+}
+/** Phase 90: the guidance text for a dimension (2D prefers guidance2d). */
+export function genreGuidance(text: string | null | undefined, dimension: "2d" | "3d" = "3d"): string | null {
+  const genre = detectGenre(text);
+  if (!genre) return null;
+  return dimension === "2d" ? genre.guidance2d ?? genre.guidance : genre.guidance;
 }
