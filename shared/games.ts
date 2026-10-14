@@ -11,7 +11,7 @@
  * „leikskóli“, „leikstjóri“, „leikfimi“ and „leikrit“ from matching — only the standalone noun
  * forms of „leikur“ (and explicit game vocabulary) trigger game mode.
  */
-const GAME_PATTERN = /\b(tölvuleik\w*|spilun|games?|gaming|3d|3-d|þrívídd\w*|arkad[ií]\w*|platform\w*|snake|pong|flappy|tetris|endless|leikur|leik|leiki|leikins|leiknum|leikinn)\b/iu;
+const GAME_PATTERN = /\b(tölvuleik\w*|spilun|games?|gaming|3d|3-d|þrívídd\w*|arkad[ií]\w*|platform\w*|snake|pong|flappy|tetris|endless|shmup|shoot-?'?em-?up|shoot-?em-?ups?|bullet[- ]hell|roguelike|roguelite|metroidvania|match-?3|kart|racer|leikur|leik|leiki|leikins|leiknum|leikinn)\b/iu;
 
 export function wantsGame(text: string | null | undefined) {
   return GAME_PATTERN.test(text ?? "");

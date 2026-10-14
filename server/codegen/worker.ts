@@ -280,7 +280,7 @@ async function generateStartVisual(work: Work, spec: AppSpec, tracker: ReturnTyp
 }
 
 /** Phase 76: the brief's palette (or the dark Nordic default) as a custom game design. */
-function gameArtDesign(prompt: string, name: string, plan: GameArtPlan) {
+export function gameArtDesign(prompt: string, name: string, plan: GameArtPlan) {
   const palette = extractPromptPalette(prompt);
   return gameDesignFromPalette({
     name,

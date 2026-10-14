@@ -525,3 +525,9 @@
 - [x] Dockerfile installs chromium; phase97 tests (13); full suite 946 passing
 - [ ] Benchmark baseline (5 genres) recorded
 - [ ] Verify the QA gate on production with a real build
+
+## Phase 97b — engine hardening
+- [x] begin() screen-space transform, screen-anchored default camera, forgiving runtime API + fx.flash
+- [x] React crash + API-miss capture as hard QA failures; English game error screen
+- [x] shmup/match-3/kart game detection; staged size budget + length retry
+- [ ] Benchmark #2 with repair round (running)

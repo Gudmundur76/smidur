@@ -106,6 +106,8 @@ function hasChanges(parsed: ReturnType<typeof parseCodeOutput>) {
   return parsed.files.length > 0 || (parsed.edits?.length ?? 0) > 0 || parsed.deletes.length > 0;
 }
 
+/** Phase 97b: benchmark builds hit the 40k-token output cap in single stages; keep every stage bounded. */
+export const STAGE_SIZE_BUDGET = "STÆRÐARMÖRK: hver skrá í þessum áfanga að hámarki ~600 línur og áfanginn allur undir ~1.200 línum. Þjappaðu gögnum (borð, bylgjur, óvinir) í stuttar töflur eða föll; skrifaðu aldrei sama kóðann tvisvar.";
 function describeFailure(error: unknown) {
   if (error instanceof CodeOutputError || error instanceof CodegenModelError) return error.message;
   return error instanceof Error ? error.message.slice(0, 200) : "Óþekkt villa.";
@@ -355,7 +357,12 @@ export async function generateStagedGame(
           reply = await deps.callModel({
             model,
             system: codegenSystemPrompt(true, gameDimension(context)),
-            user: retry === 0 ? user : `${user}\n\nLAGFÆRING: síðasta tilraun skilaði ekki öllum skrám áfangans (${lastReason}). Skrifaðu NÁKVÆMILEGA skrárnar: ${stage.files.join(", ")}.`,
+            user: retry === 0
+              ? `${user}\n\n${STAGE_SIZE_BUDGET}`
+              : /úttak of langt/.test(lastReason)
+                // Phase 97b: a runaway answer burns ~40k tokens (≈10 min) — the retry must be half the size, not the same request again.
+                ? `${user}\n\n${STAGE_SIZE_BUDGET}\nLAGFÆRING: síðasta svar fór yfir hámarkslengd úttaks. Skrifaðu skrárnar ${stage.files.join(", ")} HELMINGI styttri: engar langar athugasemdir, engin löng gagnafylki (búðu til gögn með lykkjum/föllum), ekkert endurtekið.`
+                : `${user}\n\n${STAGE_SIZE_BUDGET}\nLAGFÆRING: síðasta tilraun skilaði ekki öllum skrám áfangans (${lastReason}). Skrifaðu NÁKVÆMILEGA skrárnar: ${stage.files.join(", ")}.`,
             onText: deps.onText ? text => deps.onText?.(text, { step: "generate", model }) : undefined,
           });
         } catch (error) {

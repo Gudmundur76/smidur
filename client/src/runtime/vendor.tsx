@@ -352,17 +352,21 @@ class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, { 
     return { failed: true };
   }
   componentDidCatch(error: Error) {
+    // Phase 97b: the playtest bot reads this — a crash caught here never reaches window.onerror.
+    (window as unknown as { __AMPLIFY_CRASH__?: string }).__AMPLIFY_CRASH__ = String(error?.message ?? error).slice(0, 300);
     reportError(error.message, error.stack);
   }
   render() {
     if (!this.state.failed) return this.props.children;
+    // Games are always English (players live in an English UI); apps keep the Icelandic copy.
+    const game = Boolean((window as unknown as { __AMPLIFY_GAME__?: boolean }).__AMPLIFY_GAME__);
     return React.createElement(
       "div",
       { style: { minHeight: "100vh", display: "grid", placeItems: "center", padding: 32, fontFamily: "system-ui, sans-serif", background: "#0f1110", color: "#f2efe8", textAlign: "center" } },
       React.createElement("div", null,
-        React.createElement("p", { style: { fontSize: 13, letterSpacing: ".12em", textTransform: "uppercase", opacity: 0.6 } }, "Keyrsluvilla"),
-        React.createElement("h1", { style: { fontSize: 24, margin: "12px 0" } }, "Appið rakst á villu."),
-        React.createElement("p", { style: { opacity: 0.75, maxWidth: 420 } }, "Amplify getur lagað hana sjálfkrafa — notaðu „Laga villu“ í forskoðuninni."),
+        React.createElement("p", { style: { fontSize: 13, letterSpacing: ".12em", textTransform: "uppercase", opacity: 0.6 } }, game ? "Runtime error" : "Keyrsluvilla"),
+        React.createElement("h1", { style: { fontSize: 24, margin: "12px 0" } }, game ? "The game hit an error." : "Appið rakst á villu."),
+        React.createElement("p", { style: { opacity: 0.75, maxWidth: 420 } }, game ? "Reload to try again." : "Amplify getur lagað hana sjálfkrafa — notaðu „Laga villu“ í forskoðuninni."),
       ),
     );
   }

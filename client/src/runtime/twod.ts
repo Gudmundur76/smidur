@@ -46,6 +46,29 @@ const imageCache = new Map<string, Promise<HTMLImageElement>>();
  * Loads an image once (cached). CORS-enabled first so the canvas stays readable (screenshots,
  * hit-flash silhouettes); falls back to a plain load when the host sends no CORS headers.
  */
+
+/**
+ * Phase 97b: generated code sometimes calls a method the runtime does not have (`fx.flash()`,
+ * `stage.shake()`). Instead of crashing the whole game, unknown methods become no-ops and log
+ * one warning that lists the real API — the playtest bot reports it so the repair round fixes it.
+ */
+const FORGIVING_SKIP = new Set(["then", "toJSON", "constructor", "$$typeof", "asymmetricMatch", "nodeType", "tagName", "prototype", "length", "valueOf", "toString"]);
+export function forgiving<T extends object>(name: string, target: T): T {
+  const warned = new Set<string>();
+  return new Proxy(target, {
+    get(obj, key, receiver) {
+      if (typeof key !== "string" || key in obj || FORGIVING_SKIP.has(key) || !/^[a-z][A-Za-z0-9]*$/.test(key)) return Reflect.get(obj, key, receiver);
+      if (!warned.has(key)) {
+        warned.add(key);
+        const api = Object.keys(obj).filter(k => typeof (obj as Record<string, unknown>)[k] === "function").join(", ");
+        console.warn(`[amplify/2d] ${name}.${key}() does not exist and was ignored. Available: ${api}`);
+      }
+      return () => undefined;
+    },
+  });
+}
+if (typeof window !== "undefined") (window as unknown as { __AMPLIFY_GAME__?: boolean }).__AMPLIFY_GAME__ = true;
+
 export function loadImage(src: string): Promise<HTMLImageElement> {
   const hit = imageCache.get(src);
   if (hit) return hit;
@@ -202,6 +225,16 @@ export function createStage2D(options: Stage2DOptions): Stage2D {
   const buffer = pixelArt ? makeCanvas(16, 16) : null;
   const bufferCtx = buffer ? (buffer.getContext("2d") as Ctx) : null;
   const camera = createCamera2D();
+  // Phase 97b: an untouched camera is screen-anchored — until the game sets camera.x/y (or calls
+  // follow), it sits at the screen centre, so stage.world() draws in the same coordinates as
+  // stage.screen(). Generated puzzle/board games often draw screen-space layouts inside world().
+  {
+    let cx = 0;
+    let cy = 0;
+    let touched = false;
+    Object.defineProperty(camera, "x", { enumerable: true, configurable: true, get: () => (touched ? cx : width / 2), set: (v: number) => { touched = true; cx = v; } });
+    Object.defineProperty(camera, "y", { enumerable: true, configurable: true, get: () => (touched ? cy : virtualHeight / 2), set: (v: number) => { touched = true; cy = v; } });
+  }
   const listeners = new Set<(width: number, height: number) => void>();
   let width = Math.round(virtualHeight * 16 / 9);
   let scale = 1;
@@ -267,6 +300,9 @@ export function createStage2D(options: Stage2DOptions): Stage2D {
       target.fillStyle = background;
       target.fillRect(0, 0, (buffer ?? canvas).width, (buffer ?? canvas).height);
       target.restore();
+      // Phase 97b: leave the context in screen space (virtual pixels) so code that draws straight
+      // on stage.ctx after begin() lines up with stage.width/height on every DPR/aspect.
+      baseTransform(target);
     },
     world(draw) {
       const target = ctx();
@@ -318,7 +354,7 @@ export function createStage2D(options: Stage2DOptions): Stage2D {
       listeners.clear();
     },
   };
-  return stage;
+  return forgiving("stage", stage);
 }
 
 // --- sprites ------------------------------------------------------------------------------------
@@ -1354,8 +1390,13 @@ export function createFx2D(maxParticles = 1200) {
   const slashes: Slash[] = [];
   const rings: Ring[] = [];
   const texts: FloatText[] = [];
+  const flashes: { color: string; life: number; max: number; alpha: number }[] = [];
   const pick = (color: string | string[] | undefined, fallback: string) => Array.isArray(color) ? color[Math.floor(Math.random() * color.length)] ?? fallback : color ?? fallback;
-  return {
+  return forgiving("fx", {
+    /** Full-screen flash (hit, explosion, level-up); drawn by fx.draw in any transform. */
+    flash(color = "#ffffff", options: { life?: number; alpha?: number } = {}) {
+      if (flashes.length < 4) flashes.push({ color, life: options.life ?? 0.18, max: options.life ?? 0.18, alpha: options.alpha ?? 0.45 });
+    },
     burst(x: number, y: number, options: BurstOptions = {}) {
       const count = options.count ?? 14;
       for (let i = 0; i < count; i += 1) {
@@ -1398,7 +1439,7 @@ export function createFx2D(maxParticles = 1200) {
         p.x += p.vx * dt;
         p.y += p.vy * dt;
       }
-      for (const list of [slashes, rings, texts] as Array<Array<{ life: number }>>) {
+      for (const list of [slashes, rings, texts, flashes] as Array<Array<{ life: number }>>) {
         for (let i = list.length - 1; i >= 0; i -= 1) {
           list[i].life -= dt;
           if (list[i].life <= 0) list.splice(i, 1);
@@ -1456,6 +1497,14 @@ export function createFx2D(maxParticles = 1200) {
         ctx.stroke();
       }
       ctx.globalCompositeOperation = "source-over";
+      for (const f of flashes) {
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalAlpha = f.alpha * (f.life / f.max);
+        ctx.fillStyle = f.color;
+        ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+        ctx.restore();
+      }
       for (const t of texts) {
         const k = t.life / t.max;
         ctx.globalAlpha = Math.min(1, k * 2);
@@ -1471,8 +1520,9 @@ export function createFx2D(maxParticles = 1200) {
       slashes.length = 0;
       rings.length = 0;
       texts.length = 0;
+      flashes.length = 0;
     },
-  };
+  });
 }
 
 // --- 2D lighting --------------------------------------------------------------------------------
@@ -1845,7 +1895,7 @@ export type TweenOptions = {
 export function createTweens() {
   type Item = TweenOptions & { t: number; cancelled: boolean };
   const items: Item[] = [];
-  return {
+  return forgiving("tweens", {
     add(options: TweenOptions) {
       const item: Item = { ...options, t: -(options.delay ?? 0), cancelled: false };
       items.push(item);
@@ -1869,7 +1919,7 @@ export function createTweens() {
     },
     get busy() { return items.length > 0; },
     clear() { items.length = 0; },
-  };
+  });
 }
 export type Tweens = ReturnType<typeof createTweens>;
 
@@ -2025,7 +2075,7 @@ export function createBulletPool(max = 800) {
   }));
   let cursor = 0;
   let count = 0;
-  return {
+  return forgiving("bullets", {
     get count() { return count; },
     spawn(s: BulletSpawn): Bullet | null {
       for (let i = 0; i < max; i++) {
@@ -2093,7 +2143,7 @@ export function createBulletPool(max = 800) {
       }
       ctx.restore();
     },
-  };
+  });
 }
 export type BulletPool = ReturnType<typeof createBulletPool>;
 

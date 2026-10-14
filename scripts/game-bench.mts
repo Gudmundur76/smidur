@@ -11,9 +11,11 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { injectDesignPlan, planDesign } from "../server/design";
 import { planGameArt } from "../server/gameArtPlanner";
-import { generateNewApp } from "../server/codegen/generate";
+import { generateAppEdit, generateNewApp } from "../server/codegen/generate";
+import { gameArtDesign } from "../server/codegen/worker";
+import { applyDesignToSpec } from "../shared/designSkills";
 import { normalizeGameSpec } from "../shared/gameArt";
-import { runGameQa } from "../server/gameQa";
+import { needsRepair, qaBetter, qaRepairRequest, runGameQa } from "../server/gameQa";
 
 const LOOK = "Visual look: 2D painted";
 export const BENCH = [
@@ -24,7 +26,7 @@ export const BENCH = [
   { id: "racer", name: "Fjord Rally", prompt: `Build a pseudo-3D (mode-7 style) kart racer "Fjord Rally": race three laps around a coastal track against five AI drivers, drift boost, item boxes, a minimap and lap timer. All UI in English.\n${LOOK}` },
 ] as const;
 
-type Row = { id: string; ok: boolean; score: number | null; hard: string[]; issues: string[]; fps: unknown; started: boolean; genSec: number; qaSec: number; model?: string; error?: string };
+type Row = { id: string; ok: boolean; score: number | null; firstScore?: number | null; firstHard?: string[]; repaired?: boolean; hard: string[]; issues: string[]; fps: unknown; started: boolean; genSec: number; qaSec: number; model?: string; error?: string };
 
 const out = `.bench-tmp/game-bench/${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}`;
 mkdirSync(out, { recursive: true });
@@ -36,17 +38,33 @@ async function runOne(item: (typeof BENCH)[number]): Promise<Row> {
     if (!plan.game) throw new Error("planDesign did not detect a game");
     const gameArt = await planGameArt({ prompt: item.prompt, ownerOpenId: "game-bench" });
     const base = normalizeGameSpec(injectDesignPlan(plan, item.name));
-    const spec = { ...base, designSystem: { ...base.designSystem, gameArt } };
-    const result = await generateNewApp({ prompt: item.prompt, suggestion: "", name: item.name, spec } as never, () => undefined);
+    // Same design path as the worker: a game HUD/menu design from the brief's palette, never a web skill.
+    const spec = applyDesignToSpec({ ...base, designSystem: { ...base.designSystem, gameArt } }, { skillId: "lava-cinematic", chosenBy: "auto", custom: gameArtDesign(item.prompt, item.name, gameArt) });
+    let result = await generateNewApp({ prompt: item.prompt, suggestion: "", name: item.name, spec } as never, () => undefined);
     const genSec = Math.round((Date.now() - t0) / 1000);
     const t1 = Date.now();
-    const qa = await runGameQa({ bundle: result.bundle, css: result.css, title: item.name, brief: item.prompt, ownerOpenId: "game-bench" });
+    const qaInput = { title: item.name, brief: item.prompt, ownerOpenId: "game-bench" };
+    const first = await runGameQa({ bundle: result.bundle, css: result.css, ...qaInput });
+    let qa = first;
+    let repaired = false;
+    // Same single repair round as the worker.
+    if (needsRepair(first.summary)) {
+      const fixed = await generateAppEdit({ request: qaRepairRequest(first.summary), originalPrompt: item.prompt, files: result.files, spec } as never, async () => undefined).catch(() => null);
+      if (fixed) {
+        const second = await runGameQa({ bundle: fixed.bundle, css: fixed.css, ...qaInput });
+        if (qaBetter(second.summary, first.summary)) {
+          result = { ...result, ...fixed };
+          qa = second;
+          repaired = true;
+        }
+      }
+    }
     mkdirSync(`${out}/${item.id}`, { recursive: true });
     for (const file of result.files) writeFileSync(`${out}/${item.id}/${file.path.replace(/\//g, "__")}`, file.content);
     for (const shot of qa.report.shots) writeFileSync(`${out}/${item.id}/qa-${shot.label}.jpg`, shot.jpeg);
     const s = qa.summary;
-    const row: Row = { id: item.id, ok: s.ran && s.hard.length === 0, score: s.score, hard: s.hard, issues: s.issues, fps: s.fps, started: s.started, genSec, qaSec: Math.round((Date.now() - t1) / 1000), model: result.model };
-    console.log(`[bench] ${item.id}: score ${row.score ?? "-"} hard ${row.hard.length} started ${row.started} gen ${genSec}s`);
+    const row: Row = { id: item.id, ok: s.ran && s.hard.length === 0, score: s.score, firstScore: first.summary.score, firstHard: first.summary.hard, repaired, hard: s.hard, issues: s.issues, fps: s.fps, started: s.started, genSec, qaSec: Math.round((Date.now() - t1) / 1000), model: result.model };
+    console.log(`[bench] ${item.id}: score ${row.firstScore ?? "-"}→${row.score ?? "-"} hard ${first.summary.hard.length}→${row.hard.length} repaired ${repaired} gen ${genSec}s`);
     return row;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

@@ -52,13 +52,15 @@ export const QA_LIMITS = {
 };
 
 const PROBE = `(() => {
-  const qa = (window.__qa = { errors: [], consoleErrors: [], frames: [] });
+  const qa = (window.__qa = { errors: [], consoleErrors: [], apiMisses: [], frames: [] });
   addEventListener("error", e => { if (e && e.message) qa.errors.push(String(e.message).slice(0, 300)); }, true);
   addEventListener("unhandledrejection", e => {
     const r = e && e.reason; qa.errors.push(("Unhandled promise rejection: " + String((r && (r.stack || r.message)) || r)).slice(0, 300));
   });
   const ce = console.error.bind(console);
   console.error = (...a) => { try { qa.consoleErrors.push(a.map(x => (x && x.message) || String(x)).join(" ").slice(0, 300)); } catch {} ce(...a); };
+  const cw = console.warn.bind(console);
+  console.warn = (...a) => { try { const line = String(a[0]); if (line.indexOf("[amplify/2d]") === 0 && qa.apiMisses.length < 6) qa.apiMisses.push(line.slice(13, 300)); } catch {} cw(...a); };
   const tick = t => { qa.frames.push(t); if (qa.frames.length > 30000) qa.frames.splice(0, 15000); requestAnimationFrame(tick); };
   requestAnimationFrame(tick);
 })();`;
@@ -319,7 +321,7 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
     const play = await screenshot(page);
     if (play) report.shots.push({ label: "play", jpeg: play });
     const after = await evaluate<{ text: string; canvas: string | null }>(page, PAGE_STATE);
-    const qa = await evaluate<{ errors: string[]; consoleErrors: string[]; frames: number[] }>(page, "window.__qa ? { errors: __qa.errors.slice(0, 12), consoleErrors: __qa.consoleErrors.slice(0, 12), frames: __qa.frames.slice(-4000) } : null");
+    const qa = await evaluate<{ errors: string[]; consoleErrors: string[]; apiMisses: string[]; frames: number[] }>(page, "window.__qa ? { errors: (window.__AMPLIFY_CRASH__ ? ['React crash: ' + window.__AMPLIFY_CRASH__] : []).concat(__qa.errors.slice(0, 12)), consoleErrors: __qa.consoleErrors.slice(0, 12), apiMisses: __qa.apiMisses.slice(0, 6), frames: __qa.frames.slice(-4000) } : null");
     report.canvas.desktop = after?.canvas ?? before?.canvas ?? null;
     report.fps.desktop = qa && playFrom != null && playTo != null ? fpsBetween(qa.frames, playFrom + 1_500, playTo) : null;
     report.errors = [...new Set(qa?.errors ?? [])].slice(0, 8);
@@ -357,6 +359,8 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
     report.missingAssets = [...new Set(failed.filter(line => !/favicon/i.test(line)))].slice(0, 6);
     // ---------- verdict ----------
     for (const error of report.errors.slice(0, 3)) report.hard.push(`Fix this runtime error: ${error}`);
+    // Phase 97b: the forgiving runtime turned a non-existent API call into a no-op — the feature silently does nothing.
+    for (const miss of [...new Set(qa?.apiMisses ?? [])].slice(0, 3)) report.hard.push(`Use the real @amplify/game/2d API: ${miss}`);
     if (report.blank) report.hard.push("The gameplay screen is blank or a flat colour after starting; make sure the scene renders.");
     if (!report.started && !report.blank) report.hard.push("The game did not visibly react to the Start button, Enter/Space, clicks or movement keys; make the title start the game and make input move the player.");
     if (report.fps.desktop != null && report.fps.desktop < QA_LIMITS.hardDesktopFps) report.hard.push(`The game runs at only ${report.fps.desktop} fps; remove per-frame ctx.filter/shadowBlur, cache static layers and cut particle counts.`);

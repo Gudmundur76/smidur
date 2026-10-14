@@ -901,3 +901,13 @@ Greining á FÚÞARK-smíðinni sýndi að grafíkin var léleg af fjórum ást�
 - `gameQa/index.ts`: `runGameQa` → summary; `needsRepair` only for hard failures (crash, blank, stuck on title, unplayable fps); `qaRepairRequest` (English); `qaBetter` picks the better attempt.
 - Worker: game builds get stage `testing` → one repair round via generateAppEdit if hard failures → re-test → keep the better version; result stored in `progress.qa` (sanitised). Builder reuses the server verdict instead of the single-shot visual review; BuilderChat shows a QA card (score, fps, findings, "Setja í skipun").
 - `scripts/game-bench.mts`: 5 fixed 2D genre briefs (platformer, top-down, shmup, match-3, mode-7 racer) through the real pipeline + QA → `.bench-tmp/game-bench/<date>/report.json` (pass rate, mean score).
+
+## Phase 97b — Engine hardening from benchmark #1
+Baseline (5 genres): pass 0.4, mean score 3.8. Root causes fixed in the runtime, not per game:
+- `stage.begin()` now leaves the ctx in screen space (virtual px) → no more offset/cropped canvases (racer 4→5).
+- Untouched camera is screen-anchored, so screen-space layouts drawn in `world()` line up (match-3 3→6).
+- `forgiving()` proxy on stage/fx/tweens/bullets: unknown methods are no-ops + one `[amplify/2d]` warning; `fx.flash()` added (platformer crash → 6).
+- Error boundary is English for games; React-caught crashes (`__AMPLIFY_CRASH__`) and API misses are hard QA failures → repair round.
+- `wantsGame` detects shmup/bullet-hell/match-3/kart/roguelike/metroidvania.
+- Staged codegen: per-stage size budget + length-specific half-size retry (runaway 40k-token answers cost ~10 min each).
+- `scripts/game-bench.mts` mirrors the worker (game design + QA + one repair round) and reports first→final score.

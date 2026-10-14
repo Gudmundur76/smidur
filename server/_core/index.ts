@@ -1,4 +1,6 @@
 import { assertSafeDevDatabase, registerDevLogin, registerDevStorage } from "./devMode";
+import { findChrome } from "../gameQa/chrome";
+import { qaEnabled } from "../gameQa";
 import { registerWhiteLabelRoutes } from "../whiteLabel/http";
 import { registerMcpRoutes } from "../mcp/server";
 import { registerAppBackendRoutes } from "../appRoutes";
@@ -83,7 +85,8 @@ async function startServer() {
   // Visual Kit images for the sandboxed code frame (same origin; see server/mediaProxy.ts).
   registerMediaProxy(app);
   registerGameAssetRoutes(app);
-  app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
+  // Phase 97: `gameQa` reports whether the playtest browser is installed (no paths or versions).
+  app.get("/api/health", (_req, res) => res.json({ status: "ok", gameQa: qaEnabled() && findChrome() !== null }));
   // Coarse host capacity (no secrets): used to decide whether heavy jobs
   // such as Blender sprite rendering can run on this instance.
   app.get("/api/health/host", async (_req, res) => {
