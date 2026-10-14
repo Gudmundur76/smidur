@@ -187,7 +187,7 @@ export function registerAppBackendRoutes(app: Express) {
         const { user } = await resolveViewer(context, bearer(req), drizzleAppStore, Date.now());
         const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? (req.body as Record<string, unknown>) : {};
         const origin = typeof req.headers.origin === "string" ? req.headers.origin : "";
-        const returnOrigin = !isPreview && /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(origin) && !/(^|\.)amplify\.is$|manus\.(space|computer)$/i.test(new URL(origin).hostname) ? origin : undefined;
+        const returnOrigin = !isPreview && /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(origin) && !/(^|\.)amplify\.is$|manus\.(space|computer)$|^localhost$|^127\./i.test(new URL(origin).hostname) ? origin : undefined;
         const paid = await handlePaymentsApi({ method: req.method, segments: path.split("/").filter(Boolean), body, returnOrigin }, { ...context, appKey }, user);
         res.status(paid.status).json(paid.body);
         return;

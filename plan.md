@@ -846,3 +846,8 @@ Greining á FÚÞARK-smíðinni sýndi að grafíkin var léleg af fjórum ást�
 - `/api/app/:key/payments/{products,checkout,order/:session,orders}`; verð alltaf úr gagnagrunni, magn 1–20, idempotency `app-order-<id>`, endurkoma `?amplify_paid=` → reconcile.
 - SDK: `payments.products()`, `payments.checkout(product, qty)`, `usePaymentReturn()`; CodeFrame leyfir aðeins checkout.stripe.com.
 - `/greidslur`: tenging Stripe, vörur (ISK án aura), pantanir og nettó eftir þóknun.
+
+## Phase 89 — Native öpp (Android + iOS) með Capacitor 8
+- `server/nativeExport.ts`: Capacitor 8.5-verkefni utan um statíska útflutninginn (`www/`), `capacitor.config.json`, táknmynd/upphafsskjár úr PWA-mynd, `scripts/native-setup.mjs` (bætir við android/ios, snúningur, útgáfa, `cap sync`), GitHub Actions fyrir Android APK og iOS (macOS).
+- `GET /api/export/:projectId/native?orientation=any|portrait|landscape` (leikir sjálfgefið lárétt og á ensku). Spjald í Útflutningi. MCP `amplify_export_project` fær `target: "web" | "native"`.
+- Sannað: FÚÞARK 2D → `is.amplify.futhark2d` debug APK (11 MB, targetSdk 36, sensorLandscape) smíðað í sandkassa.

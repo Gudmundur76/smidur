@@ -11,8 +11,10 @@ import { BetaRateLimitError, betaRateLimitHit, galleryItems, insertSignup, signu
  */
 import type { Express, Request, Response } from "express";
 import { z } from "zod";
-import { requireProjectAccess, createPublicEntityRecord, listPublicEntityRecordsBySlug, getProjectCodeVersion, getDb } from "./db";
+import { requireProjectAccess, createPublicEntityRecord, listPublicEntityRecordsBySlug, getProjectCodeVersion, getProjectSpecForVersion, getDb } from "./db";
 import { amplifySubmitBase, buildStaticExport } from "./exportStatic";
+import { buildNativeExport } from "./nativeExport";
+import { isGameSpec } from "../shared/gameListing";
 import { PublicSubmitRateLimitError, PublicReadRateLimitError, enforcePublicSubmitRateLimit, enforcePublicReadRateLimit, publicSubmitInputSchema, visitorKey } from "./publicSubmit";
 import { createContext } from "./_core/context";
 
@@ -104,7 +106,8 @@ export function registerExportRoutes(app: Express) {
     }
   });
 
-  app.get("/api/export/:projectId", async (req, res) => {
+  const orientationSchema = z.enum(["any", "portrait", "landscape"]).optional();
+  const exportHandler = (native: boolean) => async (req: Request, res: Response) => {
     res.setHeader("Cache-Control", "no-store");
     try {
       const openId = await sessionOpenId(req, res);
@@ -127,13 +130,19 @@ export function registerExportRoutes(app: Express) {
         return;
       }
       const submitBase = amplifySubmitBase();
-      const result = await buildStaticExport({
+      const isGame = isGameSpec(await getProjectSpecForVersion(projectId.data, version.version));
+      const common = {
         title: access.project.name,
         bundle: version.bundle,
         css: version.css ?? "",
         submitBase,
         publicSlug: access.project.publicSlug ?? null,
-      });
+        lang: isGame ? "en" : undefined,
+      };
+      const orientation = orientationSchema.safeParse(req.query.orientation);
+      const result = native
+        ? await buildNativeExport({ ...common, projectId: projectId.data, isGame, orientation: orientation.success ? orientation.data : undefined })
+        : await buildStaticExport(common);
       res.setHeader("Content-Type", "application/zip");
       res.setHeader("Content-Disposition", `attachment; filename="${result.fileName}"`);
       res.send(Buffer.from(result.zip));
@@ -149,7 +158,10 @@ export function registerExportRoutes(app: Express) {
       console.error("[Export] failed", error instanceof Error ? error.message : error);
       res.status(500).json({ ok: false, error: "Útflutningur mistókst. Reyndu aftur." });
     }
-  });
+  };
+  app.get("/api/export/:projectId", exportHandler(false));
+  // Phase 89: Capacitor project (Android + iOS) wrapping the same standalone build.
+  app.get("/api/export/:projectId/native", exportHandler(true));
 }
 
 /** Phase 64: beta — landing signup (public) and gallery of published projects. */

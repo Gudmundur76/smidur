@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, Download, Globe, Loader2, Plug, RefreshCw, Rocket, Unplug } from "lucide-react";
+import { Check, Download, Globe, Loader2, Plug, RefreshCw, Rocket, Smartphone, Unplug } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 
 /** Phase 36 — Útflutningur: standalone static ZIP, Netlify deploy and the user's own domain. */
@@ -15,6 +15,8 @@ export function ExportPanel({ projectId, canEdit, hasCode }: Props) {
   const [token, setToken] = useState("");
   const [inputDomain, setInputDomain] = useState("");
   const [notice, setNotice] = useState("");
+  const [orientation, setOrientation] = useState<"auto" | "portrait" | "landscape" | "any">("auto");
+  const nativeHref = `/api/export/${projectId}/native${orientation === "auto" ? "" : `?orientation=${orientation}`}`;
 
   const connected = status.data && "error" in status.data ? false : status.data?.ok ?? false;
   const deployResult = deploy.data?.ok ? deploy.data : null;
@@ -43,6 +45,26 @@ export function ExportPanel({ projectId, canEdit, hasCode }: Props) {
             <Download size={13} /> Sækja ZIP
           </a>
         ) : <p className="export-muted">Aðeins eigandi og ritstjóri flytja út.</p>}
+      </section>
+
+      <section className="export-card">
+        <div className="export-card-head"><Smartphone size={16} aria-hidden="true" /><h3>App fyrir Android og iOS</h3></div>
+        <p>Capacitor-verkefni utan um sama útflutning: táknmynd, upphafsskjár og GitHub Actions sem smíða APK fyrir Android (og iOS á Mac). Innskráning, gögn og greiðslur virka eins og á vefnum.</p>
+        {canEdit ? (
+          <div className="export-actions">
+            <label className="export-muted" htmlFor="export-orientation">Snúningur</label>
+            <select id="export-orientation" value={orientation} onChange={event => setOrientation(event.target.value as typeof orientation)}>
+              <option value="auto">Sjálfvirkt (leikir lárétt)</option>
+              <option value="portrait">Lóðrétt</option>
+              <option value="landscape">Lárétt</option>
+              <option value="any">Fylgir síma</option>
+            </select>
+            <a className="build-btn small" href={nativeHref} onClick={() => setNotice("App-verkefnið er að sækjast — sjá README.md í ZIP-skránni.")}>
+              <Smartphone size={13} /> Sækja app-verkefni
+            </a>
+          </div>
+        ) : <p className="export-muted">Aðeins eigandi og ritstjóri flytja út.</p>}
+        <p className="export-muted">Í App Store þarf Apple Developer aðgang (99 USD/ár). Á Google Play þarf aðgang einu sinni (25 USD).</p>
       </section>
 
       <section className="export-card">

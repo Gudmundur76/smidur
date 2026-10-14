@@ -15,6 +15,7 @@ import { z } from "zod";
 import { projectBuilds, projectVersions } from "../../drizzle/schema";
 import { getDb, getProjectCodeVersion, listProjects, listProjectVersions, requireProjectAccess } from "../db";
 import { amplifySubmitBase, buildStaticExport, type StaticExportResult } from "../exportStatic";
+import { buildNativeExport } from "../nativeExport";
 import { storageGetSignedUrl, storagePut } from "../storage";
 import { isGameSpec, gameDimensionOfSpec } from "../../shared/gameListing";
 import { bearerToken, verifyApiToken, type TokenIdentity } from "./tokens";
@@ -94,8 +95,8 @@ type CachedExport = { at: number; projectId: number; version: number; result: St
 const exportCache = new Map<string, CachedExport>();
 const EXPORT_CACHE_MS = 10 * 60 * 1000;
 
-async function buildExport(identity: TokenIdentity, projectId: number, versionNumber?: number) {
-  const key = `${identity.openId}:${projectId}:${versionNumber ?? "current"}`;
+async function buildExport(identity: TokenIdentity, projectId: number, versionNumber?: number, target: "web" | "native" = "web") {
+  const key = `${identity.openId}:${projectId}:${versionNumber ?? "current"}:${target}`;
   const cached = exportCache.get(key);
   if (cached && Date.now() - cached.at < EXPORT_CACHE_MS) return cached;
   enforceMcpRateLimit(`export:${identity.tokenId}`, EXPORTS_PER_MINUTE);
@@ -110,14 +111,18 @@ async function buildExport(identity: TokenIdentity, projectId: number, versionNu
   }
   const [spec] = await db.select({ spec: projectVersions.spec }).from(projectVersions)
     .where(and(eq(projectVersions.projectId, projectId), eq(projectVersions.version, version.version))).limit(1);
-  const result = await buildStaticExport({
+  const isGame = isGameSpec(spec?.spec);
+  const common = {
     title: access.project.name,
     bundle: version.bundle,
     css: version.css ?? "",
     submitBase: amplifySubmitBase(),
     publicSlug: access.project.publicSlug ?? null,
-    lang: isGameSpec(spec?.spec) ? "en" : "is",
-  });
+    lang: isGame ? "en" : "is",
+  };
+  const result: StaticExportResult = target === "native"
+    ? await buildNativeExport({ ...common, projectId, isGame })
+    : await buildStaticExport(common);
   const entry: CachedExport = { at: Date.now(), projectId, version: version.version, result };
   exportCache.set(key, entry);
   if (exportCache.size > 6) exportCache.delete(exportCache.keys().next().value as string);
@@ -223,11 +228,12 @@ export function createAmplifyMcpServer(identity: TokenIdentity, req?: Request) {
     inputSchema: {
       projectId: z.number().int().positive().describe("Project id"),
       version: z.number().int().positive().optional().describe("Version number; defaults to the current version"),
+      target: z.enum(["web", "native"]).optional().describe("web (default): static site. native: Capacitor 8 project for Android + iOS (www/ + capacitor.config.json + GitHub Actions that build an APK); see its README.md"),
     },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-  }, async ({ projectId, version }) => {
+  }, async ({ projectId, version, target }) => {
     try {
-      const built = await buildExport(identity, projectId, version);
+      const built = await buildExport(identity, projectId, version, target ?? "web");
       const stored = await storagePut(`mcp-exports/${downloadName()}`, Buffer.from(built.result.zip), "application/zip");
       // storagePut appends `_<hash8>` before the extension; the stored basename is the download name.
       const name = stored.key.slice(stored.key.lastIndexOf("/") + 1);
@@ -242,7 +248,9 @@ export function createAmplifyMcpServer(identity: TokenIdentity, req?: Request) {
         entry: "index.html",
         files,
         notes: built.result.notes,
-        deploy: "Extract the ZIP into the site's web root so index.html is at the domain root. No build step or server is needed.",
+        deploy: target === "native"
+          ? "Native project: run `npm install && npm run native:setup && npm run android:debug`, or push to GitHub and download the APK artifact from the Android workflow. See README.md."
+          : "Extract the ZIP into the site's web root so index.html is at the domain root. No build step or server is needed.",
       });
     } catch (error) {
       return fail(error instanceof UserFacingError ? error.message : errorMessage(error));

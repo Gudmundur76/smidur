@@ -2197,3 +2197,6 @@ a { color:inherit; text-decoration:none; }
 .pay-totals small { color:var(--muted); font-size:12px; }
 @media (max-width: 760px) { .pay-form { grid-template-columns:1fr 1fr; } .pay-form .pay-wide { grid-column:1 / -1; } .pay-form button { grid-column:1 / -1; } }
 .pay-card > .btn-primary { align-self:flex-start; }
+
+/* Phase 89 — native export orientation */
+.export-panel select { background: var(--surface-2, #121820); color: inherit; border: 1px solid var(--line, rgba(255,255,255,.14)); border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 13px; }
