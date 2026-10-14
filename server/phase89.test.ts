@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { GRADLE_RELEASE_SIGNING_LINE, KEYSTORE_SCRIPT, SIGNING_MARKER, patchGradleSigning } from "./nativeSigning";
+import sharp from "sharp";
+import { GRADLE_RELEASE_SIGNING_LINE, IOS_RELEASE_SCRIPT, KEYSTORE_SCRIPT, SIGNING_MARKER, patchGradleSigning, patchIosPlist } from "./nativeSigning";
 import {
   ANDROID_WORKFLOW,
   IOS_WORKFLOW,
@@ -8,6 +9,8 @@ import {
   capacitorConfig,
   nativeAppId,
   nativeAppName,
+  nativeAssetImages,
+  nativeReadme,
   nativeDocument,
   nativePackageJson,
   nativeSetupScript,
@@ -109,5 +112,23 @@ describe("Phase 89 — native app export (Capacitor)", () => {
     const ignore = new TextDecoder().decode(out.files[".gitignore"]);
     for (const k of ["*.jks", "android-signing.properties", "github-secrets.txt"]) expect(ignore).toContain(k);
     expect(out.files["scripts/android-keystore.mjs"]).toBeTruthy();
+  });
+  it("prepares iOS for TestFlight: encryption flag, opaque icon, release script and gated CI", async () => {
+    const plist = "<plist><dict>\n\t<key>CFBundleVersion</key>\n\t<string>1</string>\n</dict></plist>";
+    const once = patchIosPlist(plist);
+    expect(once).toContain("<key>ITSAppUsesNonExemptEncryption</key>");
+    expect(patchIosPlist(once)).toBe(once);
+    const icon = (await nativeAssetImages("demo"))["assets/icon-only.png"];
+    expect((await sharp(Buffer.from(icon)).metadata()).hasAlpha).toBe(false);
+    expect(IOS_RELEASE_SCRIPT).toContain("-allowProvisioningUpdates");
+    expect(IOS_RELEASE_SCRIPT).toContain("xcodebuild");
+    expect(IOS_WORKFLOW).toContain("APPSTORE_API_KEY_P8");
+    expect(IOS_WORKFLOW).toContain('tags: ["v*"]');
+    const setup = nativeSetupScript("any", "1.0.0", 3);
+    expect(setup).toContain("stripIconAlpha");
+    expect(setup).toContain("ITSAppUsesNonExemptEncryption");
+    expect(nativeReadme("Demo", "is.amplify.demo", false)).toContain("TestFlight");
+    const files = (await buildNativeExport({ projectId: 9, title: "Demo", publicSlug: "demo", bundle: BUNDLE, css: "", isGame: false } as any)).files;
+    expect(Object.keys(files)).toContain("scripts/ios-release.mjs");
   });
 });

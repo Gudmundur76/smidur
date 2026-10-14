@@ -475,3 +475,4 @@
 - [x] Phase 88: greiðslur í öppum (Connect, vörur, checkout, pantanir, /greidslur). 882/882 próf.
 - [x] Phase 89: native app export (Capacitor 8, Android APK sannreynt, iOS workflow, MCP target native). 891 próf.
 - [x] Phase 89b: signed Play release (keystore script, Gradle signing, CI .aab + internal track upload). 893 próf.
+- [x] Phase 89c: iOS TestFlight-útgáfa (ios-release.mjs, plist/icon-lagfæringar, gated CI). Prófað: plist idempotent á Capacitor-sniðmáti, tákn RGB, YAML gilt.

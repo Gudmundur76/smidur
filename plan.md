@@ -852,3 +852,8 @@ Greining á FÚÞARK-smíðinni sýndi að grafíkin var léleg af fjórum ást�
 - `GET /api/export/:projectId/native?orientation=any|portrait|landscape` (leikir sjálfgefið lárétt og á ensku). Spjald í Útflutningi. MCP `amplify_export_project` fær `target: "web" | "native"`.
 - Sannað: FÚÞARK 2D → `is.amplify.futhark2d` debug APK (11 MB, targetSdk 36, sensorLandscape) smíðað í sandkassa.
 - **89b — undirrituð útgáfa fyrir Google Play:** `server/nativeSigning.ts`. `npm run android:keystore` býr til `upload.jks` (PKCS12, RSA 4096) + `android-signing.properties` + `github-secrets.txt` (allt gitignorað). `native:setup` setur idempotent `signingConfigs.release` í Gradle (umhverfisbreytur fyrst, svo properties-skrá; án lykils er smíðin óundirrituð en brestur ekki). CI smíðar undirritaða `.aab` + útgáfu-APK og hleður valkvætt upp á Play *internal testing* (PLAY_SERVICE_ACCOUNT_JSON). Sannað: FÚÞARK AAB/APK undirrituð, fingrafar = lykill, CI-leið og leið án lykils virka.
+
+## Phase 89c — iOS útgáfa í TestFlight
+- `scripts/ios-release.mjs` (npm run ios:release): xcodebuild archive + export með App Store Connect API-lykli (-allowProvisioningUpdates), hleður beint í TestFlight eða skilar undirrituðu .ipa.
+- Setup lagar Info.plist (ITSAppUsesNonExemptEncryption=false, útgáfa/byggingarnúmer) og fjarlægir alfa úr iOS-táknmyndum (ITMS-90717).
+- iOS workflow keyrir líka á `v*` tögum; forathugun á secrets (APPLE_TEAM_ID, APPSTORE_API_KEY_ID, APPSTORE_API_ISSUER_ID, APPSTORE_API_KEY_P8) — vantar alla → sleppir upphleðslu, vantar suma → villa.
