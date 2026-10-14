@@ -893,3 +893,11 @@ Greining á FÚÞARK-smíðinni sýndi að grafíkin var léleg af fjórum ást�
 - Runtime: isLowPowerDevice(), Stage2DOptions.quality ("auto"|"high"|"low") + maxDprLow, stage.lowPower; low mode caps DPR at 1 and swaps shadowBlur rims for offset silhouettes; zero-amount tint blits skipped. Documented for the game model; RUNTIME_VERSION 58.
 - FÚÞARK: props darkened once (no per-frame ctx.filter), shadowBlur off on phones, 2 light rays on phones, camera zoom 1.55 on touch; landscape-phone CSS (compact HUD, runes top-centre, translucent larger thumb buttons below the play line).
 - Measured (mobile emulation 844×390 @3x, CPU 4× throttle, software raster): 2.8 fps → ~19–20 fps; canvas 1688×780 → 844×390.
+
+## Phase 97 — Game QA gate (playtest bot + rubric review)
+- `server/gameQa/chrome.ts`: minimal CDP client + headless Chromium launcher (fresh profile per run, killed after). Production installs Debian `chromium` (Dockerfile); `GAME_QA_CHROME` overrides, `GAME_QA=off` disables.
+- `server/gameQa/playtest.ts`: the game document is served from memory via CDP `Fetch.requestPaused` at `<origin>/__amplify_qa__/<random>` (same origin as the share page → runtime, CSP and /manus-storage behave identically; nothing exposed over HTTP). Bot: title shot → presses Play/Enter/Space/click → plays ~14 s (WASD/arrows/space/mouse) → gameplay shot → throttled 844×390 touch pass. Measures runtime errors, failed assets, blank screen, screen change, fps. One run at a time (queue).
+- `ai.ts reviewGamePlaytest`: one vision call with TITLE/GAMEPLAY/PHONE + measurements → `{phase, score 0–10, ok, issues}` with fixed anchors (~$0.003).
+- `gameQa/index.ts`: `runGameQa` → summary; `needsRepair` only for hard failures (crash, blank, stuck on title, unplayable fps); `qaRepairRequest` (English); `qaBetter` picks the better attempt.
+- Worker: game builds get stage `testing` → one repair round via generateAppEdit if hard failures → re-test → keep the better version; result stored in `progress.qa` (sanitised). Builder reuses the server verdict instead of the single-shot visual review; BuilderChat shows a QA card (score, fps, findings, "Setja í skipun").
+- `scripts/game-bench.mts`: 5 fixed 2D genre briefs (platformer, top-down, shmup, match-3, mode-7 racer) through the real pipeline + QA → `.bench-tmp/game-bench/<date>/report.json` (pass rate, mean score).

@@ -195,6 +195,76 @@ export async function reviewGameVisual(
 }
 
 /**
+ * Phase 97 — rubric review of an automatic playtest: title, gameplay and phone screenshots plus the
+ * measured numbers. Unlike the Phase 52 single-shot check, this one SCORES the result so the build
+ * worker (and the benchmark) can compare attempts, and it knows whether the bot reached gameplay.
+ */
+const playtestReviewPrompt = `
+You are Amplify's lead game QA reviewer. An automated bot played a generated 2D browser game.
+You receive the brief, the bot's measurements, and up to three screenshots: TITLE (before start),
+GAMEPLAY (after ~14 s of keyboard/mouse play, 1280x720) and PHONE (844x390 landscape touch play).
+Answer ONLY with a JSON object:
+{
+  "phase": "title" | "menu" | "gameplay" | "error" | "blank",  // what the GAMEPLAY shot actually shows
+  "score": number,     // 0-10 overall shipped quality, using the anchors below
+  "ok": boolean,       // true when score >= 7 and nothing is broken
+  "issues": string[]   // 0-4 concrete fixes, most important first, short English imperatives a coder can act on
+}
+Score anchors: 0-2 broken (crash, blank, stuck on title); 3-4 runs but placeholder look (flat shapes,
+programmer art, unreadable); 5-6 playable and coherent but generic or cluttered; 7-8 polished indie
+quality (cohesive art direction, readable characters against the background, clear HUD, juicy
+feedback); 9-10 store-feature quality. Judge only what is visible: characters lost in the background,
+low contrast, HUD covering the action on the phone, overlapping or clipped text, inconsistent art
+styles mixed together, missing elements the brief requires, empty or repetitive scenery, UI not in
+English. Do not ask for new features beyond the brief.
+`;
+export type PlaytestReview = { phase: "title" | "menu" | "gameplay" | "error" | "blank"; score: number; ok: boolean; issues: string[] };
+const PLAYTEST_PHASES = ["title", "menu", "gameplay", "error", "blank"] as const;
+export function parsePlaytestReview(content: string): PlaytestReview {
+  const raw = parseJsonObject(content) as { phase?: unknown; score?: unknown; ok?: unknown; issues?: unknown };
+  const phase = PLAYTEST_PHASES.includes(raw.phase as PlaytestReview["phase"]) ? raw.phase as PlaytestReview["phase"] : "gameplay";
+  const score = typeof raw.score === "number" && Number.isFinite(raw.score) ? Math.max(0, Math.min(10, Math.round(raw.score * 10) / 10)) : 0;
+  const issues = Array.isArray(raw.issues) ? raw.issues.filter((item): item is string => typeof item === "string" && item.trim().length > 0).map(item => item.trim().slice(0, 220)).slice(0, 4) : [];
+  return { phase, score, ok: raw.ok === true && score >= 7, issues };
+}
+export async function reviewGamePlaytest(
+  brief: string,
+  shots: Array<{ label: "title" | "play" | "mobile"; dataUrl: string }>,
+  facts: string,
+  ownerOpenId: string,
+  usage?: UsageContext,
+): Promise<PlaytestReview | null> {
+  if (shots.length === 0) return null;
+  const names = { title: "TITLE", play: "GAMEPLAY", mobile: "PHONE" } as const;
+  try {
+    const reply = await planningChat({
+      purpose: "leikjaprófun",
+      messages: [
+        { role: "system", content: playtestReviewPrompt },
+        {
+          role: "user",
+          content: [
+            { type: "text", text: `BRIEF:\n${brief.slice(0, 1500)}\n\nBOT MEASUREMENTS:\n${facts.slice(0, 800)}` },
+            ...shots.flatMap(shot => [
+              { type: "text" as const, text: `${names[shot.label]} screenshot:` },
+              { type: "image_url" as const, image_url: { url: shot.dataUrl } },
+            ]),
+          ],
+        },
+      ],
+      maxTokens: 800,
+      json: true,
+      parse: parsePlaytestReview,
+      attemptTimeoutMs: 40_000,
+      usage: usage ? { ...usage, ownerOpenId, category: "visual" } : undefined,
+    }, { recordUsage: event => recordAiUsageEvents([event]) });
+    return reply.value;
+  } catch (error) {
+    console.warn("[Playtest review] skipped:", error instanceof PlanningLlmError ? error.kind : error instanceof Error ? error.message : "unknown");
+    return null;
+  }
+}
+/**
  * Phase 71 — advisory quality review for websites/apps (not games). Same vision call and JSON shape
  * as the game review, judged as a senior web designer. Issues are Icelandic product copy (shown to the
  * user and, if they click "Laga", fed to a free visual fix). Never auto-applied.

@@ -14,6 +14,10 @@ WORKDIR /app
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates libgl1 libegl1 libx11-6 libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libice6 libxext6 libbsd0 \
   && rm -rf /var/lib/apt/lists/*
+# Phase 97: headless Chromium for the game QA gate (an automatic bot plays every generated game).
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends chromium fonts-liberation fonts-dejavu-core \
+  && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production
 ENV PORT=3000
 COPY --from=build --chown=node:node /app/package.json ./package.json

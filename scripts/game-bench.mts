@@ -1,0 +1,79 @@
+/**
+ * Phase 97 — game engine benchmark. Builds a fixed set of 2D genre briefs through the real code
+ * pipeline (planDesign → planGameArt → generateNewApp) and scores each result with the QA gate
+ * (playtest bot + rubric review). Re-run after engine changes and compare the JSON.
+ *
+ * Limits: no project row, so no AI texture pack / animated sprites — this measures the engine,
+ * prompts and generated code, not the asset pipeline. Needs the dev server on PORT (runtime libs).
+ *
+ *   pnpm tsx scripts/game-bench.mts [genreId ...]   (default: all)   BENCH_CONCURRENCY=2
+ */
+import { mkdirSync, writeFileSync } from "node:fs";
+import { injectDesignPlan, planDesign } from "../server/design";
+import { planGameArt } from "../server/gameArtPlanner";
+import { generateNewApp } from "../server/codegen/generate";
+import { normalizeGameSpec } from "../shared/gameArt";
+import { runGameQa } from "../server/gameQa";
+
+const LOOK = "Visual look: 2D painted";
+export const BENCH = [
+  { id: "platformer", name: "Ember Hollow", prompt: `Build a 2D side-scrolling action platformer "Ember Hollow": a lantern-bearer explores a burning cave, double jump, dash, sword combo, bat and slime enemies, a lava golem boss after three areas, coins, health, checkpoints. All UI in English.\n${LOOK}` },
+  { id: "topdown", name: "Moss Warden", prompt: `Build a top-down twin-stick action game "Moss Warden": WASD to move, mouse to aim and shoot, waves of forest spirits that path around ruins, pick-ups, dash, a score combo and a boss every fifth wave. All UI in English.\n${LOOK}` },
+  { id: "shmup", name: "Aurora Strike", prompt: `Build a vertical scrolling shoot-'em-up "Aurora Strike": a fighter over a frozen sea, bullet patterns (spread, ring, spiral), power-ups, bombs, three stages with a mid-boss and a final boss, high score. All UI in English.\n${LOOK}` },
+  { id: "match3", name: "Rune Cascade", prompt: `Build a match-3 puzzle game "Rune Cascade": swap carved rune stones on an 8x8 board, cascades, special stones for 4 and 5 matches, a move limit and a target score per level, 10 levels with stars. All UI in English.\n${LOOK}` },
+  { id: "racer", name: "Fjord Rally", prompt: `Build a pseudo-3D (mode-7 style) kart racer "Fjord Rally": race three laps around a coastal track against five AI drivers, drift boost, item boxes, a minimap and lap timer. All UI in English.\n${LOOK}` },
+] as const;
+
+type Row = { id: string; ok: boolean; score: number | null; hard: string[]; issues: string[]; fps: unknown; started: boolean; genSec: number; qaSec: number; model?: string; error?: string };
+
+const out = `.bench-tmp/game-bench/${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}`;
+mkdirSync(out, { recursive: true });
+
+async function runOne(item: (typeof BENCH)[number]): Promise<Row> {
+  const t0 = Date.now();
+  try {
+    const plan = planDesign(item.prompt, null);
+    if (!plan.game) throw new Error("planDesign did not detect a game");
+    const gameArt = await planGameArt({ prompt: item.prompt, ownerOpenId: "game-bench" });
+    const base = normalizeGameSpec(injectDesignPlan(plan, item.name));
+    const spec = { ...base, designSystem: { ...base.designSystem, gameArt } };
+    const result = await generateNewApp({ prompt: item.prompt, suggestion: "", name: item.name, spec } as never, () => undefined);
+    const genSec = Math.round((Date.now() - t0) / 1000);
+    const t1 = Date.now();
+    const qa = await runGameQa({ bundle: result.bundle, css: result.css, title: item.name, brief: item.prompt, ownerOpenId: "game-bench" });
+    mkdirSync(`${out}/${item.id}`, { recursive: true });
+    for (const file of result.files) writeFileSync(`${out}/${item.id}/${file.path.replace(/\//g, "__")}`, file.content);
+    for (const shot of qa.report.shots) writeFileSync(`${out}/${item.id}/qa-${shot.label}.jpg`, shot.jpeg);
+    const s = qa.summary;
+    const row: Row = { id: item.id, ok: s.ran && s.hard.length === 0, score: s.score, hard: s.hard, issues: s.issues, fps: s.fps, started: s.started, genSec, qaSec: Math.round((Date.now() - t1) / 1000), model: result.model };
+    console.log(`[bench] ${item.id}: score ${row.score ?? "-"} hard ${row.hard.length} started ${row.started} gen ${genSec}s`);
+    return row;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.log(`[bench] ${item.id}: FAILED ${message.slice(0, 200)}`);
+    return { id: item.id, ok: false, score: null, hard: [`build failed: ${message.slice(0, 200)}`], issues: [], fps: null, started: false, genSec: Math.round((Date.now() - t0) / 1000), qaSec: 0, error: message.slice(0, 500) };
+  }
+}
+
+const wanted = process.argv.slice(2);
+const items = BENCH.filter(item => wanted.length === 0 || wanted.includes(item.id));
+const concurrency = Math.max(1, Number(process.env.BENCH_CONCURRENCY) || 2);
+const rows: Row[] = [];
+let next = 0;
+await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+  while (next < items.length) {
+    const item = items[next++];
+    rows.push(await runOne(item));
+  }
+}));
+rows.sort((a, b) => items.findIndex(i => i.id === a.id) - items.findIndex(i => i.id === b.id));
+const scored = rows.filter(row => row.score != null);
+const report = {
+  at: new Date().toISOString(),
+  passRate: rows.filter(row => row.ok).length / rows.length,
+  meanScore: scored.length ? Math.round(scored.reduce((sum, row) => sum + (row.score ?? 0), 0) / scored.length * 10) / 10 : null,
+  rows,
+};
+writeFileSync(`${out}/report.json`, JSON.stringify(report, null, 2));
+console.log(JSON.stringify({ passRate: report.passRate, meanScore: report.meanScore, out }, null, 1));
+process.exit(0);

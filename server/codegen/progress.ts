@@ -33,7 +33,44 @@ export type BuildProgress = {
   visual?: { status: BuildVisualStatus; src?: string; label?: string; count?: number; srcs?: string[] };
   /** Phase 34: the existing website this build recreates, and the images copied from it. */
   source?: BuildSourceProgress;
+  /** Phase 97: automatic playtest verdict for game builds. */
+  qa?: BuildQaProgress;
 };
+export type BuildQaProgress = {
+  ran: boolean;
+  skipped?: string;
+  score: number | null;
+  phase: "title" | "menu" | "gameplay" | "error" | "blank" | null;
+  started: boolean;
+  fps: { desktop: number | null; mobile: number | null };
+  hard: string[];
+  issues: string[];
+  warnings: string[];
+  repaired?: boolean;
+  durationMs: number;
+};
+const QA_PHASES = ["title", "menu", "gameplay", "error", "blank"] as const;
+const qaLines = (value: unknown, max: number) => Array.isArray(value) ? value.filter((line): line is string => typeof line === "string").map(line => line.slice(0, 240)).slice(0, max) : [];
+const qaNumber = (value: unknown) => typeof value === "number" && Number.isFinite(value) ? value : null;
+export function sanitizeQa(value: unknown): BuildQaProgress | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Record<string, unknown>;
+  const fps = (raw.fps && typeof raw.fps === "object" ? raw.fps : {}) as Record<string, unknown>;
+  const score = qaNumber(raw.score);
+  return {
+    ran: raw.ran === true,
+    ...(typeof raw.skipped === "string" ? { skipped: raw.skipped.slice(0, 120) } : {}),
+    score: score === null ? null : Math.max(0, Math.min(10, score)),
+    phase: QA_PHASES.includes(raw.phase as (typeof QA_PHASES)[number]) ? raw.phase as BuildQaProgress["phase"] : null,
+    started: raw.started === true,
+    fps: { desktop: qaNumber(fps.desktop), mobile: qaNumber(fps.mobile) },
+    hard: qaLines(raw.hard, 5),
+    issues: qaLines(raw.issues, 4),
+    warnings: qaLines(raw.warnings, 5),
+    ...(raw.repaired === true ? { repaired: true } : {}),
+    durationMs: qaNumber(raw.durationMs) ?? 0,
+  };
+}
 export type BuildSourceStatus = "waiting" | "importing" | "done" | "failed" | "skipped";
 export type BuildSourceProgress = { host: string; name: string; pages: number; status: BuildSourceStatus; images: number; imported: number; srcs?: string[] };
 const SOURCE_STATUSES: BuildSourceStatus[] = ["waiting", "importing", "done", "failed", "skipped"];
@@ -116,6 +153,7 @@ export function sanitizeProgress(value: unknown): BuildProgress | null {
     // Phase 75: `next` chips were dropped here before, so they never reached the builder chat.
     ...(Array.isArray(raw.next) ? { next: raw.next.filter((item): item is string => typeof item === "string" && item.trim().length > 0).map(item => item.trim().slice(0, 160)).slice(0, 3) } : {}),
     ...(raw.alternate === true ? { alternate: true } : {}),
+    ...(sanitizeQa(raw.qa) ? { qa: sanitizeQa(raw.qa)! } : {}),
   };
 }
 const count = (value: unknown, max: number) => (typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.min(max, Math.round(value))) : 0);

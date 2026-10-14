@@ -402,11 +402,18 @@ export default function Builder() {
     if (!isGameProject) return handleSiteScreenshot(shot);
     if (!shot.ok || !shot.image || !project) return;
     let review;
-    try {
-      const result = await visualReview.mutateAsync({ projectId: project.id, image: shot.image });
-      review = result.review;
-    } catch {
-      return; // silent: review is an enhancement, never a blocker
+    // Phase 97: the server's playtest bot already played this version — reuse its verdict instead of a
+    // second single-screenshot review.
+    const serverQa = latestBuild?.status === "succeeded" && latestBuild.resultVersion === shownVersion ? latestBuild.progress?.qa : undefined;
+    if (serverQa?.ran) {
+      review = { ok: serverQa.hard.length === 0 && (serverQa.score ?? 0) >= 7, issues: [...serverQa.hard, ...serverQa.issues] };
+    } else {
+      try {
+        const result = await visualReview.mutateAsync({ projectId: project.id, image: shot.image });
+        review = result.review;
+      } catch {
+        return; // silent: review is an enhancement, never a blocker
+      }
     }
     if (!review) return;
     if (review.ok || review.issues.length === 0) {

@@ -516,3 +516,12 @@
 ## Phase 96 — mobile responsiveness
 - [x] Low-power tier in @amplify/game/2d (DPR cap, cheap rim, stage.lowPower) + docs + tests
 - [x] FÚÞARK: no per-frame filter/shadowBlur on phones, closer camera, landscape-phone HUD/controls layout; saved + republished
+
+## Phase 97 — Game QA gate
+- [x] Headless Chromium playtest bot (title → start → play → phone), in-memory document via CDP Fetch
+- [x] Rubric vision review (score 0–10 + issues) and verdict/repair/compare helpers
+- [x] Worker stage "testing" + one automatic repair round for hard failures; progress.qa
+- [x] Builder uses server verdict; QA card in chat; banner label
+- [x] Dockerfile installs chromium; phase97 tests (13); full suite 946 passing
+- [ ] Benchmark baseline (5 genres) recorded
+- [ ] Verify the QA gate on production with a real build

@@ -21,6 +21,7 @@ const STAGE_LABELS: Record<string, string> = {
   generating: "Skrifar kóðann",
   compiling: "Þýðir og prófar kóðann",
   fixing: "Lagar villur sem fundust",
+  testing: "Prófunarvélmenni spilar leikinn",
   saving: "Vistar nýja útgáfu",
 };
 
@@ -63,7 +64,7 @@ export function CodeBuildProgress({ build }: BuildProgressProps) {
       </div>
       <ol className="code-build-steps" aria-label="Stig byggingar">
         {["generating", "compiling", "saving"].map(step => {
-          const order = ["queued", "generating", "compiling", "fixing", "saving"];
+          const order = ["queued", "generating", "compiling", "fixing", "testing", "saving"];
           const current = order.indexOf(build.stage);
           const position = order.indexOf(step);
           const state = current > position || (step === "compiling" && build.stage === "fixing") ? "done" : current === position ? "active" : "todo";

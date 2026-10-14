@@ -1,0 +1,377 @@
+/**
+ * Phase 97 — automatic playtest of a generated game, run by the build worker before the user sees it.
+ *
+ * Desktop pass (1280×720): load → title screenshot → press Start (button click, Enter, Space) →
+ * ~14 s of scripted keyboard/mouse play → gameplay screenshot, fps, runtime errors, failed assets.
+ * Mobile pass (844×390 touch, 2× CPU throttle): load → tap Start → tap on-screen controls → fps and
+ * a phone screenshot. Hard failures are things a player would hit immediately (crash, blank screen,
+ * frozen game, unplayable frame rate); everything else is a warning. All findings are English
+ * imperative sentences because they are fed straight into a repair prompt.
+ */
+import sharp from "sharp";
+import { buildCodeFrameDocument } from "../../shared/codeFrame";
+import { findChrome, launchBrowser, openPage, type Page } from "./chrome";
+import { randomBytes } from "node:crypto";
+
+export type PlaytestShot = { label: "title" | "play" | "mobile"; jpeg: Buffer };
+export type PlaytestReport = {
+  ran: boolean;
+  skipped?: string;
+  ok: boolean;
+  hard: string[];
+  warnings: string[];
+  errors: string[];
+  started: boolean;
+  blank: boolean;
+  fps: { desktop: number | null; mobile: number | null };
+  canvas: { desktop: string | null; mobile: string | null };
+  /** Mean absolute luminance change title → gameplay (0–255). */
+  changed: number;
+  missingAssets: string[];
+  durationMs: number;
+  shots: PlaytestShot[];
+};
+
+export type PlaytestInput = { bundle: string; css: string; title?: string };
+export type PlaytestOptions = {
+  /** Origin the in-container browser loads the game from, e.g. http://127.0.0.1:3000 */
+  origin: string;
+  chrome?: string | null;
+  desktopPlayMs?: number;
+  mobilePlayMs?: number;
+  mobile?: boolean;
+};
+
+/** Thresholds (headless software rendering is slower than real devices; calibrated on FÚÞARK). */
+export const QA_LIMITS = {
+  hardDesktopFps: 8,
+  warnDesktopFps: 24,
+  warnMobileFps: 12,
+  frozenDiff: 2.5,
+  blankStdev: 4,
+};
+
+const PROBE = `(() => {
+  const qa = (window.__qa = { errors: [], consoleErrors: [], frames: [] });
+  addEventListener("error", e => { if (e && e.message) qa.errors.push(String(e.message).slice(0, 300)); }, true);
+  addEventListener("unhandledrejection", e => {
+    const r = e && e.reason; qa.errors.push(("Unhandled promise rejection: " + String((r && (r.stack || r.message)) || r)).slice(0, 300));
+  });
+  const ce = console.error.bind(console);
+  console.error = (...a) => { try { qa.consoleErrors.push(a.map(x => (x && x.message) || String(x)).join(" ").slice(0, 300)); } catch {} ce(...a); };
+  const tick = t => { qa.frames.push(t); if (qa.frames.length > 30000) qa.frames.splice(0, 15000); requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+})();`;
+
+const START_RE = "^(play|start|begin|new game|new run|continue|enter|tap to (start|play)|press (start|any key)|start game|play now|let'?s go|go)\\b";
+
+/** Finds a visible start-like control and returns its centre (CSS px), or null. */
+const FIND_START = `(() => {
+  const re = new RegExp(${JSON.stringify(START_RE)}, "i");
+  const els = [...document.querySelectorAll("button, a, [role=button], .btn, [data-action]")];
+  for (const el of els) {
+    const text = (el.innerText || el.textContent || el.getAttribute("aria-label") || "").trim();
+    if (!text || !re.test(text)) continue;
+    const r = el.getBoundingClientRect();
+    const s = getComputedStyle(el);
+    if (r.width < 4 || r.height < 4 || s.visibility === "hidden" || s.display === "none" || Number(s.opacity) < 0.05) continue;
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2, text: text.slice(0, 40) };
+  }
+  return null;
+})()`;
+
+const PAGE_STATE = `(() => {
+  const c = document.querySelector("canvas");
+  return { text: (document.body && document.body.innerText || "").replace(/\\s+/g, " ").trim().slice(0, 2000), canvas: c ? c.width + "x" + c.height : null };
+})()`;
+
+const TOUCH_TARGETS = `(() => [...document.querySelectorAll("[data-touch], .touch-btn, [class*=touch] button")]
+  .map(el => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, a: el.getAttribute("data-touch") || "" }; })
+  .filter(r => r.w > 8 && r.h > 8).slice(0, 12))()`;
+
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+function fpsBetween(frames: number[], from: number, to: number): number | null {
+  const window = frames.filter(t => t >= from && t <= to);
+  if (window.length < 3) return window.length === 0 ? 0 : null;
+  const span = window[window.length - 1] - window[0];
+  return span > 0 ? Math.round(((window.length - 1) * 1000) / span * 10) / 10 : null;
+}
+
+async function evaluate<T>(page: Page, expression: string): Promise<T | null> {
+  try {
+    const result = await page.send<{ result?: { value?: T }; exceptionDetails?: unknown }>("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, 10_000);
+    return result.exceptionDetails ? null : (result.result?.value ?? null);
+  } catch {
+    return null;
+  }
+}
+
+async function screenshot(page: Page): Promise<Buffer | null> {
+  try {
+    const shot = await page.send<{ data: string }>("Page.captureScreenshot", { format: "jpeg", quality: 72 }, 15_000);
+    return Buffer.from(shot.data, "base64");
+  } catch {
+    return null;
+  }
+}
+
+const KEYS: Record<string, { key: string; code: string; vk: number }> = {
+  ArrowRight: { key: "ArrowRight", code: "ArrowRight", vk: 39 },
+  ArrowLeft: { key: "ArrowLeft", code: "ArrowLeft", vk: 37 },
+  ArrowUp: { key: "ArrowUp", code: "ArrowUp", vk: 38 },
+  ArrowDown: { key: "ArrowDown", code: "ArrowDown", vk: 40 },
+  Space: { key: " ", code: "Space", vk: 32 },
+  Enter: { key: "Enter", code: "Enter", vk: 13 },
+  KeyW: { key: "w", code: "KeyW", vk: 87 },
+  KeyA: { key: "a", code: "KeyA", vk: 65 },
+  KeyS: { key: "s", code: "KeyS", vk: 83 },
+  KeyD: { key: "d", code: "KeyD", vk: 68 },
+  KeyJ: { key: "j", code: "KeyJ", vk: 74 },
+  KeyK: { key: "k", code: "KeyK", vk: 75 },
+  KeyX: { key: "x", code: "KeyX", vk: 88 },
+  KeyZ: { key: "z", code: "KeyZ", vk: 90 },
+  ShiftLeft: { key: "Shift", code: "ShiftLeft", vk: 16 },
+};
+
+async function key(page: Page, name: keyof typeof KEYS, type: "keyDown" | "keyUp") {
+  const k = KEYS[name];
+  await page.send("Input.dispatchKeyEvent", { type, key: k.key, code: k.code, windowsVirtualKeyCode: k.vk, nativeVirtualKeyCode: k.vk, ...(type === "keyDown" && k.key.length === 1 ? { text: k.key } : {}) }).catch(() => undefined);
+}
+async function tap(page: Page, name: keyof typeof KEYS, holdMs = 90) {
+  await key(page, name, "keyDown");
+  await sleep(holdMs);
+  await key(page, name, "keyUp");
+}
+async function click(page: Page, x: number, y: number) {
+  for (const type of ["mouseMoved", "mousePressed", "mouseReleased"] as const) {
+    await page.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1, buttons: type === "mousePressed" ? 1 : 0 }).catch(() => undefined);
+    if (type === "mousePressed") await sleep(60);
+  }
+}
+async function touch(page: Page, x: number, y: number, holdMs = 120) {
+  await page.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y, id: 1 }] }).catch(() => undefined);
+  await sleep(holdMs);
+  await page.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }).catch(() => undefined);
+}
+
+/**
+ * The game document never touches HTTP: the browser asks for a loopback URL on the app origin and
+ * the request is answered from memory (Fetch interception), so runtime, CSP and /manus-storage
+ * assets behave exactly as on the share page while nothing is exposed on the server.
+ */
+async function loadGame(page: Page, url: string, html: string, failed: string[]) {
+  await page.send("Fetch.enable", { patterns: [{ urlPattern: url, requestStage: "Request" }] });
+  page.on("Fetch.requestPaused", params => {
+    void page.send("Fetch.fulfillRequest", {
+      requestId: params.requestId,
+      responseCode: 200,
+      responseHeaders: [{ name: "Content-Type", value: "text/html; charset=utf-8" }, { name: "Cache-Control", value: "no-store" }],
+      body: Buffer.from(html, "utf8").toString("base64"),
+    }).catch(() => undefined);
+  });
+  await page.send("Page.enable");
+  await page.send("Runtime.enable");
+  await page.send("Network.enable").catch(() => undefined);
+  page.on("Network.loadingFailed", params => {
+    if (params?.canceled || params?.blockedReason === "inspector") return;
+    if (failed.length < 20) failed.push(`${params?.errorText ?? "failed"} ${requestUrls.get(params?.requestId) ?? ""}`.trim());
+  });
+  const requestUrls = new Map<string, string>();
+  page.on("Network.requestWillBeSent", params => {
+    if (requestUrls.size < 600) requestUrls.set(params?.requestId, String(params?.request?.url ?? "").slice(0, 200));
+  });
+  page.on("Network.responseReceived", params => {
+    const status = Number(params?.response?.status ?? 0);
+    if (status >= 400 && failed.length < 20) failed.push(`HTTP ${status} ${String(params?.response?.url ?? "").slice(0, 200)}`);
+  });
+  await page.send("Page.addScriptToEvaluateOnNewDocument", { source: PROBE });
+  const loaded = new Promise<void>(resolve => {
+    const off = page.on("Page.loadEventFired", () => {
+      off();
+      resolve();
+    });
+  });
+  await page.send("Page.navigate", { url });
+  await Promise.race([loaded, sleep(15_000)]);
+}
+
+/** Starts the game the way a player would; returns true if any start action was taken. */
+async function pressStart(page: Page, mode: "mouse" | "touch", width: number, height: number) {
+  let acted = false;
+  for (let round = 0; round < 3; round += 1) {
+    const target = await evaluate<{ x: number; y: number; text: string }>(page, FIND_START);
+    if (target) {
+      if (mode === "touch") await touch(page, target.x, target.y);
+      else await click(page, target.x, target.y);
+      acted = true;
+      await sleep(1_400);
+      continue;
+    }
+    if (round === 0) {
+      // No visible button: many games start on a click/tap or Enter/Space.
+      if (mode === "touch") await touch(page, width / 2, height / 2);
+      else await click(page, width / 2, height / 2);
+      await tap(page, "Enter");
+      await tap(page, "Space");
+      acted = true;
+      await sleep(1_200);
+    }
+    break;
+  }
+  return acted;
+}
+
+async function playDesktop(page: Page, ms: number, width: number, height: number) {
+  const script: Array<() => Promise<void>> = [
+    async () => { await key(page, "ArrowRight", "keyDown"); await key(page, "KeyD", "keyDown"); await sleep(1100); await key(page, "ArrowRight", "keyUp"); await key(page, "KeyD", "keyUp"); },
+    async () => { await tap(page, "Space"); await tap(page, "ArrowUp"); await tap(page, "KeyW"); },
+    async () => { await tap(page, "KeyJ"); await click(page, width * 0.6, height * 0.55); await tap(page, "KeyX"); },
+    async () => { await key(page, "ArrowLeft", "keyDown"); await key(page, "KeyA", "keyDown"); await sleep(800); await key(page, "ArrowLeft", "keyUp"); await key(page, "KeyA", "keyUp"); },
+    async () => { await tap(page, "KeyK"); await tap(page, "ShiftLeft"); await tap(page, "KeyZ"); await click(page, width * 0.4, height * 0.45); },
+    async () => { await key(page, "ArrowDown", "keyDown"); await key(page, "KeyS", "keyDown"); await sleep(500); await key(page, "ArrowDown", "keyUp"); await key(page, "KeyS", "keyUp"); },
+  ];
+  const until = Date.now() + ms;
+  for (let i = 0; Date.now() < until; i += 1) {
+    await script[i % script.length]();
+    await sleep(160);
+  }
+}
+
+async function playTouch(page: Page, ms: number, width: number, height: number) {
+  const targets = (await evaluate<Array<{ x: number; y: number; a: string }>>(page, TOUCH_TARGETS)) ?? [];
+  const until = Date.now() + ms;
+  for (let i = 0; Date.now() < until; i += 1) {
+    if (targets.length > 0) {
+      const t = targets[i % targets.length];
+      await touch(page, t.x, t.y, /left|right|up|down|move/i.test(t.a) ? 700 : 120);
+    } else {
+      await touch(page, width * (0.3 + 0.4 * ((i * 37) % 10) / 10), height * 0.55, 200);
+    }
+    await sleep(140);
+  }
+}
+
+async function luminance(jpeg: Buffer) {
+  return sharp(jpeg).greyscale().resize(96, 54, { fit: "fill" }).raw().toBuffer();
+}
+
+/** Standard deviation of luminance (0 = flat colour). */
+export async function imageStdev(jpeg: Buffer): Promise<number> {
+  const px = await luminance(jpeg);
+  let sum = 0;
+  for (const v of px) sum += v;
+  const mean = sum / px.length;
+  let acc = 0;
+  for (const v of px) acc += (v - mean) ** 2;
+  return Math.sqrt(acc / px.length);
+}
+
+/** Mean absolute luminance difference between two screenshots (0–255). */
+export async function imageDiff(a: Buffer, b: Buffer): Promise<number> {
+  const [pa, pb] = await Promise.all([luminance(a), luminance(b)]);
+  let acc = 0;
+  for (let i = 0; i < pa.length; i += 1) acc += Math.abs(pa[i] - pb[i]);
+  return Math.round((acc / pa.length) * 10) / 10;
+}
+
+let queue: Promise<unknown> = Promise.resolve();
+/** Playtests run one at a time per container (each holds a whole browser). */
+function serial<T>(job: () => Promise<T>): Promise<T> {
+  const next = queue.then(job, job);
+  queue = next.catch(() => undefined);
+  return next;
+}
+
+function skipped(reason: string): PlaytestReport {
+  return { ran: false, skipped: reason, ok: true, hard: [], warnings: [], errors: [], started: false, blank: false, fps: { desktop: null, mobile: null }, canvas: { desktop: null, mobile: null }, changed: 0, missingAssets: [], durationMs: 0, shots: [] };
+}
+
+export function playtestGame(input: PlaytestInput, options: PlaytestOptions): Promise<PlaytestReport> {
+  const chrome = options.chrome === undefined ? findChrome() : options.chrome;
+  if (!chrome) return Promise.resolve(skipped("no-browser"));
+  return serial(() => runPlaytest(input, options, chrome));
+}
+
+async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrome: string): Promise<PlaytestReport> {
+  const started = Date.now();
+  const html = buildCodeFrameDocument({ bundle: input.bundle, css: input.css, origin: options.origin, title: input.title ?? "Game" });
+  const url = `${options.origin}/__amplify_qa__/${randomBytes(12).toString("hex")}`;
+  const report: PlaytestReport = { ...skipped(""), ran: true, skipped: undefined };
+  const failed: string[] = [];
+  let browser: Awaited<ReturnType<typeof launchBrowser>> | null = null;
+  try {
+    browser = await launchBrowser(chrome);
+    // ---------- desktop ----------
+    const W = 1280;
+    const H = 720;
+    const page = await openPage(browser.cdp);
+    await page.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
+    await loadGame(page, url, html, failed);
+    await sleep(3_500);
+    const before = await evaluate<{ text: string; canvas: string | null }>(page, PAGE_STATE);
+    const title = await screenshot(page);
+    if (title) report.shots.push({ label: "title", jpeg: title });
+    await pressStart(page, "mouse", W, H);
+    const playFrom = await evaluate<number>(page, "performance.now()");
+    await playDesktop(page, options.desktopPlayMs ?? 14_000, W, H);
+    const playTo = await evaluate<number>(page, "performance.now()");
+    const play = await screenshot(page);
+    if (play) report.shots.push({ label: "play", jpeg: play });
+    const after = await evaluate<{ text: string; canvas: string | null }>(page, PAGE_STATE);
+    const qa = await evaluate<{ errors: string[]; consoleErrors: string[]; frames: number[] }>(page, "window.__qa ? { errors: __qa.errors.slice(0, 12), consoleErrors: __qa.consoleErrors.slice(0, 12), frames: __qa.frames.slice(-4000) } : null");
+    report.canvas.desktop = after?.canvas ?? before?.canvas ?? null;
+    report.fps.desktop = qa && playFrom != null && playTo != null ? fpsBetween(qa.frames, playFrom + 1_500, playTo) : null;
+    report.errors = [...new Set(qa?.errors ?? [])].slice(0, 8);
+    const consoleErrors = [...new Set(qa?.consoleErrors ?? [])].filter(line => !/favicon|DevTools/i.test(line)).slice(0, 4);
+    if (title && play) report.changed = await imageDiff(title, play);
+    const textChanged = (before?.text ?? "") !== (after?.text ?? "");
+    report.started = textChanged || report.changed > QA_LIMITS.frozenDiff;
+    report.blank = play ? (await imageStdev(play)) < QA_LIMITS.blankStdev : true;
+    await page.close();
+    // ---------- mobile ----------
+    if (options.mobile !== false) {
+      const MW = 844;
+      const MH = 390;
+      const mobile = await openPage(browser.cdp);
+      await mobile.send("Emulation.setDeviceMetricsOverride", { width: MW, height: MH, deviceScaleFactor: 2, mobile: true });
+      await mobile.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+      await mobile.send("Emulation.setUserAgentOverride", { userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0 Mobile Safari/537.36" });
+      await mobile.send("Emulation.setCPUThrottlingRate", { rate: 2 });
+      await loadGame(mobile, url, html, failed);
+      await sleep(3_500);
+      await pressStart(mobile, "touch", MW, MH);
+      const from = await evaluate<number>(mobile, "performance.now()");
+      await playTouch(mobile, options.mobilePlayMs ?? 6_000, MW, MH);
+      const to = await evaluate<number>(mobile, "performance.now()");
+      await mobile.send("Emulation.setCPUThrottlingRate", { rate: 1 }).catch(() => undefined);
+      const shot = await screenshot(mobile);
+      if (shot) report.shots.push({ label: "mobile", jpeg: shot });
+      const mqa = await evaluate<{ errors: string[]; frames: number[] }>(mobile, "window.__qa ? { errors: __qa.errors.slice(0, 8), frames: __qa.frames.slice(-3000) } : null");
+      const mstate = await evaluate<{ canvas: string | null }>(mobile, PAGE_STATE);
+      report.canvas.mobile = mstate?.canvas ?? null;
+      report.fps.mobile = mqa && from != null && to != null ? fpsBetween(mqa.frames, from + 1_000, to) : null;
+      for (const error of mqa?.errors ?? []) if (!report.errors.includes(error) && report.errors.length < 8) report.errors.push(error);
+      await mobile.close();
+    }
+    report.missingAssets = [...new Set(failed.filter(line => !/favicon/i.test(line)))].slice(0, 6);
+    // ---------- verdict ----------
+    for (const error of report.errors.slice(0, 3)) report.hard.push(`Fix this runtime error: ${error}`);
+    if (report.blank) report.hard.push("The gameplay screen is blank or a flat colour after starting; make sure the scene renders.");
+    if (!report.started && !report.blank) report.hard.push("The game did not visibly react to the Start button, Enter/Space, clicks or movement keys; make the title start the game and make input move the player.");
+    if (report.fps.desktop != null && report.fps.desktop < QA_LIMITS.hardDesktopFps) report.hard.push(`The game runs at only ${report.fps.desktop} fps; remove per-frame ctx.filter/shadowBlur, cache static layers and cut particle counts.`);
+    else if (report.fps.desktop != null && report.fps.desktop < QA_LIMITS.warnDesktopFps) report.warnings.push(`Desktop frame rate is low (${report.fps.desktop} fps in the headless test).`);
+    if (report.fps.mobile != null && report.fps.mobile < QA_LIMITS.warnMobileFps) report.warnings.push(`Phone frame rate is low (${report.fps.mobile} fps in the throttled test); check stage.lowPower and drop expensive effects on phones.`);
+    for (const asset of report.missingAssets.slice(0, 3)) report.warnings.push(`An asset failed to load: ${asset}`);
+    for (const line of consoleErrors.slice(0, 2)) report.warnings.push(`Console error: ${line}`);
+    report.ok = report.hard.length === 0;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.warn("[Game QA] playtest aborted:", message);
+    return { ...skipped(`error: ${message.slice(0, 120)}`), durationMs: Date.now() - started };
+  } finally {
+    browser?.close();
+  }
+  report.durationMs = Date.now() - started;
+  return report;
+}

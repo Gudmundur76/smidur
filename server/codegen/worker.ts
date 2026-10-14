@@ -12,6 +12,7 @@ import { DEFAULT_GAME_PALETTE, extractPromptPalette, gameDesignFromPalette, norm
 import { generateGameKeyArt, generateGameSprite, generateGameTexture, generateVisualAsset, visualAssetIdFor, withVisualDeadline } from "../visualKit";
 import { planDesign } from "../design";
 import { compileProject } from "./compile";
+import { needsRepair, qaBetter, qaEnabled, qaRepairRequest, runGameQa, type GameQaSummary } from "../gameQa";
 import { CodeOutputError } from "./files";
 import { alternateModelChain, alternateVisualFixRequest, generateAppEdit, generateNewApp, isVisualFixRequest } from "./generate";
 import { importSiteImages, type ImageImportResult } from "../siteImport/images";
@@ -562,9 +563,38 @@ export async function runCodeBuild(buildId: number) {
       if (!stored) alternate = null;
     }
 
+    // Phase 97: QA gate — an automatic bot plays every game build before the user sees it. Hard failures
+    // (crash, blank, stuck on title, unplayable fps) get one repair round; the better attempt wins.
+    let qa: GameQaSummary | null = null;
+    if (spec.designSystem.game === true && qaEnabled()) {
+      try {
+        await reporter.flush();
+        await setProjectBuildStage(buildId, "testing");
+        const qaInput = { title: projectName, brief: work.base.prompt, ownerOpenId: work.build.requestedBy, usage: { projectId: work.project.id, projectBuildId: buildId } };
+        const first = await runGameQa({ bundle: result.bundle, css: result.css, ...qaInput });
+        qa = first.summary;
+        if (needsRepair(first.summary)) {
+          console.log(`[Codegen] build ${buildId}: playtest found ${first.summary.hard.length} hard issue(s), repairing`);
+          await setProjectBuildStage(buildId, "fixing");
+          const repaired = await generateAppEdit({ request: qaRepairRequest(first.summary), originalPrompt: work.base.prompt, files: result.files, spec }, async () => undefined, { ...deps, onText: () => undefined })
+            .catch(error => { console.warn(`[Codegen] build ${buildId}: QA repair failed`, error instanceof Error ? error.message : error); return null; });
+          if (repaired) {
+            await setProjectBuildStage(buildId, "testing");
+            const second = await runGameQa({ bundle: repaired.bundle, css: repaired.css, ...qaInput });
+            if (qaBetter(second.summary, first.summary)) {
+              result = { ...repaired, plan: result.plan, next: result.next };
+              qa = { ...second.summary, repaired: true };
+            }
+          }
+        }
+        console.log(`[Codegen] build ${buildId}: QA ${qa.ran ? `score ${qa.score ?? "-"} hard ${qa.hard.length} fps ${qa.fps.desktop}/${qa.fps.mobile}` : `skipped (${qa.skipped})`}`);
+      } catch (error) {
+        console.warn(`[Codegen] build ${buildId}: QA gate skipped`, error instanceof Error ? error.message : error);
+      }
+    }
     await reporter.flush();
     await setProjectBuildStage(buildId, "saving");
-    const final: BuildProgress = { ...tracker.current, plan: result.plan.slice(0, 600) || tracker.current.plan, files: changedFiles(work.build.kind === "create" ? [] : baseFiles, result.files), fixFiles: [], ...(result.next && result.next.length > 0 ? { next: result.next } : {}) };
+    const final: BuildProgress = { ...tracker.current, ...(qa ? { qa } : {}), plan: result.plan.slice(0, 600) || tracker.current.plan, files: changedFiles(work.build.kind === "create" ? [] : baseFiles, result.files), fixFiles: [], ...(result.next && result.next.length > 0 ? { next: result.next } : {}) };
     reporter.dispose();
     const saved = await completeProjectBuild({
       buildId,

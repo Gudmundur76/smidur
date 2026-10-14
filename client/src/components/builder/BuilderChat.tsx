@@ -326,6 +326,8 @@ export function BuilderChat({ builds, canEdit, hasCode, running, sending, sendEr
   const lastSucceeded = [...builds].reverse().find(build => build.status === "succeeded");
   const nextSteps = (lastSucceeded?.progress?.next ?? []).filter(item => typeof item === "string" && item.length > 0).slice(0, 3);
   const quickEdits = nextSteps.length > 0 ? nextSteps : QUICK_EDITS;
+  const qa = lastSucceeded?.progress?.qa;
+  const qaTone = !qa || qa.score == null ? "" : qa.hard.length > 0 || qa.score < 5 ? "bad" : qa.score < 7 ? "mid" : "good";
   const progressKey = lastBuild ? `${lastBuild.id}:${lastBuild.status}:${lastBuild.progress?.files.length ?? 0}:${lastBuild.progress?.plan.length ?? 0}` : "";
 
   useEffect(() => {
@@ -396,6 +398,22 @@ export function BuilderChat({ builds, canEdit, hasCode, running, sending, sendEr
             <span>Breyting á við: <strong>{selectionLabel(selection)}</strong>{selection.route !== "/" ? ` · ${selection.route}` : ""}</span>
             <button type="button" className="icon-button" onClick={onClearSelection} aria-label="Hætta við val" title="Hætta við val"><X size={13} /></button>
           </div>
+        )}
+        {qa?.ran && !running && (
+          <details className="builder-qa" aria-label="Niðurstaða leikjaprófunar">
+            <summary>
+              <span className={`builder-qa-score ${qaTone}`}>{qa.score != null ? `${qa.score}/10` : "—"}</span>
+              <span>Leikjaprófun{qa.repaired ? " · lagað sjálfkrafa" : ""}{qa.fps.desktop != null ? ` · ${Math.round(qa.fps.desktop)} fps` : ""}{qa.fps.mobile != null ? ` · sími ${Math.round(qa.fps.mobile)} fps` : ""}</span>
+            </summary>
+            {[...qa.hard, ...qa.issues].length > 0 ? (
+              <ul>
+                {[...qa.hard, ...qa.issues].map(line => <li key={line}>{line}</li>)}
+              </ul>
+            ) : <p>Engin atriði fundust.</p>}
+            {canEdit && [...qa.hard, ...qa.issues].length > 0 && (
+              <button type="button" onClick={() => setDraft(`Fix these playtest findings:\n${[...qa.hard, ...qa.issues].map(line => `- ${line}`).join("\n")}`)}>Setja í skipun</button>
+            )}
+          </details>
         )}
         {canEdit && hasCode && !running && !draft && !selection && (
           <div className="builder-quick" aria-label={nextSteps.length > 0 ? "Tillögur að næstu skrefum" : "Tillögur að breytingum"}>
