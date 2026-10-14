@@ -39,6 +39,10 @@ async function listPublishedProjects(): Promise<PublishedLite[]> {
   }
 }
 
+/** Default/placeholder project names are not worth indexing (thin, duplicate titles). */
+export function isPlaceholderProjectName(name: string): boolean {
+  return /^\s*(nýtt verkefni|nytt verkefni|amplify|untitled|new project|verkefni)\s*\d*\s*$/i.test(name);
+}
 function isoDate(value: Date | null) {
   return value ? value.toISOString().slice(0, 10) : null;
 }
@@ -49,7 +53,7 @@ export function publishedSitemapXml(origin: string, published: PublishedLite[]):
     `<url><loc>${origin}/samstarf</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>`,
     `<url><loc>${origin}/mcp</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>`,
     // /stofa is the private studio (Disallow in robots.txt) — never list it here.
-    ...published.map(project =>
+    ...published.filter(project => !isPlaceholderProjectName(project.name)).map(project =>
       `<url><loc>${origin}/share/${escapeXml(project.publicSlug)}</loc><lastmod>${isoDate(project.publishedAt) ?? ""}</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>`,
     ),
   ];
@@ -91,7 +95,7 @@ export function publishedHeadMarkup(project: PublishedDetail, origin: string, pu
     `<meta property="og:url" content="${url}" />`,
     `<meta property="og:image" content="${origin}/landing/og.png" />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
-    `<meta name="robots" content="index,follow" />`,
+    `<meta name="robots" content="${isPlaceholderProjectName(project.name) ? "noindex,follow" : "index,follow"}" />`,
     pwaHeadMarkup(publicSlug, project.name),
     `<script type="application/ld+json">${JSON.stringify({
       "@context": "https://schema.org",
@@ -106,6 +110,31 @@ export function publishedHeadMarkup(project: PublishedDetail, origin: string, pu
   ].join("\n    ");
 }
 
+/** SEO: crawler-visible body for a published website/app (React replaces it on mount). */
+export function publishedSiteBodyMarkup(project: PublishedDetail, origin: string, publicSlug: string): string {
+  const url = `${origin}/share/${encodeURIComponent(publicSlug)}`;
+  const e = escapeXml;
+  const name = e(project.name);
+  const summary = metaDescription(project.suggestion ?? project.prompt, 160);
+  const about = metaDescription(project.suggestion ?? project.prompt, 1600);
+  const paragraphs = about.split(/(?<=[.!?])\s+(?=[A-ZÁÐÉÍÓÚÝÞÆÖ])/).reduce<string[]>((acc, sentence) => {
+    const last = acc[acc.length - 1];
+    if (last && last.length < 320) acc[acc.length - 1] = `${last} ${sentence}`;
+    else acc.push(sentence);
+    return acc;
+  }, []);
+  return [
+    `<main id="seo-site" style="max-width:860px;margin:0 auto;padding:32px 20px;font:16px/1.6 system-ui,sans-serif;color:#e8e1d1;background:#0a0c09">`,
+    `<nav aria-label="Brauðmolar"><a href="${origin}/">Amplify</a> › <a href="${origin}/#verkefni">Verkefni</a> › ${name}</nav>`,
+    `<h1>${name}</h1>`,
+    `<p>${e(summary)}</p>`,
+    `<p><a href="${url}">Opna ${name}</a></p>`,
+    paragraphs.length ? `<h2>Um verkefnið</h2>${paragraphs.map(text => `<p>${e(text)}</p>`).join("")}` : "",
+    `<h2>Byggt með Amplify</h2>`,
+    `<p>${name} var smíðað með <a href="${origin}/">Amplify</a>, íslenskri AI-smiðju sem byggir vefsíður, öpp og vafraleiki með raunverulegum React/TypeScript-kóða. Kóðinn, lénið og myndefnið eru eign viðskiptavinar.</p>`,
+    `</main>`,
+  ].filter(Boolean).join("");
+}
 /** Phase 80 — everything needed to render a published game's public page for crawlers. */
 export type PublishedGamePage = {
   name: string;
@@ -264,7 +293,7 @@ async function publishedPageParts(publicSlug: string, origin: string): Promise<L
         const page: PublishedGamePage = { name: project.name, publishedAt: project.publishedAt, listing, hasKeyArt: Boolean(gameKeyArtKey(spec)) };
         result = { status: "found", parts: { head: publishedGameHeadMarkup(page, origin, publicSlug), body: publishedGameBodyMarkup(page, origin, publicSlug), lang: "en" } };
       } else {
-        result = { status: "found", parts: { head: publishedHeadMarkup(project, origin, publicSlug), body: "", lang: null } };
+        result = { status: "found", parts: { head: publishedHeadMarkup(project, origin, publicSlug), body: publishedSiteBodyMarkup(project, origin, publicSlug), lang: null } };
       }
     }
   } catch (error) {
@@ -365,6 +394,27 @@ export function registerPublishedPages(app: Express) {
     }
   });
 
+  // GEO: llms-full.txt = llms.txt + the plain text of the public marketing pages.
+  app.get("/llms-full.txt", async (_req, res, next) => {
+    try {
+      if (!llmsFullCache || Date.now() - llmsFullCache.at > SITEMAP_CACHE_MS) {
+        const roots = [path.resolve(import.meta.dirname, "public"), path.resolve(import.meta.dirname, "..", "client", "public")];
+        const root = roots.find(dir => fs.existsSync(path.join(dir, "llms.txt")));
+        if (!root) return next();
+        const base = llmsWithGames(fs.readFileSync(path.join(root, "llms.txt"), "utf8"), "https://amplify.is", await listPublishedGames());
+        const pages: Array<[string, string]> = [["/", "index.html"], ["/samstarf", "samstarf.html"], ["/mcp", "mcp.html"]];
+        const sections = pages
+          .filter(([, file]) => fs.existsSync(path.join(root, "landing", file)))
+          .map(([route, file]) => `\n\n---\n\n# https://amplify.is${route === "/" ? "/" : route}\n\n${htmlToPlainText(fs.readFileSync(path.join(root, "landing", file), "utf8"))}`);
+        llmsFullCache = { text: `${base.trimEnd()}${sections.join("")}\n`, at: Date.now() };
+      }
+      res.setHeader("Cache-Control", "public, max-age=300");
+      res.type("text/plain; charset=utf-8").send(llmsFullCache.text);
+    } catch (error) {
+      console.warn("[PublishedPages] llms-full.txt failed", error instanceof Error ? error.message : "unknown");
+      next();
+    }
+  });
   app.get("/share/:slug/og.jpg", async (req, res) => {
     const slug = req.params.slug;
     if (!/^[a-z0-9-]{1,80}$/.test(slug)) return res.status(404).end();
@@ -407,6 +457,21 @@ export function registerPublishedPages(app: Express) {
   });
 }
 
+let llmsFullCache: { text: string; at: number } | null = null;
+/** Readable text from a static HTML page (headings kept as markdown-ish lines). */
+export function htmlToPlainText(html: string): string {
+  const body = (html.match(/<body[^>]*>([\s\S]*)<\/body>/i)?.[1] ?? html)
+    .replace(/<(script|style|noscript|svg|nav|footer|header)[^>]*>[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<h([1-3])[^>]*>/gi, (_m, level) => `\n\n${"#".repeat(Number(level))} `)
+    .replace(/<\/(h[1-6]|p|li|tr|div|section|article)>/gi, "\n")
+    .replace(/<li[^>]*>/gi, "- ")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<[^>]+>/g, " ");
+  const decoded = body
+    .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&middot;/g, "·").replace(/&mdash;/g, "—").replace(/&ndash;/g, "–");
+  return decoded.split("\n").map(line => line.replace(/[ \t]+/g, " ").trim()).filter(Boolean).join("\n").replace(/\n(#+ )/g, "\n\n$1").trim();
+}
 export function applyPageParts(shell: string, parts: PageParts): string {
   let html = shell
     .replace(/<title>[\s\S]*?<\/title>/, "")

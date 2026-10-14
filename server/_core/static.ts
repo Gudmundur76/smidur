@@ -36,6 +36,23 @@ export function shouldServeLanding(requestPath: string): boolean {
   return !new URLSearchParams(query).has("endurgera");
 }
 
+/** SEO: client routes that exist on amplify.is. Anything else gets a real 404 (no soft-404). */
+const KNOWN_SPA_ROUTES: RegExp[] = [
+  /^\/$/,
+  /^\/stofa$/,
+  /^\/projects\/[^/]+(\/(smidja|preview|markadsefni|innsyn))?$/,
+  /^\/share\/[^/]+$/,
+  /^\/(inneign|tengingar|white-label|kostnadur)$/,
+  /^\/w\/[^/]+(\/.*)?$/,
+];
+const CANONICAL_HOSTS = new Set(["amplify.is", "www.amplify.is"]);
+/** True when the SPA has a page for this path. Partner (white-label) domains own their own routes. */
+export function isKnownSpaRoute(requestPath: string, host = "amplify.is"): boolean {
+  if (!CANONICAL_HOSTS.has(host.toLowerCase())) return true;
+  const pathname = (requestPath.split("?", 1)[0] || "/").replace(/\/+$/, "") || "/";
+  return KNOWN_SPA_ROUTES.some(pattern => pattern.test(pathname));
+}
+let notFoundShell: string | null = null;
 export function serveStatic(app: Express) {
   const distPath = path.resolve(import.meta.dirname, "public");
   if (!fs.existsSync(distPath)) {
@@ -63,7 +80,18 @@ export function serveStatic(app: Express) {
 
   app.use("*", (req, res) => {
     if ((req.method === "GET" || req.method === "HEAD") && isSpaRoute(req.originalUrl)) {
-      res.sendFile(path.resolve(distPath, "index.html"));
+      if (isKnownSpaRoute(req.originalUrl, req.hostname || "")) {
+        res.sendFile(path.resolve(distPath, "index.html"));
+        return;
+      }
+      // Unknown page: the SPA still renders its "Fannst ekki" view, but crawlers get a real 404.
+      try {
+        notFoundShell ??= fs.readFileSync(path.resolve(distPath, "index.html"), "utf8")
+          .replace("<head>", `<head>\n    <meta name="robots" content="noindex" />`);
+        res.status(404).type("html").send(notFoundShell);
+      } catch {
+        res.status(404).type("text/plain; charset=utf-8").send("Fannst ekki");
+      }
       return;
     }
     res.status(404).type("text/plain; charset=utf-8").send("Fannst ekki");

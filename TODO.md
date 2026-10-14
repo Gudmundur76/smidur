@@ -471,3 +471,4 @@
 - [x] Phase 84: White-label (tenants, vélaval, hvaða tungumál sem er, eigin inneignasala, uppgjör, /white-label + /w/<slug>). 858 próf.
 - [x] Phase 85: forritarahamur, Amplify Dev Neon-greinar (2), CONTRIBUTING.md, 6 próf (864 alls).
 - [x] Phase 86: /samstarf + /mcp síður, footer-tenglar, sitemap, llms.txt (próf: server/phase86.test.ts).
+- [x] Phase 87: SEO/GEO úttekt — lýsing, raunverulegt 404, efni á share-síðum, placeholder-noindex, llms-full.txt.

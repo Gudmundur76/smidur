@@ -832,3 +832,11 @@ Greining á FÚÞARK-smíðinni sýndi að grafíkin var léleg af fjórum ást�
 - Nýjar kyrrstæðar síður `/samstarf` (white-label: eiginleikar, áskriftarleiðir Game/Studio/Agency, ferli) og `/mcp` (5 tól, uppsetning, öryggi), smíðaðar úr landing-sniðmátinu með `scripts/build-landing-pages.py` (canonical, OG, JSON-LD).
 - Tenglar í footer forsíðu (Vélin → White-label, MCP-tenging), sitemap.xml + kraftmikið sitemap, llms.txt og manus-routes.json.
 - Þjónn: `LANDING_SUBPAGES` í static.ts/vite.ts.
+
+## Phase 87 — SEO/GEO úttekt og lagfæringar
+- Úttekt á öllum sitemap-slóðum á production (Googlebot UA, án JS): titill, lýsing, canonical, H1/H2, OG/Twitter, JSON-LD, lang, efnismagn.
+- Forsíðulýsing stytt í 160 stafi (var 187) og nefnir 2D- og 3D-leiki.
+- Engin soft-404: óþekktar slóðir á amplify.is fá raunverulegt 404 + `noindex` (`isKnownSpaRoute` í `server/_core/static.ts`); lén samstarfsaðila undanskilin.
+- Birtar vefsíður (ekki leikir) fá crawler-sýnilegt efni: H1, samantekt, „Um verkefnið“, „Byggt með Amplify“ (`publishedSiteBodyMarkup`).
+- Verkefni með sjálfgefnu nafni („Nýtt verkefni“, „Amplify“) fara ekki í sitemap og fá `noindex,follow`.
+- Nýtt `/llms-full.txt`: llms.txt + hreinn texti forsíðu, /samstarf og /mcp.
