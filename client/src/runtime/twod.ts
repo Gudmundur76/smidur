@@ -145,7 +145,24 @@ export type Stage2DOptions = {
   background?: string;
   /** Device pixel ratio cap for smooth mode (default 2). */
   maxDpr?: number;
+  /**
+   * "auto" (default) switches to "low" on phones/tablets and weak CPUs: DPR capped at 1 and
+   * expensive effects (shadowBlur rims) replaced with cheap equivalents. Read `stage.lowPower`
+   * to thin out your own effects (fewer particles, no shadowBlur, fewer light rays).
+   */
+  quality?: "auto" | "high" | "low";
+  /** DPR cap used in low-power mode (default 1). */
+  maxDprLow?: number;
 };
+let lowPowerMode = false;
+/** True on touch-first or weak devices (coarse pointer, mobile UA, ≤4 cores). */
+export function isLowPowerDevice(): boolean {
+  if (typeof window === "undefined" || typeof navigator === "undefined") return false;
+  const coarse = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+  const mobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
+  const cores = navigator.hardwareConcurrency || 8;
+  return coarse || mobileUa || cores <= 4;
+}
 export type Stage2D = {
   readonly canvas: HTMLCanvasElement;
   /** The context everything is drawn into (the low-res buffer in pixel-art mode). */
@@ -154,6 +171,8 @@ export type Stage2D = {
   readonly width: number;
   readonly height: number;
   readonly pixelArt: boolean;
+  /** True when the stage runs in low-power mode (phones, weak CPUs): keep effects cheap. */
+  readonly lowPower: boolean;
   readonly camera: Camera2D;
   /** Clears the frame. Call once per frame before drawing. */
   begin(): void;
@@ -177,6 +196,8 @@ export function createStage2D(options: Stage2DOptions): Stage2D {
   const pixelArt = options.pixelArt === true;
   const virtualHeight = Math.round(options.height ?? (pixelArt ? 360 : 720));
   const background = options.background ?? "#07090b";
+  const lowPower = options.quality === "low" || (options.quality !== "high" && isLowPowerDevice());
+  if (lowPower) lowPowerMode = true;
   const mainCtx = canvas.getContext("2d", { alpha: false }) as Ctx;
   const buffer = pixelArt ? makeCanvas(16, 16) : null;
   const bufferCtx = buffer ? (buffer.getContext("2d") as Ctx) : null;
@@ -188,7 +209,7 @@ export function createStage2D(options: Stage2DOptions): Stage2D {
     const rect = canvas.getBoundingClientRect();
     const cssW = Math.max(1, rect.width || canvas.clientWidth || window.innerWidth);
     const cssH = Math.max(1, rect.height || canvas.clientHeight || window.innerHeight);
-    const dpr = Math.min(window.devicePixelRatio || 1, options.maxDpr ?? 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, lowPower ? options.maxDprLow ?? 1 : options.maxDpr ?? 2);
     canvas.width = Math.round(cssW * dpr);
     canvas.height = Math.round(cssH * dpr);
     width = Math.max(1, Math.round(virtualHeight * (cssW / cssH)));
@@ -235,6 +256,7 @@ export function createStage2D(options: Stage2DOptions): Stage2D {
       return virtualHeight;
     },
     pixelArt,
+    lowPower,
     camera,
     begin() {
       const target = ctx();
@@ -575,14 +597,23 @@ export function createPuppet(image: Drawable | null | undefined, options: Puppet
     }
     if (drawOptions.rim) {
       // Outer glow in the scene's light colour so dark sprites separate from dark backdrops.
-      ctx.save();
-      ctx.shadowColor = drawOptions.rim;
-      ctx.shadowBlur = drawOptions.rimBlur ?? 12;
-      blit(silhouette(image, drawOptions.rim), index, x, (drawOptions.rimAlpha ?? 0.6) * alpha);
-      ctx.restore();
+      const rimSheet = silhouette(image, drawOptions.rim);
+      const rimA = (drawOptions.rimAlpha ?? 0.6) * alpha;
+      if (lowPowerMode) {
+        // Cheap rim for phones: two offset silhouettes instead of a per-frame Gaussian blur.
+        const o = Math.max(1.5, (drawOptions.rimBlur ?? 12) * 0.2);
+        blit(rimSheet, index, x - o, rimA * 0.7);
+        blit(rimSheet, index, x + o, rimA * 0.7);
+      } else {
+        ctx.save();
+        ctx.shadowColor = drawOptions.rim;
+        ctx.shadowBlur = drawOptions.rimBlur ?? 12;
+        blit(rimSheet, index, x, rimA);
+        ctx.restore();
+      }
     }
     blit(image, index, x, alpha);
-    if (drawOptions.tint) blit(silhouette(image, drawOptions.tint), index, x, (drawOptions.tintAmount ?? 0.4) * alpha);
+    if (drawOptions.tint && (drawOptions.tintAmount ?? 0.4) > 0.01) blit(silhouette(image, drawOptions.tint), index, x, (drawOptions.tintAmount ?? 0.4) * alpha);
     if (flashAmount > 0.01) blit(silhouette(image, "#ffffff"), index, x, flashAmount * alpha);
   };
   const puppet: Puppet = {

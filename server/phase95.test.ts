@@ -25,3 +25,19 @@ describe("Phase 95 — 2D set dressing (textured tiles, caps, rays, mist, prop l
     expect(Number(RUNTIME_VERSION)).toBeGreaterThanOrEqual(57);
   });
 });
+
+describe("Phase 96 — mobile low-power tier", () => {
+  it("stage exposes lowPower and caps DPR in low mode", () => {
+    const src = readFileSync("client/src/runtime/twod.ts", "utf8");
+    expect(typeof (twod as Record<string, unknown>).isLowPowerDevice).toBe("function");
+    expect(src).toMatch(/quality\?: "auto" \| "high" \| "low"/);
+    expect(src).toMatch(/lowPower \? options\.maxDprLow \?\? 1/);
+    expect(src).toMatch(/if \(lowPowerMode\) \{/);
+  });
+  it("isLowPowerDevice is false without a browser", () => {
+    expect(twod.isLowPowerDevice()).toBe(false);
+  });
+  it("documents low-power rules for generated 2D games", () => {
+    expect(readFileSync("shared/games.ts", "utf8")).toContain("stage.lowPower");
+  });
+});

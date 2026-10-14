@@ -512,3 +512,7 @@
 - [x] Tripo set pieces → cap strips, props, seamless textures (Blender render)
 - [x] Runtime: textured tiles + caps, light rays, ground mist, prop layers, puppet rim; docs + RUNTIME_VERSION 57; phase95 tests
 - [x] FÚÞARK wired (zoom, zone dressing, rim) — saved as new version of project 51 and republished
+
+## Phase 96 — mobile responsiveness
+- [x] Low-power tier in @amplify/game/2d (DPR cap, cheap rim, stage.lowPower) + docs + tests
+- [x] FÚÞARK: no per-frame filter/shadowBlur on phones, closer camera, landscape-phone HUD/controls layout; saved + republished

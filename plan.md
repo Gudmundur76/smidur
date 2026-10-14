@@ -888,3 +888,8 @@ Greining á FÚÞARK-smíðinni sýndi að grafíkin var léleg af fjórum ást�
 - 8 Tripo-modelled set pieces rendered in Blender: 3 cap strips (moss root / snow ledge / ember bark, made horizontally seamless) and 5 props (runestone, longship, root arch, ice pillar, brazier) + 3 seamless bark textures.
 - Runtime (@amplify/game/2d): TileStyle texture/textureScale/depthShade/cap/capHeight/capOffset, drawLightRays, drawGroundMist, drawPropLayer, puppet rim glow. Documented in the 2D graphics block; RUNTIME_VERSION 57.
 - FÚÞARK: camera zoom 1.3, taller hero, per-zone ZONE_DRESS (textures, caps, props with brazier lights, god rays, ground mist, low foreground silhouettes), zone rim glow on all characters.
+
+## Phase 96 — mobile responsiveness (2D runtime low-power tier + FÚÞARK phone layout)
+- Runtime: isLowPowerDevice(), Stage2DOptions.quality ("auto"|"high"|"low") + maxDprLow, stage.lowPower; low mode caps DPR at 1 and swaps shadowBlur rims for offset silhouettes; zero-amount tint blits skipped. Documented for the game model; RUNTIME_VERSION 58.
+- FÚÞARK: props darkened once (no per-frame ctx.filter), shadowBlur off on phones, 2 light rays on phones, camera zoom 1.55 on touch; landscape-phone CSS (compact HUD, runes top-centre, translucent larger thumb buttons below the play line).
+- Measured (mobile emulation 844×390 @3x, CPU 4× throttle, software raster): 2.8 fps → ~19–20 fps; canvas 1688×780 → 844×390.
