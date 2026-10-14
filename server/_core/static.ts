@@ -80,7 +80,8 @@ export function serveStatic(app: Express) {
 
   app.use("*", (req, res) => {
     if ((req.method === "GET" || req.method === "HEAD") && isSpaRoute(req.originalUrl)) {
-      if (isKnownSpaRoute(req.originalUrl, req.hostname || "")) {
+      const host = String(req.headers["x-forwarded-host"] ?? req.headers.host ?? "").split(",")[0].trim().replace(/:\d+$/, "").replace(/\.$/, "");
+      if (isKnownSpaRoute(req.originalUrl, host)) {
         res.sendFile(path.resolve(distPath, "index.html"));
         return;
       }
