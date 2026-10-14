@@ -485,3 +485,8 @@
 - [ ] Hel-hound, Níðhöggr, Hrímgrímnir, Surtr's Herald atlases (generate_3d_model → autorig → Blender → atlas), wired into project 51 and republished
 ## Phase 92 — Valhöll leaderboard + saves
 - [ ] Real leaderboard ("The Einherjar", score = kills × ÓÐR multiplier + time bonus) and save data via @amplify/sdk in FÚÞARK
+
+## Phase 91 — FÚÞARK animated foes and bosses
+- [x] Hel-hound, Níðhöggr, Hrímgrímnir and Surtr's Herald each have their own animated 3D-rendered atlas (idle/run/attack/jump/hurt/die where the donor has them)
+- [x] Quadruped/serpent auto-rig (autorig_fit.py) without flying vertices; render bounds and clip selection fixed
+- [x] FÚÞARK v9 saved and republished; atlases load (probe) and the game runs without console errors

@@ -864,3 +864,9 @@ Greining á FÚÞARK-smíðinni sýndi að grafíkin var léleg af fjórum ást�
 - `gameGenres.ts`: new `topdown` genre and `guidance2d` for every genre (2D shmup, runner, platformer, match-3 puzzle, mode-7 racing, flow-field tower defense, twin-stick for FPS briefs); 2D create prompts use `genreGuidance(prompt, "2d")` (fixes 3D camera advice leaking into 2D games).
 - 2D-GRAFÍKKJARNI documents every new API; GAME_RULES_2D maps arena/dungeon briefs to top-down and racing to mode-7. RUNTIME_VERSION 55.
 - Tests: server/phase90.test.ts (18). Visual probe: shmup + 3D boss layer, rune match-3, mode-7 track — all render.
+
+## Phase 91 — FÚÞARK: animated characters for every foe and boss (step 7)
+- Hel-hound, Níðhöggr, Hrímgrímnir and Surtr's Herald: reference image (generate_image) → generate_3d_model (face_limit 40000) → rig → Blender render (512 cells) → graded WebP atlas + JSON in visual-kit storage.
+- `scripts/blender/autorig_fit.py` (new): non-humanoid auto-rig by weight transfer from an animated donor (Quaternius wolf for the hound, snake for the serpent): box-fit to the donor's idle pose, inverse-skinned rest coordinates, exact weight renormalisation, init-pose keys for unkeyed bones, and IK/foot-roll control bones (IK*, FF., FFB., Pole, Target, Ctrl) excluded from weights.
+- `render_sprites.py`: bounds from deformed vertices (bound_box was stale), `fitWidth` jobs skip the humanoid width clamp, action lookup prefers animated clips over `*_Pose`, weapon emission option.
+- FÚÞARK v9 (project 51): `AtlasKey` union with 7 atlases; every enemy uses its own atlas (boss fallback: the recoloured Jötunn atlas, then cut-out puppets); phase tints halved and the hound's orange tint removed on dedicated art. Republished at /share/futhark-2d.

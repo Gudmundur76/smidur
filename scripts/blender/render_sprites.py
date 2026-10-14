@@ -73,6 +73,18 @@ def attach_weapon(armature, weapon):
         obj.rotation_euler = (0, 0, 0)
         k = float(weapon.get("scale", 1.0))
         obj.scale = obj.scale * k  # relative to the prop's own import scale
+    # Optional glow (e.g. a flaming sword): {"emission": "#FF6A1A", "strength": 6}
+    if weapon.get("emission"):
+        col = (*srgb_to_linear(hex_rgb(weapon["emission"])), 1)
+        for obj in objs:
+            if obj.type != "MESH":
+                continue
+            for slot in obj.material_slots:
+                mat = slot.material
+                bsdf = mat and mat.use_nodes and next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+                if bsdf:
+                    bsdf.inputs["Emission Color"].default_value = col
+                    bsdf.inputs["Emission Strength"].default_value = float(weapon.get("strength", 5))
 
 
 def hide_accessories(objects, keep):
@@ -146,15 +158,20 @@ def bounds_over_animation(armature, meshes, actions_frames):
             scene.frame_set(int(frame), subframe=frame - int(frame))
             depsgraph = bpy.context.evaluated_depsgraph_get()
             for mesh in meshes:
+                # bound_box of an armature-deformed mesh can lag behind the pose (it reported a 3.3 m wolf
+                # that was really 5.3 m long), so measure the deformed vertices themselves.
                 evaluated = mesh.evaluated_get(depsgraph)
-                for corner in evaluated.bound_box:
-                    world = evaluated.matrix_world @ Vector(corner)
-                    lo = Vector(map(min, lo, world))
-                    hi = Vector(map(max, hi, world))
+                data = evaluated.to_mesh()
+                mw = evaluated.matrix_world
+                pts = [mw @ v.co for v in data.vertices]
+                if pts:
+                    lo = Vector((min(lo.x, min(p.x for p in pts)), min(lo.y, min(p.y for p in pts)), min(lo.z, min(p.z for p in pts))))
+                    hi = Vector((max(hi.x, max(p.x for p in pts)), max(hi.y, max(p.y for p in pts)), max(hi.z, max(p.z for p in pts))))
+                evaluated.to_mesh_clear()
     return lo, hi
 
 
-def setup_camera(lo, hi, elevation, cell_margin=0.08):
+def setup_camera(lo, hi, elevation, cell_margin=0.08, fit_width=False):
     scene = bpy.context.scene
     cam_data = bpy.data.cameras.new("SpriteCam")
     cam_data.type = "ORTHO"
@@ -164,7 +181,8 @@ def setup_camera(lo, hi, elevation, cell_margin=0.08):
     width = max(hi.x - lo.x, 0.1)
     height = max(hi.z - lo.z, 0.1)
     # Lying/death poses and thrown props must not shrink the character in every other frame.
-    size = max(height, min(width, height * 1.35)) * (1 + cell_margin * 2)  # noqa
+    # Long bodies (quadrupeds, serpents) set "fitWidth": the full length must stay in the cell.
+    size = (max(height, width) if fit_width else max(height, min(width, height * 1.35))) * (1 + cell_margin * 2)  # noqa
     cam_data.ortho_scale = size
     center_x = (lo.x + hi.x) / 2
     # Feet on a fixed baseline: bottom of the frame + margin, regardless of pose.
@@ -259,7 +277,12 @@ def main():
     for state, spec in cfg["states"].items():
         action = bpy.data.actions.get(spec["action"])
         if action is None:
-            matches = [a for a in bpy.data.actions if a.name.lower().startswith(spec["action"].lower())]
+            want = spec["action"].lower()
+            matches = [a for a in bpy.data.actions if a.name.lower().startswith(want)]
+            # "Death_A" must pick Death_A_Rig, not the static Death_A_Pose_Rig that sorts first.
+            if "pose" not in want:
+                matches = [a for a in matches if "pose" not in a.name.lower()[len(want):]] or matches
+            matches.sort(key=lambda a: len(a.name))
             action = matches[0] if matches else None
         if action is None:
             print("[sprites] missing action", spec["action"], "available:", [a.name for a in bpy.data.actions][:12])
@@ -281,10 +304,12 @@ def main():
     # Frame size follows the standing body (headroom x idle height); wild swings/thrown props may clip.
     hi = Vector((hi.x, hi.y, min(hi.z, ilo.z + ref * float(cfg.get('headroom', 1.12)))))
     # Feet baseline = standing feet (rise-from-ground / sink clips must not lift the character).
-    lo = Vector((max(lo.x, (ilo.x + ihi.x) / 2 - ref * 0.6), lo.y, max(lo.z, ilo.z - ref * 0.02)))
-    hi = Vector((min(hi.x, (ilo.x + ihi.x) / 2 + ref * 0.6), hi.y, hi.z))
+    # Humanoids: clamp width to the standing body. Long bodies ("fitWidth": quadrupeds, serpents) keep it all.
+    half = ref * 0.6 if not cfg.get("fitWidth") else 1e9
+    lo = Vector((max(lo.x, (ilo.x + ihi.x) / 2 - half), lo.y, max(lo.z, ilo.z - ref * 0.02)))
+    hi = Vector((min(hi.x, (ilo.x + ihi.x) / 2 + half), hi.y, hi.z))
     print(f"[sprites] bounds lo={tuple(round(x,2) for x in lo)} hi={tuple(round(x,2) for x in hi)} idleH={ref:.2f} meshes={[m.name for m in meshes]}")
-    size, cx, cz = setup_camera(lo, hi, float(cfg.get("elevation", 8)))
+    size, cx, cz = setup_camera(lo, hi, float(cfg.get("elevation", 8)), fit_width=bool(cfg.get("fitWidth", False)))
     setup_render(cfg)
     out = cfg["out"]
     os.makedirs(os.path.join(out, "frames"), exist_ok=True)
