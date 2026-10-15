@@ -176,6 +176,12 @@ export type Stage2DOptions = {
   quality?: "auto" | "high" | "low";
   /** DPR cap used in low-power mode (default 1). */
   maxDprLow?: number;
+  /**
+   * Adaptive resolution (default true unless quality is "high"): when frames run slower than
+   * ~45 fps the internal canvas resolution steps down (to 60 % at most) and lowPower switches on;
+   * it steps back up when there is headroom. Not used in pixel-art mode.
+   */
+  adaptive?: boolean;
 };
 let lowPowerMode = false;
 /** True on touch-first or weak devices (coarse pointer, mobile UA, ≤4 cores). */
@@ -194,8 +200,10 @@ export type Stage2D = {
   readonly width: number;
   readonly height: number;
   readonly pixelArt: boolean;
-  /** True when the stage runs in low-power mode (phones, weak CPUs): keep effects cheap. */
+  /** True when the stage runs in low-power mode (phones, weak CPUs, or adaptive downgrade): keep effects cheap. Read it every frame. */
   readonly lowPower: boolean;
+  /** Current adaptive render scale (1 = full resolution). */
+  readonly renderScale: number;
   readonly camera: Camera2D;
   /** Clears the frame. Call once per frame before drawing. */
   begin(): void;
@@ -219,8 +227,12 @@ export function createStage2D(options: Stage2DOptions): Stage2D {
   const pixelArt = options.pixelArt === true;
   const virtualHeight = Math.round(options.height ?? (pixelArt ? 360 : 720));
   const background = options.background ?? "#07090b";
-  const lowPower = options.quality === "low" || (options.quality !== "high" && isLowPowerDevice());
+  let lowPower = options.quality === "low" || (options.quality !== "high" && isLowPowerDevice());
   if (lowPower) lowPowerMode = true;
+  // Phase 102: adaptive resolution — measured frame pacing drives the internal resolution.
+  let adaptive = !pixelArt && options.adaptive !== false && options.quality !== "high";
+  let renderScale = 1;
+  let lastFrame = 0, frameAcc = 0, frameCount = 0, warmup = 45, fastWindows = 0;
   const mainCtx = canvas.getContext("2d", { alpha: false }) as Ctx;
   const buffer = pixelArt ? makeCanvas(16, 16) : null;
   const bufferCtx = buffer ? (buffer.getContext("2d") as Ctx) : null;
@@ -242,9 +254,9 @@ export function createStage2D(options: Stage2DOptions): Stage2D {
     const rect = canvas.getBoundingClientRect();
     const cssW = Math.max(1, rect.width || canvas.clientWidth || window.innerWidth);
     const cssH = Math.max(1, rect.height || canvas.clientHeight || window.innerHeight);
-    const dpr = Math.min(window.devicePixelRatio || 1, lowPower ? options.maxDprLow ?? 1 : options.maxDpr ?? 2);
-    canvas.width = Math.round(cssW * dpr);
-    canvas.height = Math.round(cssH * dpr);
+    const dpr = Math.min(window.devicePixelRatio || 1, lowPower ? options.maxDprLow ?? 1 : options.maxDpr ?? 2) * renderScale;
+    canvas.width = Math.max(1, Math.round(cssW * dpr));
+    canvas.height = Math.max(1, Math.round(cssH * dpr));
     width = Math.max(1, Math.round(virtualHeight * (cssW / cssH)));
     scale = canvas.height / virtualHeight;
     if (buffer) {
@@ -258,6 +270,37 @@ export function createStage2D(options: Stage2DOptions): Stage2D {
   observer?.observe(canvas);
   if (!observer) window.addEventListener("resize", resize);
   const ctx = () => (bufferCtx ?? mainCtx);
+  const setRenderScale = (next: number) => {
+    const before = canvas.getBoundingClientRect();
+    renderScale = next;
+    resize();
+    const after = canvas.getBoundingClientRect();
+    // A canvas without CSS sizing would change layout size with its pixel size — undo and stop adapting.
+    if (Math.abs(after.width - before.width) > 2 || Math.abs(after.height - before.height) > 2) {
+      renderScale = 1;
+      adaptive = false;
+      resize();
+    }
+  };
+  const adaptFrame = () => {
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    const dt = lastFrame ? now - lastFrame : 0;
+    lastFrame = now;
+    if (dt <= 0 || dt > 250) return;            // tab switch / pause: ignore
+    if (warmup > 0) { warmup--; return; }       // loading hitches on the first frames
+    frameAcc += dt; frameCount++;
+    if (frameCount < 40) return;
+    const avg = frameAcc / frameCount;
+    frameAcc = 0; frameCount = 0;
+    if (avg > 22 && renderScale > 0.6) {
+      fastWindows = 0;
+      lowPower = true; lowPowerMode = true;
+      setRenderScale(Math.max(0.6, Math.round((renderScale - (avg > 30 ? 0.25 : 0.15)) * 100) / 100));
+      warmup = 12;
+    } else if (avg < 13 && renderScale < 1) {
+      if (++fastWindows >= 4) { fastWindows = 0; setRenderScale(Math.min(1, Math.round((renderScale + 0.1) * 100) / 100)); warmup = 20; }
+    } else fastWindows = 0;
+  };
   const baseTransform = (target: Ctx) => {
     if (bufferCtx) target.setTransform(1, 0, 0, 1, 0, 0);
     else target.setTransform(scale, 0, 0, scale, 0, 0);
@@ -289,9 +332,15 @@ export function createStage2D(options: Stage2DOptions): Stage2D {
       return virtualHeight;
     },
     pixelArt,
-    lowPower,
+    get lowPower() {
+      return lowPower;
+    },
+    get renderScale() {
+      return renderScale;
+    },
     camera,
     begin() {
+      if (adaptive) adaptFrame();
       const target = ctx();
       target.save();
       target.setTransform(1, 0, 0, 1, 0, 0);
@@ -555,7 +604,7 @@ export type Puppet = {
   /** White hit flash (0..1), fades by itself. */
   flash(amount?: number): void;
   update(dt: number, motion?: { speed?: number; vy?: number; actionDuration?: number }): void;
-  draw(ctx: Ctx, x: number, y: number, options?: { alpha?: number; tint?: string; tintAmount?: number; shadow?: boolean; afterimages?: boolean; rim?: string; rimBlur?: number; rimAlpha?: number }): void;
+  draw(ctx: Ctx, x: number, y: number, options?: { alpha?: number; tint?: string; tintAmount?: number; shadow?: boolean; afterimages?: boolean; rim?: string | false; rimBlur?: number; rimAlpha?: number; outline?: string | false; outlineAlpha?: number }): void;
 };
 export function createPuppet(image: Drawable | null | undefined, options: PuppetOptions): Puppet {
   const weight = options.weight ?? 1;
@@ -604,7 +653,7 @@ export function createPuppet(image: Drawable | null | undefined, options: Puppet
     else i = Math.floor(stateTime * clip.fps * (state === "run" ? clamp(speed || 1, 0.6, 1.4) : 1)) % n;
     return clip.frames[Math.max(0, i)] ?? 0;
   };
-  const drawAtlasFrame = (ctx: Ctx, x: number, y: number, drawOptions: { alpha?: number; tint?: string; tintAmount?: number; shadow?: boolean; afterimages?: boolean; rim?: string; rimBlur?: number; rimAlpha?: number }) => {
+  const drawAtlasFrame = (ctx: Ctx, x: number, y: number, drawOptions: { alpha?: number; tint?: string; tintAmount?: number; shadow?: boolean; afterimages?: boolean; rim?: string | false; rimBlur?: number; rimAlpha?: number; outline?: string | false; outlineAlpha?: number }) => {
     if (!atlas || !image) return;
     const scale = options.height / (atlas.frameHeight * (atlas.bodyHeight ?? atlas.anchorY * 0.9));
     const fw = atlas.frameWidth;
@@ -630,6 +679,21 @@ export function createPuppet(image: Drawable | null | undefined, options: Puppet
     if (drawOptions.shadow !== false && state !== "die") drawShadow(ctx, x, y, options.height * 0.42, 0.35 * alpha);
     if (drawOptions.afterimages !== false) {
       for (const ghost of trail) blit(image, index, ghost.x, ghost.life * 0.22 * alpha);
+    }
+    // Contrast pass (default on): a thin dark outline plus a faint light halo so characters read
+    // against any backdrop. Four offset blits of cached silhouettes — cheap on phones too.
+    if (drawOptions.outline !== false && state !== "die") {
+      const o = Math.max(1, options.height * 0.011);
+      const dark = silhouette(image, drawOptions.outline || "#06080b");
+      const oa = (drawOptions.outlineAlpha ?? 0.8) * alpha;
+      if (drawOptions.rim === undefined) {
+        const halo = silhouette(image, "#efe6d2");
+        for (const [dx] of [[-2.2 * o], [2.2 * o]]) blit(halo, index, x + dx, 0.18 * alpha);
+      }
+      blit(dark, index, x - o, oa);
+      blit(dark, index, x + o, oa);
+      ctx.save(); ctx.translate(0, -o); blit(dark, index, x, oa); ctx.restore();
+      ctx.save(); ctx.translate(0, o); blit(dark, index, x, oa * 0.6); ctx.restore();
     }
     if (drawOptions.rim) {
       // Outer glow in the scene's light colour so dark sprites separate from dark backdrops.
@@ -872,7 +936,48 @@ export type ParallaxOptions = {
   drift?: number;
   time?: number;
   additive?: boolean;
+  /** Mirror every other tile so the repeat has no visible seam (default true). */
+  mirror?: boolean;
+  /** Soft-fade the top edge, as a fraction of the layer height (default 0.16 when the layer is shorter than the screen). */
+  feather?: number;
 };
+const seamlessCache = new WeakMap<object, Map<string, Drawable>>();
+/**
+ * Bake a seamless strip: the image followed by its mirror along `axis` (so the period has no seam),
+ * optionally with a faded top edge (`feather`, fraction of height). Cached per image.
+ */
+export function seamlessStrip(image: Drawable, axis: "x" | "y" = "x", feather = 0, mirrored = true): Drawable {
+  const { w, h } = imageSize(image);
+  if (!w || !h) return image;
+  const key = axis + ":" + feather.toFixed(3) + ":" + (mirrored ? 1 : 0);
+  let byKey = seamlessCache.get(image);
+  if (!byKey) seamlessCache.set(image, (byKey = new Map()));
+  const hit = byKey.get(key);
+  if (hit) return hit;
+  const mirror = mirrored && w * h * 2 <= 16_000_000;
+  const cw = axis === "x" && mirror ? w * 2 : w;
+  const ch = axis === "y" && mirror ? h * 2 : h;
+  const canvas = makeCanvas(cw, ch);
+  const c = canvas.getContext("2d") as Ctx;
+  c.drawImage(image, 0, 0, w, h);
+  if (mirror) {
+    c.save();
+    if (axis === "x") { c.translate(w * 2, 0); c.scale(-1, 1); }
+    else { c.translate(0, h * 2); c.scale(1, -1); }
+    c.drawImage(image, 0, 0, w, h);
+    c.restore();
+  }
+  if (feather > 0) {
+    const g = c.createLinearGradient(0, 0, 0, ch * feather);
+    g.addColorStop(0, "rgba(0,0,0,1)");
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    c.globalCompositeOperation = "destination-out";
+    c.fillStyle = g;
+    c.fillRect(0, 0, cw, ch * feather);
+  }
+  byKey.set(key, canvas);
+  return canvas;
+}
 export function drawParallax(stage: Stage2D, image: Drawable | null | undefined, options: ParallaxOptions = {}) {
   if (!image) return;
   const size = imageSize(image);
@@ -880,7 +985,11 @@ export function drawParallax(stage: Stage2D, image: Drawable | null | undefined,
   const factor = options.factor ?? 0.3;
   const factorY = options.factorY ?? factor * 0.3;
   const h = options.height ?? stage.height;
-  const w = (size.w / size.h) * h;
+  const feather = options.feather ?? (h < stage.height * 0.95 ? 0.16 : 0);
+  const mirrored = options.mirror !== false && options.repeat !== false;
+  if (mirrored || feather > 0) image = seamlessStrip(image, "x", feather, mirrored);
+  const bs = imageSize(image);
+  const w = (bs.w / bs.h) * h;
   const bottom = options.bottom ?? stage.height;
   // Vertical parallax: a small counter-shift when the camera climbs/falls (clamped to a quarter screen).
   const shiftY = clamp(-stage.camera.y * factorY * 0.2, -stage.height / 4, stage.height / 4);
@@ -895,6 +1004,35 @@ export function drawParallax(stage: Stage2D, image: Drawable | null | undefined,
       return;
     }
     for (let x = offset; x < stage.width; x += w) ctx.drawImage(image, x, top, w + 0.5, h);
+  });
+}
+export type ParallaxVOptions = {
+  /** Scroll distance in virtual px (grows over time; the layer moves down the screen). */
+  scroll: number;
+  /** Speed multiplier for this layer (default 1). */
+  factor?: number;
+  alpha?: number;
+  /** Mirror every other tile vertically so the loop has no seam (default true). */
+  mirror?: boolean;
+  /** Draw width (default: stage width, cover). */
+  width?: number;
+  additive?: boolean;
+};
+/** Vertical scrolling background for top-down shmups / runners: seamless, cover-scaled, screen space. */
+export function drawParallaxV(stage: Stage2D, image: Drawable | null | undefined, options: ParallaxVOptions) {
+  if (!image) return;
+  const src = options.mirror === false ? image : seamlessStrip(image, "y");
+  const size = imageSize(src);
+  if (!size.w || !size.h) return;
+  const w = options.width ?? stage.width;
+  const h = (size.h / size.w) * w;
+  let offset = (options.scroll * (options.factor ?? 1)) % h;
+  if (offset < 0) offset += h;
+  stage.screen(ctx => {
+    ctx.globalAlpha = options.alpha ?? 1;
+    if (options.additive) ctx.globalCompositeOperation = "lighter";
+    const x = (stage.width - w) / 2;
+    for (let y = offset - h; y < stage.height; y += h) ctx.drawImage(src, x, y, w, h + 0.5);
   });
 }
 /** Full-screen vertical gradient (sky) in screen space. */
@@ -2068,6 +2206,38 @@ export type BulletSpawn = Partial<Omit<Bullet, "alive">> & { x: number; y: numbe
  * bullets.spawn({ x, y, vx: 0, vy: -900, owner: "player" }); bullets.update(dt, stage.view());
  * bullets.hit(enemy.x, enemy.y, enemy.radius, "player", b => { enemy.hp -= b.damage; }); bullets.draw(ctx);
  */
+const bulletSprites = new Map<string, { canvas: HTMLCanvasElement | OffscreenCanvas; w: number; h: number; cx: number; cy: number }>();
+/** Cached bullet sprite (pass 0 = soft additive glow, 1 = solid core with a hot centre). Radius in 0.5 px buckets. */
+function bulletSprite(shape: "orb" | "bolt", color: string, radius: number, pass: 0 | 1) {
+  const rq = Math.max(0.5, Math.round(radius * 2) / 2);
+  const key = shape + "|" + color + "|" + rq + "|" + pass;
+  const hit = bulletSprites.get(key);
+  if (hit) return hit;
+  const r = pass === 0 ? rq * 2.6 : rq;
+  const ss = 2; // supersample so scaled-up stages stay crisp
+  const rx = shape === "bolt" ? r * 2.4 : r, ry = shape === "bolt" ? r * 0.8 : r;
+  const w = Math.ceil(rx * 2 + 2), h = Math.ceil(ry * 2 + 2);
+  const canvas = makeCanvas(w * ss, h * ss);
+  const c = canvas.getContext("2d") as Ctx;
+  c.scale(ss, ss);
+  c.translate(w / 2, h / 2);
+  if (pass === 0) {
+    const g = c.createRadialGradient(0, 0, 0, 0, 0, Math.max(rx, ry));
+    g.addColorStop(0, rgba(color, 0.5)); g.addColorStop(0.55, rgba(color, 0.3)); g.addColorStop(1, rgba(color, 0));
+    c.fillStyle = g;
+    c.scale(rx / Math.max(rx, ry), ry / Math.max(rx, ry));
+    c.beginPath(); c.arc(0, 0, Math.max(rx, ry), 0, Math.PI * 2); c.fill();
+  } else {
+    c.fillStyle = color;
+    c.beginPath(); c.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = "rgba(255,255,255,0.85)";
+    c.beginPath(); c.ellipse(0, 0, rx * 0.45, ry * 0.45, 0, 0, Math.PI * 2); c.fill();
+  }
+  const out = { canvas, w, h, cx: w / 2, cy: h / 2 };
+  if (bulletSprites.size > 512) bulletSprites.clear();
+  bulletSprites.set(key, out);
+  return out;
+}
 export function createBulletPool(max = 800) {
   const pool: Bullet[] = Array.from({ length: max }, () => ({
     x: 0, y: 0, vx: 0, vy: 0, r: 4, life: 0, damage: 1, owner: "enemy" as const, color: "#ffd28a",
@@ -2123,22 +2293,20 @@ export function createBulletPool(max = 800) {
       for (const b of pool) if (b.alive && (!owner || b.owner === owner)) { b.alive = false; count -= 1; }
     },
     draw(ctx: Ctx) {
+      // Phase 102: pre-baked glow/core sprites per (shape, colour, radius) — one drawImage per
+      // bullet instead of path building + colour-string parsing (2–3× faster with hundreds alive).
       ctx.save();
-      for (const pass of [0, 1]) {
+      for (const pass of [0, 1] as const) {
         ctx.globalCompositeOperation = pass === 0 ? "lighter" : "source-over";
         for (const b of pool) {
           if (!b.alive || (pass === 0 && !b.glow)) continue;
-          ctx.fillStyle = pass === 0 ? rgba(b.color, 0.35) : b.color;
-          const r = pass === 0 ? b.r * 2.6 : b.r;
+          const spr = bulletSprite(b.shape === "bolt" ? "bolt" : "orb", b.color, b.r, pass);
           if (b.shape === "bolt") {
-            const a = Math.atan2(b.vy, b.vx);
-            ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(a);
-            ctx.beginPath(); ctx.ellipse(0, 0, r * 2.4, r * 0.8, 0, 0, Math.PI * 2); ctx.fill();
+            const a = Math.atan2(b.vy, b.vx), c = Math.cos(a), sn = Math.sin(a);
+            ctx.save(); ctx.transform(c, sn, -sn, c, b.x, b.y);
+            ctx.drawImage(spr.canvas, -spr.cx, -spr.cy, spr.w, spr.h);
             ctx.restore();
-          } else {
-            ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, Math.PI * 2); ctx.fill();
-            if (pass === 1) { ctx.fillStyle = "rgba(255,255,255,0.85)"; ctx.beginPath(); ctx.arc(b.x, b.y, r * 0.45, 0, Math.PI * 2); ctx.fill(); }
-          }
+          } else ctx.drawImage(spr.canvas, b.x - spr.cx, b.y - spr.cy, spr.w, spr.h);
         }
       }
       ctx.restore();
@@ -2274,10 +2442,37 @@ export function collapseGrid<T>(grid: Grid<T>, isEmpty: (v: T | undefined) => bo
 }
 
 /** Fits a cols×rows board into the stage (virtual screen) with padding; maps pointer ↔ cells. */
-export function fitGrid(stage: Stage2D, cols: number, rows: number, options: { padding?: number; top?: number; bottom?: number; maxCell?: number } = {}) {
-  const pad = options.padding ?? 24, top = options.top ?? 56, bottom = options.bottom ?? 24;
-  const cell = Math.floor(Math.min((stage.width - pad * 2) / cols, (stage.height - top - bottom) / rows, options.maxCell ?? 120));
-  const ox = Math.round((stage.width - cell * cols) / 2);
+/**
+ * Virtual-px insets covered by HTML overlays (HUD bars, touch buttons) so play areas can avoid them.
+ * Elements in the top/bottom third reserve top/bottom space; tall side elements reserve left/right.
+ */
+export function hudInsets(stage: Stage2D, elements: Array<Element | null | undefined>, gap = 8) {
+  const out = { top: 0, bottom: 0, left: 0, right: 0 };
+  for (const el of elements) {
+    if (!el || typeof (el as HTMLElement).getBoundingClientRect !== "function") continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) continue;
+    const a = stage.clientToScreen(r.left, r.top), b = stage.clientToScreen(r.right, r.bottom);
+    const W = stage.width, H = stage.height;
+    if (b.x <= 0 || a.x >= W || b.y <= 0 || a.y >= H) continue;
+    const wide = b.x - a.x > W * 0.45, tall = b.y - a.y > H * 0.45;
+    if (tall && !wide) {
+      if ((a.x + b.x) / 2 < W / 2) out.left = Math.max(out.left, b.x + gap);
+      else out.right = Math.max(out.right, W - a.x + gap);
+    } else if ((a.y + b.y) / 2 < H / 2) out.top = Math.max(out.top, b.y + gap);
+    else out.bottom = Math.max(out.bottom, H - a.y + gap);
+  }
+  return out;
+}
+/** Fits a cols×rows board into the stage (virtual screen) with padding; maps pointer ↔ cells.
+ *  `avoid: [hudRef.current, ...]` measures HTML overlays each call so the board never sits under the HUD. */
+export function fitGrid(stage: Stage2D, cols: number, rows: number, options: { padding?: number; top?: number; bottom?: number; left?: number; right?: number; maxCell?: number; avoid?: Array<Element | null | undefined> } = {}) {
+  const pad = options.padding ?? 24;
+  const ins = options.avoid ? hudInsets(stage, options.avoid) : { top: 0, bottom: 0, left: 0, right: 0 };
+  const top = Math.max(options.top ?? 56, ins.top), bottom = Math.max(options.bottom ?? 24, ins.bottom);
+  const left = Math.max(options.left ?? pad, ins.left), right = Math.max(options.right ?? pad, ins.right);
+  const cell = Math.max(4, Math.floor(Math.min((stage.width - left - right) / cols, (stage.height - top - bottom) / rows, options.maxCell ?? 120)));
+  const ox = Math.round(left + (stage.width - left - right - cell * cols) / 2);
   const oy = Math.round(top + (stage.height - top - bottom - cell * rows) / 2);
   return {
     cell, ox, oy, width: cell * cols, height: cell * rows,
@@ -2312,7 +2507,27 @@ export type Mode7Options = {
   resolution?: number;
   /** false = force the slower pattern path (default: fast pixel buffer when the texture is readable). */
   fast?: boolean;
+  /** Soft haze band across the horizon so the floor melts into the sky (default 0.06 × height; 0 = off). */
+  horizonBlend?: number;
+  /** Haze colour (default: fog, else the texture's average colour). */
+  horizonColor?: string;
 };
+const mode7AvgCache = new WeakMap<object, string>();
+function mode7Average(image: Drawable, texels: { data: Uint32Array } | null): string {
+  const key = image as unknown as object;
+  const hit = mode7AvgCache.get(key);
+  if (hit) return hit;
+  let out = "#1a2228";
+  if (texels && texels.data.length) {
+    let r = 0, g = 0, b = 0, n = 0;
+    const d = texels.data, stride = Math.max(1, Math.floor(d.length / 2048));
+    for (let i = 0; i < d.length; i += stride) { const v = d[i]; r += v & 255; g += (v >>> 8) & 255; b += (v >>> 16) & 255; n++; }
+    const hex = (x: number) => Math.round((x / n) * 0.8).toString(16).padStart(2, "0");
+    out = "#" + hex(r) + hex(g) + hex(b);
+  }
+  mode7AvgCache.set(key, out);
+  return out;
+}
 const mode7TexCache = new WeakMap<object, { data: Uint32Array; w: number; h: number; k: number } | null>();
 function mode7Texels(image: Drawable) {
   const key = image as unknown as object;
@@ -2447,6 +2662,16 @@ export function drawMode7(stage: Stage2D, image: Drawable | null | undefined, ca
     g.addColorStop(0, rgba(options.fog, options.fogAmount ?? 0.9));
     g.addColorStop(0.45, rgba(options.fog, 0));
     ctx.save(); ctx.fillStyle = g; ctx.fillRect(0, horizon, W, H - horizon); ctx.restore();
+  }
+  const band = options.horizonBlend ?? H * 0.06;
+  if (band > 0) {
+    const color = options.horizonColor ?? options.fog ?? (image ? mode7Average(image, fast) : "#1a2228");
+    const g = ctx.createLinearGradient(0, horizon - band, 0, horizon + band * 1.6);
+    g.addColorStop(0, rgba(color, 0));
+    g.addColorStop(0.38, rgba(color, 0.85));
+    g.addColorStop(0.5, rgba(color, 0.7));
+    g.addColorStop(1, rgba(color, 0));
+    ctx.save(); ctx.fillStyle = g; ctx.fillRect(0, horizon - band, W, band * 2.6); ctx.restore();
   }
   return {
     horizon,

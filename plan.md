@@ -946,3 +946,11 @@ Baseline (5 genres): pass 0.4, mean score 3.8. Root causes fixed in the runtime,
 - `drawMode7Sky` mirrors alternate panorama copies by default (`mirror: false` to opt out): AI skies are rarely seamless.
 - Dev note: after editing server files wait ~20 s before running QA (tsx watch restart raced the page load and produced
   bogus "reading 'react'" errors).
+
+## Phase 102 — engine fixes from bench #9 (runtime v63)
+- Parallax: mirrored seamless tiles + feathered top edge; new drawParallaxV (vertical shmup/runner backgrounds).
+- Atlas puppets get a default dark outline (outline/outlineAlpha, false = off) so characters separate from busy backgrounds.
+- drawMode7: horizonBlend/horizonColor haze band (default colour = texture average).
+- hudInsets(stage, elements) + fitGrid({ avoid, left, right }): boards never sit under HTML HUD/touch buttons.
+- Bullet pool draws from cached glow sprites (no per-bullet gradients).
+- Adaptive resolution in createStage2D: CPU profile showed JS 99 % idle, raster-bound; below ~45 fps the internal resolution steps down (min 0.6) and stage.lowPower turns on (now a live getter). Shmup QA 30/28 fps → 55/42; FÚÞARK unchanged (46/43).

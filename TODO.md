@@ -549,3 +549,6 @@
 
 ## Phase 101
 - [x] Phone start detection + off-screen Start flag, menu-fit rule, mode-7 billboards/scatter, racing props in art plan (runtime v61)
+
+## Phase 102
+- [x] Seamless/feathered parallax, drawParallaxV, puppet outline, mode-7 horizon haze, hudInsets/fitGrid avoid, cached bullet sprites, adaptive resolution (runtime v63, 983 tests)
