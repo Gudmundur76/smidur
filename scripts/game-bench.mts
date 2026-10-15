@@ -75,6 +75,9 @@ async function runOne(item: (typeof BENCH)[number]): Promise<Row> {
     for (const shot of qa.report.shots) writeFileSync(`${out}/${item.id}/qa-${shot.label}.jpg`, shot.jpeg);
     const s = qa.summary;
     const row: Row = { id: item.id, ok: s.ran && s.hard.length === 0, score: s.score, firstScore: first.summary.score, firstHard: first.summary.hard, repaired, hard: s.hard, issues: s.issues, fps: s.fps, started: s.started, genSec, qaSec: Math.round((Date.now() - t1) / 1000), model: result.model };
+    const gp = qa.report.gameplay;
+    (row as Row & { gameplay?: unknown }).gameplay = gp ? { telemetry: gp.telemetry, moved: gp.moved, offPathRatio: gp.offPathRatio, scoreGain: gp.scoreGain, overAfterMs: gp.overAfterMs, hard: gp.hard, issues: gp.issues, firstHard: first.report.gameplay?.hard ?? [], firstIssues: first.report.gameplay?.issues ?? [] } : null;
+    console.log(`[bench] ${item.id}: gameplay ${JSON.stringify({ tel: gp?.telemetry, moved: gp?.moved, off: gp?.offPathRatio, gain: gp?.scoreGain, over: gp?.overAfterMs })}`);
     console.log(`[bench] ${item.id}: score ${row.firstScore ?? "-"}→${row.score ?? "-"} hard ${first.summary.hard.length}→${row.hard.length} repaired ${repaired} gen ${genSec}s`);
     return row;
   } catch (error) {

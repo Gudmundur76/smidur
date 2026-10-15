@@ -1034,3 +1034,4 @@ Baseline (5 genres): pass 0.4, mean score 3.8. Root causes fixed in the runtime,
   - polish issues: game over < 8 s, score never changes, off-track drift 15–35%, missing qaReport.
   - screenshot diffs are a reviewer fact only (too coarse for small sprites).
 - Validated live on 3 probe games (good / frozen / offtrack): all classified correctly.
+- Bench #11 (21:29): pass 5/5 (was 4/5), mean 6.4 (was 6.0); bot caught topdown frozen movement + racer 38% off-track, both repaired. Fix: no 'score never changed' issue for puzzle games without player position.

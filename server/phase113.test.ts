@@ -39,8 +39,10 @@ describe("Phase 113 — gameplay bot", () => {
     expect(early.overAfterMs).toBe(3_100);
     expect(early.overAfterMs! < GAMEPLAY_LIMITS.earlyOverMs).toBe(true);
     expect(early.issues.join(" ")).toMatch(/game over after only 3.1 s/);
-    const noScore = analyzeGameplay({ ...base, samples: run(150, () => ({ score: 0 })), probes: [probe(50)] });
+    const noScore = analyzeGameplay({ ...base, samples: run(150, i => ({ score: 0, player: { x: i, y: 0 } })), probes: [probe(50)] });
     expect(noScore.issues.join(" ")).toMatch(/score never changed/);
+    const puzzle = analyzeGameplay({ ...base, samples: run(150, () => ({ score: 0 })), probes: [] });
+    expect(puzzle.issues.join(" ")).not.toMatch(/score never changed/);
   });
 
   it("never fails a game without telemetry on screenshots alone", () => {

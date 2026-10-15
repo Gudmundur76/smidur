@@ -120,7 +120,9 @@ export function analyzeGameplay(input: GameplayInput): GameplayReport {
   } else if (out.overAfterMs == null && !out.telemetry && input.textAfter && GAME_OVER_TEXT.test(input.textAfter)) {
     out.facts.push("the page showed a game-over screen after the bot's run");
   }
-  if (scored.length >= GAMEPLAY_LIMITS.minScoreSamples && out.scoreGain === 0 && (out.overAfterMs == null || out.overAfterMs > GAMEPLAY_LIMITS.earlyOverMs)) {
+  // Puzzle/match-3 games report no player position: a key-mashing bot cannot score there, so skip it.
+  const movesAround = play.some(sample => sample.player);
+  if (movesAround && scored.length >= GAMEPLAY_LIMITS.minScoreSamples && out.scoreGain === 0 && (out.overAfterMs == null || out.overAfterMs > GAMEPLAY_LIMITS.earlyOverMs)) {
     out.issues.push("The score never changed during ~15 s of play; make early scoring reachable (first points within the first 5–10 seconds) and show it in the HUD.");
   }
   if (!out.telemetry) out.issues.push("Call qaReport({ state, score, player: { x, y }, alive, onPath }) from @amplify/game/2d once per frame so the automatic playtest can see the player.");
