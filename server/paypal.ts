@@ -71,6 +71,11 @@ export async function isPaypalUsable(): Promise<boolean> {
   return ok;
 }
 
+/** The REST client id is public by design (it is embedded in the PayPal JS SDK URL). */
+export function paypalPublicClientId(): string {
+  return (process.env.PAYPAL_CLIENT_ID ?? "").trim();
+}
+
 export function paypalEnvironment(): PaypalEnv {
   return credentials().env;
 }
@@ -141,7 +146,12 @@ export type PaypalOrder = {
 // ---------------------------------------------------------------------------
 // Checkout
 // ---------------------------------------------------------------------------
-export async function createPaypalCreditOrder(input: { user: CheckoutUser; packId: string; returnOrigin: string; originContext?: ReturnOriginContext }) {
+/**
+ * Creates a server-priced EUR order. `embedded: true` is for the on-page PayPal JS SDK
+ * buttons (PayPal wallet or guest card form inline): no payment_source, so the SDK picks
+ * the funding source and no redirect link is needed. Otherwise a redirect approval URL is returned.
+ */
+export async function createPaypalCreditOrder(input: { user: CheckoutUser; packId: string; returnOrigin: string; originContext?: ReturnOriginContext; embedded?: boolean }) {
   if (!isPaypalConfigured()) throw new BillingUnavailableError();
   const pack = getCreditPack(input.packId);
   if (!pack) throw new UnknownPackError();
@@ -160,21 +170,25 @@ export async function createPaypalCreditOrder(input: { user: CheckoutUser; packI
           amount: { currency_code: "EUR", value: toPaypalValue(pack.priceEurCents) },
         },
       ],
-      payment_source: {
-        paypal: {
-          experience_context: {
-            brand_name: "Amplify",
-            shipping_preference: "NO_SHIPPING",
-            user_action: "PAY_NOW",
-            return_url: `${origin}/inneign?pp=1`,
-            cancel_url: `${origin}/inneign?stada=haett`,
-          },
-        },
-      },
+      ...(input.embedded
+        ? { application_context: { brand_name: "Amplify", shipping_preference: "NO_SHIPPING", user_action: "PAY_NOW" } }
+        : {
+            payment_source: {
+              paypal: {
+                experience_context: {
+                  brand_name: "Amplify",
+                  shipping_preference: "NO_SHIPPING",
+                  user_action: "PAY_NOW",
+                  return_url: `${origin}/inneign?pp=1`,
+                  cancel_url: `${origin}/inneign?stada=haett`,
+                },
+              },
+            },
+          }),
     },
   });
-  const approve = order.links?.find(link => link.rel === "payer-action" || link.rel === "approve")?.href;
-  if (!order.id || !approve) {
+  const approve = order.links?.find(link => link.rel === "payer-action" || link.rel === "approve")?.href ?? "";
+  if (!order.id || (!approve && !input.embedded)) {
     console.error("[PayPal] Order without approval link", { orderId: order.id, status: order.status });
     throw new BillingUnavailableError();
   }
@@ -207,7 +221,10 @@ export function captureMatchesPurchase(capture: PaypalCapture, unitCustomId: str
   return true;
 }
 
-export type PaypalOutcome = "fulfilled" | "already_paid" | "pending" | "expired" | "rejected" | "unknown_order";
+/** Orders whose last capture attempt was declined (bounded; per instance). */
+const declinedCaptures = new Map<string, number>();
+
+export type PaypalOutcome = "fulfilled" | "already_paid" | "pending" | "expired" | "rejected" | "declined" | "unknown_order";
 
 /** Brings a stored PayPal purchase in line with PayPal: captures approved orders and grants credits once. */
 export async function reconcilePaypalOrder(orderId: string, now = new Date()): Promise<PaypalOutcome> {
@@ -230,8 +247,18 @@ export async function reconcilePaypalOrder(orderId: string, now = new Date()): P
   }
   if (order.status === "APPROVED") {
     try {
-      order = await paypal<PaypalOrder>(`/v2/checkout/orders/${orderId}/capture`, { method: "POST", body: {}, requestId: `amp-capture-${orderId}` });
+      // PayPal replays the stored response for a repeated PayPal-Request-Id, so a retry after a
+      // declined card must use a fresh id or it would see the old decline again.
+      const retry = declinedCaptures.get(orderId) ?? 0;
+      const requestId = retry ? `amp-capture-${orderId}-r${retry}` : `amp-capture-${orderId}`;
+      order = await paypal<PaypalOrder>(`/v2/checkout/orders/${orderId}/capture`, { method: "POST", body: {}, requestId });
     } catch (error) {
+      // Card/wallet refused: the order stays usable, the buyer can pick another funding source.
+      if (error instanceof PaypalApiError && error.issue === "INSTRUMENT_DECLINED") {
+        declinedCaptures.set(orderId, (declinedCaptures.get(orderId) ?? 0) + 1);
+        if (declinedCaptures.size > 500) declinedCaptures.delete(declinedCaptures.keys().next().value as string);
+        return "declined";
+      }
       if (!(error instanceof PaypalApiError && error.issue === "ORDER_ALREADY_CAPTURED")) throw error;
       order = await paypal<PaypalOrder>(`/v2/checkout/orders/${orderId}`);
     }
@@ -283,15 +310,16 @@ export async function confirmPaypalForUser(userOpenId: string, orderId: string) 
   const sessionId = `${PAYPAL_PREFIX}${orderId}`;
   const purchase = await store.findPurchaseForUser(sessionId, userOpenId);
   if (!purchase) throw new PurchaseNotFoundError();
+  let declined = false;
   if (purchase.status === "pending" && isPaypalConfigured()) {
     try {
-      await reconcilePaypalOrder(orderId);
+      declined = (await reconcilePaypalOrder(orderId)) === "declined";
     } catch (error) {
       console.error("[PayPal] Reconcile failed", { orderId, message: error instanceof Error ? error.message : String(error) });
     }
   }
   const fresh = (await store.findPurchaseForUser(sessionId, userOpenId)) ?? purchase;
-  return toPurchaseView(fresh);
+  return { ...toPurchaseView(fresh), declined };
 }
 
 // ---------------------------------------------------------------------------

@@ -38,7 +38,6 @@ export function HomeSidebar({ open, onClose, isAuthenticated, userName, projectC
           <CreditCard size={16} />Inneignir<span className="nav-count">{isAuthenticated ? creditBalance ?? "—" : "—"}</span>
         </Link>
         <Link className="nav-link" href="/tengingar" onClick={onClose}><Plug size={16} />Tengingar · MCP</Link>
-        <Link className="nav-link" href="/greidslur" onClick={onClose}><CreditCard size={16} />Greiðslur</Link>
         <Link className="nav-link" href="/white-label" onClick={onClose}><Plug size={16} />White-label</Link>
         {isAdmin && (
           <Link className="nav-link" href="/kostnadur" onClick={onClose}><BarChart3 size={16} />Kostnaður og framlegð</Link>

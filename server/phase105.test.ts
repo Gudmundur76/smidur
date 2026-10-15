@@ -81,7 +81,8 @@ function paypalDouble() {
     if (path === "/v2/checkout/orders" && method === "POST") {
       const id = `ORDER${String(++counter).padStart(6, "0")}`;
       const unit = body.purchase_units[0];
-      orders.set(id, { id, status: "PAYER_ACTION_REQUIRED", purchase_units: [{ ...unit }], links: [{ rel: "payer-action", href: `https://www.paypal.com/checkoutnow?token=${id}` }] });
+      const links = body.payment_source ? [{ rel: "payer-action", href: `https://www.paypal.com/checkoutnow?token=${id}` }] : [{ rel: "approve", href: `https://www.paypal.com/checkoutnow?token=${id}` }];
+      orders.set(id, { id, status: body.payment_source ? "PAYER_ACTION_REQUIRED" : "CREATED", purchase_units: [{ ...unit }], links });
       return json(201, orders.get(id));
     }
     const m = path.match(/^\/v2\/checkout\/orders\/([A-Z0-9]+)(\/capture)?$/);
@@ -91,6 +92,10 @@ function paypalDouble() {
       if (m[2]) {
         if (order.status === "COMPLETED") return json(422, { name: "UNPROCESSABLE_ENTITY", details: [{ issue: "ORDER_ALREADY_CAPTURED" }] });
         if (order.status !== "APPROVED") return json(422, { name: "UNPROCESSABLE_ENTITY", details: [{ issue: "ORDER_NOT_APPROVED" }] });
+        if (order.declineNext) {
+          order.declineNext = false;
+          return json(422, { name: "UNPROCESSABLE_ENTITY", details: [{ issue: "INSTRUMENT_DECLINED" }] });
+        }
         order.status = "COMPLETED";
         const unit = order.purchase_units[0];
         unit.payments = { captures: [{ id: `CAP${m[1]}`, status: "COMPLETED", amount: { ...unit.amount }, custom_id: unit.custom_id }] };
@@ -258,5 +263,66 @@ describe("Phase 105 — PayPal credit checkout", () => {
     pp.setVerify("SUCCESS");
     await expect(handlePaypalWebhook(raw, { ...headers, "paypal-transmission-sig": undefined })).rejects.toBeInstanceOf(WebhookSignatureError);
     await expect(handlePaypalWebhook(Buffer.from("not json"), headers)).rejects.toBeInstanceOf(WebhookSignatureError);
+  });
+});
+
+describe("Phase 105b — on-page PayPal checkout (JS SDK)", () => {
+  const embedded = (packId = "grunnur") =>
+    createPaypalCreditOrder({ user: { openId: BUYER }, packId, returnOrigin: "https://amplify.is", embedded: true });
+
+  it("creates an embedded order without payment_source so the SDK can offer wallet and card", async () => {
+    const { orderId } = await embedded("stofa");
+    const post = pp.calls.find(c => c.path === "/v2/checkout/orders")!;
+    expect(post.body.payment_source).toBeUndefined();
+    expect(post.body.application_context).toMatchObject({ shipping_preference: "NO_SHIPPING", user_action: "PAY_NOW" });
+    expect(post.body.purchase_units[0].amount).toEqual({ currency_code: "EUR", value: "239.00" });
+    expect(mem.state.purchases[0]).toMatchObject({ checkoutSessionId: `paypal:${orderId}`, status: "pending", amountMinor: 23900 });
+  });
+
+  it("captures after on-page approval and grants credits once", async () => {
+    const { orderId } = await embedded();
+    pp.orders.get(orderId).status = "APPROVED";
+    const view = await confirmPaypalForUser(BUYER, orderId);
+    expect(view.status).toBe("paid");
+    expect(view.declined).toBe(false);
+    expect(mem.balance(BUYER)).toBe(100);
+  });
+
+  it("reports a declined card so the buyer can retry, with a fresh capture request id", async () => {
+    const { orderId } = await embedded();
+    const order = pp.orders.get(orderId);
+    order.status = "APPROVED";
+    order.declineNext = true;
+    const first = await confirmPaypalForUser(BUYER, orderId);
+    expect(first).toMatchObject({ status: "pending", declined: true });
+    expect(mem.balance(BUYER)).toBe(0);
+    const second = await confirmPaypalForUser(BUYER, orderId);
+    expect(second).toMatchObject({ status: "paid", declined: false });
+    const ids = pp.calls.filter(c => c.path.endsWith("/capture")).map(c => c.requestId);
+    expect(ids).toEqual([`amp-capture-${orderId}`, `amp-capture-${orderId}-r1`]);
+    expect(mem.balance(BUYER)).toBe(100);
+  });
+});
+
+describe("Phase 105b — Stripe removed from the credit and app-payment UI", () => {
+  it("credits page is PayPal-only with the on-page checkout", async () => {
+    const { readFileSync } = await import("node:fs");
+    const page = readFileSync("client/src/pages/Credits.tsx", "utf8");
+    expect(page).not.toMatch(/stripe/i);
+    expect(page).toContain("PaypalCheckout");
+    const comp = readFileSync("client/src/components/billing/PaypalCheckout.tsx", "utf8");
+    expect(comp).toContain("https://www.paypal.com/sdk/js?");
+    expect(comp).toContain('"enable-funding": "card"');
+    expect(comp).toContain("embedded: true");
+    expect(comp).toContain("actions.restart");
+  });
+  it("sidebar, payments page and partner page no longer mention Stripe", async () => {
+    const { readFileSync } = await import("node:fs");
+    expect(readFileSync("client/src/components/home/HomeSidebar.tsx", "utf8")).not.toContain('href="/greidslur"');
+    expect(readFileSync("client/public/landing/samstarf.html", "utf8")).not.toMatch(/stripe/i);
+    const pay = readFileSync("client/src/pages/Payments.tsx", "utf8");
+    const rendered = pay.slice(pay.indexOf('aria-labelledby="payments-title"'));
+    expect(rendered).not.toMatch(/stripe/i);
+    expect(rendered).toContain("PayPal");
   });
 });

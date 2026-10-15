@@ -199,30 +199,22 @@ export default function Payments() {
       <main className="credits-main">
         <section className="credits-hero" aria-labelledby="payments-title">
           <div>
-            <span className="eyebrow">Greiðslur · Stripe</span>
-            <h1 id="payments-title">Seldu í gegnum öppin þín</h1>
-            <p>Tengdu Stripe einu sinni, settu inn vörur fyrir hvert app og fylgstu með pöntunum. Öppin sýna greiðslusíðu Stripe — þú meðhöndlar aldrei kortanúmer.</p>
+            <span className="eyebrow">Greiðslur í öppum</span>
+            <h1 id="payments-title">Sala í gegnum öppin þín</h1>
+            <p>
+              Greiðslur í öppum færast yfir á PayPal. Á meðan er sala í öppum lokuð: öpp sem selja vörur sýna þær sem „væntanlegar“ án kauphnapps,
+              og engin greiðsla fer fram.
+            </p>
           </div>
         </section>
-        {loading ? <p>Hleð…</p> : !isAuthenticated ? (
-          <section className="pay-card"><p>Skráðu þig inn til að stilla greiðslur.</p><button type="button" className="btn-primary" onClick={() => startLogin("/greidslur")}>Skrá inn</button></section>
-        ) : (
-          <>
-            <PayoutCard />
-            <section className="pay-card" aria-labelledby="project-title">
-              <h2 id="project-title">App</h2>
-              {owned.length === 0 ? <p className="pay-empty">Þú átt engin verkefni enn.</p> : (
-                <label className="pay-field">
-                  <span>Veldu app</span>
-                  <select value={projectId ?? ""} onChange={event => setProjectId(Number(event.target.value))}>
-                    {owned.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
-                  </select>
-                </label>
-              )}
-            </section>
-            {projectId !== null && <ProjectPayments key={projectId} projectId={projectId} />}
-          </>
-        )}
+        <section className="pay-card" aria-labelledby="payments-next">
+          <h2 id="payments-next">Hvað gerist næst</h2>
+          <p className="pay-empty">
+            Þegar PayPal-greiðslur fyrir öpp eru tilbúnar tengir þú PayPal Business-aðganginn þinn hér og peningurinn fer beint til þín. Inneignakaup í
+            Amplify virka nú þegar með PayPal og korti.
+          </p>
+          <Link href="/inneign" className="btn-primary">Kaupa inneign</Link>
+        </section>
       </main>
     </div>
   );

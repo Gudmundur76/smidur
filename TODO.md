@@ -562,3 +562,6 @@
 - [x] Valid PayPal Live REST keys stored (2026-10-15, OAuth 200)
 - [x] Webhook registered at PayPal for https://amplify.is/api/paypal/webhook
 - [ ] Owner runs one real 34,90 € purchase on amplify.is/inneign to confirm end-to-end
+- [x] Phase 105b: on-page PayPal checkout (wallet + card), Stripe removed from credits UI
+- [ ] PayPal for app payments (replaces Stripe Connect) — needs PayPal partner/multiparty approval
+- [ ] PayPal for white-label tenant credit sales

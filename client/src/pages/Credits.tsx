@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearch } from "wouter";
-import { ArrowLeft, Check, CreditCard, Loader2, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Check, CreditCard, Loader2, ShieldCheck, X } from "lucide-react";
 import { toast } from "sonner";
 import { canonicalOrigin } from "@shared/canonicalHost";
 import { BUILD_COST_CREDITS, VISUAL_ASSET_COST_CREDITS } from "@shared/const";
@@ -9,6 +9,7 @@ import { formatIsDateTime } from "@shared/icelandicDate";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { startLogin } from "@/const";
 import { trpc } from "@/lib/trpc";
+import { PaypalCheckout } from "@/components/billing/PaypalCheckout";
 
 type ConfirmState = "idle" | "checking" | "paid" | "pending" | "expired" | "failed" | "error";
 
@@ -19,23 +20,19 @@ const STATUS_LABEL: Record<string, string> = {
   failed: "Mistókst",
 };
 
-const IS_TEST_MODE = (import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY ?? "").startsWith("pk_test_");
 const CONFIRM_INTERVAL_MS = 2500;
 const CONFIRM_MAX_ATTEMPTS = 12;
 
-type Provider = "stripe" | "paypal";
-const PROVIDER_NAME: Record<Provider, string> = { stripe: "Stripe", paypal: "PayPal" };
-
-function openPlaceholderTab(provider: Provider): Window | null {
-  // Opened synchronously inside the click so popup blockers allow it; the
-  // Stripe URL is assigned once the server has created the session.
+function openPlaceholderTab(): Window | null {
+  // Fallback only (on-page checkout failed): opened synchronously inside the click so
+  // popup blockers allow it; the PayPal URL is assigned once the server created the order.
   const tab = window.open("", "_blank");
   if (!tab) return null;
   try {
     tab.opener = null;
     tab.document.title = "Opna greiðslusíðu…";
     tab.document.body.style.cssText = "margin:0;background:#090a09;color:#f2f1ea;font:16px system-ui,sans-serif;display:grid;place-items:center;height:100vh";
-    tab.document.body.textContent = `Opna örugga greiðslusíðu ${PROVIDER_NAME[provider]}…`;
+    tab.document.body.textContent = "Opna örugga greiðslusíðu PayPal…";
   } catch {
     /* cosmetic only */
   }
@@ -46,35 +43,49 @@ export default function Credits() {
   const { isAuthenticated, loading: authLoading } = useAuth();
   const search = useSearch();
   const params = new URLSearchParams(search);
-  // Stripe returns ?kaup=<session>; PayPal returns ?pp=1&token=<orderId>&PayerID=…
-  const stripeSession = params.get("kaup");
-  const paypalOrder = params.get("pp") === "1" ? params.get("token") : null;
-  const returnedSession = stripeSession ?? paypalOrder;
-  const returnedProvider: Provider = paypalOrder && !stripeSession ? "paypal" : "stripe";
+  // Redirect fallback: PayPal returns ?pp=1&token=<orderId>&PayerID=…
+  const returnedSession = params.get("pp") === "1" ? params.get("token") : null;
   const cancelled = params.get("stada") === "haett";
 
   const utils = trpc.useUtils();
   const packsQuery = trpc.billing.packs.useQuery(undefined, { retry: false });
   const balance = trpc.credits.balance.useQuery(undefined, { enabled: isAuthenticated, retry: false });
   const purchases = trpc.billing.purchases.useQuery(undefined, { enabled: isAuthenticated, retry: false });
-  const checkout = trpc.billing.checkout.useMutation();
-  const confirm = trpc.billing.confirm.useMutation();
   const paypalCheckout = trpc.billing.paypalCheckout.useMutation();
   const paypalConfirm = trpc.billing.paypalConfirm.useMutation();
-  const confirmRef = useRef((id: string) =>
-    returnedProvider === "paypal" ? paypalConfirm.mutateAsync({ orderId: id }) : confirm.mutateAsync({ sessionId: id }),
-  );
-  confirmRef.current = (id: string) =>
-    returnedProvider === "paypal" ? paypalConfirm.mutateAsync({ orderId: id }) : confirm.mutateAsync({ sessionId: id });
+  const confirmRef = useRef((id: string) => paypalConfirm.mutateAsync({ orderId: id }));
+  confirmRef.current = (id: string) => paypalConfirm.mutateAsync({ orderId: id });
 
   const [pendingPack, setPendingPack] = useState<CreditPackId | null>(null);
+  const [selectedPack, setSelectedPack] = useState<CreditPackId | null>(null);
+  const [justPaid, setJustPaid] = useState<number | null>(null);
+  const checkoutRef = useRef<HTMLElement>(null);
   const [confirmState, setConfirmState] = useState<ConfirmState>("idle");
   const [confirmedCredits, setConfirmedCredits] = useState<number | null>(null);
 
-  const billingReady = packsQuery.data?.configured !== false;
   const paypalReady = packsQuery.data?.paypal === true;
-  const stripeReady = packsQuery.data?.stripe === true;
+  const paypalClientId = packsQuery.data?.paypalClientId ?? null;
   const paypalSandbox = packsQuery.data?.paypalSandbox === true;
+  const billingReady = packsQuery.isLoading || paypalReady;
+  const selected = CREDIT_PACKS.find(pack => pack.id === selectedPack) ?? null;
+
+  const choose = (packId: CreditPackId) => {
+    if (!isAuthenticated) {
+      startLogin("/inneign");
+      return;
+    }
+    setJustPaid(null);
+    setSelectedPack(packId);
+    requestAnimationFrame(() => checkoutRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }));
+  };
+
+  const handlePaid = (credits: number) => {
+    setSelectedPack(null);
+    setJustPaid(credits);
+    void utils.credits.balance.invalidate();
+    void utils.billing.purchases.invalidate();
+    toast.success(`Greiðsla staðfest — ${credits} inneignir bættust við.`);
+  };
 
   useEffect(() => {
     if (!returnedSession || !isAuthenticated) return;
@@ -116,19 +127,19 @@ export default function Credits() {
     };
   }, [returnedSession, isAuthenticated, utils]);
 
-  const buy = async (packId: CreditPackId, provider: Provider) => {
+  /** Fallback when the on-page buttons cannot load: approve on paypal.com instead. */
+  const buyOnPaypal = async (packId: CreditPackId) => {
     if (!isAuthenticated) {
       startLogin("/inneign");
       return;
     }
-    const tab = openPlaceholderTab(provider);
+    const tab = openPlaceholderTab();
     setPendingPack(packId);
     try {
-      const input = { packId, returnOrigin: canonicalOrigin(window.location.href) };
-      const { url } = provider === "paypal" ? await paypalCheckout.mutateAsync(input) : await checkout.mutateAsync(input);
+      const { url } = await paypalCheckout.mutateAsync({ packId, returnOrigin: canonicalOrigin(window.location.href) });
       if (tab && !tab.closed) {
         tab.location.href = url;
-        toast(`Greiðslusíða ${PROVIDER_NAME[provider]} opnaðist í nýjum flipa.`, {
+        toast("Greiðslusíða PayPal opnaðist í nýjum flipa.", {
           description: "Inneignin bætist við um leið og greiðslan er staðfest.",
         });
       } else {
@@ -182,7 +193,7 @@ export default function Credits() {
             <button
               type="button"
               className="credits-inline-login"
-              onClick={() => startLogin(returnedProvider === "paypal" ? `/inneign?pp=1&token=${encodeURIComponent(returnedSession)}` : `/inneign?kaup=${encodeURIComponent(returnedSession)}`)}
+              onClick={() => startLogin(`/inneign?pp=1&token=${encodeURIComponent(returnedSession)}`)}
             >
               Skrá inn
             </button>
@@ -199,10 +210,10 @@ export default function Credits() {
             {(confirmState === "checking" || confirmState === "idle") && (
               <>
                 <Loader2 size={16} className="spin" aria-hidden="true" />
-                Staðfesti greiðsluna hjá {PROVIDER_NAME[returnedProvider]}…
+                Staðfesti greiðsluna hjá PayPal…
               </>
             )}
-            {confirmState === "pending" && <>Greiðslan er enn í vinnslu. Inneignin bætist sjálfkrafa við þegar {PROVIDER_NAME[returnedProvider]} staðfestir hana.</>}
+            {confirmState === "pending" && <>Greiðslan er enn í vinnslu. Inneignin bætist sjálfkrafa við þegar PayPal staðfestir hana.</>}
             {confirmState === "expired" && <>Greiðslusíðan rann út áður en greitt var. Engin upphæð var gjaldfærð.</>}
             {confirmState === "failed" && <>Ekki tókst að staðfesta greiðsluna. Hafðu samband ef upphæð var gjaldfærð.</>}
             {confirmState === "error" && <>Ekki tókst að sækja stöðu greiðslunnar. Endurhlaðið síðuna eftir smástund.</>}
@@ -219,10 +230,10 @@ export default function Credits() {
             Prófunarhamur PayPal (sandbox): engar raunverulegar greiðslur. Notaðu prófunaraðgang úr PayPal Developer.
           </div>
         )}
-        {IS_TEST_MODE && stripeReady && !paypalReady && (
-          <div className="credits-notice is-test" role="note">
-            <CreditCard size={16} aria-hidden="true" />
-            Prófunarhamur: engar raunverulegar greiðslur. Notaðu kortið <code>4242 4242 4242 4242</code>, hvaða framtíðardagsetningu sem er og hvaða CVC sem er.
+        {justPaid !== null && (
+          <div className="credits-notice is-success" role="status">
+            <Check size={16} aria-hidden="true" />
+            Greiðsla staðfest — {justPaid} inneignir bættust við aðganginn þinn.
           </div>
         )}
         {!billingReady && (
@@ -243,42 +254,63 @@ export default function Credits() {
                 </p>
                 <p className="credits-pack-builds">≈ {buildsForCredits(pack.credits)} byggingar</p>
                 <p className="credits-pack-desc">{pack.description}</p>
-                <p className="credits-pack-price">{formatIsk(pack.priceIsk)}</p>
-                {paypalReady && <p className="credits-pack-builds">Greitt {formatEur(pack.priceEurCents)} með PayPal</p>}
-                {(paypalReady || !stripeReady) && (
-                  <button
-                    type="button"
-                    className="credits-buy"
-                    onClick={() => void buy(pack.id, "paypal")}
-                    disabled={!paypalReady || pendingPack !== null || authLoading}
-                    aria-busy={busy}
-                  >
-                    {busy ? (
-                      <>
-                        <Loader2 size={15} className="spin" aria-hidden="true" />
-                        Opna greiðslusíðu…
-                      </>
-                    ) : isAuthenticated ? (
-                      `Kaupa ${pack.name} með PayPal`
-                    ) : (
-                      "Skráðu þig inn til að kaupa"
-                    )}
-                  </button>
-                )}
-                {stripeReady && (
-                  <button
-                    type="button"
-                    className={paypalReady ? "credits-buy is-secondary" : "credits-buy"}
-                    onClick={() => void buy(pack.id, "stripe")}
-                    disabled={pendingPack !== null || authLoading}
-                  >
-                    {isAuthenticated ? `Greiða ${formatIsk(pack.priceIsk)} með korti` : "Skráðu þig inn til að kaupa"}
-                  </button>
-                )}
+                <p className="credits-pack-price">{formatEur(pack.priceEurCents)}</p>
+                <p className="credits-pack-builds">≈ {formatIsk(pack.priceIsk)}</p>
+                <button
+                  type="button"
+                  className={`credits-buy${selectedPack === pack.id ? " is-selected" : ""}`}
+                  onClick={() => choose(pack.id)}
+                  disabled={!billingReady || pendingPack !== null || authLoading}
+                  aria-busy={busy}
+                  aria-pressed={selectedPack === pack.id}
+                >
+                  {busy ? (
+                    <>
+                      <Loader2 size={15} className="spin" aria-hidden="true" />
+                      Opna greiðslusíðu…
+                    </>
+                  ) : !isAuthenticated ? (
+                    "Skráðu þig inn til að kaupa"
+                  ) : selectedPack === pack.id ? (
+                    <>
+                      <Check size={15} aria-hidden="true" /> Valið
+                    </>
+                  ) : (
+                    `Kaupa ${pack.name}`
+                  )}
+                </button>
               </article>
             );
           })}
         </section>
+
+        {selected && isAuthenticated && paypalClientId && (
+          <section ref={checkoutRef} className="credits-checkout" aria-labelledby="credits-checkout-title">
+            <div className="credits-checkout-summary">
+              <span className="eyebrow">Greiðsla</span>
+              <h2 id="credits-checkout-title">
+                {selected.name} · {formatCount(selected.credits)} inneignir
+              </h2>
+              <p className="credits-checkout-total">
+                <strong>{formatEur(selected.priceEurCents)}</strong> <span>≈ {formatIsk(selected.priceIsk)}</span>
+              </p>
+              <ul className="credits-checkout-points">
+                <li>
+                  <CreditCard size={14} aria-hidden="true" /> Greiddu með korti beint hér — enginn PayPal-aðgangur nauðsynlegur
+                </li>
+                <li>
+                  <ShieldCheck size={14} aria-hidden="true" /> Eða með PayPal-aðgangi í öruggum PayPal-glugga
+                </li>
+              </ul>
+              <button type="button" className="credits-checkout-close" onClick={() => setSelectedPack(null)}>
+                <X size={14} aria-hidden="true" /> Hætta við
+              </button>
+            </div>
+            <div className="credits-checkout-pay">
+              <PaypalCheckout clientId={paypalClientId} packId={selected.id} onPaid={handlePaid} onFallback={() => void buyOnPaypal(selected.id)} />
+            </div>
+          </section>
+        )}
 
         {isAuthenticated && (
           <section className="credits-history" aria-labelledby="credits-history-title">
@@ -320,7 +352,7 @@ export default function Credits() {
 
         <p className="credits-fineprint">
           <ShieldCheck size={14} aria-hidden="true" />
-          Greiðslur fara fram hjá {paypalReady ? "PayPal" : "Stripe"}. Amplify sér hvorki né geymir kort- eða aðgangsupplýsingar.
+          Greiðslur fara fram hjá PayPal og eru gjaldfærðar í evrum. Amplify sér hvorki né geymir kort- eða aðgangsupplýsingar.
         </p>
       </main>
     </div>

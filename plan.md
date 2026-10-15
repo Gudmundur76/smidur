@@ -973,3 +973,10 @@ Baseline (5 genres): pass 0.4, mean score 3.8. Root causes fixed in the runtime,
 - Packs carry `priceEurCents` (34,90 / 99,00 / 239,00 €) because PayPal does not settle ISK; ISK list price kept for history.
 - billing.packs shows PayPal only when PayPal accepts the keys (`isPaypalUsable`, 5-min cache). Credits page: PayPal primary, Stripe card button only when Stripe is configured.
 - Secrets: PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET, PAYPAL_ENV (live|sandbox).
+
+## Phase 105b — On-page PayPal checkout, Stripe removed from UI
+- PayPal JS SDK Smart Buttons on /inneign: PayPal wallet (overlay) + Debit/Credit Card inline guest form (no PayPal login).
+- Embedded orders: no payment_source; server-priced EUR; capture via paypalConfirm; INSTRUMENT_DECLINED -> declined + actions.restart, fresh capture PayPal-Request-Id per retry.
+- billing.packs exposes public paypalClientId; redirect checkout kept as fallback when SDK fails.
+- Stripe removed from UI: Credits PayPal-only (EUR first, ISK approx), /greidslur shows 'moving to PayPal' (sidebar link hidden), samstarf.html, Economics labels + PayPal fee defaults 3.4% + 50 kr.
+- Still on Stripe server-side: app payments (Stripe Connect) and white-label tenant credit sales — next phase: PayPal for those.
