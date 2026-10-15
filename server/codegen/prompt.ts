@@ -159,7 +159,25 @@ export function game2dArtBlock(assets: CodegenAsset[], style2d?: string): string
       ? `- Fjarlag (himinn + landslag, ógegnsætt, endurtekst lárétt): ${asset.url} → drawParallax(stage, art.far, { factor: 0.06–0.12 }).`
       : `- Miðlag (gegnsætt PNG, skuggamyndir neðst): ${asset.url} → drawParallax(stage, art.mid, { factor: 0.3–0.45, height: stage.height * 0.7–0.85 }); dekktu/þokaðu með drawFog fyrir dýpt.`);
   }
-  lines.push("- Flísar (jörð/pallar) eru procedural: TILE_STYLES í litaspjaldi briefsins (fill/fillBottom/top-brún/edge/speckle) — samræmdar stíl myndanna.");
+  const surfaces = assets.filter(asset => asset.kind === "texture");
+  if (surfaces.length) {
+    lines.push("- YFIRBORÐSÁFERÐ (tileable, í stíl myndanna) — skylda, FLATUR LITUR Á LEIKSVÆÐI ER EKKI SAMÞYKKTUR:");
+    for (const asset of surfaces) {
+      const use = /surface:(track|ground|floor|board)/.exec(asset.label)?.[1] ?? "ground";
+      const how = use === "track"
+        ? "teiknaðu brautarkort EINU SINNI á offscreen canvas (t.d. 2048²): utan brautar = ctx.createPattern(áferð) dekkt/litað (gras/sandur/ís), braut = sama mynstur bjartara + kantsteinar (rauð/hvít strik), miðlína, ráslína; svo drawMode7(stage, trackCanvas, cam, { repeat: false, fog }) — aldrei einlitur vegur."
+        : use === "board"
+          ? "bakgrunnur leikborðsins: fylltu borðsvæðið með ctx.createPattern(áferð), dekktu 35–50 % og settu mjúkan vignette; hver reitur fær hálfgegnsæja ramma-flís svo kubbar lesist ofan á."
+          : use === "floor"
+            ? "gólf heimsins: fylltu sýnilega heiminn með ctx.createPattern(áferð) (fylgir myndavél), breytileiki með dekkri blettum/drawGroundMist; veggir/hindranir = sama áferð dekkri + brún."
+            : "jörð/pallar: TILE_STYLES { texture: art.surface, textureScale: 0.5–1 } í drawTilemap ofan á fill-lit; top-brún og skuggi undir.";
+      lines.push(`  · ${asset.url} (${use}) → hlaðið með loadImages; ${how}`);
+    }
+  } else {
+    lines.push("- Flísar (jörð/pallar) eru procedural: TILE_STYLES í litaspjaldi briefsins (fill/fillBottom/top-brún/edge/speckle) — samræmdar stíl myndanna.");
+  }
+  lines.push("- SKÝRLEIKI: hetja og óvinir fá dökka útlínu eða rim-ljós (puppet.draw rim) + mjúkan skugga undir; bakgrunnslög eru dekkri/afmettaðri en leiksvæðið.");
+  lines.push("- RAMMI: leiksvæðið fyllir ALLAN skjáinn (createStage2D lagar breidd að skjá; teiknaðu bakgrunn yfir alla stage.width × stage.height og stilltu camera.zoom svo leiksvæðið fylli rammann) — enginn innri kassi/letterbox ofan á bakgrunni; snertihnappar í neðri hornum, öruggt svæði í miðju.");
   return lines.join("\n");
 }
 

@@ -128,10 +128,18 @@ function finiteOrNull(value: unknown) {
 
 type ProviderRequest = { url: string; headers: Record<string, string>; body: Record<string, unknown> };
 
-function buildProviderRequest(input: { model: string; system: string; user: string }, env: NodeJS.ProcessEnv): ProviderRequest {
+/** Phase 99: models that accept image parts (screenshots for QA polish); others get text only. */
+export function codegenSupportsVision(model: string) {
+  return /(^|:)(anthropic|google|openai)\/|claude|gemini|gpt-/i.test(model);
+}
+function buildProviderRequest(input: { model: string; system: string; user: string; images?: string[] }, env: NodeJS.ProcessEnv): ProviderRequest {
+  const images = (input.images ?? []).filter(url => /^data:image\/(jpeg|png|webp);base64,/.test(url) || /^https:\/\//.test(url)).slice(0, 4);
+  const userContent = images.length && codegenSupportsVision(input.model)
+    ? [{ type: "text", text: input.user }, ...images.map(url => ({ type: "image_url", image_url: { url } }))]
+    : input.user;
   const messages = [
     { role: "system", content: input.system },
-    { role: "user", content: input.user },
+    { role: "user", content: userContent },
   ];
   if (providerOf(input.model) === "openrouter") {
     const apiKey = env.OPENROUTER_API_KEY?.trim();
@@ -270,7 +278,7 @@ function isTimeout(error: unknown) {
 }
 
 export async function callCodegenModel(
-  input: { model: string; system: string; user: string; onText?: (text: string) => void },
+  input: { model: string; system: string; user: string; images?: string[]; onText?: (text: string) => void },
   fetchImpl: typeof fetch = fetch,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<ModelReply> {

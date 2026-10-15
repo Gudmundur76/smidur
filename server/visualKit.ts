@@ -160,8 +160,11 @@ export function visualAssetIdFor(projectId: number, requestKey: string): string 
  * (concrete, rusted metal, wood, wet asphalt…). Rendered by the top image chain
  * (Seedream 4.5 / GPT-Image-2 / Flux 2 Pro) and stored for TextureLoader use.
  */
-export async function generateGameTexture(input: { subject: string; assetId: string; signal?: AbortSignal }): Promise<VisualAsset> {
-  const prompt = `Seamless tileable material texture, top-down orthographic view, flat even lighting, no shadows, no seams, photorealistic PBR albedo map of ${input.subject}, high surface detail, uniform scale, full-frame square`;
+export async function generateGameTexture(input: { subject: string; assetId: string; signal?: AbortSignal; style?: string }): Promise<VisualAsset> {
+  // Phase 99: 2D games pass their sprite style so the surface matches the painted/pixel/vector art.
+  const prompt = input.style
+    ? `Seamless tileable texture, orthographic, even lighting, no seams, no text, no objects or characters, ${input.style}, of ${input.subject}, uniform scale, full-frame square`
+    : `Seamless tileable material texture, top-down orthographic view, flat even lighting, no shadows, no seams, photorealistic PBR albedo map of ${input.subject}, high surface detail, uniform scale, full-frame square`;
   const generated = await generateTextFreeImage({ prompt, aspect: "1:1", quality: "standard", ...(input.signal ? { signal: input.signal } : {}) });
   // Phase 66: past the deadline nothing is stored (mirrors generateVisualAsset).
   if (input.signal?.aborted) throw new Error(VISUAL_TIMEOUT_MESSAGE);

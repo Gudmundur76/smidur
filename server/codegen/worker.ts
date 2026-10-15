@@ -8,7 +8,7 @@ import { planGameArt } from "../gameArtPlanner";
 import { generateAnimatedSprite, pickAnimatedSprites, wantsAnimatedCharacters, type AnimatedSpriteResult } from "../animatedSprites";
 import { blenderAvailability } from "../blenderRuntime";
 import { tripoConfigured } from "../tripo";
-import { DEFAULT_GAME_PALETTE, extractPromptPalette, gameDesignFromPalette, normalizeGameSpec, style2dPrompt, type GameArtPlan, type GameStyle2d } from "../../shared/gameArt";
+import { DEFAULT_GAME_PALETTE, extractPromptPalette, gameDesignFromPalette, normalizeGameSpec, style2dPrompt, surface2dFor, type GameArtPlan, type GameStyle2d } from "../../shared/gameArt";
 import { generateGameKeyArt, generateGameSprite, generateGameTexture, generateVisualAsset, visualAssetIdFor, withVisualDeadline } from "../visualKit";
 import { planDesign } from "../design";
 import { compileProject } from "./compile";
@@ -376,6 +376,11 @@ export async function buildGame2dArt(ctx: Game2dArtContext, plan: GameArtPlan, r
   }
   // Phase 82: 3D-rendered animation atlases run alongside the image pool (fail-soft per character).
   const animation = startCharacterAnimation(ctx, plan, style, palette);
+  const surface = surface2dFor(ctx.prompt, plan.textures);
+  if (surface) {
+    jobs.push(() => withVisualDeadline(signal => generateGameTexture({ subject: surface.subject, style: style2dPrompt(style), assetId: visualAssetIdFor(projectId, `surface-${surface.use}`), signal })
+      .then(asset => ({ ...asset, label: `surface:${surface.use} — ${asset.label}`.slice(0, 80) }))));
+  }
   for (const sprite of plan.sprites) {
     jobs.push(() => withVisualDeadline(signal => generateGameSprite({ sprite, style, ...(palette ? { palette } : {}), ...(plan.mood ? { mood: plan.mood } : {}), assetId: visualAssetIdFor(projectId, `sprite-${sprite.id}`), signal })));
   }
@@ -588,7 +593,7 @@ export async function runCodeBuild(buildId: number) {
         const loop = await improveWithQa({
           result,
           first,
-          edit: (request, current) => generateAppEdit({ request, originalPrompt: work.base.prompt, files: current.files, spec }, async () => undefined, { ...deps, onText: () => undefined })
+          edit: (request, current, images) => generateAppEdit({ request, originalPrompt: work.base.prompt, files: current.files, spec, images }, async () => undefined, { ...deps, onText: () => undefined })
             .then(edited => ({ ...edited, plan: current.plan, next: current.next })),
           playtest: candidate => runGameQa({ bundle: candidate.bundle, css: candidate.css, ...qaInput }),
           onStage: stage => setProjectBuildStage(buildId, stage),

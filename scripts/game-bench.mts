@@ -57,7 +57,7 @@ async function runOne(item: (typeof BENCH)[number]): Promise<Row> {
     const loop = await improveWithQa({
       result,
       first,
-      edit: (request, current) => generateAppEdit({ request, originalPrompt: item.prompt, files: current.files, spec } as never, async () => undefined),
+      edit: (request, current, images) => generateAppEdit({ request, originalPrompt: item.prompt, files: current.files, spec, images } as never, async () => undefined),
       playtest: candidate => runGameQa({ bundle: candidate.bundle, css: candidate.css, ...qaInput }),
       log: message => console.log(`[bench] ${item.id}: ${message}`),
     });

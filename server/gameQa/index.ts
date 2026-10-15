@@ -128,7 +128,15 @@ export function qaPolishRequest(summary: GameQaSummary) {
   ].join("\n");
 }
 
-export type QaAttempt = { summary: GameQaSummary };
+export type QaAttempt = { summary: GameQaSummary; report?: { shots: { label: string; jpeg: Buffer }[] } };
+/** Phase 99: the reviewer's screenshots (play + phone first) go to the editing model as images. */
+export function qaShotImages(attempt: QaAttempt, max = 3) {
+  const order = ["play", "mobile", "title"];
+  return [...(attempt.report?.shots ?? [])]
+    .sort((a, b) => (order.indexOf(a.label) + 99) % 99 - (order.indexOf(b.label) + 99) % 99)
+    .slice(0, max)
+    .map(shot => `data:image/jpeg;base64,${shot.jpeg.toString("base64")}`);
+}
 /**
  * Phase 98: shared QA improvement loop for the worker and the benchmark. Each round edits the code with
  * a repair (hard failures) or polish (score below target) request, playtests again and keeps the
@@ -137,7 +145,7 @@ export type QaAttempt = { summary: GameQaSummary };
 export async function improveWithQa<R, Q extends QaAttempt>(input: {
   result: R;
   first: Q;
-  edit: (request: string, current: R) => Promise<R | null>;
+  edit: (request: string, current: R, images: string[]) => Promise<R | null>;
   playtest: (candidate: R) => Promise<Q>;
   onStage?: (stage: "fixing" | "testing") => Promise<void> | void;
   log?: (message: string) => void;
@@ -153,7 +161,7 @@ export async function improveWithQa<R, Q extends QaAttempt>(input: {
     rounds += 1;
     input.log?.(`QA round ${rounds}: ${mode} (score ${summary.score ?? "-"}, hard ${summary.hard.length})`);
     await input.onStage?.("fixing");
-    const edited = await input.edit(mode === "repair" ? qaRepairRequest(summary) : qaPolishRequest(summary), best.result).catch(error => {
+    const edited = await input.edit(mode === "repair" ? qaRepairRequest(summary) : qaPolishRequest(summary), best.result, qaShotImages(best.qa)).catch(error => {
       input.log?.(`QA ${mode} edit failed: ${error instanceof Error ? error.message : String(error)}`);
       return null;
     });

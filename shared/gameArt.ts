@@ -198,6 +198,26 @@ export function style2dPrompt(style: GameStyle2d): string {
     default: return "hand-painted 2D game art, painterly digital illustration, rich brush texture, dramatic rim light, premium indie metroidvania quality";
   }
 }
+/**
+ * Phase 99: one genre-aware tileable surface for 2D games so the playfield is never a flat fill
+ * (QA reviews kept flagging "flat road plane" / "empty flat areas"). Space shooters use the starfield.
+ */
+export type Surface2dUse = "track" | "ground" | "floor" | "board";
+export function surface2dFor(prompt: string, textures: string[] = []): { subject: string; use: Surface2dUse } | null {
+  const text = prompt.toLowerCase();
+  const world = (textures[0] ?? "").trim();
+  if (/\b(shmup|shoot.?em.?up|bullet hell|space shooter|starship|spaceship|asteroid)/i.test(text)) return null;
+  if (/\b(kart|racer|racing|race track|circuit|drift|mode.?7|f-zero)/i.test(text)) {
+    return { use: "track", subject: `top-down race track asphalt with fine grain, subtle tyre marks and small cracks${world ? `, set in a world of ${world}` : ""}` };
+  }
+  if (/\b(match.?3|match three|puzzle|jewel|gem|tile.?match|sliding|tetris|block puzzle)/i.test(text)) {
+    return { use: "board", subject: `ornate game board backdrop surface, softly lit carved panel${world ? ` of ${world}` : ""}, low contrast so pieces read on top` };
+  }
+  if (/\b(top.?down|twin.?stick|dungeon|roguelike|arena|tower defen[cs]e|zelda|bird.?s.?eye)/i.test(text)) {
+    return { use: "floor", subject: `top-down floor of ${world || "weathered stone tiles with moss in the cracks"}` };
+  }
+  return { use: "ground", subject: `side-view platform ground material: ${world || "weathered rough stone with moss"}` };
+}
 export const gameArtPlanSchema = z.object({
   /** English subjects for 4 tileable materials (ground, walls/rock, wood/organic, accent). */
   textures: z.array(z.string().trim().min(3).max(120)).min(1).max(6),

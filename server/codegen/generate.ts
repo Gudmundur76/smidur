@@ -119,7 +119,7 @@ function describeFailure(error: unknown) {
  */
 async function attempt(
   model: string,
-  request: { system: string; user: string; base: CodeFile[]; originalPrompt: string; context: CodegenContext },
+  request: { system: string; user: string; base: CodeFile[]; originalPrompt: string; context: CodegenContext; images?: string[] },
   onStage: (stage: CodegenStage) => Promise<void> | void,
   deps: Deps,
 ): Promise<CodegenResult> {
@@ -128,6 +128,7 @@ async function attempt(
     model,
     system: request.system,
     user: request.user,
+    ...(request.images?.length ? { images: request.images } : {}),
     onText: deps.onText ? text => deps.onText?.(text, { step: "generate", model }) : undefined,
   });
   let parsed = parseCodeOutput(reply.text);
@@ -265,7 +266,7 @@ export async function generateNewApp(
 }
 
 export async function generateAppEdit(
-  input: { request: string; originalPrompt: string; files: CodeFile[]; spec: AppSpec },
+  input: { request: string; originalPrompt: string; files: CodeFile[]; spec: AppSpec; images?: string[] },
   onStage: (stage: CodegenStage) => Promise<void> | void = () => undefined,
   deps: Deps = defaultDeps,
 ) {
@@ -279,6 +280,7 @@ export async function generateAppEdit(
     base: input.files,
     originalPrompt: input.originalPrompt,
     context,
+    ...(input.images?.length ? { images: input.images } : {}),
   }, onStage, deps);
 }
 
