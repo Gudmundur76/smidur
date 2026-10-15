@@ -38,6 +38,7 @@ export function shouldServeLanding(requestPath: string): boolean {
 
 /** SEO: client routes that exist on amplify.is. Anything else gets a real 404 (no soft-404). */
 const KNOWN_SPA_ROUTES: RegExp[] = [
+  /^\/tg\/[a-z0-9-]{3,80}\/?$/,
   /^\/$/,
   /^\/stofa$/,
   /^\/projects\/[^/]+(\/(smidja|preview|markadsefni|innsyn))?$/,

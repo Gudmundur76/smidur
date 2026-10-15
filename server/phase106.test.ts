@@ -4,6 +4,7 @@ import { findShopFile, parseShop, telegramGameLink } from "../shared/telegram";
 import { TELEGRAM_GAME_RULES } from "../shared/games";
 import { CODE_PATH } from "./codegen/files";
 import { compileProject } from "./codegen/compile";
+import { isKnownSpaRoute } from "./_core/static";
 import {
   createTelegramInvoice,
   handleTelegramWebhook,
@@ -86,6 +87,10 @@ describe("Phase 106 — shop.json", () => {
     expect(CODE_PATH.test("src/data.json")).toBe(false);
     expect(CODE_PATH.test("shop.json")).toBe(false);
     expect(CODE_PATH.test("src/game/App.tsx")).toBe(true);
+  });
+  it("serves /tg/:slug as a known SPA route", () => {
+    expect(isKnownSpaRoute("/tg/rune-cascade", "amplify.is")).toBe(true);
+    expect(isKnownSpaRoute("/tg/../x", "amplify.is")).toBe(false);
   });
   it("builds deep links", () => {
     expect(telegramGameLink("Amplifygamebot", "rune-cascade")).toBe("https://t.me/Amplifygamebot?start=rune-cascade");
