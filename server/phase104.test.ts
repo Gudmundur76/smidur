@@ -26,6 +26,8 @@ describe("Phase 104 — 3D backdrops + legibility", () => {
     expect(all).toContain("createThreeBackdrop(THREE, stage");
     expect(all).toContain("backdrop.draw(dt) FYRST");
     expect(GAME_RULES_2D).toContain("LÆSILEIKI (Phase 104");
+    expect(all).toContain("HVENÆR: málaður AI-bakgrunnur");
+    expect(readFileSync("client/src/runtime/twod.ts", "utf8")).toContain("follow?: () => { x: number; y: number }");
     expect(GAME_RULES_2D).toContain("veggi/kanta með árekstri");
     expect(GAME_RULES_2D).toMatch(/Leikmaðurinn er ALLTAF skýrasti/);
   });

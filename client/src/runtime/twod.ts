@@ -3040,6 +3040,8 @@ export type ThreeBackdropOptions = {
   dim?: number;
   /** Fraction of the screen height covered, measured from the top (default 1). Mode-7 games pass the horizon fraction. */
   coverage?: number;
+  /** Camera source (default stage.camera). Mode-7 racers pass () => ({ x: heading / (2 * Math.PI) * 12000, y: 0 }) so the skyline turns with the car. */
+  follow?: () => { x: number; y: number };
   seed?: number;
 };
 const BACKDROP_PALETTES: Record<BackdropPreset, Required<BackdropPalette>> = {
@@ -3359,12 +3361,13 @@ export function createThreeBackdrop(THREE: any, stage: Stage2D, options: ThreeBa
     travel += (options.speed ?? 0) * dt;
     const s = size();
     if (s.w !== L.canvas.width || s.h !== L.canvas.height) L.resize(s.w, s.h);
-    const camX = view === "up" ? stage.camera.x * parallax : wrapX(stage.camera.x * parallax + travel);
-    const camZ = view === "up" ? -travel - stage.camera.y * parallax : 0;
+    const src = options.follow ? options.follow() : { x: stage.camera.x, y: stage.camera.y };
+    const camX = view === "up" ? src.x * parallax : wrapX(src.x * parallax + travel);
+    const camZ = view === "up" ? -travel - src.y * parallax : 0;
     if (view === "up") { camera.position.x = camX; camera.position.z = camZ; }
     else {
       camera.position.x = camX;
-      camera.position.y = baseY + clamp(-(stage.camera.y - stage.height / 2) * parallax * 0.25, -4, 6);
+      camera.position.y = baseY + (options.follow ? 0 : clamp(-(src.y - stage.height / 2) * parallax * 0.25, -4, 6));
     }
     frame++;
     if (!(stage.lowPower && frame % 2 === 0)) {
