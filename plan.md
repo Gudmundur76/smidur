@@ -1025,3 +1025,12 @@ Baseline (5 genres): pass 0.4, mean score 3.8. Root causes fixed in the runtime,
 - Webhook allowed_updates += inline_query; configureTelegramBot re-run after deploy.
 - 5 portrait 1080x1920 preview cards from real prod gameplay (tg-assets/previews), 640x360 bot/app photo at /telegram-amplify-games.jpg.
 - User: BotFather /setinline (placeholder 'Search games…'), set Main Mini App (URL https://amplify.is/tg/launch), upload previews.
+
+## Phase 113 — gameplay playtest bot (runtime v68)
+- `qaReport({ state, score, player, alive, onPath })` in @amplify/game/2d writes telemetry to window.__AMPLIFY_QA_STATE__ (sampled every 100 ms).
+- GAME_RULES_2D: SPILUNARMÆLING (SKYLDA) — games call qaReport every frame.
+- server/gameQa/gameplay.ts analyzeGameplay(): idle baseline + hold Right/Left/Up probes + 8–14 s scripted play.
+  - hard: movement keys do not move the player; off track/path >= 35% of the run.
+  - polish issues: game over < 8 s, score never changes, off-track drift 15–35%, missing qaReport.
+  - screenshot diffs are a reviewer fact only (too coarse for small sprites).
+- Validated live on 3 probe games (good / frozen / offtrack): all classified correctly.

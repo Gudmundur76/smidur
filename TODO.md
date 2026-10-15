@@ -586,3 +586,5 @@
 - [ ] Optional: Main Mini App (Bot Settings → Configure Mini App) with the same URL
 - [ ] User: BotFather /setinline + Main Mini App + upload 5 preview images
 - [x] Fjord Rally: track walls on the kerbs (HALF-2) + steering assist along the racing line (project 53 v5)
+- [x] Phase 113: gameplay playtest bot (qaReport telemetry, movement/off-track/early-death checks)
+- [ ] Run bench #11 to measure the effect of the gameplay bot on new builds

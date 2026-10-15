@@ -3545,3 +3545,53 @@ export function drawPropLayer(stage: Stage2D, items: PropItem[], options: PropLa
     }
   });
 }
+
+// ---------------------------------------------------------------------------------------------
+// Phase 113 — gameplay telemetry for the automatic playtest bot.
+// ---------------------------------------------------------------------------------------------
+export type QaGameState = {
+  /** Which screen the player is on. */
+  state?: "menu" | "playing" | "paused" | "over" | "won";
+  score?: number;
+  /** Player position in world units (any consistent unit). */
+  player?: { x: number; y: number };
+  alive?: boolean;
+  health?: number;
+  /** Is the player on the track/road/path/arena it is meant to stay on? (racers, top-down, runners) */
+  onPath?: boolean;
+  level?: number;
+};
+type QaBox = { last: (QaGameState & { t: number }) | null; samples: Array<QaGameState & { t: number }>; calls: number; lastAt: number };
+const qaNum = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.round(v * 100) / 100 : undefined);
+/**
+ * Call once per frame with the current game state. Costs almost nothing in production; the build's
+ * playtest bot reads it to check that input moves the player, the player stays on the track, scoring
+ * works and the game does not end too early.
+ */
+export function qaReport(state: QaGameState) {
+  if (typeof window === "undefined" || !state) return;
+  const w = window as unknown as { __AMPLIFY_QA_STATE__?: QaBox };
+  const box = (w.__AMPLIFY_QA_STATE__ ??= { last: null, samples: [], calls: 0, lastAt: -1e9 });
+  box.calls += 1;
+  const now = performance.now();
+  if (now - box.lastAt < 100 && box.last) {
+    box.last.state = state.state ?? box.last.state;
+    return;
+  }
+  const px = state.player ? qaNum(state.player.x) : undefined;
+  const py = state.player ? qaNum(state.player.y) : undefined;
+  const sample: QaGameState & { t: number } = {
+    t: Math.round(now),
+    state: state.state,
+    score: qaNum(state.score),
+    player: px !== undefined && py !== undefined ? { x: px, y: py } : undefined,
+    alive: typeof state.alive === "boolean" ? state.alive : undefined,
+    health: qaNum(state.health),
+    onPath: typeof state.onPath === "boolean" ? state.onPath : undefined,
+    level: qaNum(state.level),
+  };
+  box.lastAt = now;
+  box.last = sample;
+  box.samples.push(sample);
+  if (box.samples.length > 1200) box.samples.splice(0, 400);
+}

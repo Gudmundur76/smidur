@@ -15,6 +15,8 @@ export type GameQaSummary = {
   fps: { desktop: number | null; mobile: number | null };
   hard: string[];
   issues: string[];
+  /** Phase 113: gameplay-bot findings for the polish round (game over too soon, no score, off-track drift). */
+  gameplayIssues?: string[];
   warnings: string[];
   repaired?: boolean;
   durationMs: number;
@@ -37,6 +39,7 @@ function facts(report: PlaytestReport) {
     `fps desktop (headless, software rendering): ${report.fps.desktop ?? "n/a"}`,
     `fps phone (throttled): ${report.fps.mobile ?? "n/a"}`,
     `failed assets: ${report.missingAssets.length ? report.missingAssets.slice(0, 3).join(" | ") : "none"}`,
+    ...(report.gameplay ? report.gameplay.facts.map(line => `gameplay bot — ${line}`) : []),
   ].join("\n");
 }
 
@@ -58,6 +61,7 @@ export function summarize(report: PlaytestReport, review: PlaytestReview | null)
     fps: report.fps,
     hard: hard.slice(0, 5),
     issues: review ? review.issues.slice(0, 4) : [],
+    gameplayIssues: report.gameplay ? report.gameplay.issues.slice(0, 3) : [],
     warnings: report.warnings.slice(0, 5),
     durationMs: report.durationMs,
   };
@@ -108,7 +112,7 @@ export const QA_TARGET_SCORE = 8;
 export const QA_MAX_ROUNDS = 2;
 
 export function needsPolish(summary: GameQaSummary) {
-  return summary.ran && summary.hard.length === 0 && summary.score != null && summary.score < QA_TARGET_SCORE && summary.issues.length > 0;
+  return summary.ran && summary.hard.length === 0 && summary.score != null && summary.score < QA_TARGET_SCORE && (summary.issues.length > 0 || (summary.gameplayIssues?.length ?? 0) > 0);
 }
 
 /** English polish request: the reviewer's visible issues plus the quality bar, design locked. */
@@ -117,6 +121,7 @@ export function qaPolishRequest(summary: GameQaSummary) {
     `A playtest reviewer scored this game ${summary.score}/10. Raise it to polished, store-feature quality WITHOUT changing the concept, controls, features or art direction, and without breaking anything that works.`,
     "Fix these visible problems first:",
     ...summary.issues.slice(0, 4).map(line => `- ${line}`),
+    ...(summary.gameplayIssues ?? []).slice(0, 3).map(line => `- ${line}`),
     ...summary.warnings.filter(line => /frame rate|fps|asset failed/i.test(line)).slice(0, 2).map(line => `- ${line}`),
     "Quality bar (apply where it is weak):",
     "- Every character, enemy, pickup and projectile must read instantly against the background: draw the provided painted sprites/atlases (never plain circles or polygons when a sprite exists), add a dark outline or rim light and a soft ground shadow, and keep the background darker/desaturated behind the play area.",

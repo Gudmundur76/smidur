@@ -12,6 +12,7 @@ import sharp from "sharp";
 import { buildCodeFrameDocument } from "../../shared/codeFrame";
 import { findChrome, launchBrowser, openPage, type Page } from "./chrome";
 import { randomBytes } from "node:crypto";
+import { analyzeGameplay, type GameplayReport, type MoveProbe, type QaSample } from "./gameplay";
 
 export type PlaytestShot = { label: "title" | "play" | "mobile"; jpeg: Buffer };
 export type PlaytestReport = {
@@ -34,6 +35,8 @@ export type PlaytestReport = {
   missingAssets: string[];
   durationMs: number;
   shots: PlaytestShot[];
+  /** Phase 113: what the gameplay bot saw (telemetry from qaReport + movement probes). */
+  gameplay?: GameplayReport;
 };
 
 export type PlaytestInput = { bundle: string; css: string; title?: string };
@@ -275,6 +278,42 @@ async function playTouch(page: Page, ms: number, width: number, height: number) 
   }
 }
 
+const QA_LAST = "(() => { const b = window.__AMPLIFY_QA_STATE__; return b && b.last ? JSON.parse(JSON.stringify(b.last)) : null; })()";
+const QA_ALL = "(() => { const b = window.__AMPLIFY_QA_STATE__; return b ? { calls: b.calls, samples: b.samples.slice(-1000) } : { calls: 0, samples: [] }; })()";
+
+async function hold(page: Page, names: Array<keyof typeof KEYS>, ms: number) {
+  for (const n of names) await key(page, n, "keyDown");
+  await sleep(ms);
+  for (const n of names) await key(page, n, "keyUp");
+}
+
+/**
+ * Phase 113: idle baseline, then hold each movement direction and compare the player position
+ * (telemetry) and the screen with what idling did. Runs right after Start, before scripted play.
+ */
+async function probeMovement(page: Page): Promise<{ idleDiff: number | null; probes: MoveProbe[] }> {
+  const a = await screenshot(page);
+  await sleep(1_000);
+  const b = await screenshot(page);
+  const idleDiff = a && b ? await imageDiff(a, b) : null;
+  const probes: MoveProbe[] = [];
+  const plan: Array<{ keys: Array<keyof typeof KEYS>; ms: number }> = [
+    { keys: ["ArrowRight", "KeyD"], ms: 1_100 },
+    { keys: ["ArrowLeft", "KeyA"], ms: 1_100 },
+    { keys: ["ArrowUp", "KeyW"], ms: 1_100 },
+  ];
+  let prev = b;
+  for (const step of plan) {
+    const before = await evaluate<QaSample>(page, QA_LAST);
+    await hold(page, step.keys, step.ms);
+    const after = await evaluate<QaSample>(page, QA_LAST);
+    const shot = await screenshot(page);
+    probes.push({ keys: step.keys.join("+"), before, after, screenDiff: prev && shot ? await imageDiff(prev, shot) : null });
+    prev = shot ?? prev;
+  }
+  return { idleDiff, probes };
+}
+
 async function luminance(jpeg: Buffer) {
   return sharp(jpeg).greyscale().resize(96, 54, { fit: "fill" }).raw().toBuffer();
 }
@@ -336,6 +375,7 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
     const title = await screenshot(page);
     if (title) report.shots.push({ label: "title", jpeg: title });
     await pressStart(page, "mouse", W, H);
+    const movement = await probeMovement(page);
     const playFrom = await evaluate<number>(page, "performance.now()");
     await playDesktop(page, options.desktopPlayMs ?? 14_000, W, H);
     const playTo = await evaluate<number>(page, "performance.now()");
@@ -351,6 +391,17 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
     const textChanged = (before?.text ?? "") !== (after?.text ?? "");
     report.started = textChanged || report.changed > QA_LIMITS.frozenDiff;
     report.blank = play ? (await imageStdev(play)) < QA_LIMITS.blankStdev : true;
+    const telemetry = (await evaluate<{ calls: number; samples: QaSample[] }>(page, QA_ALL)) ?? { calls: 0, samples: [] };
+    report.gameplay = analyzeGameplay({
+      samples: telemetry.samples,
+      calls: telemetry.calls,
+      playFrom,
+      playTo,
+      idleDiff: movement.idleDiff,
+      probes: movement.probes,
+      textAfter: after?.text,
+      started: report.started,
+    });
     await page.close();
     // ---------- mobile ----------
     if (options.mobile !== false) {
@@ -388,6 +439,8 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
     for (const error of report.errors.slice(0, 3)) report.hard.push(`Fix this runtime error: ${error}`);
     // Phase 97b: the forgiving runtime turned a non-existent API call into a no-op — the feature silently does nothing.
     for (const miss of [...new Set(qa?.apiMisses ?? [])].slice(0, 3)) report.hard.push(`Use the real @amplify/game/2d API: ${miss}`);
+    // Phase 113: gameplay bot findings (movement, off-track) — only once the game visibly started.
+    if (report.started && report.gameplay) for (const line of report.gameplay.hard.slice(0, 2)) report.hard.push(line);
     if (report.blank) report.hard.push("The gameplay screen is blank or a flat colour after starting; make sure the scene renders.");
     if (!report.started && !report.blank) report.hard.push("The game did not visibly react to the Start button, Enter/Space, clicks or movement keys; make the title start the game and make input move the player.");
     // Phase 97b: headless desktop (1280×720, software rasteriser) is fill-rate bound and reads lower
