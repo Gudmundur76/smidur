@@ -588,3 +588,4 @@
 - [x] Fjord Rally: track walls on the kerbs (HALF-2) + steering assist along the racing line (project 53 v5)
 - [x] Phase 113: gameplay playtest bot (qaReport telemetry, movement/off-track/early-death checks)
 - [x] Bench #11: pass 5/5, mean 6.4 (was 4/5, 6.0)
+- [x] Phase 114: meter Tripo cost, cap meshes, bench with animated characters

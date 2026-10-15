@@ -177,6 +177,8 @@ export async function generateAnimatedSprite(input: {
   assetId: string;
   signal?: AbortSignal;
   log?: (message: string) => void;
+  /** Phase 114: called once Tripo has billed the mesh, so the build meter and usage log see it. */
+  onCost?: (event: { provider: "tripo"; model: string; costUsd: number; ms: number }) => void;
 }): Promise<AnimatedSpriteResult> {
   const started = Date.now();
   const log = input.log ?? (() => undefined);
@@ -188,7 +190,9 @@ export async function generateAnimatedSprite(input: {
     const refUrl = await storageGetSignedUrl(storedRef.key);
     log(`reference ready (${((Date.now() - started) / 1000).toFixed(0)}s)`);
     // 2. Image → textured GLB.
+    const tripoStarted = Date.now();
     const model = await tripoImageToModel(refUrl, { faceLimit: 30000, ...(input.signal ? { signal: input.signal } : {}) });
+    input.onCost?.({ provider: "tripo", model: `tripo:${model.model}`, costUsd: model.costUsd, ms: Date.now() - tripoStarted });
     const meshFile = path.join(work, "mesh.glb");
     await writeFile(meshFile, model.glb);
     log(`mesh ready ${Math.round(model.glb.length / 1024)} KiB (${((Date.now() - started) / 1000).toFixed(0)}s)`);

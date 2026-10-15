@@ -360,6 +360,8 @@ export class UsageMeter {
   completionTokens = 0;
   costUsd = 0;
   calls = 0;
+  /** Phase 114: non-LLM spend in this build (Tripo meshes); counts toward the cap, logged separately. */
+  externalUsd = 0;
   /** Calls whose provider did not report a cost (Manus proxy); their cost is not included in costUsd. */
   unpricedCalls = 0;
   events: CodegenUsageEvent[] = [];
@@ -388,11 +390,12 @@ export class UsageMeter {
   /** True when the next call would likely push the build past its cap (10 % tolerance). */
   get overBudget() {
     if (this.limitUsd == null) return false;
-    return this.costUsd >= this.limitUsd || this.costUsd + this.averageCallUsd > this.limitUsd * 1.1;
+    const spent = this.costUsd + this.externalUsd;
+    return spent >= this.limitUsd || spent + this.averageCallUsd > this.limitUsd * 1.1;
   }
   /** Share of the cap already spent (0 without a cap). */
   get budgetUsed() {
-    return this.limitUsd ? this.costUsd / this.limitUsd : 0;
+    return this.limitUsd ? (this.costUsd + this.externalUsd) / this.limitUsd : 0;
   }
   /** Wraps a model caller so every successful reply is metered and the cost cap is enforced. */
   wrap(call: typeof callCodegenModel): typeof callCodegenModel {

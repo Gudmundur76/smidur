@@ -7,7 +7,7 @@ import { generateArtDirections } from "../artDirector";
 import { planGameArt } from "../gameArtPlanner";
 import { generateAnimatedSprite, pickAnimatedSprites, wantsAnimatedCharacters, type AnimatedSpriteResult } from "../animatedSprites";
 import { blenderAvailability } from "../blenderRuntime";
-import { tripoConfigured } from "../tripo";
+import { tripoConfigured, tripoImageToModelUsd } from "../tripo";
 import { DEFAULT_GAME_PALETTE, extractPromptPalette, gameDesignFromPalette, normalizeGameSpec, style2dPrompt, surface2dFor, type GameArtPlan, type GameStyle2d } from "../../shared/gameArt";
 import { generateGameKeyArt, generateGameSprite, generateGameTexture, generateVisualAsset, visualAssetIdFor, withVisualDeadline } from "../visualKit";
 import { planDesign } from "../design";
@@ -361,7 +361,24 @@ type VisualAssetResult = Awaited<ReturnType<typeof generateGameTexture>>;
  * keyed to transparent PNG) and the far/mid parallax layers, all in one shared 2D style.
  * Three at a time (smaller images than PBR textures), fail-soft per image.
  */
-export type Game2dArtContext = { projectId: number; buildId: number | string; prompt: string };
+export type ArtCostEvent = { provider: "tripo"; model: string; costUsd: number; ms: number };
+export type Game2dArtContext = {
+  projectId: number;
+  buildId: number | string;
+  prompt: string;
+  /** Phase 114: most this pass may spend on Tripo meshes (USD); null/undefined = no limit. */
+  meshBudgetUsd?: number | null;
+  onCost?: (event: ArtCostEvent) => void;
+};
+/** Phase 114: share of a build's cost cap that animated-character meshes may use. */
+export const MESH_BUDGET_SHARE = 0.4;
+/** Characters the mesh budget allows (each Tripo image-to-model costs tripoImageToModelUsd()). */
+export function animatedCharacterLimit(meshBudgetUsd: number | null | undefined, max = 3): number {
+  if (meshBudgetUsd == null) return max;
+  return Math.max(0, Math.min(max, Math.floor((meshBudgetUsd + 1e-9) / tripoImageToModelUsd())));
+}
+/** Live meters of running builds (art passes run deep inside planning and need the build's cap). */
+const buildMeters = new Map<number, UsageMeter>();
 type Game2dArtReport = (status: NonNullable<BuildProgress["visual"]>["status"], label: string, total: number, done: number) => void;
 /**
  * Phase 98: pure 2D art pass (key art + painted sprites + optional animated atlases) shared by the
@@ -423,7 +440,16 @@ export async function buildGame2dArt(ctx: Game2dArtContext, plan: GameArtPlan, r
 async function generateGame2dArt(work: Work, spec: AppSpec, plan: GameArtPlan, tracker: ReturnType<typeof createProgressTracker>): Promise<AppSpec> {
   const ownerOpenId = work.build.requestedBy ?? work.build.ownerOpenId;
   const projectId = work.project.id;
-  const assets = await buildGame2dArt({ projectId, buildId: work.build.id, prompt: work.base.prompt }, plan, (status, label, count, done) =>
+  const meter = buildMeters.get(work.build.id);
+  const meshBudgetUsd = meter?.limitUsd != null ? Math.max(0, meter.limitUsd * MESH_BUDGET_SHARE - meter.externalUsd) : null;
+  const onCost = (event: ArtCostEvent) => {
+    if (meter) meter.externalUsd += event.costUsd;
+    void recordAiUsageEvents([{
+      ownerOpenId, projectId, projectBuildId: work.build.id, category: "visual", provider: event.provider, model: event.model.slice(0, 128),
+      promptTokens: 0, completionTokens: 0, costMicroUsd: Math.round(event.costUsd * 1_000_000), estimated: true, durationMs: event.ms,
+    }]).catch(error => console.warn(`[Codegen] build ${work.build.id}: could not record Tripo usage`, error instanceof Error ? error.message : error));
+  };
+  const assets = await buildGame2dArt({ projectId, buildId: work.build.id, prompt: work.base.prompt, meshBudgetUsd, onCost }, plan, (status, label, count, done) =>
     tracker.visual({ status, label, count, ...(done ? { imported: done } : {}) }));
   if (!assets.length) return spec;
   const updated = await persistVisualAssets({ ownerOpenId, projectId, assets }).catch(error => {
@@ -440,7 +466,12 @@ const CHARACTER_ANIMATION_BUDGET_MS = 24 * 60_000;
  */
 function startCharacterAnimation(ctx: Game2dArtContext, plan: GameArtPlan, style: GameStyle2d, palette: string | undefined) {
   if (!wantsAnimatedCharacters(ctx.prompt) || !tripoConfigured()) return null;
-  const picked = pickAnimatedSprites(plan.sprites, 3);
+  const limit = animatedCharacterLimit(ctx.meshBudgetUsd);
+  if (limit < 1) {
+    console.log(`[Codegen] build ${ctx.buildId}: animated characters skipped (mesh budget $${(ctx.meshBudgetUsd ?? 0).toFixed(2)})`);
+    return null;
+  }
+  const picked = pickAnimatedSprites(plan.sprites, limit);
   if (!picked.length) return null;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), CHARACTER_ANIMATION_BUDGET_MS);
@@ -457,6 +488,7 @@ function startCharacterAnimation(ctx: Game2dArtContext, plan: GameArtPlan, style
       try {
         const result = await generateAnimatedSprite({
           sprite, rig, style, ...(palette ? { palette } : {}), assetId, signal: controller.signal,
+          ...(ctx.onCost ? { onCost: ctx.onCost } : {}),
           log: message => console.log(`[Codegen] build ${ctx.buildId}: ${sprite.id} ${message}`),
         });
         results.set(assetId, result);
@@ -490,6 +522,7 @@ export async function runCodeBuild(buildId: number) {
     if (!work || work.build.status !== "running") return;
     // Phase 109: per-build cost cap (tight for Telegram Studio, generous safety cap elsewhere).
     meter.limitUsd = buildBudgetUsd(work.build.requestedBy, work.build.kind);
+    buildMeters.set(buildId, meter);
     usageContext = { ownerOpenId: work.build.requestedBy, projectId: work.project.id, projectBuildId: buildId };
     const needsPlan = work.build.kind === "create" && !(work.base.suggestion ?? "").trim();
     // Keep what the start request recorded (e.g. a requested hero image) in the live progress.
@@ -648,6 +681,7 @@ export async function runCodeBuild(buildId: number) {
         });
       }
     }
+    buildMeters.delete(buildId);
     releaseSlot();
   }
 }

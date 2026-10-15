@@ -9,6 +9,7 @@
  *   pnpm tsx scripts/game-bench.mts [genreId ...]   (default: all)   BENCH_CONCURRENCY=2
  */
 import { buildGame2dArt } from "../server/codegen/worker";
+import { withAnimatedCharacters } from "../server/animatedSprites";
 import { capVisualAssets } from "../shared/visualKit";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { injectDesignPlan, planDesign } from "../server/design";
@@ -34,13 +35,17 @@ export const BENCH = [
   { id: "racer", name: "Fjord Rally", prompt: `Build a pseudo-3D (mode-7 style) kart racer "Fjord Rally": race three laps around a coastal track against five AI drivers, drift boost, item boxes, a minimap and lap timer. All UI in English.\n${LOOK}` },
 ] as const;
 
-type Row = { id: string; ok: boolean; score: number | null; firstScore?: number | null; firstHard?: string[]; repaired?: boolean; hard: string[]; issues: string[]; fps: unknown; started: boolean; genSec: number; qaSec: number; model?: string; error?: string };
+type Row = { animated?: number; tripoUsd?: number; artSec?: number; id: string; ok: boolean; score: number | null; firstScore?: number | null; firstHard?: string[]; repaired?: boolean; hard: string[]; issues: string[]; fps: unknown; started: boolean; genSec: number; qaSec: number; model?: string; error?: string };
 
 const out = `.bench-tmp/game-bench/${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}`;
 mkdirSync(out, { recursive: true });
 
-async function runOne(item: (typeof BENCH)[number]): Promise<Row> {
+async function runOne(benchItem: (typeof BENCH)[number]): Promise<Row> {
+  let item = benchItem;
   const t0 = Date.now();
+  const benchArt = { animated: 0, tripoUsd: 0, artSec: 0 };
+  // Phase 114: BENCH_ANIMATED=1 = same brief + the animated-characters line the web composer adds by default.
+  if (process.env.BENCH_ANIMATED === "1") item = { ...item, prompt: withAnimatedCharacters(item.prompt, true) };
   try {
     const plan = planDesign(item.prompt, null);
     if (!plan.game) throw new Error("planDesign did not detect a game");
@@ -51,7 +56,9 @@ async function runOne(item: (typeof BENCH)[number]): Promise<Row> {
     // Phase 98: same 2D art pass as the worker (key art + painted sprites + animated atlases).
     if (gameArt?.dimension === "2d" && process.env.BENCH_NO_ART !== "1") {
       const ta = Date.now();
-      const art = await buildGame2dArt({ projectId: 990_000 + BENCH.indexOf(item), buildId: `bench-${item.id}`, prompt: item.prompt }, gameArt);
+      const art = await buildGame2dArt({ projectId: 990_000 + BENCH.indexOf(benchItem), buildId: `bench-${item.id}`, prompt: item.prompt, onCost: event => { benchArt.tripoUsd += event.costUsd; } }, gameArt);
+      benchArt.animated = art.filter(a => (a as { atlasSrc?: string }).atlasSrc).length;
+      benchArt.artSec = Math.round((Date.now() - ta) / 1000);
       spec = { ...spec, visualKit: { ...spec.visualKit, assets: capVisualAssets([...spec.visualKit.assets.filter(asset => !art.some(a => a.id === asset.id)), ...art] as never) } } as typeof spec;
       console.log(`[bench] ${item.id}: art ${art.length} assets (${art.filter(a => (a as { atlasSrc?: string }).atlasSrc).length} animated) in ${Math.round((Date.now() - ta) / 1000)}s`);
     }
@@ -74,7 +81,7 @@ async function runOne(item: (typeof BENCH)[number]): Promise<Row> {
     for (const file of result.files) writeFileSync(`${out}/${item.id}/${file.path.replace(/\//g, "__")}`, file.content);
     for (const shot of qa.report.shots) writeFileSync(`${out}/${item.id}/qa-${shot.label}.jpg`, shot.jpeg);
     const s = qa.summary;
-    const row: Row = { id: item.id, ok: s.ran && s.hard.length === 0, score: s.score, firstScore: first.summary.score, firstHard: first.summary.hard, repaired, hard: s.hard, issues: s.issues, fps: s.fps, started: s.started, genSec, qaSec: Math.round((Date.now() - t1) / 1000), model: result.model };
+    const row: Row = { ...benchArt, id: item.id, ok: s.ran && s.hard.length === 0, score: s.score, firstScore: first.summary.score, firstHard: first.summary.hard, repaired, hard: s.hard, issues: s.issues, fps: s.fps, started: s.started, genSec, qaSec: Math.round((Date.now() - t1) / 1000), model: result.model };
     const gp = qa.report.gameplay;
     (row as Row & { gameplay?: unknown }).gameplay = gp ? { telemetry: gp.telemetry, moved: gp.moved, offPathRatio: gp.offPathRatio, scoreGain: gp.scoreGain, overAfterMs: gp.overAfterMs, hard: gp.hard, issues: gp.issues, firstHard: first.report.gameplay?.hard ?? [], firstIssues: first.report.gameplay?.issues ?? [] } : null;
     console.log(`[bench] ${item.id}: gameplay ${JSON.stringify({ tel: gp?.telemetry, moved: gp?.moved, off: gp?.offPathRatio, gain: gp?.scoreGain, over: gp?.overAfterMs })}`);

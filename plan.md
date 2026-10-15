@@ -1035,3 +1035,9 @@ Baseline (5 genres): pass 0.4, mean score 3.8. Root causes fixed in the runtime,
   - screenshot diffs are a reviewer fact only (too coarse for small sprites).
 - Validated live on 3 probe games (good / frozen / offtrack): all classified correctly.
 - Bench #11 (21:29): pass 5/5 (was 4/5), mean 6.4 (was 6.0); bot caught topdown frozen movement + racer 38% off-track, both repaired. Fix: no 'score never changed' issue for puzzle games without player position.
+
+## Phase 114 — Tripo cost metering + animated bench
+- tripoImageToModelUsd(): 30 credits = $0.30 per textured mesh (Tripo list price).
+- UsageMeter.externalUsd: Tripo spend counts toward the per-build cap; meshes get 40% of the cap (Studio create → 2 characters, web → 3).
+- Tripo rows logged in ai_usage_events (category visual, provider tripo).
+- game-bench: BENCH_ANIMATED=1 adds animated characters and records animated/tripoUsd/artSec.

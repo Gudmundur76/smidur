@@ -14,6 +14,17 @@ export class TripoError extends Error {
   }
 }
 
+/** Phase 114: Tripo API list price (developers.tripo3d.ai/en/pricing): 1 credit = 0.01 USD. */
+export const TRIPO_USD_PER_CREDIT = 0.01;
+/** Credits for one image-to-model task: 30 with standard texture; HD texture +10, 8K +20, HD geometry +20. */
+export function tripoImageToModelCredits(options: Pick<ImageToModelOptions, "textureQuality" | "geometryQuality"> = {}): number {
+  const texture = options.textureQuality === "detailed" ? 10 : options.textureQuality === "extreme" ? 20 : 0;
+  const geometry = options.geometryQuality === "detailed" ? 20 : 0;
+  return 30 + texture + geometry;
+}
+export function tripoImageToModelUsd(options: Pick<ImageToModelOptions, "textureQuality" | "geometryQuality"> = {}): number {
+  return Math.round(tripoImageToModelCredits(options) * TRIPO_USD_PER_CREDIT * 100) / 100;
+}
 export function tripoConfigured(): boolean {
   return Boolean(process.env.TRIPO_API_KEY?.trim());
 }
@@ -63,7 +74,7 @@ export type ImageToModelOptions = {
 };
 
 /** Submits an image-to-model task and resolves with the downloaded GLB. */
-export async function tripoImageToModel(imageUrl: string, options: ImageToModelOptions = {}): Promise<{ glb: Buffer; taskId: string; model: string }> {
+export async function tripoImageToModel(imageUrl: string, options: ImageToModelOptions = {}): Promise<{ glb: Buffer; taskId: string; model: string; costUsd: number }> {
   const fetchImpl = options.fetchImpl ?? fetch;
   let taskId = "";
   let model = "";
@@ -107,7 +118,7 @@ export async function tripoImageToModel(imageUrl: string, options: ImageToModelO
       if (!download.ok) throw new TripoError(`Tripo model download failed (HTTP ${download.status})`);
       const glb = Buffer.from(await download.arrayBuffer());
       if (glb.length < 1024 || glb.subarray(0, 4).toString("latin1") !== "glTF") throw new TripoError("Tripo model is not a GLB");
-      return { glb, taskId, model };
+      return { glb, taskId, model, costUsd: tripoImageToModelUsd(options) };
     }
     if (task.status === "failed" || task.status === "cancelled" || task.status === "banned" || task.status === "expired") {
       throw new TripoError(`Tripo task ${task.status}${task.error_message ? `: ${task.error_message}` : ""}`.slice(0, 300));
