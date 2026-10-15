@@ -2348,7 +2348,7 @@ function mode7Buffer(w: number, h: number) {
  * 0..horizon with no seam (drawn slightly past the horizon so the floor covers the join).
  *   drawMode7Sky(stage, art.sky, cam, { horizon: 120 }); drawMode7(stage, art.track, cam, { horizon: 120 });
  */
-export function drawMode7Sky(stage: Stage2D, image: Drawable | null | undefined, cam: Mode7Camera, options: { horizon?: number; color?: string; turns?: number } = {}) {
+export function drawMode7Sky(stage: Stage2D, image: Drawable | null | undefined, cam: Mode7Camera, options: { horizon?: number; color?: string; turns?: number; mirror?: boolean } = {}) {
   const W = stage.width, H = stage.height, ctx = stage.ctx;
   const horizon = options.horizon ?? Math.round(H * 0.4);
   ctx.save();
@@ -2358,8 +2358,19 @@ export function drawMode7Sky(stage: Stage2D, image: Drawable | null | undefined,
   if (image && iw && ih) {
     const hgt = horizon + 2, scale = hgt / ih, tile = iw * scale;
     const span = tile * (options.turns ?? 1);                 // px scrolled per full 360° turn
-    let x = -(((cam.angle / (Math.PI * 2)) * span) % tile); if (x > 0) x -= tile;
-    for (; x < W; x += tile) ctx.drawImage(image as CanvasImageSource, x, 0, tile + 1, hgt);
+    // Phase 101b: AI panoramas are rarely seamless, so by default every other copy is mirrored —
+    // edges then always meet their own reflection and the hard seams the reviewer flagged disappear.
+    const mirror = options.mirror !== false;
+    const period = mirror ? tile * 2 : tile;
+    const off = ((((cam.angle / (Math.PI * 2)) * span) % period) + period) % period;
+    let x = -off, i = 0;
+    for (; x < W; x += tile, i++) {
+      if (mirror && i % 2 === 1) {
+        ctx.save(); ctx.translate(x + tile, 0); ctx.scale(-1, 1);
+        ctx.drawImage(image as CanvasImageSource, -0.5, 0, tile + 1, hgt);
+        ctx.restore();
+      } else ctx.drawImage(image as CanvasImageSource, x, 0, tile + 1, hgt);
+    }
   }
   ctx.restore();
 }

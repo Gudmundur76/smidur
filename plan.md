@@ -937,3 +937,12 @@ Baseline (5 genres): pass 0.4, mean score 3.8. Root causes fixed in the runtime,
 - Game rules: menu/game-over screens must fit 844×390 without scrolling (clamp() type, @media (max-height: 500px)).
 - Runtime: drawMode7Billboards (project, cull, far→near sort, bottom-anchored, distance fade) + mode7Scatter (seeded roadside scenery along a track polyline). 2D racing guidance makes sky + scenery mandatory; the 2D art planner reserves two roadside "prop" sprites for racing games.
 - RUNTIME_VERSION 61; server/phase101.test.ts; server/zz-* ignored.
+
+## Phase 101b — QA phone tap fix + seamless mode-7 sky (runtime v62)
+- Root cause of "tap on the title did not start the game" false negatives: in headless Chrome `Input.synthesizeTapGesture`
+  delivers pointer/touch events but never the follow-up click (verified on a bare `<button onclick>`). Phone taps now use
+  `Input.dispatchTouchEvent` (touchstart → 80 ms → touchend), which produces the click like a real phone.
+  Bench #8 racer re-QA: hard 0, mobileStarted true, 60/60 fps.
+- `drawMode7Sky` mirrors alternate panorama copies by default (`mirror: false` to opt out): AI skies are rarely seamless.
+- Dev note: after editing server files wait ~20 s before running QA (tsx watch restart raced the page load and produced
+  bogus "reading 'react'" errors).

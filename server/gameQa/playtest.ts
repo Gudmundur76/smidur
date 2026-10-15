@@ -163,10 +163,14 @@ async function click(page: Page, x: number, y: number) {
     if (type === "mousePressed") await sleep(60);
   }
 }
-/** A real finger tap: Chrome emits touchstart/touchend AND the synthesized click, like a phone does. */
+/**
+ * A real finger tap: touchstart → touchend, after which Chrome synthesizes the click a phone would.
+ * Phase 101b: Input.synthesizeTapGesture delivers pointer/touch events in headless Chrome but never the
+ * follow-up click (verified on a bare <button onclick>), which wrongly failed games with a correct
+ * Start button. Input.dispatchTouchEvent produces the click.
+ */
 async function tapGesture(page: Page, x: number, y: number) {
-  const ok = await page.send("Input.synthesizeTapGesture", { x, y, duration: 80, tapCount: 1, gestureSourceType: "touch" }).then(() => true, () => false);
-  if (!ok) await touch(page, x, y);
+  await touch(page, x, y, 80);
 }
 async function touch(page: Page, x: number, y: number, holdMs = 120) {
   await page.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y, id: 1 }] }).catch(() => undefined);
