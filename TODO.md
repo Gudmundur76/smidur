@@ -552,3 +552,6 @@
 
 ## Phase 102
 - [x] Seamless/feathered parallax, drawParallaxV, puppet outline, mode-7 horizon haze, hudInsets/fitGrid avoid, cached bullet sprites, adaptive resolution (runtime v63, 983 tests)
+
+## Phase 103
+- [x] Canvas clamps, procedural-puppet outline, tile grain+bevel, sky-matched mode-7 horizon (runtime v64, 988 tests)

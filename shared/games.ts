@@ -215,6 +215,7 @@ export const GAME_RUNTIME_2D = `
     import * as THREE from "three"; const layer3d = createThreeLayer(THREE, { width: 320, height: 320 });   // lifandi 3D-líkan sem sprite (stjóri, skip, mynt, teningur, 3D-titill)
     layer3d.scene.add(model); model.rotation.y += dt; layer3d.render(); stage.world(ctx => layer3d.draw(ctx, boss.x, boss.y, { width: 220, anchorY: 1 }));   // GLB: new GLTFLoader().load(MODEL_URL, g => layer3d.scene.add(g.scene)); layer3d.dispose() í cleanup
     drawTilemap(ctx, map, stage, { "#": { fill: "#1f2a1d", fillBottom: "#111810", texture: art.bark, textureScale: 0.5, depthShade: 0.55, cap: art.mossCap, capHeight: 46, capOffset: -20 } });   // flísalögð áferð + samfelld brúnaræma (3D-teiknuð) í stað flatra lita
+    // Litaflísar án texture fá sjálfkrafa steináferð + mjúkan skáskurð á berum brúnum (procedural: false = flatur litur). Brúður (atlas OG procedural) fá útlínu sjálfgefið. drawMode7 eftir drawMode7Sky blandar sjóndeildarhring í neðsta lit himinsins.
     drawLightRays(stage, { color: "#a8e6b8", alpha: 0.1, time, count: 5 });   // mjúkir ljósgeislar gegnum laufþak (eftir parallax, á undan heiminum)
     stage.world(ctx => drawGroundMist(ctx, stage, { y: floorY, color: "#8fc7a0", alpha: 0.4, time }));   // lágt mistur sem liggur á gólfinu
     drawPropLayer(stage, [{ image: art.rootArch, x: 600, y: groundY + 120, height: 180 }], { factor: 1.5, tint: "#040604", tintAmount: 0.8 });   // dökkar forgrunnsskuggamyndir fyrir dýpt — aðeins við neðri brún, aldrei yfir leiklínunni

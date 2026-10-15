@@ -53,6 +53,69 @@ const imageCache = new Map<string, Promise<HTMLImageElement>>();
  * one warning that lists the real API — the playtest bot reports it so the repair round fixes it.
  */
 const FORGIVING_SKIP = new Set(["then", "toJSON", "constructor", "$$typeof", "asymmetricMatch", "nodeType", "tagName", "prototype", "length", "valueOf", "toString"]);
+/**
+ * Phase 103: canvas safety net. Generated games often compute a radius or gradient stop that
+ * goes slightly negative/out of range for one frame (shrinking explosions, fades) — the browser
+ * then throws IndexSizeError and the whole game dies. Clamp instead and warn once.
+ */
+const canvasWarned = new Set<string>();
+function canvasWarn(what: string) {
+  if (canvasWarned.has(what)) return;
+  canvasWarned.add(what);
+  console.warn(`[amplify/2d] ${what} – clamped instead of crashing. Fix the value in game code.`);
+}
+const fin = (v: number) => (Number.isFinite(v) ? v : 0);
+function installCanvasGuard(proto: any) {
+  if (!proto || proto.__amplifyGuard) return;
+  Object.defineProperty(proto, "__amplifyGuard", { value: true });
+  const wrap = (name: string, fix: (args: any[]) => boolean | void) => {
+    const orig = proto[name];
+    if (typeof orig !== "function") return;
+    proto[name] = function (this: any, ...args: any[]) {
+      if (fix(args) === false) return undefined;
+      return orig.apply(this, args);
+    };
+  };
+  const radius = (label: string, ...idx: number[]) => (args: any[]) => {
+    for (const i of idx) {
+      if (args.length > i && !(args[i] >= 0)) {
+        canvasWarn(`${label}: negative or invalid radius (${args[i]})`);
+        args[i] = Math.max(0, fin(args[i]));
+      }
+    }
+  };
+  wrap("arc", radius("arc", 2));
+  wrap("arcTo", radius("arcTo", 4));
+  wrap("ellipse", radius("ellipse", 2, 3));
+  wrap("createRadialGradient", radius("createRadialGradient", 2, 5));
+  wrap("roundRect", args => {
+    const r = args[4];
+    if (typeof r === "number" && !(r >= 0)) { canvasWarn(`roundRect: negative radius (${r})`); args[4] = Math.max(0, fin(r)); }
+    else if (Array.isArray(r) && r.some(v => !(typeof v === "number" ? v >= 0 : true))) { canvasWarn("roundRect: negative radius"); args[4] = r.map(v => (typeof v === "number" ? Math.max(0, fin(v)) : v)); }
+    if (!(Math.abs(args[2]) >= 0) || !(Math.abs(args[3]) >= 0)) return false;
+  });
+  wrap("drawImage", args => {
+    const img = args[0];
+    if (!img) { canvasWarn("drawImage: image is null/undefined"); return false; }
+    const w = img.naturalWidth ?? img.videoWidth ?? img.width;
+    const h = img.naturalHeight ?? img.videoHeight ?? img.height;
+    if (w === 0 || h === 0) return false;   // not loaded yet / zero-size canvas: skip silently
+  });
+}
+if (typeof window !== "undefined") {
+  installCanvasGuard((window as any).CanvasRenderingContext2D?.prototype);
+  installCanvasGuard((window as any).OffscreenCanvasRenderingContext2D?.prototype);
+  const grad = (window as any).CanvasGradient?.prototype;
+  if (grad && !grad.__amplifyGuard) {
+    Object.defineProperty(grad, "__amplifyGuard", { value: true });
+    const add = grad.addColorStop;
+    grad.addColorStop = function (this: any, offset: number, color: string) {
+      let o = offset;
+      if (!(o >= 0 && o <= 1)) { canvasWarn(`addColorStop: offset ${offset} outside 0..1`); o = Math.min(1, Math.max(0, fin(o))); }
+      try { return add.call(this, o, color); } catch { canvasWarn(`addColorStop: invalid colour ${String(color).slice(0, 40)}`); return add.call(this, o, "rgba(0,0,0,0)"); }
+    };
+  }
+}
 export function forgiving<T extends object>(name: string, target: T): T {
   const warned = new Set<string>();
   return new Proxy(target, {
@@ -868,7 +931,7 @@ export function createPuppet(image: Drawable | null | undefined, options: Puppet
       const layers: Array<[Drawable, number]> = [[image, 1]];
       if (drawOptions.tint) layers.push([silhouette(image, drawOptions.tint), drawOptions.tintAmount ?? 0.4]);
       if (flashAmount > 0.01) layers.push([silhouette(image, "#ffffff"), flashAmount]);
-      for (const [source, layerAlpha] of layers) {
+      const renderLayer = (source: Drawable, layerAlpha: number) => {
         ctx.save();
         ctx.globalAlpha *= layerAlpha;
         if (stride && gait === "biped") {
@@ -886,7 +949,27 @@ export function createPuppet(image: Drawable | null | undefined, options: Puppet
           ctx.drawImage(source, 0, 0, size.w, size.h, -w / 2, -h, w, h);
         }
         ctx.restore();
+      };
+      // Phase 103: same contrast pass as atlas puppets (default on) — thin dark outline plus a
+      // faint light halo, so single-image characters read against busy or same-coloured backdrops.
+      if (drawOptions.outline !== false && state !== "die") {
+        const o = Math.max(1, h * 0.011);
+        const dark = silhouette(image, drawOptions.outline || "#06080b");
+        const oa = drawOptions.outlineAlpha ?? 0.8;
+        if (drawOptions.rim === undefined) {
+          const halo = silhouette(image, "#efe6d2");
+          for (const dx of [-2.2 * o, 2.2 * o]) { ctx.save(); ctx.translate(dx, 0); renderLayer(halo, 0.18); ctx.restore(); }
+        }
+        for (const [dx, dy, k] of [[-o, 0, 1], [o, 0, 1], [0, -o, 1], [0, o, 0.6]] as const) {
+          ctx.save(); ctx.translate(dx, dy); renderLayer(dark, oa * k); ctx.restore();
+        }
       }
+      if (drawOptions.rim) {
+        const rimSheet = silhouette(image, drawOptions.rim);
+        const ro = Math.max(1.5, (drawOptions.rimBlur ?? 12) * 0.2);
+        for (const dx of [-ro, ro]) { ctx.save(); ctx.translate(dx, 0); renderLayer(rimSheet, (drawOptions.rimAlpha ?? 0.6) * 0.7); ctx.restore(); }
+      }
+      for (const [source, layerAlpha] of layers) renderLayer(source, layerAlpha);
       ctx.restore();
     },
   };
@@ -1143,7 +1226,56 @@ export type TileStyle = {
   capHeight?: number;
   /** Vertical offset of the cap top from the tile top (default −capHeight × 0.3, i.e. overhangs). */
   capOffset?: number;
+  /**
+   * Phase 103: colour-only tiles get a cached procedural surface (stone/earth grain + soft bevel on
+   * exposed edges) so walls and platforms never look like flat rectangles. `false` = flat fill.
+   */
+  procedural?: boolean;
 };
+let grainCanvas: HTMLCanvasElement | null = null;
+/** 128² seamless grey grain (blotches + strata + cracks), blended with soft-light over the fill. */
+function tileGrain() {
+  if (grainCanvas) return grainCanvas;
+  const n = 128;
+  const canvas = makeCanvas(n, n);
+  const c = canvas.getContext("2d") as Ctx;
+  c.fillStyle = "#808080";
+  c.fillRect(0, 0, n, n);
+  let seed = 1337;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const wrapDraw = (fn: (ox: number, oy: number) => void) => { for (const ox of [-n, 0, n]) for (const oy of [-n, 0, n]) fn(ox, oy); };
+  for (let i = 0; i < 70; i += 1) {
+    const x = rnd() * n, y = rnd() * n, r = 4 + rnd() * 18, v = rnd() < 0.5 ? 0 : 255;
+    const a = 0.05 + rnd() * 0.1;
+    wrapDraw((ox, oy) => {
+      const g = c.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
+      g.addColorStop(0, `rgba(${v},${v},${v},${a})`);
+      g.addColorStop(1, `rgba(${v},${v},${v},0)`);
+      c.fillStyle = g;
+      c.fillRect(x + ox - r, y + oy - r, r * 2, r * 2);
+    });
+  }
+  for (let y = 0; y < n; y += 1) {
+    const v = Math.sin(y * 0.35) * 0.5 + Math.sin(y * 0.11 + 1) * 0.5;
+    c.fillStyle = v > 0 ? `rgba(255,255,255,${v * 0.035})` : `rgba(0,0,0,${-v * 0.05})`;
+    c.fillRect(0, y, n, 1);
+  }
+  c.strokeStyle = "rgba(0,0,0,0.28)";
+  c.lineWidth = 1;
+  for (let i = 0; i < 6; i += 1) {
+    let x = rnd() * n, y = rnd() * n;
+    c.beginPath(); c.moveTo(x, y);
+    for (let k = 0; k < 5; k += 1) { x += (rnd() - 0.5) * 16; y += rnd() * 9; c.lineTo(x, y); }
+    c.stroke();
+  }
+  for (let i = 0; i < 420; i += 1) {
+    const v = rnd() < 0.5 ? 0 : 255;
+    c.fillStyle = `rgba(${v},${v},${v},${0.06 + rnd() * 0.1})`;
+    c.fillRect(Math.floor(rnd() * n), Math.floor(rnd() * n), 1, 1);
+  }
+  grainCanvas = canvas;
+  return canvas;
+}
 const tileCaches = new WeakMap<Tilemap, { version: number; chunks: Map<string, HTMLCanvasElement>; styleKey: string }>();
 const CHUNK = 512;
 function hash(col: number, row: number) {
@@ -1228,6 +1360,23 @@ export function drawTilemap(ctx: Ctx, map: Tilemap, stage: Stage2D, styles: Reco
                 c.fillStyle = gradient;
               } else c.fillStyle = style.fill;
               c.fillRect(x, y, size, tileH);
+              if (style.procedural !== false) {
+                let grain = patterns.get("__grain");
+                if (!grain) {
+                  grain = c.createPattern(tileGrain(), "repeat") ?? undefined;
+                  const k = Math.max(0.5, size / 32);
+                  grain?.setTransform(new DOMMatrix().translate(-cx * CHUNK, -cy * CHUNK).scale(k, k));
+                  if (grain) patterns.set("__grain", grain);
+                }
+                if (grain) {
+                  c.save();
+                  c.globalCompositeOperation = "soft-light";
+                  c.globalAlpha = 0.9;
+                  c.fillStyle = grain;
+                  c.fillRect(x, y, size, tileH);
+                  c.restore();
+                }
+              }
             }
             if (style.speckle) {
               c.fillStyle = style.speckle;
@@ -1252,6 +1401,32 @@ export function drawTilemap(ctx: Ctx, map: Tilemap, stage: Stage2D, styles: Reco
               if (!same(-1, 0)) c.fillRect(x, y, e, tileH);
               if (!same(1, 0)) c.fillRect(x + size - e, y, e, tileH);
               if (!same(0, 1) || thin) c.fillRect(x, y + tileH - e * 2, size, e * 2);
+            }
+            if (style.procedural !== false && !style.image && !style.texture) {
+              // Soft bevel: light on exposed tops, shade on exposed sides/bottoms.
+              const b = Math.max(2, size * 0.22);
+              if (!same(0, -1) || thin) {
+                const g = c.createLinearGradient(0, y, 0, y + b);
+                g.addColorStop(0, "rgba(255,255,255,0.22)");
+                g.addColorStop(1, "rgba(255,255,255,0)");
+                c.fillStyle = g; c.fillRect(x, y, size, Math.min(b, tileH));
+              }
+              if (!same(0, 1) && !thin) {
+                const g = c.createLinearGradient(0, y + tileH - b, 0, y + tileH);
+                g.addColorStop(0, "rgba(0,0,0,0)");
+                g.addColorStop(1, "rgba(0,0,0,0.35)");
+                c.fillStyle = g; c.fillRect(x, y + tileH - b, size, b);
+              }
+              if (!same(-1, 0)) {
+                const g = c.createLinearGradient(x, 0, x + b, 0);
+                g.addColorStop(0, "rgba(255,255,255,0.1)"); g.addColorStop(1, "rgba(255,255,255,0)");
+                c.fillStyle = g; c.fillRect(x, y, b, tileH);
+              }
+              if (!same(1, 0)) {
+                const g = c.createLinearGradient(x + size - b, 0, x + size, 0);
+                g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(0,0,0,0.28)");
+                c.fillStyle = g; c.fillRect(x + size - b, y, b, tileH);
+              }
             }
             if (style.top && (!same(0, -1) || thin)) {
               const t = style.topThickness ?? Math.max(2, Math.round(size / 5));
@@ -2563,6 +2738,25 @@ function mode7Buffer(w: number, h: number) {
  * 0..horizon with no seam (drawn slightly past the horizon so the floor covers the join).
  *   drawMode7Sky(stage, art.sky, cam, { horizon: 120 }); drawMode7(stage, art.track, cam, { horizon: 120 });
  */
+const skyBottomCache = new WeakMap<object, string>();
+const stageSkyColor = new WeakMap<object, string>();
+/** Average colour of the bottom 6 % of a sky panorama (what the floor must fade into). */
+function skyBottomColor(image: Drawable, iw: number, ih: number): string | null {
+  const hit = skyBottomCache.get(image);
+  if (hit) return hit;
+  try {
+    const c = makeCanvas(32, 4).getContext("2d") as Ctx;
+    const sh = Math.max(1, Math.round(ih * 0.06));
+    c.drawImage(image as CanvasImageSource, 0, ih - sh, iw, sh, 0, 0, 32, 4);
+    const d = c.getImageData(0, 0, 32, 4).data;
+    let r = 0, g = 0, b = 0;
+    for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
+    const n = d.length / 4;
+    const out = `#${[r, g, b].map(v => Math.round(v / n).toString(16).padStart(2, "0")).join("")}`;
+    skyBottomCache.set(image, out);
+    return out;
+  } catch { return null; }   // cross-origin without CORS
+}
 export function drawMode7Sky(stage: Stage2D, image: Drawable | null | undefined, cam: Mode7Camera, options: { horizon?: number; color?: string; turns?: number; mirror?: boolean } = {}) {
   const W = stage.width, H = stage.height, ctx = stage.ctx;
   const horizon = options.horizon ?? Math.round(H * 0.4);
@@ -2571,6 +2765,8 @@ export function drawMode7Sky(stage: Stage2D, image: Drawable | null | undefined,
   const iw = image ? ((image as any).naturalWidth || (image as any).width || 0) : 0;
   const ih = image ? ((image as any).naturalHeight || (image as any).height || 0) : 0;
   if (image && iw && ih) {
+    const bottom = skyBottomColor(image, iw, ih);
+    if (bottom) stageSkyColor.set(stage, bottom);
     const hgt = horizon + 2, scale = hgt / ih, tile = iw * scale;
     const span = tile * (options.turns ?? 1);                 // px scrolled per full 360° turn
     // Phase 101b: AI panoramas are rarely seamless, so by default every other copy is mirrored —
@@ -2663,9 +2859,11 @@ export function drawMode7(stage: Stage2D, image: Drawable | null | undefined, ca
     g.addColorStop(0.45, rgba(options.fog, 0));
     ctx.save(); ctx.fillStyle = g; ctx.fillRect(0, horizon, W, H - horizon); ctx.restore();
   }
-  const band = options.horizonBlend ?? H * 0.06;
+  const band = options.horizonBlend ?? H * 0.08;
   if (band > 0) {
-    const color = options.horizonColor ?? options.fog ?? (image ? mode7Average(image, fast) : "#1a2228");
+    // Phase 103: fade the far floor into the sky's own bottom colour (set by drawMode7Sky) so
+    // the join reads as distance haze, not a cut line between two unrelated images.
+    const color = options.horizonColor ?? stageSkyColor.get(stage) ?? options.fog ?? (image ? mode7Average(image, fast) : "#1a2228");
     const g = ctx.createLinearGradient(0, horizon - band, 0, horizon + band * 1.6);
     g.addColorStop(0, rgba(color, 0));
     g.addColorStop(0.38, rgba(color, 0.85));

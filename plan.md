@@ -954,3 +954,10 @@ Baseline (5 genres): pass 0.4, mean score 3.8. Root causes fixed in the runtime,
 - hudInsets(stage, elements) + fitGrid({ avoid, left, right }): boards never sit under HTML HUD/touch buttons.
 - Bullet pool draws from cached glow sprites (no per-bullet gradients).
 - Adaptive resolution in createStage2D: CPU profile showed JS 99 % idle, raster-bound; below ~45 fps the internal resolution steps down (min 0.6) and stage.lowPower turns on (now a live getter). Shmup QA 30/28 fps → 55/42; FÚÞARK unchanged (46/43).
+
+## Phase 103 — engine polish from bench #10 (runtime v64)
+- Canvas safety net: arc/ellipse/arcTo/roundRect radii, radial gradients, addColorStop and drawImage are clamped instead of throwing IndexSizeError (one warning per call type).
+- Procedural puppets get the same default contrast outline as atlas puppets.
+- drawTilemap: colour-only tiles get a cached seamless grain (soft-light) + soft bevel on exposed edges; `procedural: false` opts out. Cost only at chunk bake.
+- drawMode7 horizon band defaults to the bottom colour of the sky drawn by drawMode7Sky (wider band), so floor/sky meet as haze, not a cut line.
+- Re-QA of bench #10 games: racer 58.6/58.9 fps, platformer 54/56 fps, no hard failures; remaining reviewer notes are game-level (track contrast, player contrast).
