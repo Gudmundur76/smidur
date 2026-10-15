@@ -559,5 +559,6 @@
 
 ## Phase 105 — PayPal
 - [x] PayPal Orders v2 credit checkout, capture, reconcile, signed webhook, EUR pricing, Credits UI, tests (server/phase105.test.ts)
-- [ ] User: re-copy PayPal REST Client ID + Secret from the same Live app (current pair returns invalid_client on live and sandbox)
-- [ ] After valid keys: register webhook https://amplify.is/api/paypal/webhook (ensurePaypalWebhook) and run one real 34,90 € purchase
+- [x] Valid PayPal Live REST keys stored (2026-10-15, OAuth 200)
+- [x] Webhook registered at PayPal for https://amplify.is/api/paypal/webhook
+- [ ] Owner runs one real 34,90 € purchase on amplify.is/inneign to confirm end-to-end
