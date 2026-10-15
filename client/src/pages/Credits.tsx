@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearch } from "wouter";
-import { ArrowLeft, Check, CreditCard, Loader2, ShieldCheck, X } from "lucide-react";
+import { ArrowLeft, Check, CreditCard, Loader2, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { canonicalOrigin } from "@shared/canonicalHost";
 import { BUILD_COST_CREDITS, VISUAL_ASSET_COST_CREDITS } from "@shared/const";
@@ -76,7 +76,7 @@ export default function Credits() {
     }
     setJustPaid(null);
     setSelectedPack(packId);
-    requestAnimationFrame(() => checkoutRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }));
+    requestAnimationFrame(() => checkoutRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
   };
 
   const handlePaid = (credits: number) => {
@@ -242,73 +242,104 @@ export default function Credits() {
           </div>
         )}
 
-        <section className="credits-packs" aria-label="Inneignapakkar">
-          {CREDIT_PACKS.map(pack => {
-            const busy = pendingPack === pack.id;
-            return (
-              <article key={pack.id} className={`credits-pack${pack.highlight ? " is-highlight" : ""}`}>
-                {pack.highlight && <span className="credits-pack-flag">Vinsælast</span>}
-                <h2>{pack.name}</h2>
-                <p className="credits-pack-amount">
-                  <strong>{formatCount(pack.credits)}</strong> inneignir
-                </p>
-                <p className="credits-pack-builds">≈ {buildsForCredits(pack.credits)} byggingar</p>
-                <p className="credits-pack-desc">{pack.description}</p>
-                <p className="credits-pack-price">{formatEur(pack.priceEurCents)}</p>
-                <p className="credits-pack-builds">≈ {formatIsk(pack.priceIsk)}</p>
-                <button
-                  type="button"
-                  className={`credits-buy${selectedPack === pack.id ? " is-selected" : ""}`}
-                  onClick={() => choose(pack.id)}
-                  disabled={!billingReady || pendingPack !== null || authLoading}
-                  aria-busy={busy}
-                  aria-pressed={selectedPack === pack.id}
-                >
-                  {busy ? (
-                    <>
-                      <Loader2 size={15} className="spin" aria-hidden="true" />
-                      Opna greiðslusíðu…
-                    </>
-                  ) : !isAuthenticated ? (
-                    "Skráðu þig inn til að kaupa"
-                  ) : selectedPack === pack.id ? (
-                    <>
-                      <Check size={15} aria-hidden="true" /> Valið
-                    </>
-                  ) : (
-                    `Kaupa ${pack.name}`
-                  )}
-                </button>
-              </article>
-            );
-          })}
-        </section>
-
-        {selected && isAuthenticated && paypalClientId && (
+        {selected && isAuthenticated && paypalClientId ? (
           <section ref={checkoutRef} className="credits-checkout" aria-labelledby="credits-checkout-title">
-            <div className="credits-checkout-summary">
-              <span className="eyebrow">Greiðsla</span>
-              <h2 id="credits-checkout-title">
-                {selected.name} · {formatCount(selected.credits)} inneignir
-              </h2>
-              <p className="credits-checkout-total">
-                <strong>{formatEur(selected.priceEurCents)}</strong> <span>≈ {formatIsk(selected.priceIsk)}</span>
-              </p>
-              <ul className="credits-checkout-points">
-                <li>
-                  <CreditCard size={14} aria-hidden="true" /> Greiddu með korti beint hér — enginn PayPal-aðgangur nauðsynlegur
-                </li>
-                <li>
-                  <ShieldCheck size={14} aria-hidden="true" /> Eða með PayPal-aðgangi í öruggum PayPal-glugga
-                </li>
-              </ul>
-              <button type="button" className="credits-checkout-close" onClick={() => setSelectedPack(null)}>
-                <X size={14} aria-hidden="true" /> Hætta við
-              </button>
+            <ol className="credits-steps" aria-label="Skref">
+              <li className="is-done">
+                <span>01</span>Pakki
+              </li>
+              <li className="is-current" aria-current="step">
+                <span>02</span>Greiðsla
+              </li>
+              <li>
+                <span>03</span>Inneign
+              </li>
+            </ol>
+            <div className="credits-checkout-grid">
+              <div className="credits-checkout-summary">
+                <span className="eyebrow">Pöntunin þín</span>
+                <h2 id="credits-checkout-title">{selected.name}</h2>
+                <dl className="credits-checkout-lines">
+                  <div>
+                    <dt>Inneignir</dt>
+                    <dd>{formatCount(selected.credits)}</dd>
+                  </div>
+                  <div>
+                    <dt>Dugar í</dt>
+                    <dd>≈ {buildsForCredits(selected.credits)} byggingar</dd>
+                  </div>
+                  <div>
+                    <dt>Í krónum</dt>
+                    <dd>≈ {formatIsk(selected.priceIsk)}</dd>
+                  </div>
+                  <div className="is-total">
+                    <dt>Samtals</dt>
+                    <dd>{formatEur(selected.priceEurCents)}</dd>
+                  </div>
+                </dl>
+                <p className="credits-checkout-note">Virðisaukaskattur innifalinn. Gjaldfært í evrum — engin áskrift, engin binding.</p>
+                <button type="button" className="credits-checkout-close" onClick={() => setSelectedPack(null)}>
+                  <ArrowLeft size={14} aria-hidden="true" /> Breyta pakka
+                </button>
+              </div>
+              <div className="credits-checkout-pay">
+                <div className="credits-checkout-pay-head">
+                  <strong>Greiðsluupplýsingar</strong>
+                  <span>
+                    <ShieldCheck size={13} aria-hidden="true" /> Dulkóðað
+                  </span>
+                </div>
+                <p className="credits-checkout-pay-hint">
+                  <CreditCard size={14} aria-hidden="true" />
+                  <span>
+                    Veldu <b>Debit or Credit Card</b> til að greiða með korti hér á síðunni — enginn PayPal-aðgangur nauðsynlegur.
+                  </span>
+                </p>
+                <PaypalCheckout clientId={paypalClientId} packId={selected.id} onPaid={handlePaid} onFallback={() => void buyOnPaypal(selected.id)} />
+              </div>
             </div>
-            <div className="credits-checkout-pay">
-              <PaypalCheckout clientId={paypalClientId} packId={selected.id} onPaid={handlePaid} onFallback={() => void buyOnPaypal(selected.id)} />
-            </div>
+          </section>
+        ) : (
+          <section className="credits-packs" aria-label="Inneignapakkar">
+            {CREDIT_PACKS.map(pack => {
+              const busy = pendingPack === pack.id;
+              return (
+                <article key={pack.id} className={`credits-pack${pack.highlight ? " is-highlight" : ""}`}>
+                  {pack.highlight && <span className="credits-pack-flag">Vinsælast</span>}
+                  <h2>{pack.name}</h2>
+                  <p className="credits-pack-amount">
+                    <strong>{formatCount(pack.credits)}</strong> inneignir
+                  </p>
+                  <p className="credits-pack-builds">≈ {buildsForCredits(pack.credits)} byggingar</p>
+                  <p className="credits-pack-desc">{pack.description}</p>
+                  <p className="credits-pack-price">{formatEur(pack.priceEurCents)}</p>
+                  <p className="credits-pack-builds">≈ {formatIsk(pack.priceIsk)}</p>
+                  <button
+                    type="button"
+                    className={`credits-buy${selectedPack === pack.id ? " is-selected" : ""}`}
+                    onClick={() => choose(pack.id)}
+                    disabled={!billingReady || pendingPack !== null || authLoading}
+                    aria-busy={busy}
+                    aria-pressed={selectedPack === pack.id}
+                  >
+                    {busy ? (
+                      <>
+                        <Loader2 size={15} className="spin" aria-hidden="true" />
+                        Opna greiðslusíðu…
+                      </>
+                    ) : !isAuthenticated ? (
+                      "Skráðu þig inn til að kaupa"
+                    ) : selectedPack === pack.id ? (
+                      <>
+                        <Check size={15} aria-hidden="true" /> Valið
+                      </>
+                    ) : (
+                      `Kaupa ${pack.name}`
+                    )}
+                  </button>
+                </article>
+              );
+            })}
           </section>
         )}
 
