@@ -307,6 +307,11 @@ export async function callCodegenModel(
     completionTokens: finiteOrNull(parsed.usage?.completion_tokens),
     costUsd: streamed ? finiteOrNull(parsed.usage?.cost) : null,
   };
+  if (finishReason === "length") {
+    // Phase 97b diagnostics: was the budget spent on thinking or on code?
+    const details = (parsed.usage as { completion_tokens_details?: { reasoning_tokens?: number } } | undefined)?.completion_tokens_details;
+    console.warn(`[Codegen] ${input.model} length stop: completion ${usage.completionTokens ?? "?"} tokens, reasoning ${details?.reasoning_tokens ?? "?"}, text ${text.length} chars, files ${(text.match(/<file /g) ?? []).length}`);
+  }
   const unusable = finishReason === "length"
     ? new CodegenModelError(`${label} kláraði ekki kóðann (úttak of langt).`)
     : !text ? new CodegenModelError(`${label} skilaði tómu svari.`) : null;

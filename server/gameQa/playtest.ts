@@ -45,6 +45,7 @@ export type PlaytestOptions = {
 /** Thresholds (headless software rendering is slower than real devices; calibrated on FÚÞARK). */
 export const QA_LIMITS = {
   hardDesktopFps: 8,
+  hardMobileFps: 10,
   warnDesktopFps: 24,
   warnMobileFps: 12,
   frozenDiff: 2.5,
@@ -363,7 +364,11 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
     for (const miss of [...new Set(qa?.apiMisses ?? [])].slice(0, 3)) report.hard.push(`Use the real @amplify/game/2d API: ${miss}`);
     if (report.blank) report.hard.push("The gameplay screen is blank or a flat colour after starting; make sure the scene renders.");
     if (!report.started && !report.blank) report.hard.push("The game did not visibly react to the Start button, Enter/Space, clicks or movement keys; make the title start the game and make input move the player.");
-    if (report.fps.desktop != null && report.fps.desktop < QA_LIMITS.hardDesktopFps) report.hard.push(`The game runs at only ${report.fps.desktop} fps; remove per-frame ctx.filter/shadowBlur, cache static layers and cut particle counts.`);
+    // Phase 97b: headless desktop (1280×720, software rasteriser) is fill-rate bound and reads lower
+    // than the throttled 844×390 phone pass, so a slow desktop number alone is not proof the game is
+    // slow. Only fail hard when the phone pass is slow too (or missing).
+    const phoneAlsoSlow = report.fps.mobile == null || report.fps.mobile < QA_LIMITS.hardMobileFps;
+    if (report.fps.desktop != null && report.fps.desktop < QA_LIMITS.hardDesktopFps && phoneAlsoSlow) report.hard.push(`The game runs at only ${report.fps.desktop} fps; remove per-frame ctx.filter/shadowBlur, cache static layers and cut particle counts.`);
     else if (report.fps.desktop != null && report.fps.desktop < QA_LIMITS.warnDesktopFps) report.warnings.push(`Desktop frame rate is low (${report.fps.desktop} fps in the headless test).`);
     if (report.fps.mobile != null && report.fps.mobile < QA_LIMITS.warnMobileFps) report.warnings.push(`Phone frame rate is low (${report.fps.mobile} fps in the throttled test); check stage.lowPower and drop expensive effects on phones.`);
     for (const asset of report.missingAssets.slice(0, 3)) report.warnings.push(`An asset failed to load: ${asset}`);

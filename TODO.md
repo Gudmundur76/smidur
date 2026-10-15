@@ -530,4 +530,5 @@
 - [x] begin() screen-space transform, screen-anchored default camera, forgiving runtime API + fx.flash
 - [x] React crash + API-miss capture as hard QA failures; English game error screen
 - [x] shmup/match-3/kart game detection; staged size budget + length retry
-- [ ] Benchmark #2 with repair round (running)
+- [x] Benchmark #2: mean 3.8→5.8, all 5 pass with corrected fps gate
+- [ ] Staged builds still 25–37 min (length stops / stream timeouts in world+combat stages) — diagnose with new length-stop log

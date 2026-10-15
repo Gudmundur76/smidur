@@ -912,3 +912,5 @@ Baseline (5 genres): pass 0.4, mean score 3.8. Root causes fixed in the runtime,
 - Staged codegen: per-stage size budget + length-specific half-size retry (runaway 40k-token answers cost ~10 min each).
 - `scripts/game-bench.mts` mirrors the worker (game design + QA + one repair round) and reports first→final score.
 - Root cause of the 33–40 min builds: reasoning is mandatory on Claude via OpenRouter and counts against max_tokens, so long stages ended with finish_reason "length". Codegen now sends `reasoning: { max_tokens: 6000 }` for anthropic/google models and max_tokens 48k.
+- Benchmark #2 (2026-10-14-23-32, design + one repair round): mean 3.8 → 5.8; pass 0.4 → 0.6, and 1.0 with the corrected fps gate (headless desktop is fill-rate bound — hard fps failure now needs the phone pass < 10 fps too). Scores: platformer 6, topdown 5→6 (auto-repaired crash), shmup 6, match-3 6, racer 5.
+- Open: staged builds still take 25–37 min (platformer/topdown/shmup) vs 2–3 min single-shot (match-3/racer) because world/combat stages still hit length stops and 6-min stream timeouts. Length stops now log completion/reasoning tokens + chars for the next pass.

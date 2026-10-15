@@ -57,3 +57,12 @@ describe("Phase 97b — bounded reasoning", () => {
     expect(openRouterReasoning("openai/gpt-5.2")).toBeUndefined();
   });
 });
+
+describe("Phase 97b — fps gate", () => {
+  it("slow headless desktop alone is a warning; hard only when the phone pass is slow too", async () => {
+    const { QA_LIMITS } = await import("./gameQa/playtest");
+    expect(QA_LIMITS.hardMobileFps).toBe(10);
+    const src = readFileSync("server/gameQa/playtest.ts", "utf8");
+    expect(src).toContain("QA_LIMITS.hardDesktopFps && phoneAlsoSlow) report.hard.push(");
+  });
+});
