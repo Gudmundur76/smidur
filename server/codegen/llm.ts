@@ -31,11 +31,14 @@ const OPENROUTER_MAX_OUTPUT_TOKENS = 48_000;
 /**
  * Phase 97b: reasoning is mandatory on current Claude endpoints and counts against max_tokens —
  * unbounded thinking made whole game stages end with finish_reason "length" (~10 min each).
- * A fixed thinking budget keeps room for ≥42k tokens of code.
+ *
+ * Phase 98b: measured on claude-sonnet-5.5 — `reasoning.max_tokens` is NOT honoured (2k budget →
+ * 11.7k thinking tokens, finish "length"), while `effort: "low"` yields ~0 thinking tokens, 3× faster
+ * and 3× cheaper with the same code output. Use effort, and exclude thinking text from the stream.
  */
-export const OPENROUTER_REASONING_BUDGET = 6_000;
-export function openRouterReasoning(model: string): { max_tokens: number } | undefined {
-  return /^(anthropic|google)\//.test(model) ? { max_tokens: OPENROUTER_REASONING_BUDGET } : undefined;
+export const OPENROUTER_REASONING = { effort: "low", exclude: true } as const;
+export function openRouterReasoning(model: string): typeof OPENROUTER_REASONING | undefined {
+  return /^(anthropic|google)\//.test(model) ? OPENROUTER_REASONING : undefined;
 }
 const TIMEOUT_MS = 200_000;
 /**

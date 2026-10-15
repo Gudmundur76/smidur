@@ -532,3 +532,9 @@
 - [x] shmup/match-3/kart game detection; staged size budget + length retry
 - [x] Benchmark #2: mean 3.8→5.8, all 5 pass with corrected fps gate
 - [ ] Staged builds still 25–37 min (length stops / stream timeouts in world+combat stages) — diagnose with new length-stop log
+
+## Phase 98 / 98b
+- [x] Bench uses real 2D art; QA repair+polish loop (target 8/10, keep best)
+- [x] Parallel world/combat/audio stages
+- [x] Reasoning effort "low" instead of ignored max_tokens budget
+- [ ] Bench #4 confirming build time and score with effort low

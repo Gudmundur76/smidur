@@ -914,3 +914,10 @@ Baseline (5 genres): pass 0.4, mean score 3.8. Root causes fixed in the runtime,
 - Root cause of the 33–40 min builds: reasoning is mandatory on Claude via OpenRouter and counts against max_tokens, so long stages ended with finish_reason "length". Codegen now sends `reasoning: { max_tokens: 6000 }` for anthropic/google models and max_tokens 48k.
 - Benchmark #2 (2026-10-14-23-32, design + one repair round): mean 3.8 → 5.8; pass 0.4 → 0.6, and 1.0 with the corrected fps gate (headless desktop is fill-rate bound — hard fps failure now needs the phone pass < 10 fps too). Scores: platformer 6, topdown 5→6 (auto-repaired crash), shmup 6, match-3 6, racer 5.
 - Open: staged builds still take 25–37 min (platformer/topdown/shmup) vs 2–3 min single-shot (match-3/racer) because world/combat stages still hit length stops and 6-min stream timeouts. Length stops now log completion/reasoning tokens + chars for the next pass.
+
+## Phase 98 / 98b — quality loop toward 10/10
+- Bench now runs the real 2D art pass (buildGame2dArt, shared with the worker).
+- improveWithQa: repair (hard issues) → polish (score < 8) rounds, keeps the best version, max 2 rounds; used by worker and bench.
+- Staged games: core → world | combat | audio in parallel → gameplay (STAGED_PARALLEL=0 disables).
+- Bench #3 (2026-10-15-00-44): platformer 6, topdown 3→7, match3 3→6, shmup 8, racer 3 (OpenRouter credit cut-off mid-run). Mean ≈ 6.0 vs 3.8 in bench #2.
+- 98b root cause of slow/length-stopped stages: OpenRouter ignores `reasoning.max_tokens` on claude-sonnet-5.5 (2k budget → 11.7k thinking, finish "length"); `effort: "low"` → ~0 thinking tokens, 3× faster, 3× cheaper. Codegen now sends `{ effort: "low", exclude: true }`.

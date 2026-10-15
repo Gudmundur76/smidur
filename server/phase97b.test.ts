@@ -51,9 +51,9 @@ describe("Phase 97b — engine hardening from the first benchmark", () => {
 
 describe("Phase 97b — bounded reasoning", () => {
   it("caps thinking for Claude/Gemini on OpenRouter only", async () => {
-    const { openRouterReasoning, OPENROUTER_REASONING_BUDGET } = await import("./codegen/llm");
-    expect(openRouterReasoning("anthropic/claude-sonnet-5.5")).toEqual({ max_tokens: OPENROUTER_REASONING_BUDGET });
-    expect(openRouterReasoning("google/gemini-3-pro")).toEqual({ max_tokens: OPENROUTER_REASONING_BUDGET });
+    const { openRouterReasoning } = await import("./codegen/llm");
+    expect(openRouterReasoning("anthropic/claude-sonnet-5.5")).toEqual({ effort: "low", exclude: true });
+    expect(openRouterReasoning("google/gemini-3-pro")).toEqual({ effort: "low", exclude: true });
     expect(openRouterReasoning("openai/gpt-5.2")).toBeUndefined();
   });
 });
