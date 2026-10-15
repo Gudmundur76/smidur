@@ -966,3 +966,10 @@ Baseline (5 genres): pass 0.4, mean score 3.8. Root causes fixed in the runtime,
 - `createThreeBackdrop(THREE, stage, { preset, view, speed, palette, dim, coverage })` in `@amplify/game/2d`: a real low-res three.js scene drawn full-screen behind 2D gameplay. Presets: mountains, forest, ocean, cave, space, aurora; views "side" (true depth parallax with stage.camera.x, seamless wrap) and "up" (top-down flight, height-coloured terrain/sea). Low-power: 0.35 res + every 2nd frame; no WebGL → gradient.
 - GAME_RULES_2D: LÆSILEIKI rule (track lighter than surroundings, player always clearest, racers have colliding walls, enemy colours distinct, HUD on dark panel).
 - gameGenres: BACKDROP_HINTS_2D appended to 2D guidance per genre.
+
+## Phase 105 — PayPal credit checkout (Stripe does not onboard Iceland-registered businesses)
+- server/paypal.ts: Orders v2 create (server-priced EUR, custom_id = buyer) → approve on paypal.com → return `/inneign?pp=1&token=<order>` → capture with idempotent PayPal-Request-Id → amount/currency/buyer check → markPaid + ledger grant (`paypal:<order>`) in one transaction.
+- Webhook `/api/paypal/webhook` (raw body, verify-webhook-signature, webhook id from PAYPAL_WEBHOOK_ID or auto-lookup), events recorded `paypal:<event>`; refunds/reversals logged for manual review.
+- Packs carry `priceEurCents` (34,90 / 99,00 / 239,00 €) because PayPal does not settle ISK; ISK list price kept for history.
+- billing.packs shows PayPal only when PayPal accepts the keys (`isPaypalUsable`, 5-min cache). Credits page: PayPal primary, Stripe card button only when Stripe is configured.
+- Secrets: PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET, PAYPAL_ENV (live|sandbox).

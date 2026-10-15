@@ -1,4 +1,5 @@
 import { assertSafeDevDatabase, registerDevLogin, registerDevStorage } from "./devMode";
+import { handlePaypalWebhook } from "../paypal";
 import { findChrome } from "../gameQa/chrome";
 import { qaEnabled } from "../gameQa";
 import { registerWhiteLabelRoutes } from "../whiteLabel/http";
@@ -50,6 +51,22 @@ async function startServer() {
       if (error instanceof BillingUnavailableError) return res.status(503).json({ error: "Billing not configured" });
       console.error("[Stripe] Webhook processing failed:", error instanceof Error ? error.message : error);
       // 500 makes Stripe retry; fulfilment is idempotent so a retry is safe.
+      res.status(500).json({ error: "Webhook processing failed" });
+    }
+  });
+  // Phase 105: PayPal webhook — raw body, verified server-to-server via PayPal's verify-webhook-signature API.
+  app.post("/api/paypal/webhook", express.raw({ type: () => true, limit: "1mb" }), async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      const headers: Record<string, string | undefined> = {};
+      for (const name of ["paypal-auth-algo", "paypal-cert-url", "paypal-transmission-id", "paypal-transmission-sig", "paypal-transmission-time"]) headers[name] = req.get(name) ?? undefined;
+      const result = await handlePaypalWebhook(req.body as Buffer, headers);
+      console.log("[PayPal] Webhook processed", result);
+      res.json({ received: true });
+    } catch (error) {
+      if (error instanceof WebhookSignatureError) return res.status(400).json({ error: "Invalid signature" });
+      if (error instanceof BillingUnavailableError) return res.status(503).json({ error: "Billing not configured" });
+      console.error("[PayPal] Webhook processing failed:", error instanceof Error ? error.message : error);
       res.status(500).json({ error: "Webhook processing failed" });
     }
   });

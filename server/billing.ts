@@ -144,6 +144,10 @@ let storeOverride: BillingStore | null = null;
 export function setBillingStoreForTests(store: BillingStore | null) {
   storeOverride = store;
 }
+/** Phase 105: shared with the PayPal flow so both providers use one purchase/ledger store. */
+export function billingStore(): BillingStore {
+  return store();
+}
 function store(): BillingStore {
   return storeOverride ?? drizzleStore;
 }
@@ -370,7 +374,7 @@ async function applySession(tx: BillingTx, session: SessionFacts, now: Date): Pr
   return { outcome: "fulfilled", purchase: updated };
 }
 
-function notifyPurchase(purchase: CreditPurchase) {
+export function notifyPurchase(purchase: CreditPurchase) {
   if (purchase.tenantId) {
     void notifyOwner({
       title: "Ný white-label sala",
@@ -484,16 +488,23 @@ export async function confirmCheckoutForUser(userOpenId: string, sessionId: stri
 const STALE_PENDING_MS = 32 * 60_000;
 const HISTORY_LIMIT = 50;
 
+/** Phase 105: the PayPal module registers its order reconciler here (avoids an import cycle). */
+let paypalReconciler: ((orderId: string) => Promise<unknown>) | null = null;
+export function registerPaypalReconciler(fn: ((orderId: string) => Promise<unknown>) | null) {
+  paypalReconciler = fn;
+}
 export async function listCreditPurchases(userOpenId: string, now = Date.now()) {
   const billing = store();
   let rows = await billing.listPurchases(userOpenId, HISTORY_LIMIT);
   // The platform webhook does not deliver checkout.session.expired, so stale
   // pending rows are reconciled against Stripe here (a few per request).
   const stale = rows.filter(row => row.status === "pending" && now - row.createdAt.getTime() > STALE_PENDING_MS).slice(0, 3);
-  if (stale.length > 0 && isBillingConfigured()) {
-    for (const row of stale) {
+  const canReconcile = (row: CreditPurchase) => (row.checkoutSessionId.startsWith("paypal:") ? Boolean(paypalReconciler) : isBillingConfigured());
+  if (stale.some(canReconcile)) {
+    for (const row of stale.filter(canReconcile)) {
       try {
-        await reconcileWithStripe(row.checkoutSessionId);
+        if (row.checkoutSessionId.startsWith("paypal:")) await paypalReconciler!(row.checkoutSessionId.slice("paypal:".length));
+        else await reconcileWithStripe(row.checkoutSessionId);
       } catch (error) {
         console.error("[Billing] Stale reconcile failed", { purchaseId: row.id, message: error instanceof Error ? error.message : String(error) });
       }
@@ -503,7 +514,7 @@ export async function listCreditPurchases(userOpenId: string, now = Date.now()) 
   return rows.map(toPurchaseView);
 }
 
-function toPurchaseView(row: CreditPurchase) {
+export function toPurchaseView(row: CreditPurchase) {
   return {
     id: row.id,
     sessionId: row.checkoutSessionId,
@@ -511,6 +522,9 @@ function toPurchaseView(row: CreditPurchase) {
     packName: getCreditPack(row.packId)?.name ?? row.packId,
     credits: row.credits,
     amountIsk: row.amountIsk,
+    currency: row.currency,
+    amountMinor: row.amountMinor,
+    provider: row.checkoutSessionId.startsWith("paypal:") ? ("paypal" as const) : ("stripe" as const),
     status: row.status,
     createdAt: row.createdAt,
     paidAt: row.paidAt,

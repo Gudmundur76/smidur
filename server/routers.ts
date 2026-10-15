@@ -31,6 +31,7 @@ import { ManualSaveRateLimitError, enforceManualSaveRateLimit, manualSaveInputSc
 import { emptyProgress, sanitizeProgress, startImageCount, startVisualLabel } from "./codegen/progress";
 import { PublicSubmitRateLimitError, enforcePublicSubmitRateLimit, publicSubmitInputSchema, visitorKey } from "./publicSubmit";
 import { BillingUnavailableError, CheckoutRateLimitError, InvalidReturnOriginError, PurchaseNotFoundError, UnknownPackError, confirmCheckoutForUser, createCreditCheckout, enforceCheckoutRateLimit, isBillingConfigured, listCreditPurchases } from "./billing";
+import { PAYPAL_ORDER_ID_PATTERN, confirmPaypalForUser, createPaypalCreditOrder, isPaypalUsable, paypalEnvironment } from "./paypal";
 import { CREDIT_PACKS, CREDIT_PACK_IDS } from "../shared/creditPacks";
 import { MODEL_CHOICE_IDS, PREMIUM_SURCHARGE_CREDITS, creditsForChoice, isPremiumChoice, type ModelChoiceId } from "../shared/aiModels";
 import { ModelChoiceUnavailableError, assertModelChoiceAvailable, listModelChoices } from "./codegen/modelChoice";
@@ -222,7 +223,36 @@ export const appRouter = router({
     balance: protectedProcedure.query(({ ctx }) => getCreditBalance(ctx.user.openId)),
   }),
   billing: router({
-    packs: publicProcedure.query(() => ({ configured: isBillingConfigured(), packs: CREDIT_PACKS })),
+    packs: publicProcedure.query(async () => {
+      const paypal = await isPaypalUsable();
+      return {
+        configured: isBillingConfigured() || paypal,
+        stripe: isBillingConfigured(),
+        paypal,
+        paypalSandbox: paypal && paypalEnvironment() === "sandbox",
+        packs: CREDIT_PACKS,
+      };
+    }),
+    paypalCheckout: protectedProcedure
+      .input(z.object({ packId: z.enum(CREDIT_PACK_IDS), returnOrigin: z.string().trim().url().max(300) }))
+      .mutation(async ({ ctx, input }) => {
+        if (ctx.tenant) throw new TRPCError({ code: "FORBIDDEN", message: "Use this builder's own credit packs." });
+        try {
+          enforceCheckoutRateLimit(ctx.user.openId);
+          return await createPaypalCreditOrder({ user: { openId: ctx.user.openId, email: ctx.user.email, name: ctx.user.name }, packId: input.packId, returnOrigin: input.returnOrigin, originContext: { requestOrigin: ctx.req.headers.origin ?? null } });
+        } catch (error) {
+          throw toBillingError(error);
+        }
+      }),
+    paypalConfirm: protectedProcedure
+      .input(z.object({ orderId: z.string().trim().regex(PAYPAL_ORDER_ID_PATTERN, "Ógilt auðkenni greiðslu.") }))
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await confirmPaypalForUser(ctx.user.openId, input.orderId);
+        } catch (error) {
+          throw toBillingError(error);
+        }
+      }),
     checkout: protectedProcedure
       .input(z.object({ packId: z.enum(CREDIT_PACK_IDS), returnOrigin: z.string().trim().url().max(300) }))
       .mutation(async ({ ctx, input }) => {

@@ -556,3 +556,8 @@
 ## Phase 103
 - [x] Canvas clamps, procedural-puppet outline, tile grain+bevel, sky-matched mode-7 horizon (runtime v64, 988 tests)
 - [x] Phase 104: createThreeBackdrop (6 presets, side/up views) + legibility rules + per-genre backdrop hints; RUNTIME_VERSION 65; server/phase104.test.ts
+
+## Phase 105 — PayPal
+- [x] PayPal Orders v2 credit checkout, capture, reconcile, signed webhook, EUR pricing, Credits UI, tests (server/phase105.test.ts)
+- [ ] User: re-copy PayPal REST Client ID + Secret from the same Live app (current pair returns invalid_client on live and sandbox)
+- [ ] After valid keys: register webhook https://amplify.is/api/paypal/webhook (ensurePaypalWebhook) and run one real 34,90 € purchase

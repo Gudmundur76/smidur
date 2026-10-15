@@ -12,6 +12,8 @@ export const CREDIT_PACKS = [
     name: "Grunnur",
     credits: 100,
     priceIsk: 4900,
+    /** Phase 105: PayPal does not settle ISK, so PayPal charges this EUR price (in cents). */
+    priceEurCents: 3490,
     description: "Fyrir fyrstu vefsíðuna og nokkrar breytingar.",
     highlight: false,
   },
@@ -20,6 +22,8 @@ export const CREDIT_PACKS = [
     name: "Vöxtur",
     credits: 500,
     priceIsk: 14900,
+    /** Phase 105: PayPal does not settle ISK, so PayPal charges this EUR price (in cents). */
+    priceEurCents: 9900,
     description: "Fyrir lítil fyrirtæki sem byggja og bæta reglulega.",
     highlight: true,
   },
@@ -28,6 +32,8 @@ export const CREDIT_PACKS = [
     name: "Stofa",
     credits: 1500,
     priceIsk: 34900,
+    /** Phase 105: PayPal does not settle ISK, so PayPal charges this EUR price (in cents). */
+    priceEurCents: 23900,
     description: "Fyrir stofur og teymi með mörg verkefni í gangi.",
     highlight: false,
   },
@@ -69,4 +75,15 @@ export function formatCount(value: number): string {
 /** Formats whole krónur as "14.900 kr." without relying on browser is-IS locale data. */
 export function formatIsk(amount: number): string {
   return `${formatCount(amount)} kr.`;
+}
+/** Phase 105: "34,90 €" from euro cents, without relying on browser locale data. */
+export function formatEur(cents: number): string {
+  const whole = Math.floor(Math.abs(cents) / 100);
+  const frac = String(Math.abs(cents) % 100).padStart(2, "0");
+  return `${cents < 0 ? "-" : ""}${formatCount(whole)},${frac} €`;
+}
+/** PayPal amount string ("34.90") from euro cents. */
+export function toPaypalValue(cents: number): string {
+  if (!Number.isInteger(cents) || cents <= 0) throw new Error("Ógilt verð í evrum.");
+  return `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, "0")}`;
 }
