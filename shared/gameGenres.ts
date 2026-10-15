@@ -158,9 +158,23 @@ export function detectGenre(text: string | null | undefined): GameGenre | null {
   if (!text) return null;
   return GAME_GENRES.find(genre => genre.match.test(text)) ?? null;
 }
+/** Phase 104: which 3D backdrop (createThreeBackdrop) suits each 2D genre, plus the genre's legibility rule. */
+export const BACKDROP_HINTS_2D: Record<string, string> = {
+  topdown: `3D-BAKGRUNNUR: top-down fyllir skjáinn af gólfi — notaðu createThreeBackdrop(THREE, stage, { preset: "mountains" | "forest" | "cave", view: "up", dim: 0.35 }) AÐEINS á titilskjá/kortaskjá, ekki undir spilun. LÆSILEIKI: gangar/stígar ljósari en veggir; leikmaður með útlínu og ljósgjafa.`,
+  space: `3D-BAKGRUNNUR: createThreeBackdrop(THREE, stage, { preset: "space", view: "up", speed: 10 }) (eða preset "ocean"/"mountains" með view "up" fyrir flug yfir haf/land) — í stað createStarfield eða undir honum. LÆSILEIKI: skot óvina björt og glóandi (additive), skip leikmanns ljóst með rim-ljósi, bakgrunnur dim 0.25+.`,
+  runner: `3D-BAKGRUNNUR: createThreeBackdrop(THREE, stage, { preset: "mountains" | "forest" | "aurora", speed: 6 }) — hryggirnir líða hjá með sannri dýpt. LÆSILEIKI: hlaupabrautin/pallarnir ljósir með skýrri brún, hindranir í andstæðum lit.`,
+  platformer: `3D-BAKGRUNNUR: createThreeBackdrop(THREE, stage, { preset: "mountains" | "forest" | "cave" | "aurora" }) (hellisborð: "cave") — hliðrast sjálfkrafa með stage.camera.x. LÆSILEIKI: pallar með ljósri cap-brún og meiri birtuskilum en bakgrunnur; leikmaður skýrastur.`,
+  puzzle: `3D-BAKGRUNNUR: createThreeBackdrop(THREE, stage, { preset: "aurora" | "space", speed: 0.6, dim: 0.35 }) á bak við borðið — hægt og rólegt svo það trufli ekki. LÆSILEIKI: borðið á dökku spjaldi, reitir með skýrum litum og formum (litblindu-öruggt).`,
+  racing: `3D-BAKGRUNNUR: mode-7: createThreeBackdrop(THREE, stage, { preset: "mountains" | "ocean", coverage: HORIZON_FRACTION }) í stað drawMode7Sky (fjöll við sjóndeildarhring sem snúast með bílnum: stage.camera.x = heading * 400); hliðarsýn: preset "mountains" með speed. LÆSILEIKI: brautin LJÓSARI en gras/sandur, rauð-hvítir kantar, VEGGIR/kantar með árekstri svo bíllinn haldist á brautinni.`,
+  defense: `3D-BAKGRUNNUR: kortið fyllir skjáinn — createThreeBackdrop(THREE, stage, { preset: "mountains", view: "up", dim: 0.4 }) aðeins á titilskjá eða utan kortsins. LÆSILEIKI: leið óvina ljósari en byggingasvæði, turnar með skýrum skuggum.`,
+  fps: `3D-BAKGRUNNUR: twin-stick top-down — createThreeBackdrop aðeins á titilskjá (preset "space" eða "cave"). LÆSILEIKI: leikmaður og miðið skýrust, skot óvina björt.`,
+};
 /** Phase 90: the guidance text for a dimension (2D prefers guidance2d). */
 export function genreGuidance(text: string | null | undefined, dimension: "2d" | "3d" = "3d"): string | null {
   const genre = detectGenre(text);
   if (!genre) return null;
-  return dimension === "2d" ? genre.guidance2d ?? genre.guidance : genre.guidance;
+  if (dimension !== "2d") return genre.guidance;
+  const base = genre.guidance2d ?? genre.guidance;
+  const hint = BACKDROP_HINTS_2D[genre.id];
+  return hint ? `${base}\n${hint}` : base;
 }

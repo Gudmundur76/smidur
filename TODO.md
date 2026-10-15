@@ -555,3 +555,4 @@
 
 ## Phase 103
 - [x] Canvas clamps, procedural-puppet outline, tile grain+bevel, sky-matched mode-7 horizon (runtime v64, 988 tests)
+- [x] Phase 104: createThreeBackdrop (6 presets, side/up views) + legibility rules + per-genre backdrop hints; RUNTIME_VERSION 65; server/phase104.test.ts

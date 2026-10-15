@@ -961,3 +961,8 @@ Baseline (5 genres): pass 0.4, mean score 3.8. Root causes fixed in the runtime,
 - drawTilemap: colour-only tiles get a cached seamless grain (soft-light) + soft bevel on exposed edges; `procedural: false` opts out. Cost only at chunk bake.
 - drawMode7 horizon band defaults to the bottom colour of the sky drawn by drawMode7Sky (wider band), so floor/sky meet as haze, not a cut line.
 - Re-QA of bench #10 games: racer 58.6/58.9 fps, platformer 54/56 fps, no hard failures; remaining reviewer notes are game-level (track contrast, player contrast).
+
+## Phase 104 — 3D backdrops behind 2D + legibility rules (runtime v65)
+- `createThreeBackdrop(THREE, stage, { preset, view, speed, palette, dim, coverage })` in `@amplify/game/2d`: a real low-res three.js scene drawn full-screen behind 2D gameplay. Presets: mountains, forest, ocean, cave, space, aurora; views "side" (true depth parallax with stage.camera.x, seamless wrap) and "up" (top-down flight, height-coloured terrain/sea). Low-power: 0.35 res + every 2nd frame; no WebGL → gradient.
+- GAME_RULES_2D: LÆSILEIKI rule (track lighter than surroundings, player always clearest, racers have colliding walls, enemy colours distinct, HUD on dark panel).
+- gameGenres: BACKDROP_HINTS_2D appended to 2D guidance per genre.

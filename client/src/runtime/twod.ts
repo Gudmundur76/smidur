@@ -3022,6 +3022,371 @@ export function createThreeLayer(THREE: any, options: { width?: number; height?:
   };
 }
 export type ThreeLayer = ReturnType<typeof createThreeLayer>;
+// --- 3D backdrops behind 2D gameplay (Phase 104) ----------------------------------------------------
+export type BackdropPreset = "mountains" | "forest" | "ocean" | "cave" | "space" | "aurora";
+export type BackdropPalette = { sky?: string; horizon?: string; fog?: string; ground?: string; accent?: string; glow?: string };
+export type ThreeBackdropOptions = {
+  preset?: BackdropPreset;
+  palette?: BackdropPalette;
+  /** "side" (default): camera looks into the scene and pans with stage.camera.x. "up": top-down flight over the scene (vertical shmups). */
+  view?: "side" | "up";
+  /** World units the 3D camera moves per virtual px of stage.camera movement (default 0.02). */
+  parallax?: number;
+  /** Automatic forward motion in world units/s (runners, shmups, title screens). */
+  speed?: number;
+  /** Render resolution relative to the stage (default 0.5; 0.35 on low-power devices). */
+  resolution?: number;
+  /** Darkens the backdrop so gameplay stays readable (0..1, default 0.18). */
+  dim?: number;
+  /** Fraction of the screen height covered, measured from the top (default 1). Mode-7 games pass the horizon fraction. */
+  coverage?: number;
+  seed?: number;
+};
+const BACKDROP_PALETTES: Record<BackdropPreset, Required<BackdropPalette>> = {
+  mountains: { sky: "#1b2a44", horizon: "#e9a46a", fog: "#7d8aa0", ground: "#1d2a24", accent: "#e8eef5", glow: "#ffd2a0" },
+  forest: { sky: "#16241f", horizon: "#9fc29a", fog: "#4f6d5e", ground: "#14201a", accent: "#2f5a3c", glow: "#f3e2b0" },
+  ocean: { sky: "#0f1d33", horizon: "#f08a5d", fog: "#55708f", ground: "#123049", accent: "#cfe7ff", glow: "#ffc48a" },
+  cave: { sky: "#07090c", horizon: "#1a1f26", fog: "#0d1116", ground: "#1b1e22", accent: "#5fe3c4", glow: "#ff8a3d" },
+  space: { sky: "#03040a", horizon: "#120c26", fog: "#05060d", ground: "#3a3a46", accent: "#7b5cff", glow: "#ff5c9e" },
+  aurora: { sky: "#050b18", horizon: "#16304a", fog: "#0e1a2b", ground: "#0b141c", accent: "#52f2a6", glow: "#8f7bff" },
+};
+function backdropRng(seed: number) {
+  let a = seed >>> 0 || 1;
+  return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+/** Periodic 1-D ridge profile in 0..1 (period P) so layers wrap seamlessly while panning forever. */
+function ridgeProfile(rand: () => number, P: number, octaves = 10, sharp = 1.35) {
+  const terms = Array.from({ length: octaves }, (_, i) => ({ k: i + 1, a: 1 / Math.pow(i + 1, 0.95), p: rand() * Math.PI * 2 }));
+  const raw = (x: number) => terms.reduce((s, t) => s + t.a * Math.sin((2 * Math.PI * t.k * x) / P + t.p), 0);
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < 256; i++) { const v = raw((i / 256) * P); lo = Math.min(lo, v); hi = Math.max(hi, v); }
+  return (x: number) => Math.pow(clamp((raw(x) - lo) / (hi - lo || 1), 0, 1), sharp);
+}
+function gradientCanvas(stops: [number, string][], w = 2, h = 256, vertical = true) {
+  const c = makeCanvas(w, h);
+  const g = c.getContext("2d") as Ctx;
+  const grad = vertical ? g.createLinearGradient(0, 0, 0, h) : g.createLinearGradient(0, 0, w, 0);
+  for (const [o, col] of stops) grad.addColorStop(o, col);
+  g.fillStyle = grad;
+  g.fillRect(0, 0, w, h);
+  return c;
+}
+function glowCanvas(color: string, size = 128) {
+  const c = makeCanvas(size, size);
+  const g = c.getContext("2d") as Ctx;
+  const r = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  r.addColorStop(0, rgba(color, 1));
+  r.addColorStop(0.25, rgba(color, 0.55));
+  r.addColorStop(1, rgba(color, 0));
+  g.fillStyle = r;
+  g.fillRect(0, 0, size, size);
+  return c;
+}
+/**
+ * A real three.js scene rendered at low resolution and drawn full-screen BEHIND the 2D game: low-poly mountain ridges,
+ * forests, animated ocean, glowing caves, asteroid fields or aurora skies with true depth parallax. Gameplay stays 2D.
+ * Call `backdrop.draw(dt)` first thing every frame (before tilemaps/sprites). Falls back to a gradient without WebGL.
+ */
+export function createThreeBackdrop(THREE: any, stage: Stage2D, options: ThreeBackdropOptions = {}) {
+  const preset: BackdropPreset = options.preset ?? "mountains";
+  const pal = { ...BACKDROP_PALETTES[preset], ...(options.palette ?? {}) } as Required<BackdropPalette>;
+  const view = options.view ?? "side";
+  const parallax = options.parallax ?? 0.02;
+  const dim = clamp(options.dim ?? 0.18, 0, 0.9);
+  const coverage = clamp(options.coverage ?? 1, 0.05, 1);
+  const rand = backdropRng(options.seed ?? 7);
+  const res = () => options.resolution ?? (stage.lowPower ? 0.35 : view === "up" ? 0.65 : 0.5);
+  const size = () => ({ w: Math.max(64, Math.round(stage.width * res())), h: Math.max(48, Math.round(stage.height * coverage * res())) });
+  let time = 0, travel = 0, frame = 0;
+  const fallback = gradientCanvas([[0, pal.sky], [0.62, pal.horizon], [1, pal.ground]]);
+  const drawFallback = () => stage.screen(ctx => {
+    ctx.drawImage(fallback, 0, 0, stage.width, stage.height * coverage);
+    if (dim > 0) { ctx.fillStyle = `rgba(0,0,0,${dim})`; ctx.fillRect(0, 0, stage.width, stage.height * coverage); }
+  });
+  let layer: ThreeLayer | null = null;
+  try {
+    const s0 = size();
+    layer = createThreeLayer(THREE, { width: s0.w, height: s0.h, fov: view === "up" ? 55 : 48, lights: false, exposure: 1.0 });
+  } catch (err) {
+    console.warn("[amplify/2d] createThreeBackdrop: WebGL unavailable – using a gradient backdrop.", err);
+  }
+  if (!layer) return { draw(dt = 1 / 60) { time += dt; drawFallback(); }, get canvas() { return fallback as HTMLCanvasElement | null; }, scene: null as any, camera: null as any, dispose() {} };
+  const L = layer;
+  const { scene, camera } = L;
+  const col = (c: string) => new THREE.Color(c);
+  const sky = new THREE.CanvasTexture(gradientCanvas([[0, pal.sky], [0.55, rgba(pal.sky, 1)], [0.8, pal.horizon], [1, pal.fog]]));
+  if (THREE.SRGBColorSpace) sky.colorSpace = THREE.SRGBColorSpace;
+  scene.background = sky;
+  const far = preset === "cave" ? 60 : preset === "space" ? 260 : 170;
+  scene.fog = new THREE.Fog(col(pal.fog), preset === "cave" ? 6 : 18, far);
+  // Lights are mostly neutral so the palette (not the light) sets the mood; space gets a cool fill + coloured rim.
+  const hemiSky = preset === "space" ? col("#9aa3c8") : col(pal.horizon).lerp(col("#ffffff"), 0.6);
+  scene.add(new THREE.HemisphereLight(hemiSky, col(pal.ground), preset === "cave" ? 0.55 : preset === "space" ? 1.1 : 0.95));
+  const sun = new THREE.DirectionalLight(col(pal.glow).lerp(col("#ffffff"), 0.45), preset === "cave" ? 0.4 : 1.35);
+  if (preset === "space") {
+    const rim = new THREE.DirectionalLight(col(pal.accent), 1.2);
+    rim.position.set(60, -10, -40);
+    scene.add(rim);
+  }
+  sun.position.set(-40, 50, -60);
+  scene.add(sun);
+  const disposables: any[] = [sky];
+  const updaters: ((t: number, camX: number, camZ: number) => void)[] = [];
+  const P = 240; // horizontal period of every wrapping layer (world units)
+  const wrapX = (x: number) => ((((x + P / 2) % P) + P) % P) - P / 2;
+  const glowSprite = (color: string, scale: number, x: number, y: number, z: number, opacity = 1) => {
+    const tex = new THREE.CanvasTexture(glowCanvas(color));
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, opacity, depthWrite: false, fog: false, blending: THREE.AdditiveBlending });
+    const sp = new THREE.Sprite(mat);
+    sp.scale.set(scale, scale, 1);
+    sp.position.set(x, y, z);
+    disposables.push(tex);
+    scene.add(sp);
+    return sp;
+  };
+  /** Low-poly ridge band at depth z: three rows (base, shoulder, crest) give lit facets; snow on high crests. */
+  const ridge = (z: number, height: number, color: string, snow: string | null, opts: { base?: number; invert?: boolean; seg?: number } = {}) => {
+    const prof = ridgeProfile(rand, P, 10, 1.4);
+    const seg = opts.seg ?? 96, base = opts.base ?? -2, depth = height * 0.9;
+    const pos: number[] = [], colors: number[] = [], idx: number[] = [];
+    const c0 = col(color), cs = snow ? col(snow) : c0, cd = c0.clone().multiplyScalar(0.55);
+    const sgn = opts.invert ? -1 : 1;
+    for (let i = 0; i <= seg * 2; i++) {
+      const x = -P + (i / seg) * P;
+      const h = prof(x);
+      const top = base + sgn * h * height;
+      const jitter = (rand() - 0.5) * 2;
+      pos.push(x, base - sgn * 40, z + depth, x + jitter, base + sgn * h * height * 0.45, z + depth * 0.55 + jitter, x, top, z + (rand() - 0.5) * 3);
+      const capped = snow && h > 0.62 ? cs : c0;
+      colors.push(cd.r, cd.g, cd.b, c0.r, c0.g, c0.b, capped.r, capped.g, capped.b);
+    }
+    for (let i = 0; i < seg * 2; i++) {
+      for (let r = 0; r < 2; r++) {
+        const a = i * 3 + r, b = (i + 1) * 3 + r;
+        if (opts.invert) idx.push(a, b + 1, b, a, a + 1, b + 1);
+        else idx.push(a, b, b + 1, a, b + 1, a + 1);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo.toNonIndexed(), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }));
+    mesh.geometry.computeVertexNormals();
+    scene.add(mesh);
+    return mesh;
+  };
+  /** Instanced low-poly trees/crystals/rocks spread over [-P, P] so they wrap with the ridges. */
+  const scatter = (geo: any, mat: any, count: number, place: (i: number, o: any) => void) => {
+    const mesh = new THREE.InstancedMesh(geo, mat, count);
+    const o = new THREE.Object3D();
+    for (let i = 0; i < count; i++) { o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1); place(i, o); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix); }
+    mesh.instanceMatrix.needsUpdate = true;
+    scene.add(mesh);
+    return mesh;
+  };
+  const stars = (count: number, radius: number, size: number) => {
+    const p: number[] = [];
+    for (let i = 0; i < count; i++) {
+      const th = rand() * Math.PI * 2, ph = Math.acos(rand() * 1.6 - 0.6);
+      p.push(radius * Math.sin(ph) * Math.cos(th), radius * Math.cos(ph) * 0.8 + 10, -Math.abs(radius * Math.sin(ph) * Math.sin(th)) - 20);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
+    const pts = new THREE.Points(g, new THREE.PointsMaterial({ color: col("#ffffff"), size, sizeAttenuation: false, transparent: true, opacity: 0.85, fog: false, depthWrite: false }));
+    scene.add(pts);
+    return pts;
+  };
+  /** Heightfield that follows the camera; heights come from world coordinates (seamless motion), colours from height. */
+  const heightfield = (w: number, d: number, sx: number, sz: number, tint: (h: number, out: any) => void, height: (wx: number, wz: number, t: number) => number, shiny = false) => {
+    const geo = new THREE.PlaneGeometry(w, d, sx, sz);
+    geo.rotateX(-Math.PI / 2);
+    const count = geo.attributes.position.count;
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(count * 3), 3));
+    const mat = shiny
+      ? new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 28, specular: col(pal.glow).multiplyScalar(0.28) })
+      : new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    const mesh = new THREE.Mesh(geo, mat);
+    scene.add(mesh);
+    const base = (geo.attributes.position.array as Float32Array).slice();
+    const arr = geo.attributes.position.array as Float32Array;
+    const carr = geo.attributes.color.array as Float32Array;
+    const tmp = new THREE.Color();
+    updaters.push((t, camX, camZ) => {
+      const ox = Math.round(camX / (w / sx)) * (w / sx), oz = Math.round(camZ / (d / sz)) * (d / sz);
+      mesh.position.set(ox, 0, oz);
+      for (let i = 0; i < arr.length; i += 3) {
+        const h = height(base[i] + ox, base[i + 2] + oz, t);
+        arr[i + 1] = h;
+        tint(h, tmp);
+        carr[i] = tmp.r; carr[i + 1] = tmp.g; carr[i + 2] = tmp.b;
+      }
+      geo.attributes.position.needsUpdate = true;
+      geo.attributes.color.needsUpdate = true;
+      geo.computeVertexNormals();
+    });
+    return mesh;
+  };
+  /** Colour ramp helper: stops of [height, colour]. */
+  const ramp = (stops: [number, string][]) => {
+    const cs = stops.map(([h, c]) => [h, col(c)] as [number, any]);
+    return (h: number, out: any) => {
+      if (h <= cs[0][0]) return out.copy(cs[0][1]);
+      for (let k = 1; k < cs.length; k++) if (h <= cs[k][0]) return out.copy(cs[k - 1][1]).lerp(cs[k][1], (h - cs[k - 1][0]) / (cs[k][0] - cs[k - 1][0]));
+      return out.copy(cs[cs.length - 1][1]);
+    };
+  };
+  const hex = (c: any) => "#" + c.getHexString();
+  const waterDeep = hex(col(pal.ground).lerp(col(pal.fog), 0.15)), waterMid = hex(col(pal.ground).lerp(col(pal.fog), 0.55));
+  const waterTint = ramp([[-0.6, waterDeep], [0.25, waterMid], [0.55, hex(col(pal.fog).lerp(col(pal.accent), 0.5))], [0.8, pal.accent]]);
+  const wave = (wx: number, wz: number, t: number) => Math.sin(wx * 0.18 + t * 1.3) * 0.35 + Math.sin(wz * 0.23 - t * 1.1) * 0.3 + Math.sin((wx + wz) * 0.41 + t * 2.1) * 0.12;
+  const terrain = (wx: number, wz: number) => {
+    const v = Math.sin(wx * 0.09) * Math.cos(wz * 0.077) * 5 + Math.sin(wx * 0.21 + wz * 0.17) * 2.6 + Math.sin(wx * 0.47 - wz * 0.39) * 0.9 + Math.cos(wz * 0.031 + 1.7) * 2;
+    return v;
+  };
+  // ---------- presets ----------
+  const fogC = col(pal.fog), groundC = col(pal.ground);
+  const mix = (t: number) => "#" + groundC.clone().lerp(fogC, t).getHexString();
+  if (view === "up") {
+    camera.position.set(0, 34, 0);
+    camera.rotation.set(-1.15, 0, 0);
+    if (preset === "ocean") {
+      heightfield(140, 160, 96, 110, (h, out) => waterTint(h * 0.55, out), (x, z, t) => wave(x, z, t) * 1.2, true);
+    } else if (preset === "space") {
+      stars(1400, 140, 1.4);
+      const rocks = scatter(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: col(pal.ground), flatShading: true }), 90, (_i, o) => {
+        o.position.set((rand() - 0.5) * 120, rand() * 14 - 6, -rand() * 200);
+        o.rotation.set(rand() * 6, rand() * 6, rand() * 6);
+        o.scale.setScalar(0.6 + rand() * 3);
+      });
+      updaters.push((t, _x, camZ) => { rocks.position.z = ((camZ % 200) + 200) % 200 - 100; rocks.rotation.y = t * 0.02; });
+      glowSprite(pal.accent, 120, -30, -10, -140, 0.5);
+      glowSprite(pal.glow, 90, 40, -14, -170, 0.35);
+    } else {
+      const land = preset === "cave"
+        ? ramp([[-2, pal.accent], [-1.2, hex(col(pal.accent).multiplyScalar(0.4))], [-0.6, "#16191d"], [3, "#2a2e33"], [7, "#4a4f55"]])
+        : preset === "forest"
+          ? ramp([[-1.6, "#1d3b57"], [-1, "#2f6d7a"], [-0.6, "#8a8a62"], [0, "#2f5a3c"], [3, "#1f3d2a"], [6, "#4b5a4a"], [8, "#9aa69a"]])
+          : ramp([[-1.6, "#1d3b57"], [-1, "#3f7d92"], [-0.6, "#b8a77d"], [0, "#3b5a37"], [2.5, "#56604a"], [4.5, "#7b7f84"], [6.2, "#e8eef5"]]);
+      heightfield(150, 170, 64, 72, land, (x, z) => Math.max(-1.2, terrain(x, z)));
+    }
+  } else {
+    camera.position.set(0, 6, 22);
+    camera.lookAt(0, 7, -40);
+    if (preset === "space") {
+      stars(1800, 180, 1.3);
+      for (let k = 0; k < 7; k++) glowSprite(k % 2 ? pal.glow : pal.accent, 150 + rand() * 140, (rand() - 0.5) * 320, rand() * 60 - 10, -200 - rand() * 50, 0.22 + rand() * 0.18);
+      glowSprite("#ffffff", 26, 30, 40, -150, 0.8);
+      const rocks = scatter(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: col(pal.ground), flatShading: true }), 120, (_i, o) => {
+        o.position.set((rand() - 0.5) * P * 2, rand() * 30 - 6, -15 - rand() * 120);
+        o.rotation.set(rand() * 6, rand() * 6, rand() * 6);
+        o.scale.setScalar(0.5 + rand() * 3.2);
+      });
+      (rocks.material as any).color = col(pal.ground).lerp(col("#9a8f86"), 0.5);
+      updaters.push(t => { rocks.rotation.z = Math.sin(t * 0.05) * 0.02; });
+    } else if (preset === "cave") {
+      ridge(-55, 18, mix(0.6), null, { base: -6 });
+      ridge(-30, 12, mix(0.35), null, { base: -4 });
+      ridge(-14, 8, mix(0.1), null, { base: -3 });
+      ridge(-45, 22, mix(0.5), null, { base: 30, invert: true });
+      ridge(-22, 14, mix(0.2), null, { base: 24, invert: true });
+      const crystal = new THREE.MeshStandardMaterial({ color: col(pal.accent), emissive: col(pal.accent), emissiveIntensity: 1.4, flatShading: true });
+      scatter(new THREE.OctahedronGeometry(1, 0), crystal, 130, (_i, o) => {
+        o.position.set((rand() - 0.5) * P * 2, -2 + rand() * 6, -12 - rand() * 40);
+        o.scale.set(0.4 + rand() * 0.6, 1 + rand() * 2.5, 0.4 + rand() * 0.6);
+        o.rotation.set(0, rand() * 3, (rand() - 0.5) * 0.6);
+      });
+      const torch = new THREE.PointLight(col(pal.glow), 40, 60, 2);
+      torch.position.set(0, 6, -16);
+      scene.add(torch);
+      const glow = glowSprite(pal.glow, 30, 0, 6, -18, 0.35);
+      updaters.push((t, camX) => {
+        torch.position.x = camX + Math.sin(t * 0.3) * 12;
+        glow.position.x = torch.position.x;
+        torch.intensity = 34 + Math.sin(t * 11) * 4 + Math.sin(t * 23) * 3;
+      });
+    } else {
+      // mountains / forest / ocean / aurora share ridge layers at increasing depth.
+      if (preset === "aurora" || preset === "mountains") stars(preset === "aurora" ? 1200 : 400, 170, 1.2);
+      glowSprite(pal.glow, preset === "ocean" ? 60 : 44, -30, preset === "ocean" ? 12 : 22, -165, 0.9);
+      const snow = preset === "forest" ? null : pal.accent;
+      ridge(-150, 46, mix(0.92), snow, { base: -4 });
+      ridge(-105, 34, mix(0.75), snow, { base: -4 });
+      if (preset !== "ocean") {
+        ridge(-70, 22, mix(0.5), preset === "mountains" ? snow : null, { base: -3 });
+        ridge(-40, 13, mix(0.25), null, { base: -2 });
+      }
+      if (preset === "forest" || preset === "mountains") {
+        const treeMat = new THREE.MeshLambertMaterial({ color: col(preset === "forest" ? pal.accent : mix(0.15)), flatShading: true });
+        const prof = ridgeProfile(rand, P, 6, 1);
+        scatter(new THREE.ConeGeometry(1, 3.4, 5), treeMat, preset === "forest" ? 700 : 260, (_i, o) => {
+          const z = -14 - rand() * 50, x = (rand() - 0.5) * P * 2;
+          o.position.set(x, -2 + prof(x) * 2.5 + 1.2, z);
+          o.scale.setScalar(0.6 + rand() * 1.1);
+        });
+      }
+      if (preset === "ocean") {
+        heightfield(260, 150, 90, 50, (h, out) => waterTint((h + 1.5) * 0.7, out), (x, z, t) => wave(x, z, t) - 1.5, true);
+      }
+      if (preset === "aurora") {
+        const tex = new THREE.CanvasTexture(gradientCanvas([[0, rgba(pal.glow, 0)], [0.35, rgba(pal.glow, 0.5)], [0.8, rgba(pal.accent, 0.85)], [1, rgba(pal.accent, 0)]]));
+        disposables.push(tex);
+        for (let r = 0; r < 3; r++) {
+          const g = new THREE.PlaneGeometry(P * 2, 26, 140, 1);
+          const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.55 - r * 0.12, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+          const m = new THREE.Mesh(g, mat);
+          m.position.set(0, 46 + r * 9, -120 - r * 25);
+          scene.add(m);
+          const base = (g.attributes.position.array as Float32Array).slice();
+          const arr = g.attributes.position.array as Float32Array;
+          const ph = rand() * 10;
+          updaters.push(t => {
+            for (let i = 0; i < arr.length; i += 3) {
+              const x = base[i];
+              arr[i + 2] = Math.sin(x * 0.035 + t * 0.35 + ph) * 12 + Math.sin(x * 0.011 - t * 0.2) * 18;
+              arr[i + 1] = base[i + 1] + Math.sin(x * 0.05 + t * 0.6 + ph) * 3;
+            }
+            g.attributes.position.needsUpdate = true;
+          });
+        }
+      }
+    }
+  }
+  const baseY = camera.position.y;
+  const draw = (dt = 1 / 60) => {
+    time += dt;
+    travel += (options.speed ?? 0) * dt;
+    const s = size();
+    if (s.w !== L.canvas.width || s.h !== L.canvas.height) L.resize(s.w, s.h);
+    const camX = view === "up" ? stage.camera.x * parallax : wrapX(stage.camera.x * parallax + travel);
+    const camZ = view === "up" ? -travel - stage.camera.y * parallax : 0;
+    if (view === "up") { camera.position.x = camX; camera.position.z = camZ; }
+    else {
+      camera.position.x = camX;
+      camera.position.y = baseY + clamp(-(stage.camera.y - stage.height / 2) * parallax * 0.25, -4, 6);
+    }
+    frame++;
+    if (!(stage.lowPower && frame % 2 === 0)) {
+      for (const u of updaters) u(time, camera.position.x, camera.position.z);
+      L.render();
+    }
+    stage.screen(ctx => {
+      const h = stage.height * coverage;
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(L.canvas, 0, 0, stage.width, h);
+      if (dim > 0) { ctx.fillStyle = `rgba(0,0,0,${dim})`; ctx.fillRect(0, 0, stage.width, h); }
+    });
+  };
+  return {
+    draw,
+    get canvas() { return L.canvas as HTMLCanvasElement | null; },
+    scene,
+    camera,
+    dispose() { disposables.forEach(d => d.dispose?.()); L.dispose(); },
+  };
+}
+export type ThreeBackdrop = ReturnType<typeof createThreeBackdrop>;
 
 // --- atmosphere & depth (Phase 95) ----------------------------------------------------------------
 const rayCache = new Map<string, HTMLCanvasElement>();
