@@ -233,11 +233,13 @@ export async function botUsername(): Promise<string | null> {
 }
 
 /** Phase 111: getMe.has_main_web_app → share links open the game directly (`startapp`). Re-checked every 10 min. */
-export async function botLinkMode(): Promise<"start" | "startapp"> {
+export async function botLinkMode(): Promise<"start" | "startapp" | "app"> {
   const d = deps();
   if (botUsernameCache && d.now() - botUsernameCache.at > 10 * 60_000) botUsernameCache = null;
   await botUsername().catch(() => null);
-  return botUsernameCache?.mainApp ? "startapp" : "start";
+  // Phase 111: the Direct Link Mini App (TELEGRAM_DIRECT_APP) exists for @Amplifygamebot, so links open
+  // inside the chat they were tapped in (chat_instance → per-chat leaderboards). Main Mini App is equivalent.
+  return botUsernameCache?.mainApp ? "startapp" : "app";
 }
 
 function fail(status: number, error: string): TelegramReply {

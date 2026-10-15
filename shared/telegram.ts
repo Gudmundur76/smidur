@@ -113,8 +113,16 @@ export function decodeStartParam(raw: string | null | undefined): StartParam | n
  * so the game opens straight from the chat (one tap) and initData carries chat_instance for per-chat boards.
  * Otherwise `?start=` opens the bot chat, whose /start reply has the Play button.
  */
-export function telegramViralLink(botUsername: string, input: { slug?: string | null; studio?: boolean; ref?: string | null; beat?: number | null }, mode: "start" | "startapp" = "start") {
+/** Phase 111: Direct Link Mini App registered with BotFather /newapp (URL https://amplify.is/tg/launch). */
+export const TELEGRAM_DIRECT_APP = "Play";
+export type TelegramLinkMode = "start" | "startapp" | "app";
+/**
+ * "app" → t.me/<bot>/Play?startapp=… (Direct Link Mini App: opens inside the chat it was tapped in, with chat_instance)
+ * "startapp" → t.me/<bot>?startapp=… (Main Mini App), "start" → bot chat /start fallback.
+ */
+export function telegramViralLink(botUsername: string, input: { slug?: string | null; studio?: boolean; ref?: string | null; beat?: number | null }, mode: TelegramLinkMode = "start") {
   const param = encodeStartParam(input) ?? (input.studio ? "studio" : "");
+  if (mode === "app") return param ? `https://t.me/${botUsername}/${TELEGRAM_DIRECT_APP}?startapp=${param}` : `https://t.me/${botUsername}/${TELEGRAM_DIRECT_APP}`;
   return param ? `https://t.me/${botUsername}?${mode}=${param}` : `https://t.me/${botUsername}`;
 }
 

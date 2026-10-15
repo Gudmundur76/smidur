@@ -582,4 +582,5 @@
 - [ ] User: create an AdsGram publisher account (partner.adsgram.ai), add the Mini App, then set ADSGRAM_BLOCK_ID
 - [x] All 5 bench games use share(score) + story + challenge (53–56 v2, 57 v3; rewarded-ad continue in Rune Cascade)
 - [x] Phase 111: per-chat leaderboards, /tg/launch Main Mini App, runtime v67
-- [ ] User: BotFather → Configure Mini App → https://amplify.is/tg/launch (do NOT accept /newgame custom-URL rules)
+- [x] User created Direct Link Mini App t.me/Amplifygamebot/Play (/newapp → https://amplify.is/tg/launch); share links now use it
+- [ ] Optional: Main Mini App (Bot Settings → Configure Mini App) with the same URL

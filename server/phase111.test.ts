@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { TELEGRAM_OPS } from "../shared/telegram";
+import { TELEGRAM_OPS, telegramViralLink } from "../shared/telegram";
 import { TELEGRAM_GAME_RULES } from "../shared/games";
 import { RUNTIME_VERSION } from "../shared/codeFrame";
 import { setTelegramDepsForTests, type TelegramStore } from "./telegram";
@@ -87,6 +87,7 @@ describe("Phase 111 — per-chat leaderboards", () => {
 describe("Phase 111 — wiring", () => {
   it("exposes chat ops, a launch page and codegen rules", () => {
     expect(TELEGRAM_OPS).toEqual(expect.arrayContaining(["chatBoard", "chatScore"]));
+    expect(telegramViralLink("Amplifygamebot", { slug: "rune-cascade", ref: "42" }, "app")).toBe("https://t.me/Amplifygamebot/Play?startapp=rune-cascade__r42");
     expect(Number(RUNTIME_VERSION)).toBeGreaterThanOrEqual(67);
     expect(TELEGRAM_GAME_RULES).toContain("submitChatScore");
     expect(TELEGRAM_GAME_RULES).toContain("This chat");

@@ -193,7 +193,7 @@ describe("Phase 110 — referrals", () => {
     expect(ledger.get("tg_42")).toBe(TELEGRAM_REFERRAL_BONUS);
 
     const again = await studioSession({ initData: initData(42) });
-    expect(again.body.referrals).toMatchObject({ bonus: TELEGRAM_REFERRAL_BONUS, invited: 1, qualified: 1, creditsEarned: TELEGRAM_REFERRAL_BONUS, link: "https://t.me/Amplifygamebot?start=studio__r42" });
+    expect(again.body.referrals).toMatchObject({ bonus: TELEGRAM_REFERRAL_BONUS, invited: 1, qualified: 1, creditsEarned: TELEGRAM_REFERRAL_BONUS, link: "https://t.me/Amplifygamebot/Play?startapp=studio__r42" });
     expect(ledger.get("tg_42")).toBe(TELEGRAM_REFERRAL_BONUS);
   });
   it("keeps every pack profitable even when it pays a referral bonus", () => {
@@ -209,7 +209,7 @@ describe("Phase 110 — rich share cards", () => {
   it("prepares a photo message with a Beat-this-score button and the sharer's referral", async () => {
     const reply = await telegramPrepareShare({ initData: initData(42), slug: "rune-cascade", score: 1234 });
     expect(reply.status).toBe(200);
-    expect(reply.body).toMatchObject({ ok: true, id: "prep-1", link: "https://t.me/Amplifygamebot?start=rune-cascade__r42__s1234" });
+    expect(reply.body).toMatchObject({ ok: true, id: "prep-1", link: "https://t.me/Amplifygamebot/Play?startapp=rune-cascade__r42__s1234" });
     const call = calls.find(c => c.method === "savePreparedInlineMessage")!.body;
     expect(call.user_id).toBe(42);
     const result = call.result as Record<string, unknown>;
@@ -221,7 +221,7 @@ describe("Phase 110 — rich share cards", () => {
   it("falls back to a plain share link when Telegram refuses, and rejects bad input", async () => {
     prepared = { ok: false, description: "Bad Request" };
     const reply = await telegramPrepareShare({ initData: initData(42), slug: "rune-cascade", text: "Hi\u0000 there" });
-    expect(reply.body).toMatchObject({ ok: false, link: "https://t.me/Amplifygamebot?start=rune-cascade__r42" });
+    expect(reply.body).toMatchObject({ ok: false, link: "https://t.me/Amplifygamebot/Play?startapp=rune-cascade__r42" });
     expect(String(reply.body.text)).not.toContain("\u0000");
     expect((await telegramPrepareShare({ initData: initData(42), slug: "missing-game" })).status).toBe(404);
     expect((await telegramPrepareShare({ initData: initData(42), slug: "../x" })).status).toBe(400);
