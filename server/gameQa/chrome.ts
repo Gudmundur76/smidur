@@ -99,6 +99,7 @@ export async function launchBrowser(binary: string, timeoutMs = 20_000): Promise
     "--hide-scrollbars",
     "--use-angle=swiftshader",
     "--enable-unsafe-swiftshader",
+    "--disable-accelerated-2d-canvas",
     "--disable-background-timer-throttling",
     "--disable-renderer-backgrounding",
     "--remote-debugging-port=0",

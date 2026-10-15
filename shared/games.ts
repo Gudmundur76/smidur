@@ -147,7 +147,7 @@ export const GAME_RUNTIME_3D = `- GRAFÍKKJARNI (Phase 67) — SKYLDA í ÖLLUM 
 export const GAME_RUNTIME_2D = `
 - 2D-GRAFÍKKJARNI (Phase 79) — SKYLDA í ÞESSUM leik (hann er 2D): EKKERT three.js, EKKERT "@amplify/game/render" (engin createRenderKit/createHumanoid) og EKKI createFX (það er 3D). Allur leikheimurinn teiknast á EITT <canvas> í gegnum "@amplify/game/2d":
     import { createStage2D, createPuppet, loadImage, loadImages, loadPuppetAtlas, drawParallax, drawSkyGradient, createTilemap, drawTilemap, createBody2D, createPlatformerController, moveTopDown, moveAndCollide, overlaps, createFx2D, createLighting2D, createWeather2D, drawVignette, drawFog, drawSprite, drawShadow, drawText, drawBar, damp, clamp, lerp,
-      createTweens, ease, createTimeline, sortByY, findPath, createFlowField, createBulletPool, bulletPatterns, createStarfield, createGrid, findMatches, collapseGrid, fitGrid, drawMode7, createThreeLayer, drawLightRays, drawGroundMist, drawPropLayer } from "@amplify/game/2d";   // flyttu bara inn það sem leikurinn notar
+      createTweens, ease, createTimeline, sortByY, findPath, createFlowField, createBulletPool, bulletPatterns, createStarfield, createGrid, findMatches, collapseGrid, fitGrid, drawMode7, drawMode7Sky, createThreeLayer, drawLightRays, drawGroundMist, drawPropLayer } from "@amplify/game/2d";   // flyttu bara inn það sem leikurinn notar
     const stage = createStage2D({ canvas, height: 360, pixelArt: true });   // pixel art: 360 + pixelArt; painted/vector: height 540, pixelArt false
     //   Sýndarupplausn: hæðin er föst, breiddin fylgir skjáhlutfalli (stage.width). ALLAR tölur leiksins eru í sýndarpixlum. Stage sér um DPR/resize — EKKI stilla canvas.width/height sjálf/ur; canvasinn er 100% × 100% með CSS.
     const art = await loadImages({ hero: "<SPRITE-URL>", grunt: "<SPRITE-URL>", far: "<FAR-URL>", mid: "<MID-URL>" });  // EINU sinni í useEffect; mynd sem mistekst verður null → teiknaðu einfalda procedural varamynd
@@ -207,6 +207,7 @@ export const GAME_RUNTIME_2D = `
     grid.swap(a, b); const m = findMatches(grid); if (!m.cells.length) grid.swap(a, b); else { m.cells.forEach(c => grid.set(c.c, c.r, null)); const { moves, holes } = collapseGrid(grid); }
     const tweens = createTweens(); tweens.to(gem, "y", target, 0.25, { ease: ease.outBounce }); tweens.update(dt); if (tweens.busy) return;   // ease.outBack/outElastic/inOutQuad …
     // 3D-ÁHRIF INNI Í 2D:
+    drawMode7Sky(stage, art.far, { x: car.x, y: car.y, angle: car.angle }, { horizon: 110, turns: 1 });   // fjallasjóndeildarhringur sem snýst með myndavélinni (teiknað Á UNDAN drawMode7, sami horizon)
     const floor = drawMode7(stage, art.track, { x: car.x, y: car.y, angle: car.angle }, { horizon: 110, height: 46, fog: "#0d1b24" });   // gervi-3D gólf úr top-down mynd (kappakstur, flug, risastór völlur)
     const q = floor.project(rival.x, rival.y); if (q) stage.screen(ctx => drawSprite(ctx, art.kart, q.x, q.y, { height: 40 * q.scale / 4 }));   // billboards, raðaðir eftir q.depth (fjærst fyrst)
     import * as THREE from "three"; const layer3d = createThreeLayer(THREE, { width: 320, height: 320 });   // lifandi 3D-líkan sem sprite (stjóri, skip, mynt, teningur, 3D-titill)

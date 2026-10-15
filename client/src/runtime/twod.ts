@@ -2308,7 +2308,61 @@ export type Mode7Options = {
   step?: number;
   /** Repeat the texture forever (default true). */
   repeat?: boolean;
+  /** Horizontal buffer resolution of the fast path (default 400, 256 in low-power mode). */
+  resolution?: number;
+  /** false = force the slower pattern path (default: fast pixel buffer when the texture is readable). */
+  fast?: boolean;
 };
+const mode7TexCache = new WeakMap<object, { data: Uint32Array; w: number; h: number; k: number } | null>();
+function mode7Texels(image: Drawable) {
+  const key = image as unknown as object;
+  if (mode7TexCache.has(key)) return mode7TexCache.get(key) ?? null;
+  let res: { data: Uint32Array; w: number; h: number; k: number } | null = null;
+  try {
+    const w0 = (image as any).naturalWidth || (image as any).width || 0, h0 = (image as any).naturalHeight || (image as any).height || 0;
+    const k = Math.min(1, 1024 / Math.max(w0, h0));            // cap texel memory; sampling scales world → texel by k
+    const w = Math.max(1, Math.round(w0 * k)), h = Math.max(1, Math.round(h0 * k));
+    const c = makeCanvas(w, h); const g = c.getContext("2d") as CanvasRenderingContext2D;
+    g.imageSmoothingEnabled = true;
+    g.drawImage(image as CanvasImageSource, 0, 0, w, h);
+    const px = g.getImageData(0, 0, w, h);                       // throws on a tainted (cross-origin) image
+    res = { data: new Uint32Array(px.data.buffer), w, h, k: w / w0 };
+  } catch {
+    res = null;
+    console.warn("[amplify/2d] drawMode7: floor texture is not readable (cross-origin without CORS) – using the slow path. Load it with loadImages().");
+  }
+  mode7TexCache.set(key, res);
+  return res;
+}
+let mode7Buf: { canvas: any; ctx: CanvasRenderingContext2D; img: ImageData; data32: Uint32Array; w: number; h: number } | null = null;
+function mode7Buffer(w: number, h: number) {
+  if (!mode7Buf || mode7Buf.w !== w || mode7Buf.h !== h) {
+    const canvas = makeCanvas(w, h); const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
+    const img = ctx.createImageData(w, h);
+    mode7Buf = { canvas, ctx, img, data32: new Uint32Array(img.data.buffer), w, h };
+  }
+  return mode7Buf;
+}
+/**
+ * Sky for a mode-7 scene: a wide panorama that scrolls with the camera angle and always fills
+ * 0..horizon with no seam (drawn slightly past the horizon so the floor covers the join).
+ *   drawMode7Sky(stage, art.sky, cam, { horizon: 120 }); drawMode7(stage, art.track, cam, { horizon: 120 });
+ */
+export function drawMode7Sky(stage: Stage2D, image: Drawable | null | undefined, cam: Mode7Camera, options: { horizon?: number; color?: string; turns?: number } = {}) {
+  const W = stage.width, H = stage.height, ctx = stage.ctx;
+  const horizon = options.horizon ?? Math.round(H * 0.4);
+  ctx.save();
+  ctx.fillStyle = options.color ?? "#0d1b24"; ctx.fillRect(0, 0, W, horizon + 2);
+  const iw = image ? ((image as any).naturalWidth || (image as any).width || 0) : 0;
+  const ih = image ? ((image as any).naturalHeight || (image as any).height || 0) : 0;
+  if (image && iw && ih) {
+    const hgt = horizon + 2, scale = hgt / ih, tile = iw * scale;
+    const span = tile * (options.turns ?? 1);                 // px scrolled per full 360° turn
+    let x = -(((cam.angle / (Math.PI * 2)) * span) % tile); if (x > 0) x -= tile;
+    for (; x < W; x += tile) ctx.drawImage(image as CanvasImageSource, x, 0, tile + 1, hgt);
+  }
+  ctx.restore();
+}
 /**
  * Pseudo-3D perspective floor (SNES "mode 7") from one top-down texture: kart racers, flying
  * over a map, top-down arenas with depth. Returns a projector for billboards on the floor.
@@ -2326,7 +2380,38 @@ export function drawMode7(stage: Stage2D, image: Drawable | null | undefined, ca
   const ctx = stage.ctx;
   const iw = image ? ((image as any).naturalWidth || (image as any).width || 0) : 0;
   const ih = image ? ((image as any).naturalHeight || (image as any).height || 0) : 0;
-  if (image && iw && ih) {
+  const fast = image && iw && ih && options.fast !== false ? mode7Texels(image) : null;
+  if (fast) {
+    // Phase 100: software floor into a small pixel buffer (SNES-style), then one scaled blit.
+    // ~1–3 ms per frame instead of hundreds of clipped pattern fills (13 fps → 60 fps in the racer bench).
+    const rows = H - horizon;
+    const ow = Math.max(64, Math.min(Math.round(W), options.resolution ?? (stage.lowPower ? 256 : 400)));
+    const oh = Math.max(16, Math.round(rows * ow / W));
+    const buf = mode7Buffer(ow, oh);
+    const out = buf.data32, tex = fast.data, tw = fast.w, th = fast.h, tk = fast.k;
+    const wrap = options.repeat !== false;
+    const colW = W / ow;
+    for (let j = 0; j < oh; j++) {
+      const d = (j + 0.5) * rows / oh;
+      const z = (camH * focal) / d;
+      const inv = z / focal;                       // world units per screen px on this row
+      const cx = cam.x + fx * z, cy = cam.y + fy * z;
+      const stepX = rx * inv * colW, stepY = ry * inv * colW;
+      let wx = cx + rx * inv * (colW * 0.5 - W / 2), wy = cy + ry * inv * (colW * 0.5 - W / 2);
+      let o = j * ow;
+      for (let i = 0; i < ow; i++, o++, wx += stepX, wy += stepY) {
+        let u = Math.floor(wx * tk), v = Math.floor(wy * tk);
+        if (wrap) { u %= tw; if (u < 0) u += tw; v %= th; if (v < 0) v += th; }
+        else if (u < 0 || v < 0 || u >= tw || v >= th) { out[o] = 0; continue; }
+        out[o] = tex[v * tw + u];
+      }
+    }
+    buf.ctx.putImageData(buf.img, 0, 0);
+    ctx.save();
+    ctx.imageSmoothingEnabled = !stage.pixelArt;
+    ctx.drawImage(buf.canvas, 0, horizon, W, rows + 0.5);
+    ctx.restore();
+  } else if (image && iw && ih) {
     const pattern = options.repeat === false ? null : ctx.createPattern(image as CanvasImageSource, "repeat");
     ctx.save();
     const base = ctx.getTransform();                 // the stage's own DPR / pixel-art scale

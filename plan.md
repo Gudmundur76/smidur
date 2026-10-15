@@ -926,3 +926,8 @@ Baseline (5 genres): pass 0.4, mean score 3.8. Root causes fixed in the runtime,
 - QA polish/repair edits now receive the reviewer's screenshots (play, mobile, title) as image parts (vision models only: Claude/Gemini/GPT; text-only for others).
 - 2D art pass generates one genre-aware tileable surface (track / board / floor / ground) in the sprite style; the 2D prompt makes it mandatory (no flat playfield fills) plus clarity (rim/outline + shadow) and full-frame rules.
 - Benchmark bug found: game-bench used the generic chain (gemini-3.8-flash first) instead of the production game chain (Sonnet 5.5 first). Bench #5 match3/racer + every bench polish round were therefore flash-built and not representative; fixed (GAME_DEPS = resolveModelsForChoice(null, env, true)).
+
+## Phase 100 — fast mode-7 + honest QA frame rates
+- drawMode7 is now a software pixel buffer: floor texels cached per image (WeakMap), capped at 1024 px with a scale factor, rendered into a 400 px (256 lowPower) buffer and blitted once; pattern fallback + English warning when the texture is tainted. New drawMode7Sky (rotating horizon strip).
+- Root cause of the 13–16 fps racer readings: QA Chromium rasterised 2D canvas through SwiftShader. QA browser now uses --disable-accelerated-2d-canvas (CPU Skia for 2D, SwiftShader kept for WebGL). Racer: 15.8 → 60 fps desktop / 60 mobile.
+- RUNTIME_VERSION 60. server/phase100.test.ts.

@@ -543,3 +543,6 @@
 - [x] Screenshots to QA polish/repair edits (vision models)
 - [x] Genre surface texture for 2D (surface2dFor) + prompt usage rules
 - [x] Bench uses the production game model chain
+
+## Phase 100
+- [x] Software mode-7 + drawMode7Sky, QA CPU 2D raster (racer 60/60 fps), runtime v60

@@ -28,7 +28,7 @@ describe("Phase 99 — the polish pass can see the game", () => {
     const seen: string[][] = [];
     await improveWithQa({
       result: "v0",
-      first: { summary: summary({ score: 5 }), report: { shots: [{ label: "play", jpeg: jpeg("p") }] } },
+      first: { summary: summary({ score: 5 }), report: { shots: [{ label: "play", jpeg: jpeg("p") }] } } as never,
       edit: async (_request, current, images) => { seen.push(images); return `${current}+`; },
       playtest: async () => ({ summary: summary({ score: 4 }) }),
     });
