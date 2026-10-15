@@ -987,3 +987,8 @@ Baseline (5 genres): pass 0.4, mean score 3.8. Root causes fixed in the runtime,
 - Prices only from the published version's `src/shop.json` (only JSON file allowed in projects). Invoices in XTR via createInvoiceLink; pre_checkout validated (row, user, amount, currency); successful_payment marks paid once (unique charge id); refunds tracked. Table telegram_purchases (migration 0033).
 - initData HMAC verification (timing-safe, 24 h max age); webhook authenticated by secret_token derived from the bot token.
 - Prompt: TELEGRAM_GAME_RULES added to 2D and 3D game prompts. Tests: server/phase106.test.ts.
+
+## Phase 107 — Live Telegram Stars demo in Rune Cascade + bench leaderboard fix
+- Rune Cascade v2 (project 57): src/shop.json with "+5 Moves" (10 Stars, consumable, offered on a loss, max 3 per attempt) and "Gilded Runes" (25 Stars, cosmetic gold board frame, restored via telegram.owned()). Haptics on swap/win/loss and "Share score" inside Telegram; outside Telegram the game is unchanged.
+- Verified on production with a simulated, correctly signed Telegram WebApp: context → shop → buy → server-created XTR invoice link → openInvoice.
+- Fixed: the five bench games (53–57) had specs whose pages referenced FÚÞARK entities, so appSpecSchema failed and leaderboards/score saving never worked. All versions now have overview + "Stigatafla" (leikstig) pages; publicList and sharedSubmit verified.

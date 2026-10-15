@@ -569,4 +569,5 @@
 ## Phase 106 — Telegram
 - [x] Bot @Amplifygamebot, token stored, /tg/:slug player, sdk.telegram, Stars purchases, webhook, tests
 - [ ] User: set bot profile picture / Mini App in BotFather (optional), add TON wallet in Fragment for Stars payouts (min 1000 Stars, 21-day hold)
-- [ ] Add a shop.json + Stars purchases to one bench game as a live demo
+- [x] Add a shop.json + Stars purchases to one bench game as a live demo (Rune Cascade v2)
+- [ ] User: test a real 10-Star purchase in Telegram (t.me/Amplifygamebot?start=rune-cascade)
