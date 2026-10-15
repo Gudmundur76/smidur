@@ -25,6 +25,7 @@ import {
   telegramPlayUrl,
   type ShopItem,
 } from "../shared/telegram";
+import { studioUrl } from "../shared/telegramStudio";
 
 // --- types ---------------------------------------------------------------------------------------
 export type TelegramUser = { id: string; firstName: string; lastName?: string; username?: string; languageCode?: string; isPremium?: boolean };
@@ -225,6 +226,35 @@ function fail(status: number, error: string): TelegramReply {
   return { status, body: { ok: false, error } };
 }
 
+/** Phase 108: shared by the studio endpoints (same initData rules as the game player API). */
+export function authenticateTelegram(body: Record<string, unknown>): VerifiedInitData | TelegramReply {
+  return authenticate(body);
+}
+export function telegramDeps(): TelegramDeps {
+  return deps();
+}
+export function telegramFail(status: number, error: string): TelegramReply {
+  return fail(status, error);
+}
+/**
+ * Phase 108: other Stars products (studio credit packs, payload "tc:<id>") register a handler
+ * for their payload prefix; game items keep the built-in "tp:" flow.
+ */
+export type TelegramPaymentHandler = {
+  preCheckout(id: number, fromUserId: string, currency: string, totalAmount: number): Promise<boolean>;
+  paid(id: number, payment: { currency: string; total_amount: number; telegram_payment_charge_id: string }): Promise<boolean>;
+  refunded(chargeId: string): Promise<boolean>;
+};
+const paymentHandlers = new Map<string, TelegramPaymentHandler>();
+export function registerTelegramPaymentHandler(prefix: string, handler: TelegramPaymentHandler) {
+  if (!/^[a-z]{2}$/.test(prefix) || prefix === "tp") throw new Error("Invalid payment prefix");
+  paymentHandlers.set(prefix, handler);
+}
+function handlerPayload(payload: unknown): { handler: TelegramPaymentHandler; id: number } | null {
+  const match = typeof payload === "string" ? /^([a-z]{2}):(\d{1,12})$/.exec(payload) : null;
+  const handler = match ? paymentHandlers.get(match[1]) : undefined;
+  return match && handler ? { handler, id: Number(match[2]) } : null;
+}
 function authenticate(body: Record<string, unknown>): VerifiedInitData | TelegramReply {
   const d = deps();
   const token = d.token();
@@ -335,6 +365,14 @@ function purchaseIdFromPayload(payload: unknown): number | null {
 
 async function answerPreCheckout(query: NonNullable<Update["pre_checkout_query"]>) {
   const d = deps();
+  const other = handlerPayload(query.invoice_payload);
+  if (other) {
+    const ok = await other.handler.preCheckout(other.id, String(query.from.id), query.currency, query.total_amount);
+    await d.api("answerPreCheckoutQuery", ok
+      ? { pre_checkout_query_id: query.id, ok: true }
+      : { pre_checkout_query_id: query.id, ok: false, error_message: "This purchase is no longer available. Please reopen Amplify Game Studio and try again." });
+    return ok;
+  }
   const id = purchaseIdFromPayload(query.invoice_payload);
   const row = id ? await d.store.getPurchase(id) : null;
   const valid = Boolean(row && row.status === "pending" && row.telegramUserId === String(query.from.id)
@@ -345,6 +383,9 @@ async function answerPreCheckout(query: NonNullable<Update["pre_checkout_query"]
   return valid;
 }
 
+function studioKeyboard(origin: string) {
+  return { inline_keyboard: [[{ text: "🛠 Build your own game", web_app: { url: studioUrl(origin) } }]] };
+}
 function playKeyboard(games: Array<{ slug: string; title: string }>, origin: string) {
   return { inline_keyboard: games.map(game => [{ text: `▶ ${game.title}`.slice(0, 60), web_app: { url: telegramPlayUrl(origin, game.slug) } }]) };
 }
@@ -360,7 +401,15 @@ async function handleCommand(message: NonNullable<Update["message"]>) {
     return;
   }
   if (name === "/help") {
-    await d.api("sendMessage", { chat_id: chatId, text: "Amplify games run right here in Telegram.\n\n/games — browse games\n/paysupport — help with a purchase" });
+    await d.api("sendMessage", { chat_id: chatId, text: "Amplify games run right here in Telegram.\n\n/studio — build your own 2D game with AI\n/games — browse games\n/paysupport — help with a purchase" });
+    return;
+  }
+  if (name === "/studio" || (name === "/start" && arg === "studio")) {
+    await d.api("sendMessage", {
+      chat_id: chatId,
+      text: "Amplify Game Studio\nDescribe a 2D game in plain English and the AI engine builds it — playable right here in Telegram, ready to share.\n\nCredits are paid with Telegram Stars. One game = 6 credits.",
+      reply_markup: studioKeyboard(d.origin),
+    });
     return;
   }
   if (name === "/start" && SLUG_PATTERN.test(arg)) {
@@ -372,9 +421,13 @@ async function handleCommand(message: NonNullable<Update["message"]>) {
   }
   if (name === "/start" || name === "/games") {
     const games = await d.store.listGames(8);
-    await d.api("sendMessage", games.length
-      ? { chat_id: chatId, text: "Free browser games built with Amplify. Pick one to play:", reply_markup: playKeyboard(games, d.origin) }
-      : { chat_id: chatId, text: "No games are published yet. Check back soon." });
+    const keyboard = playKeyboard(games, d.origin);
+    keyboard.inline_keyboard.push(studioKeyboard(d.origin).inline_keyboard[0]);
+    await d.api("sendMessage", {
+      chat_id: chatId,
+      text: games.length ? "Free browser games built with Amplify. Pick one to play — or build your own:" : "No games are published yet. Build the first one:",
+      reply_markup: keyboard,
+    });
   }
 }
 
@@ -392,6 +445,11 @@ export async function handleTelegramWebhook(update: unknown, secretHeader: strin
       await answerPreCheckout(body.pre_checkout_query);
     } else if (body.message?.successful_payment) {
       const payment = body.message.successful_payment;
+      const other = handlerPayload(payment.invoice_payload);
+      if (other) {
+        if (!(await other.handler.paid(other.id, payment))) console.warn("[telegram] successful_payment did not match a pending studio purchase", other.id);
+        return { status: 200, body: { ok: true } };
+      }
       const id = purchaseIdFromPayload(payment.invoice_payload);
       const row = id ? await d.store.getPurchase(id) : null;
       if (row && payment.currency === TELEGRAM_CURRENCY && payment.total_amount === row.stars) {
@@ -400,7 +458,10 @@ export async function handleTelegramWebhook(update: unknown, secretHeader: strin
         console.warn("[telegram] successful_payment did not match a pending purchase", id ?? "no-id");
       }
     } else if (body.message?.refunded_payment) {
-      await d.store.markRefunded(body.message.refunded_payment.telegram_payment_charge_id.slice(0, 255));
+      const chargeId = body.message.refunded_payment.telegram_payment_charge_id.slice(0, 255);
+      if (!(await d.store.markRefunded(chargeId))) {
+        for (const handler of paymentHandlers.values()) if (await handler.refunded(chargeId)) break;
+      }
     } else if (body.message?.text?.startsWith("/")) {
       await handleCommand(body.message);
     }
@@ -429,11 +490,13 @@ export async function configureTelegramBot(origin = "https://amplify.is") {
     drop_pending_updates: true,
   });
   await call("setMyCommands", { commands: [
+    { command: "studio", description: "Build your own 2D game with AI" },
     { command: "games", description: "Browse games" },
     { command: "help", description: "How it works" },
     { command: "paysupport", description: "Help with a purchase" },
   ] });
-  await call("setMyDescription", { description: "Play free browser games built with Amplify — right inside Telegram. Tap Start to see the games." });
-  await call("setMyShortDescription", { short_description: "Free games built with Amplify, playable in Telegram." });
+  await call("setChatMenuButton", { menu_button: { type: "web_app", text: "Studio", web_app: { url: studioUrl(origin) } } });
+  await call("setMyDescription", { description: "Play free browser games built with Amplify — and build your own. Describe a 2D game in plain English, the Amplify AI engine builds it and you can play and share it right here in Telegram." });
+  await call("setMyShortDescription", { short_description: "Play games built with Amplify — or build your own 2D game with AI." });
   return results;
 }

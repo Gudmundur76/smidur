@@ -42,6 +42,8 @@ const redirectToLoginIfUnauthorized = (error: unknown) => {
   const isUnauthorized = error.data?.code === "UNAUTHORIZED" || error.message === UNAUTHED_ERR_MSG;
 
   if (!isUnauthorized) return;
+  // Phase 108: Telegram pages (studio/player) sign in with Telegram, never the web login.
+  if (window.location.pathname.startsWith("/tg/")) return;
 
   startLogin(`${window.location.pathname}${window.location.search}`);
 };
@@ -54,6 +56,7 @@ const offerCreditPurchaseIfShort = (error: unknown) => {
   if (!(error instanceof TRPCClientError)) return;
   const shortfall = (error.data as { creditShortfall?: { cost: number; canGrant: boolean } | null } | undefined)?.creditShortfall;
   if (!shortfall || typeof window === "undefined") return;
+  if (window.location.pathname.startsWith("/tg/")) return; // the studio shows its own English Stars offer
   const target = shortfall.canGrant ? "/kostnadur#inneignir" : "/inneign";
   if (window.location.pathname === target.split("#")[0]) return;
   toast("Amplify-inneignin dugar ekki", {

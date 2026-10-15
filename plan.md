@@ -992,3 +992,9 @@ Baseline (5 genres): pass 0.4, mean score 3.8. Root causes fixed in the runtime,
 - Rune Cascade v2 (project 57): src/shop.json with "+5 Moves" (10 Stars, consumable, offered on a loss, max 3 per attempt) and "Gilded Runes" (25 Stars, cosmetic gold board frame, restored via telegram.owned()). Haptics on swap/win/loss and "Share score" inside Telegram; outside Telegram the game is unchanged.
 - Verified on production with a simulated, correctly signed Telegram WebApp: context → shop → buy → server-created XTR invoice link → openInvoice.
 - Fixed: the five bench games (53–57) had specs whose pages referenced FÚÞARK entities, so appSpecSchema failed and leaderboards/score saving never worked. All versions now have overview + "Stigatafla" (leikstig) pages; publicList and sharedSubmit verified.
+
+## Phase 108 — Amplify Game Studio in Telegram (English, 2D, Stars credits)
+- /tg/studio Mini App: sign in with Telegram (verified initData → `tg_<id>` account, no free credits), composer with genres/ideas, your games, build progress, play, free auto-fix, paid changes, publish + share.
+- Credits via Telegram Stars (payload `tc:<id>`; granted once on successful_payment, revoked on refund). Packs in shared/telegramStudio.ts.
+- Bot: menu button "Studio", /studio, /start studio, "Build your own game" under /games.
+- Admin: Telegram Game Studio card on the economics page (Stars revenue vs AI cost) to validate pricing.

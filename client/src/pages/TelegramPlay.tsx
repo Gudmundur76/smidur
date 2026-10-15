@@ -9,65 +9,9 @@ import { useParams } from "wouter";
 import { CodeFrame, type CodeFrameList, type CodeFrameSubmit, type CodeFrameTelegramHost } from "@/components/code/CodeFrame";
 import { trpc } from "@/lib/trpc";
 import { toEntityData } from "@shared/entityData";
+import { loadTelegramSdk, postJson, prepareWebApp, sleep, telegramWebApp, type WebApp } from "@/lib/telegramWebApp";
 
 const SLUG_PATTERN = /^[a-z0-9-]{3,80}$/;
-const SDK_URL = "https://telegram.org/js/telegram-web-app.js";
-
-type WebApp = {
-  initData: string;
-  initDataUnsafe: { user?: { id: number; first_name?: string; username?: string; language_code?: string }; start_param?: string };
-  platform: string;
-  colorScheme: "light" | "dark";
-  version: string;
-  ready(): void;
-  expand(): void;
-  close(): void;
-  isVersionAtLeast(version: string): boolean;
-  setHeaderColor?(color: string): void;
-  setBackgroundColor?(color: string): void;
-  disableVerticalSwipes?(): void;
-  requestFullscreen?(): void;
-  openInvoice(url: string, callback: (status: "paid" | "cancelled" | "failed" | "pending") => void): void;
-  openTelegramLink(url: string): void;
-  HapticFeedback?: {
-    impactOccurred(style: "light" | "medium" | "heavy" | "rigid" | "soft"): void;
-    notificationOccurred(type: "error" | "success" | "warning"): void;
-    selectionChanged(): void;
-  };
-};
-
-function telegramWebApp(): WebApp | null {
-  const app = (window as unknown as { Telegram?: { WebApp?: WebApp } }).Telegram?.WebApp;
-  return app && typeof app.initData === "string" && app.initData.length > 0 ? app : null;
-}
-
-let sdkPromise: Promise<WebApp | null> | null = null;
-function loadTelegramSdk(): Promise<WebApp | null> {
-  if (sdkPromise) return sdkPromise;
-  sdkPromise = new Promise(resolve => {
-    if (telegramWebApp()) return resolve(telegramWebApp());
-    const script = document.createElement("script");
-    script.src = SDK_URL;
-    script.async = true;
-    const timer = window.setTimeout(() => resolve(telegramWebApp()), 6000);
-    script.onload = () => { window.clearTimeout(timer); resolve(telegramWebApp()); };
-    script.onerror = () => { window.clearTimeout(timer); resolve(null); };
-    document.head.appendChild(script);
-  });
-  return sdkPromise;
-}
-
-async function postJson(path: string, body: Record<string, unknown>) {
-  try {
-    const response = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-    return (await response.json().catch(() => ({ ok: false, error: "Unexpected server response." }))) as Record<string, unknown>;
-  } catch {
-    return { ok: false, error: "Network error. Check your connection." };
-  }
-}
-
-const sleep = (ms: number) => new Promise(resolve => window.setTimeout(resolve, ms));
-
 export default function TelegramPlay() {
   const { slug = "" } = useParams<{ slug: string }>();
   const valid = SLUG_PATTERN.test(slug);
@@ -91,16 +35,7 @@ export default function TelegramPlay() {
     let cancelled = false;
     void loadTelegramSdk().then(app => {
       if (cancelled) return;
-      if (app) {
-        app.ready();
-        app.expand();
-        app.setHeaderColor?.("#0b0d0c");
-        app.setBackgroundColor?.("#0b0d0c");
-        if (app.isVersionAtLeast("7.7")) app.disableVerticalSwipes?.();
-        if (app.isVersionAtLeast("8.0") && /^(ios|android)$/.test(app.platform)) {
-          try { app.requestFullscreen?.(); } catch { /* optional */ }
-        }
-      }
+      if (app) prepareWebApp(app);
       setWebApp(app);
     });
     void fetch(`/api/telegram/config?slug=${encodeURIComponent(slug)}`).then(r => r.json()).then((config: { gameLink?: unknown }) => {

@@ -58,6 +58,7 @@ export default function Economics() {
   const isAdmin = user?.role === "admin";
   const [days, setDays] = useState<EconomicsPeriod>(30);
   const report = trpc.admin.economics.useQuery({ days }, { enabled: isAdmin, retry: false, refetchOnWindowFocus: false });
+  const telegram = trpc.admin.telegramStudio.useQuery({ days }, { enabled: isAdmin, retry: false, refetchOnWindowFocus: false });
 
   if (loading) {
     return (
@@ -251,6 +252,26 @@ export default function Economics() {
                   {formatIskAmount(data.purchases.amountExVatIsk)} án vsk · áætluð PayPal-gjöld {formatIskAmount(data.purchases.estimatedStripeFeesIsk)}
                 </p>
               </section>
+              {telegram.data && (
+                <section className="econ-card" aria-label="Telegram Game Studio">
+                  <h2>Telegram Game Studio</h2>
+                  <p className="econ-card-figure">{formatUsd(telegram.data.revenueUsd)}</p>
+                  <p className="econ-card-note">
+                    {formatCount(telegram.data.starsSold)} Stars · {formatCount(telegram.data.purchases)} kaup · {formatCount(telegram.data.buyers)} kaupendur · {formatCount(telegram.data.telegramUsers)} notendur<br />
+                    {formatCount(telegram.data.builds)} smíðar ({formatCount(telegram.data.failedBuilds)} mistókust) · AI-kostnaður {formatUsd(telegram.data.aiCostUsd)}<br />
+                    Framlegð {formatUsd(telegram.data.marginUsd)}
+                    {telegram.data.costCoverage !== null && <> · tekjur {telegram.data.costCoverage.toFixed(1)}× kostnaður</>}
+                    {telegram.data.avgCreateCostUsd !== null && <> · meðalsmíð {formatUsd(telegram.data.avgCreateCostUsd)}</>}
+                  </p>
+                  {telegram.data.costCoverage !== null && telegram.data.costCoverage < 2 && (
+                    <p className="econ-card-warn">Tekjur ná ekki tvöföldum kostnaði — endurskoða pakkaverð í shared/telegramStudio.ts.</p>
+                  )}
+                  <p className="econ-card-note">
+                    {telegram.data.packs.map(pack => `${pack.title}: ${pack.stars}⭐ = ${pack.credits} inn. (${pack.sold} seld)`).join(" · ")}<br />
+                    1 Star ≈ {formatUsd(telegram.data.starNetUsd)} nettó eftir hlut Telegram.
+                  </p>
+                </section>
+              )}
               <section className="econ-card">
                 <h2>Forsendur</h2>
                 <dl className="econ-assumptions">

@@ -571,3 +571,5 @@
 - [ ] User: set bot profile picture / Mini App in BotFather (optional), add TON wallet in Fragment for Stars payouts (min 1000 Stars, 21-day hold)
 - [x] Add a shop.json + Stars purchases to one bench game as a live demo (Rune Cascade v2)
 - [ ] User: test a real 10-Star purchase in Telegram (t.me/Amplifygamebot?start=rune-cascade)
+- [x] Phase 108: Telegram Game Studio (English, 2D, Stars credits)
+- [ ] Validate Studio pack prices against real build costs (admin economics card)

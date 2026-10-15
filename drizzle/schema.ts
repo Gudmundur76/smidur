@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { boolean, check, date, index, integer, jsonb, pgEnum, pgTable, primaryKey, serial, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/pg-core";
 
 export const userRoleEnum = pgEnum("user_role", ["user", "admin"]);
-export const authProviderEnum = pgEnum("auth_provider", ["manus", "neon"]);
+export const authProviderEnum = pgEnum("auth_provider", ["manus", "neon", "telegram"]);
 export const projectStatusEnum = pgEnum("project_status", ["draft", "ready"]);
 export const projectMemberRoleEnum = pgEnum("project_member_role", ["owner", "editor", "viewer"]);
 export const projectInviteStatusEnum = pgEnum("project_invite_status", ["pending", "accepted", "revoked"]);
@@ -767,4 +767,25 @@ export const telegramPurchases = pgTable("telegram_purchases", {
 }, table => ({
   chargeUnique: uniqueIndex("telegram_purchases_charge_unique").on(table.chargeId),
   userIndex: index("telegram_purchases_user_idx").on(table.projectId, table.telegramUserId),
+}));
+
+/**
+ * Phase 108: Amplify Game Studio credit packs bought with Telegram Stars (XTR).
+ * successful_payment marks a row paid exactly once (unique charge id) and grants the credits in
+ * the same transaction; a refund marks it refunded and removes the credits again.
+ */
+export const telegramCreditPurchases = pgTable("telegram_credit_purchases", {
+  id: serial("id").primaryKey(),
+  ownerOpenId: varchar("ownerOpenId", { length: 64 }).notNull().references(() => users.openId, { onDelete: "cascade" }),
+  telegramUserId: varchar("telegramUserId", { length: 24 }).notNull(),
+  packId: varchar("packId", { length: 32 }).notNull(),
+  credits: integer("credits").notNull(),
+  stars: integer("stars").notNull(),
+  status: varchar("status", { length: 16 }).$type<"pending" | "paid" | "failed" | "refunded">().notNull().default("pending"),
+  chargeId: varchar("chargeId", { length: 255 }),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  paidAt: timestamp("paidAt", { withTimezone: true }),
+}, table => ({
+  chargeUnique: uniqueIndex("telegram_credit_purchases_charge_unique").on(table.chargeId),
+  ownerIndex: index("telegram_credit_purchases_owner_idx").on(table.ownerOpenId, table.createdAt),
 }));

@@ -239,6 +239,13 @@
       "when": 1792083156453,
       "tag": "0033_curvy_absorbing_man",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1792086691814,
+      "tag": "0034_free_toro",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,5 @@
 import { paymentsRouter } from "./payments/router";
+import { studioEconomics } from "./telegramStudio";
 import { withAnimatedCharacters } from "./animatedSprites";
 import { encodeSelectionRequest, normalizeSelection } from "../shared/elementSelection";
 import { ensureGameListing, parseStoredListing } from "./gameListing";
@@ -468,6 +469,13 @@ export const appRouter = router({
       .query(async ({ input }) => {
         try { return await loadEconomicsReport({ days: input?.days ?? 30 }); }
         catch (error) { throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Ekki tókst að sækja kostnaðaryfirlit.", cause: error }); }
+      }),
+    /** Phase 108: Telegram Game Studio — Stars revenue vs AI cost of Telegram users' builds. */
+    telegramStudio: adminProcedure
+      .input(z.object({ days: z.union([z.literal(7), z.literal(30), z.literal(90)]).default(30) }).optional())
+      .query(async ({ input }) => {
+        try { return await studioEconomics(input?.days ?? 30); }
+        catch (error) { throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Ekki tókst að sækja Telegram-yfirlit.", cause: error }); }
       }),
     feedback: adminProcedure
       .input(z.object({ limit: z.coerce.number().int().min(1).max(100).default(50) }).optional())

@@ -2254,3 +2254,69 @@ html.tg-mode, html.tg-mode body { background:#0b0d0c; overscroll-behavior:none; 
 .tg-message { flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:24px; text-align:center; color:#e8e1d1; font-family:inherit; }
 .tg-message h1 { font-size:20px; margin:0; }
 .tg-message p { margin:0; color:#a7a99f; font-size:14px; max-width:320px; }
+
+/* Phase 108 — Amplify Game Studio (Telegram Mini App, English) */
+.ts-shell { min-height:100dvh; background:radial-gradient(120% 60% at 50% -10%, rgba(201,162,75,.14), transparent 60%), #0b0d0c; color:#e8e1d1; font-family:inherit; padding-bottom:calc(24px + env(safe-area-inset-bottom)); }
+.ts-header { position:sticky; top:0; z-index:5; display:flex; align-items:center; gap:12px; padding:calc(10px + var(--tg-content-safe-area-inset-top, 0px)) 16px 10px; background:rgba(11,13,12,.86); backdrop-filter:blur(14px); border-bottom:1px solid rgba(232,225,209,.08); }
+.ts-mark { width:34px; height:34px; border-radius:10px; display:grid; place-items:center; font-weight:700; color:#0b0d0c; background:linear-gradient(140deg,#e6c879,#c9a24b 55%,#8c6c2c); box-shadow:0 0 18px rgba(201,162,75,.35); }
+.ts-back { width:34px; height:34px; border-radius:10px; border:1px solid rgba(232,225,209,.16); background:transparent; color:#e8e1d1; font-size:18px; line-height:1; }
+.ts-title { display:flex; flex-direction:column; flex:1; min-width:0; }
+.ts-title strong { font-size:15px; letter-spacing:.02em; }
+.ts-title span { font-size:12px; color:#8e9389; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ts-credits { display:flex; align-items:baseline; gap:5px; padding:7px 12px; border-radius:999px; border:1px solid rgba(201,162,75,.45); background:rgba(201,162,75,.1); color:#e8e1d1; font-size:12px; }
+.ts-credits-num { font-size:15px; font-weight:700; color:#e6c879; }
+.ts-credits-plus { margin-left:2px; color:#c9a24b; font-weight:700; }
+.ts-main { padding:18px 16px 8px; display:flex; flex-direction:column; gap:22px; max-width:640px; margin:0 auto; }
+.ts-eyebrow { margin:0 0 8px; font-size:11px; letter-spacing:.18em; text-transform:uppercase; color:#c9a24b; }
+.ts-hero h1 { margin:0; font-size:clamp(26px, 7.4vw, 36px); line-height:1.08; letter-spacing:-.01em; font-weight:650; }
+.ts-lede { margin:10px 0 0; color:#a9aca2; font-size:14px; line-height:1.5; }
+.ts-composer, .ts-change, .ts-fix, .ts-progress, .ts-sheet { border:1px solid rgba(232,225,209,.1); background:linear-gradient(180deg, rgba(232,225,209,.045), rgba(232,225,209,.015)); border-radius:18px; padding:16px; }
+.ts-composer, .ts-change { display:flex; flex-direction:column; gap:10px; }
+.ts-genres { display:flex; gap:8px; overflow-x:auto; scrollbar-width:none; margin:0 -4px; padding:0 4px 2px; }
+.ts-genres::-webkit-scrollbar { display:none; }
+.ts-genres button { flex:0 0 auto; padding:7px 13px; border-radius:999px; border:1px solid rgba(232,225,209,.16); background:transparent; color:#cfcabd; font-size:13px; }
+.ts-genres button.is-active { border-color:#c9a24b; background:rgba(201,162,75,.16); color:#f1dfa9; }
+.ts-label { font-size:12px; color:#8e9389; letter-spacing:.04em; }
+.ts-textarea { width:100%; resize:vertical; min-height:88px; border-radius:12px; border:1px solid rgba(232,225,209,.14); background:rgba(0,0,0,.35); color:#e8e1d1; padding:12px; font:inherit; font-size:15px; line-height:1.45; }
+.ts-textarea:focus { outline:none; border-color:#c9a24b; box-shadow:0 0 0 3px rgba(201,162,75,.18); }
+.ts-ideas { display:flex; gap:8px; overflow-x:auto; scrollbar-width:none; }
+.ts-ideas::-webkit-scrollbar { display:none; }
+.ts-ideas button { flex:0 0 72%; text-align:left; padding:10px 12px; border-radius:12px; border:1px dashed rgba(232,225,209,.16); background:transparent; color:#a9aca2; font-size:12.5px; line-height:1.4; }
+.ts-btn { display:inline-flex; align-items:center; justify-content:center; min-height:46px; padding:0 18px; border-radius:12px; border:1px solid rgba(232,225,209,.18); background:transparent; color:#e8e1d1; font:inherit; font-size:15px; font-weight:600; text-decoration:none; }
+.ts-btn-primary { border:0; color:#141109; background:linear-gradient(140deg,#ecd08a,#c9a24b 60%,#a8842f); box-shadow:0 8px 24px -10px rgba(201,162,75,.7); }
+.ts-btn:disabled { opacity:.45; }
+.ts-build { width:100%; }
+.ts-hint { margin:0; color:#8e9389; font-size:12.5px; line-height:1.45; }
+.ts-error { margin:0; color:#f0a487; font-size:13.5px; line-height:1.45; }
+.ts-notice { margin:0; color:#bcd9c2; font-size:13.5px; }
+.ts-games h2 { margin:0 0 10px; font-size:15px; letter-spacing:.02em; }
+.ts-games ul, .ts-packs { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px; }
+.ts-game { width:100%; display:flex; align-items:center; gap:10px; justify-content:space-between; padding:14px; border-radius:14px; border:1px solid rgba(232,225,209,.09); background:rgba(232,225,209,.03); color:#e8e1d1; text-align:left; font:inherit; }
+.ts-game-name { font-size:14.5px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ts-chip { flex:0 0 auto; font-size:11px; padding:4px 9px; border-radius:999px; border:1px solid rgba(232,225,209,.16); color:#a9aca2; }
+.ts-chip.is-live { border-color:rgba(127,183,201,.5); color:#a9d6e5; background:rgba(127,183,201,.1); }
+.ts-foot { margin:0; text-align:center; font-size:12px; color:#6f746b; word-break:break-all; }
+.ts-project-name { margin:0; font-size:22px; line-height:1.15; }
+.ts-progress { display:flex; align-items:center; gap:14px; }
+.ts-progress .loading-orbit { flex:0 0 auto; }
+.ts-progress strong { font-size:15px; }
+.ts-progress p { margin:4px 0 0; color:#a9aca2; font-size:13px; line-height:1.45; }
+.ts-play { display:flex; flex-direction:column; gap:10px; }
+.ts-frame.code-frame, .ts-frame { width:100%; max-width:none; margin:0; box-shadow:none; aspect-ratio:auto; height:min(72dvh, 640px); border:1px solid rgba(232,225,209,.1); border-radius:16px; overflow:hidden; background:#000; display:block; }
+.ts-play-bar { display:grid; grid-template-columns:1fr 1.4fr; gap:10px; }
+.ts-link { align-self:center; border:0; background:transparent; color:#e6c879; font:inherit; font-size:13.5px; text-decoration:underline; text-underline-offset:3px; }
+.ts-fix { display:flex; flex-direction:column; gap:10px; border-color:rgba(224,98,42,.35); }
+.ts-fix p { margin:0; font-size:14px; color:#e8e1d1; }
+.ts-sheet-backdrop { position:fixed; inset:0; z-index:20; background:rgba(0,0,0,.55); display:flex; align-items:flex-end; animation:ts-fade .18s ease-out; }
+.ts-sheet { width:100%; max-width:640px; margin:0 auto; border-radius:22px 22px 0 0; padding:18px 16px calc(22px + env(safe-area-inset-bottom)); background:#121513; display:flex; flex-direction:column; gap:12px; animation:ts-rise .24s cubic-bezier(.2,.8,.2,1); }
+.ts-sheet-head { display:flex; align-items:center; justify-content:space-between; }
+.ts-sheet-head h2 { margin:0; font-size:18px; }
+.ts-pack { width:100%; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 16px; border-radius:14px; border:1px solid rgba(201,162,75,.3); background:rgba(201,162,75,.06); color:#e8e1d1; text-align:left; font:inherit; }
+.ts-pack:disabled { opacity:.6; }
+.ts-pack-main { display:flex; flex-direction:column; gap:3px; }
+.ts-pack-main strong { font-size:15px; }
+.ts-pack-main span { font-size:12.5px; color:#a9aca2; }
+.ts-pack-price { font-weight:700; color:#f1dfa9; white-space:nowrap; }
+@keyframes ts-fade { from { opacity:0; } to { opacity:1; } }
+@keyframes ts-rise { from { transform:translateY(24px); opacity:.4; } to { transform:none; opacity:1; } }
+@media (prefers-reduced-motion: reduce) { .ts-sheet, .ts-sheet-backdrop { animation:none; } }
