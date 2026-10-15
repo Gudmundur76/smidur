@@ -101,3 +101,72 @@ export function qaBetter(b: GameQaSummary, a: GameQaSummary) {
   if (b.hard.length !== a.hard.length) return b.hard.length < a.hard.length;
   return (b.score ?? 0) > (a.score ?? 0);
 }
+
+/** Phase 98: below this rubric score a clean build still gets a polish round (anchors: 7-8 polished indie). */
+export const QA_TARGET_SCORE = 8;
+/** Extra edit+playtest rounds after the first playtest (repair or polish), best attempt kept. */
+export const QA_MAX_ROUNDS = 2;
+
+export function needsPolish(summary: GameQaSummary) {
+  return summary.ran && summary.hard.length === 0 && summary.score != null && summary.score < QA_TARGET_SCORE && summary.issues.length > 0;
+}
+
+/** English polish request: the reviewer's visible issues plus the quality bar, design locked. */
+export function qaPolishRequest(summary: GameQaSummary) {
+  return [
+    `A playtest reviewer scored this game ${summary.score}/10. Raise it to polished, store-feature quality WITHOUT changing the concept, controls, features or art direction, and without breaking anything that works.`,
+    "Fix these visible problems first:",
+    ...summary.issues.slice(0, 4).map(line => `- ${line}`),
+    ...summary.warnings.filter(line => /frame rate|fps|asset failed/i.test(line)).slice(0, 2).map(line => `- ${line}`),
+    "Quality bar (apply where it is weak):",
+    "- Every character, enemy, pickup and projectile must read instantly against the background: draw the provided painted sprites/atlases (never plain circles or polygons when a sprite exists), add a dark outline or rim light and a soft ground shadow, and keep the background darker/desaturated behind the play area.",
+    "- Scenery must feel finished: layered parallax background from the key art, varied foreground props, no empty flat areas.",
+    "- Juicy feedback on every hit and pickup: hit flash, particles, small screen shake, floating score text, sound.",
+    "- HUD: compact, consistent panels in the corners; on phones (short side < 500 px) scale text down and keep the centre of the screen clear.",
+    "- Keep the frame rate high: no per-frame ctx.filter or large shadowBlur; cache static layers.",
+    "All in-game text stays English.",
+  ].join("\n");
+}
+
+export type QaAttempt = { summary: GameQaSummary };
+/**
+ * Phase 98: shared QA improvement loop for the worker and the benchmark. Each round edits the code with
+ * a repair (hard failures) or polish (score below target) request, playtests again and keeps the
+ * better attempt; stops early when the target is reached or an edit fails.
+ */
+export async function improveWithQa<R, Q extends QaAttempt>(input: {
+  result: R;
+  first: Q;
+  edit: (request: string, current: R) => Promise<R | null>;
+  playtest: (candidate: R) => Promise<Q>;
+  onStage?: (stage: "fixing" | "testing") => Promise<void> | void;
+  log?: (message: string) => void;
+  maxRounds?: number;
+}): Promise<{ result: R; qa: Q; rounds: number; improved: boolean }> {
+  let best = { result: input.result, qa: input.first };
+  let improved = false;
+  let rounds = 0;
+  for (let round = 0; round < (input.maxRounds ?? QA_MAX_ROUNDS); round++) {
+    const summary = best.qa.summary;
+    const mode = needsRepair(summary) ? "repair" : needsPolish(summary) ? "polish" : null;
+    if (!mode) break;
+    rounds += 1;
+    input.log?.(`QA round ${rounds}: ${mode} (score ${summary.score ?? "-"}, hard ${summary.hard.length})`);
+    await input.onStage?.("fixing");
+    const edited = await input.edit(mode === "repair" ? qaRepairRequest(summary) : qaPolishRequest(summary), best.result).catch(error => {
+      input.log?.(`QA ${mode} edit failed: ${error instanceof Error ? error.message : String(error)}`);
+      return null;
+    });
+    if (!edited) break;
+    await input.onStage?.("testing");
+    const next = await input.playtest(edited);
+    input.log?.(`QA round ${rounds}: score ${next.summary.score ?? "-"} hard ${next.summary.hard.length}`);
+    if (qaBetter(next.summary, summary)) {
+      best = { result: edited, qa: next };
+      improved = true;
+    } else if (mode === "polish") {
+      break; // a polish that did not help will not help twice
+    }
+  }
+  return { ...best, rounds, improved };
+}

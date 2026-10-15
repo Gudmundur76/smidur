@@ -347,3 +347,41 @@ describe("Phase 61 — gæðastökk", () => {
     expect(result.plan).toContain("Gæðapússun");
   });
 });
+
+describe("Phase 98 — parallel middle stages", () => {
+  it("world, combat and audio run concurrently after core; gameplay waits for all three", async () => {
+    let inFlight = 0;
+    let peak = 0;
+    const order: string[] = [];
+    const slow = async <T,>(tag: string, value: T) => {
+      inFlight += 1; peak = Math.max(peak, inFlight); order.push(`start:${tag}`);
+      await new Promise(resolve => setTimeout(resolve, 30));
+      inFlight -= 1; order.push(`end:${tag}`);
+      return value;
+    };
+    const callModel = vi.fn(async ({ user }: { model: string; user: string }) => {
+      const out = (files: Record<string, string>, plan: string) => ({ text: reply(files, plan), model: "m", finishReason: "stop", outputTokens: 10 });
+      if (user.includes("ÁFANGA 1/5")) return out({ "src/game/types.ts": TYPES, "src/App.tsx": APP, "src/index.css": CSS }, "kjarni");
+      if (user.includes("ÁFANGA 2/5")) return slow("world", out({ "src/game/scene.ts": SCENE }, "heimur"));
+      if (user.includes("ÁFANGA 3/5")) return slow("combat", out({ "src/game/combat.ts": COMBAT }, "bardagi"));
+      if (user.includes("ÁFANGA 4/5")) return slow("audio", out({ "src/game/audio.ts": AUDIO }, "hljóð"));
+      if (user.includes("ÁFANGA 5/5")) {
+        order.push("gameplay");
+        expect(user).toContain("<contract-file path=\"src/game/scene.ts\">");
+        expect(user).toContain("<contract-file path=\"src/game/combat.ts\">");
+        expect(user).toContain("<contract-file path=\"src/game/audio.ts\">");
+      }
+      return out({ "src/game/GameView.tsx": VIEW }, "hermún");
+    });
+    const result = await generateNewApp(
+      { prompt: "3D FPS skotleikur í gámahöfn með bylgjum, vopnum, skjöldum og stjóra í lokin.", suggestion: "s", name: "Stórleikur", spec: gameSpec() },
+      () => undefined,
+      { callModel: callModel as never, compile: compileProject },
+    );
+    expect(peak).toBe(3);
+    expect(order.indexOf("gameplay")).toBeGreaterThan(order.lastIndexOf("end:audio"));
+    expect(order.indexOf("gameplay")).toBeGreaterThan(order.lastIndexOf("end:world"));
+    expect(result.files.map(file => file.path).sort()).toEqual(["src/App.tsx", "src/game/GameView.tsx", "src/game/audio.ts", "src/game/combat.ts", "src/game/scene.ts", "src/game/types.ts", "src/index.css"]);
+    expect(result.plan).toContain("bardagi");
+  });
+});

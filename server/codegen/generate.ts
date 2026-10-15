@@ -336,7 +336,7 @@ export async function generateStagedGame(
   const usedModels: string[] = [];
   let lastModel = models[0];
 
-  for (const [index, stage] of stages.entries()) {
+  const runStage = async (stage: (typeof stages)[number], index: number, prior: CodeFile[]) => {
     const user = buildStagePrompt({
       prompt: input.prompt,
       suggestion: input.suggestion,
@@ -345,50 +345,78 @@ export async function generateStagedGame(
       stage,
       index,
       total: stages.length,
-      prior: files,
+      prior,
     });
-    let stageFiles: CodeFile[] | null = null;
-    let lastReason = "";
-    for (const model of models) {
-      for (let retry = 0; retry < 2; retry += 1) {
-        await onStage("generating");
-        let reply;
-        try {
-          reply = await deps.callModel({
-            model,
-            system: codegenSystemPrompt(true, gameDimension(context)),
-            user: retry === 0
-              ? `${user}\n\n${STAGE_SIZE_BUDGET}`
-              : /úttak of langt/.test(lastReason)
-                // Phase 97b: a runaway answer burns ~40k tokens (≈10 min) — the retry must be half the size, not the same request again.
-                ? `${user}\n\n${STAGE_SIZE_BUDGET}\nLAGFÆRING: síðasta svar fór yfir hámarkslengd úttaks. Skrifaðu skrárnar ${stage.files.join(", ")} HELMINGI styttri: engar langar athugasemdir, engin löng gagnafylki (búðu til gögn með lykkjum/föllum), ekkert endurtekið.`
-                : `${user}\n\n${STAGE_SIZE_BUDGET}\nLAGFÆRING: síðasta tilraun skilaði ekki öllum skrám áfangans (${lastReason}). Skrifaðu NÁKVÆMILEGA skrárnar: ${stage.files.join(", ")}.`,
-            onText: deps.onText ? text => deps.onText?.(text, { step: "generate", model }) : undefined,
-          });
-        } catch (error) {
-          lastReason = describeFailure(error);
-          if (error instanceof CodegenModelError && !error.retryable) break; // next model
-          continue; // retry same stage once
+    let stagePlan = "";
+    let stageModel = models[0];
+      let stageFiles: CodeFile[] | null = null;
+      let lastReason = "";
+      for (const model of models) {
+        for (let retry = 0; retry < 2; retry += 1) {
+          await onStage("generating");
+          let reply;
+          try {
+            reply = await deps.callModel({
+              model,
+              system: codegenSystemPrompt(true, gameDimension(context)),
+              user: retry === 0
+                ? `${user}\n\n${STAGE_SIZE_BUDGET}`
+                : /úttak of langt/.test(lastReason)
+                  // Phase 97b: a runaway answer burns ~40k tokens (≈10 min) — the retry must be half the size, not the same request again.
+                  ? `${user}\n\n${STAGE_SIZE_BUDGET}\nLAGFÆRING: síðasta svar fór yfir hámarkslengd úttaks. Skrifaðu skrárnar ${stage.files.join(", ")} HELMINGI styttri: engar langar athugasemdir, engin löng gagnafylki (búðu til gögn með lykkjum/föllum), ekkert endurtekið.`
+                  : `${user}\n\n${STAGE_SIZE_BUDGET}\nLAGFÆRING: síðasta tilraun skilaði ekki öllum skrám áfangans (${lastReason}). Skrifaðu NÁKVÆMILEGA skrárnar: ${stage.files.join(", ")}.`,
+              onText: deps.onText ? text => deps.onText?.(text, { step: "generate", model }) : undefined,
+            });
+          } catch (error) {
+            lastReason = describeFailure(error);
+            if (error instanceof CodegenModelError && !error.retryable) break; // next model
+            continue; // retry same stage once
+          }
+          try {
+            const merged = mergeStageFiles(prior, stage, reply.text);
+            if (merged.warnings.length) console.warn("[Staged]", merged.warnings.join(" "));
+            stageFiles = merged.files;
+            stagePlan = reply.text.match(/<plan>([\s\S]*?)<\/plan>/)?.[1]?.trim().slice(0, 300) ?? "";
+            stageModel = model;
+            break;
+          } catch (error) {
+            lastReason = error instanceof Error ? error.message.slice(0, 160) : "óþekkt";
+          }
         }
-        try {
-          const merged = mergeStageFiles(files, stage, reply.text);
-          if (merged.warnings.length) console.warn("[Staged]", merged.warnings.join(" "));
-          stageFiles = merged.files;
-          plans.push(reply.text.match(/<plan>([\s\S]*?)<\/plan>/)?.[1]?.trim().slice(0, 300) ?? "");
-          lastModel = model;
-          break;
-        } catch (error) {
-          lastReason = error instanceof Error ? error.message.slice(0, 160) : "óþekkt";
+        if (stageFiles) break;
+        console.warn(`[Staged] ${model} failed stage ${stage.id}: ${lastReason}`);
+      }
+      if (!stageFiles) throw new CodeOutputError(`Áfangi „${stage.title}“ mistókst: ${lastReason}`.slice(0, 300));
+    return { files: stageFiles, plan: stagePlan, model: stageModel };
+  };
+  // Phase 98: world/combat/audio only read the core contracts (types.ts), so they run in parallel
+  // after core; gameplay wires everything together last. STAGED_PARALLEL=0 restores the serial order.
+  const parallelIds = new Set(["world", "combat", "audio"]);
+  const serial = process.env.STAGED_PARALLEL === "0";
+  for (let index = 0; index < stages.length; ) {
+    const group = serial || !parallelIds.has(stages[index].id) ? [index] : stages.map((stage, k) => ({ stage, k })).filter(({ stage, k }) => k >= index && parallelIds.has(stage.id)).map(({ k }) => k);
+    const contiguous = group.filter((k, n) => k === index + n);
+    const prior = files;
+    const results = await Promise.all(contiguous.map(k => runStage(stages[k], k, prior)));
+    if (results.length === 1) {
+      files = results[0].files;
+    } else {
+      const merged = new Map(prior.map(file => [file.path, file]));
+      for (const result of results) {
+        for (const file of result.files) {
+          const before = prior.find(old => old.path === file.path);
+          if (!before || before.content !== file.content) merged.set(file.path, file);
         }
       }
-      if (stageFiles) break;
-      console.warn(`[Staged] ${model} failed stage ${stage.id}: ${lastReason}`);
+      files = [...merged.values()];
     }
-    if (!stageFiles) throw new CodeOutputError(`Áfangi „${stage.title}“ mistókst: ${lastReason}`.slice(0, 300));
-    files = stageFiles;
-    usedModels.push(lastModel);
+    for (const result of results) {
+      plans.push(result.plan);
+      usedModels.push(result.model);
+      lastModel = result.model;
+    }
+    index += contiguous.length;
   }
-
   // Phase 59 — enforce @amplify/game systems: one bounded corrective stage re-wires the
   // combat/gameplay files when the brief demanded systems the model ignored.
   const required = requiredGameSystems(input.prompt, gameDimension(context));

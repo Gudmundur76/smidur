@@ -98,7 +98,9 @@ describe("Phase 97 — wiring", () => {
     const worker = readFileSync("server/codegen/worker.ts", "utf8");
     expect(worker).toMatch(/spec\.designSystem\.game === true && qaEnabled\(\)/);
     expect(worker).toMatch(/setProjectBuildStage\(buildId, "testing"\)/);
-    expect(worker).toMatch(/qaBetter\(second\.summary, first\.summary\)/);
+    // Phase 98: the single repair round became the shared improveWithQa loop (repair + polish).
+    expect(worker).toContain("await improveWithQa({");
+    expect(worker).toContain("onStage: stage => setProjectBuildStage(buildId, stage)");
     expect(readFileSync("Dockerfile", "utf8")).toMatch(/install -y --no-install-recommends chromium/);
     expect(readFileSync("client/src/components/builder/BuilderChat.tsx", "utf8")).toContain("builder-qa");
     expect(readFileSync("client/src/pages/Builder.tsx", "utf8")).toContain("serverQa?.ran");

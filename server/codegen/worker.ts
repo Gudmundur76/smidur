@@ -12,7 +12,7 @@ import { DEFAULT_GAME_PALETTE, extractPromptPalette, gameDesignFromPalette, norm
 import { generateGameKeyArt, generateGameSprite, generateGameTexture, generateVisualAsset, visualAssetIdFor, withVisualDeadline } from "../visualKit";
 import { planDesign } from "../design";
 import { compileProject } from "./compile";
-import { needsRepair, qaBetter, qaEnabled, qaRepairRequest, runGameQa, type GameQaSummary } from "../gameQa";
+import { improveWithQa, qaEnabled, runGameQa, type GameQaSummary } from "../gameQa";
 import { CodeOutputError } from "./files";
 import { alternateModelChain, alternateVisualFixRequest, generateAppEdit, generateNewApp, isVisualFixRequest } from "./generate";
 import { importSiteImages, type ImageImportResult } from "../siteImport/images";
@@ -360,25 +360,29 @@ type VisualAssetResult = Awaited<ReturnType<typeof generateGameTexture>>;
  * keyed to transparent PNG) and the far/mid parallax layers, all in one shared 2D style.
  * Three at a time (smaller images than PBR textures), fail-soft per image.
  */
-async function generateGame2dArt(work: Work, spec: AppSpec, plan: GameArtPlan, tracker: ReturnType<typeof createProgressTracker>): Promise<AppSpec> {
-  const ownerOpenId = work.build.requestedBy ?? work.build.ownerOpenId;
-  const projectId = work.project.id;
+export type Game2dArtContext = { projectId: number; buildId: number | string; prompt: string };
+type Game2dArtReport = (status: NonNullable<BuildProgress["visual"]>["status"], label: string, total: number, done: number) => void;
+/**
+ * Phase 98: pure 2D art pass (key art + painted sprites + optional animated atlases) shared by the
+ * worker and scripts/game-bench.mts. Returns the generated Visual Kit assets; persisting is the caller's job.
+ */
+export async function buildGame2dArt(ctx: Game2dArtContext, plan: GameArtPlan, report: Game2dArtReport = () => undefined): Promise<VisualAssetResult[]> {
+  const { projectId } = ctx;
   const style = plan.style2d ?? "painted";
-  const palette = extractPromptPalette(work.base.prompt).map(color => color.hex).slice(0, 6).join(", ") || undefined;
+  const palette = extractPromptPalette(ctx.prompt).map(color => color.hex).slice(0, 6).join(", ") || undefined;
   const jobs: Array<() => Promise<VisualAssetResult>> = [];
   if (plan.keyArt) {
     jobs.push(() => withVisualDeadline(signal => generateGameKeyArt({ prompt: `${style2dPrompt(style)}. ${plan.keyArt}`.slice(0, 900), assetId: visualAssetIdFor(projectId, "key-art"), signal })));
   }
   // Phase 82: 3D-rendered animation atlases run alongside the image pool (fail-soft per character).
-  const animation = startCharacterAnimation(work, plan, style, palette);
+  const animation = startCharacterAnimation(ctx, plan, style, palette);
   for (const sprite of plan.sprites) {
     jobs.push(() => withVisualDeadline(signal => generateGameSprite({ sprite, style, ...(palette ? { palette } : {}), ...(plan.mood ? { mood: plan.mood } : {}), assetId: visualAssetIdFor(projectId, `sprite-${sprite.id}`), signal })));
   }
   const total = jobs.length;
-  const report = (status: NonNullable<BuildProgress["visual"]>["status"], done: number) =>
-    tracker.visual({ status, label: "2D-list leiksins (persónur og bakgrunnar)", count: total, ...(done ? { imported: done } : {}) });
-  if (!total) return spec;
-  report("generating", 0);
+  const label = "2D-list leiksins (persónur og bakgrunnar)";
+  if (!total) return [];
+  report("generating", label, total, 0);
   const assets: VisualAssetResult[] = [];
   let cursor = 0;
   let done = 0;
@@ -388,30 +392,38 @@ async function generateGame2dArt(work: Work, spec: AppSpec, plan: GameArtPlan, t
       try {
         assets.push(await job());
         done += 1;
-        report("generating", done);
+        report("generating", label, total, done);
       } catch (error) {
-        console.warn(`[Codegen] build ${work.build.id}: 2D image skipped`, error instanceof Error ? error.message : "unknown");
+        console.warn(`[Codegen] build ${ctx.buildId}: 2D image skipped`, error instanceof Error ? error.message : "unknown");
       }
     }
   }));
   if (!assets.length) {
     animation?.abort();
-    report("failed", 0);
-    return spec;
+    report("failed", label, total, 0);
+    return [];
   }
   if (animation) {
-    tracker.visual({ status: "generating", label: "Hreyfðar persónur (3D-teiknaðir rammar)", count: animation.total });
+    report("generating", "Hreyfðar persónur (3D-teiknaðir rammar)", animation.total, 0);
     const atlases = await animation.done;
     for (const asset of assets) {
       const atlas = atlases.get(asset.id);
       if (atlas) Object.assign(asset, { atlasSrc: atlas.atlasSrc, atlasMeta: atlas.atlasMetaSrc, clips: atlas.clips.slice(0, 16) });
     }
   }
+  report("done", label, total, assets.length);
+  return assets;
+}
+async function generateGame2dArt(work: Work, spec: AppSpec, plan: GameArtPlan, tracker: ReturnType<typeof createProgressTracker>): Promise<AppSpec> {
+  const ownerOpenId = work.build.requestedBy ?? work.build.ownerOpenId;
+  const projectId = work.project.id;
+  const assets = await buildGame2dArt({ projectId, buildId: work.build.id, prompt: work.base.prompt }, plan, (status, label, count, done) =>
+    tracker.visual({ status, label, count, ...(done ? { imported: done } : {}) }));
+  if (!assets.length) return spec;
   const updated = await persistVisualAssets({ ownerOpenId, projectId, assets }).catch(error => {
     console.warn(`[Codegen] build ${work.build.id}: 2D art not stored`, error instanceof Error ? error.message : "unknown");
     return null;
   });
-  report("done", assets.length);
   return updated ? appSpecSchema.parse(updated.spec) : spec;
 }
 /** Whole-stage budget for animated characters (Tripo runs in parallel, Blender one at a time). */
@@ -420,18 +432,18 @@ const CHARACTER_ANIMATION_BUDGET_MS = 24 * 60_000;
  * Phase 82: starts the animated-character pipeline when the brief asks for it and the host can run
  * Blender. Resolves a map of Visual Kit asset id → atlas; characters that fail keep their puppet.
  */
-function startCharacterAnimation(work: Work, plan: GameArtPlan, style: GameStyle2d, palette: string | undefined) {
-  if (!wantsAnimatedCharacters(work.base.prompt) || !tripoConfigured()) return null;
+function startCharacterAnimation(ctx: Game2dArtContext, plan: GameArtPlan, style: GameStyle2d, palette: string | undefined) {
+  if (!wantsAnimatedCharacters(ctx.prompt) || !tripoConfigured()) return null;
   const picked = pickAnimatedSprites(plan.sprites, 3);
   if (!picked.length) return null;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), CHARACTER_ANIMATION_BUDGET_MS);
-  const projectId = work.project.id;
+  const projectId = ctx.projectId;
   const done = (async () => {
     const results = new Map<string, AnimatedSpriteResult>();
     const availability = await blenderAvailability();
     if (!availability.ok) {
-      console.warn(`[Codegen] build ${work.build.id}: animated characters skipped (${availability.reason})`);
+      console.warn(`[Codegen] build ${ctx.buildId}: animated characters skipped (${availability.reason})`);
       return results;
     }
     await Promise.all(picked.map(async ({ sprite, rig }) => {
@@ -439,12 +451,12 @@ function startCharacterAnimation(work: Work, plan: GameArtPlan, style: GameStyle
       try {
         const result = await generateAnimatedSprite({
           sprite, rig, style, ...(palette ? { palette } : {}), assetId, signal: controller.signal,
-          log: message => console.log(`[Codegen] build ${work.build.id}: ${sprite.id} ${message}`),
+          log: message => console.log(`[Codegen] build ${ctx.buildId}: ${sprite.id} ${message}`),
         });
         results.set(assetId, result);
-        console.log(`[Codegen] build ${work.build.id}: ${sprite.id} animated (${result.frames} frames, ${Math.round(result.ms / 1000)}s)`);
+        console.log(`[Codegen] build ${ctx.buildId}: ${sprite.id} animated (${result.frames} frames, ${Math.round(result.ms / 1000)}s)`);
       } catch (error) {
-        console.warn(`[Codegen] build ${work.build.id}: ${sprite.id} animation skipped`, error instanceof Error ? error.message.slice(0, 300) : "unknown");
+        console.warn(`[Codegen] build ${ctx.buildId}: ${sprite.id} animation skipped`, error instanceof Error ? error.message.slice(0, 300) : "unknown");
       }
     }));
     return results;
@@ -573,20 +585,17 @@ export async function runCodeBuild(buildId: number) {
         const qaInput = { title: projectName, brief: work.base.prompt, ownerOpenId: work.build.requestedBy, usage: { projectId: work.project.id, projectBuildId: buildId } };
         const first = await runGameQa({ bundle: result.bundle, css: result.css, ...qaInput });
         qa = first.summary;
-        if (needsRepair(first.summary)) {
-          console.log(`[Codegen] build ${buildId}: playtest found ${first.summary.hard.length} hard issue(s), repairing`);
-          await setProjectBuildStage(buildId, "fixing");
-          const repaired = await generateAppEdit({ request: qaRepairRequest(first.summary), originalPrompt: work.base.prompt, files: result.files, spec }, async () => undefined, { ...deps, onText: () => undefined })
-            .catch(error => { console.warn(`[Codegen] build ${buildId}: QA repair failed`, error instanceof Error ? error.message : error); return null; });
-          if (repaired) {
-            await setProjectBuildStage(buildId, "testing");
-            const second = await runGameQa({ bundle: repaired.bundle, css: repaired.css, ...qaInput });
-            if (qaBetter(second.summary, first.summary)) {
-              result = { ...repaired, plan: result.plan, next: result.next };
-              qa = { ...second.summary, repaired: true };
-            }
-          }
-        }
+        const loop = await improveWithQa({
+          result,
+          first,
+          edit: (request, current) => generateAppEdit({ request, originalPrompt: work.base.prompt, files: current.files, spec }, async () => undefined, { ...deps, onText: () => undefined })
+            .then(edited => ({ ...edited, plan: current.plan, next: current.next })),
+          playtest: candidate => runGameQa({ bundle: candidate.bundle, css: candidate.css, ...qaInput }),
+          onStage: stage => setProjectBuildStage(buildId, stage),
+          log: message => console.log(`[Codegen] build ${buildId}: ${message}`),
+        });
+        result = loop.result;
+        qa = loop.improved ? { ...loop.qa.summary, repaired: true } : loop.qa.summary;
         console.log(`[Codegen] build ${buildId}: QA ${qa.ran ? `score ${qa.score ?? "-"} hard ${qa.hard.length} fps ${qa.fps.desktop}/${qa.fps.mobile}` : `skipped (${qa.skipped})`}`);
       } catch (error) {
         console.warn(`[Codegen] build ${buildId}: QA gate skipped`, error instanceof Error ? error.message : error);

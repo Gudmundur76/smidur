@@ -8,6 +8,8 @@
  *
  *   pnpm tsx scripts/game-bench.mts [genreId ...]   (default: all)   BENCH_CONCURRENCY=2
  */
+import { buildGame2dArt } from "../server/codegen/worker";
+import { capVisualAssets } from "../shared/visualKit";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { injectDesignPlan, planDesign } from "../server/design";
 import { planGameArt } from "../server/gameArtPlanner";
@@ -15,7 +17,7 @@ import { generateAppEdit, generateNewApp } from "../server/codegen/generate";
 import { gameArtDesign } from "../server/codegen/worker";
 import { applyDesignToSpec } from "../shared/designSkills";
 import { normalizeGameSpec } from "../shared/gameArt";
-import { needsRepair, qaBetter, qaRepairRequest, runGameQa } from "../server/gameQa";
+import { improveWithQa, runGameQa } from "../server/gameQa";
 
 const LOOK = "Visual look: 2D painted";
 export const BENCH = [
@@ -39,26 +41,29 @@ async function runOne(item: (typeof BENCH)[number]): Promise<Row> {
     const gameArt = await planGameArt({ prompt: item.prompt, ownerOpenId: "game-bench" });
     const base = normalizeGameSpec(injectDesignPlan(plan, item.name));
     // Same design path as the worker: a game HUD/menu design from the brief's palette, never a web skill.
-    const spec = applyDesignToSpec({ ...base, designSystem: { ...base.designSystem, gameArt } }, { skillId: "lava-cinematic", chosenBy: "auto", custom: gameArtDesign(item.prompt, item.name, gameArt) });
+    let spec = applyDesignToSpec({ ...base, designSystem: { ...base.designSystem, gameArt } }, { skillId: "lava-cinematic", chosenBy: "auto", custom: gameArtDesign(item.prompt, item.name, gameArt) });
+    // Phase 98: same 2D art pass as the worker (key art + painted sprites + animated atlases).
+    if (gameArt?.dimension === "2d" && process.env.BENCH_NO_ART !== "1") {
+      const ta = Date.now();
+      const art = await buildGame2dArt({ projectId: 990_000 + BENCH.indexOf(item), buildId: `bench-${item.id}`, prompt: item.prompt }, gameArt);
+      spec = { ...spec, visualKit: { ...spec.visualKit, assets: capVisualAssets([...spec.visualKit.assets.filter(asset => !art.some(a => a.id === asset.id)), ...art] as never) } } as typeof spec;
+      console.log(`[bench] ${item.id}: art ${art.length} assets (${art.filter(a => (a as { atlasSrc?: string }).atlasSrc).length} animated) in ${Math.round((Date.now() - ta) / 1000)}s`);
+    }
     let result = await generateNewApp({ prompt: item.prompt, suggestion: "", name: item.name, spec } as never, () => undefined);
     const genSec = Math.round((Date.now() - t0) / 1000);
     const t1 = Date.now();
     const qaInput = { title: item.name, brief: item.prompt, ownerOpenId: "game-bench" };
     const first = await runGameQa({ bundle: result.bundle, css: result.css, ...qaInput });
-    let qa = first;
-    let repaired = false;
-    // Same single repair round as the worker.
-    if (needsRepair(first.summary)) {
-      const fixed = await generateAppEdit({ request: qaRepairRequest(first.summary), originalPrompt: item.prompt, files: result.files, spec } as never, async () => undefined).catch(() => null);
-      if (fixed) {
-        const second = await runGameQa({ bundle: fixed.bundle, css: fixed.css, ...qaInput });
-        if (qaBetter(second.summary, first.summary)) {
-          result = { ...result, ...fixed };
-          qa = second;
-          repaired = true;
-        }
-      }
-    }
+    const loop = await improveWithQa({
+      result,
+      first,
+      edit: (request, current) => generateAppEdit({ request, originalPrompt: item.prompt, files: current.files, spec } as never, async () => undefined),
+      playtest: candidate => runGameQa({ bundle: candidate.bundle, css: candidate.css, ...qaInput }),
+      log: message => console.log(`[bench] ${item.id}: ${message}`),
+    });
+    result = { ...result, ...loop.result };
+    const qa = loop.qa;
+    const repaired = loop.improved;
     mkdirSync(`${out}/${item.id}`, { recursive: true });
     for (const file of result.files) writeFileSync(`${out}/${item.id}/${file.path.replace(/\//g, "__")}`, file.content);
     for (const shot of qa.report.shots) writeFileSync(`${out}/${item.id}/qa-${shot.label}.jpg`, shot.jpeg);
