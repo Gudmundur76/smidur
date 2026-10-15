@@ -580,4 +580,4 @@
 ## Phase 110 — Telegram growth
 - [x] Referrals, challenge links, rich share cards, stories, home screen, rewarded-ad bridge, Studio invite card
 - [ ] User: create an AdsGram publisher account (partner.adsgram.ai), add the Mini App, then set ADSGRAM_BLOCK_ID
-- [ ] Update the 5 bench games to use share(score) + challenge() + rewardedAd()
+- [x] All 5 bench games use share(score) + story + challenge (53–56 v2, 57 v3; rewarded-ad continue in Rune Cascade)
