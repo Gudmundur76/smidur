@@ -19,7 +19,8 @@ import { importSiteImages, type ImageImportResult } from "../siteImport/images";
 import { siteImportPlanningContext, siteSourceBlock } from "../siteImport/prompt";
 import { siteSnapshotSchema, type SiteSnapshot } from "../siteImport/types";
 import { resolveModelsForChoice } from "./modelChoice";
-import { callCodegenModel, CodegenModelError, UsageMeter } from "./llm";
+import { BuildBudgetError, callCodegenModel, CodegenModelError, UsageMeter } from "./llm";
+import { buildBudgetUsd } from "@shared/telegramStudio";
 import { briefFromSuggestion, changedFiles, createProgressReporter, emptyProgress, extractDraftProgress, sanitizeProgress, startVisualLabel, type BuildProgress } from "./progress";
 import { DEFAULT_LOCALE, DEFAULT_MARKET, localeSchema, marketSchema } from "../../shared/locales";
 
@@ -487,6 +488,8 @@ export async function runCodeBuild(buildId: number) {
   try {
     const work = await getProjectBuildWork(buildId);
     if (!work || work.build.status !== "running") return;
+    // Phase 109: per-build cost cap (tight for Telegram Studio, generous safety cap elsewhere).
+    meter.limitUsd = buildBudgetUsd(work.build.requestedBy, work.build.kind);
     usageContext = { ownerOpenId: work.build.requestedBy, projectId: work.project.id, projectBuildId: buildId };
     const needsPlan = work.build.kind === "create" && !(work.base.suggestion ?? "").trim();
     // Keep what the start request recorded (e.g. a requested hero image) in the live progress.
@@ -590,6 +593,11 @@ export async function runCodeBuild(buildId: number) {
         const qaInput = { title: projectName, brief: work.base.prompt, ownerOpenId: work.build.requestedBy, usage: { projectId: work.project.id, projectBuildId: buildId } };
         const first = await runGameQa({ bundle: result.bundle, css: result.css, ...qaInput });
         qa = first.summary;
+        // Phase 109: polish rounds are optional — skip them once 70 % of the cost cap is spent.
+        if (meter.budgetUsed >= 0.7) {
+          console.log(`[Codegen] build ${buildId}: QA polish skipped (cost $${meter.costUsd.toFixed(2)} of $${meter.limitUsd?.toFixed(2)} cap)`);
+          throw new BuildBudgetError(meter.limitUsd ?? 0, meter.costUsd);
+        }
         const loop = await improveWithQa({
           result,
           first,

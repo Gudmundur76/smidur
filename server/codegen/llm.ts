@@ -65,6 +65,17 @@ export class CodegenModelError extends Error {
   }
 }
 
+/**
+ * Phase 109: a build hit its cost cap (USD reported by the provider). Not retryable — every later model
+ * call of the same build fails immediately, so retry/fallback loops end without spending more.
+ */
+export class BuildBudgetError extends CodegenModelError {
+  constructor(readonly limitUsd: number, readonly spentUsd: number) {
+    super(`kostnaðarþak smíðar náð [budget-cap] (${spentUsd.toFixed(2)} $ af ${limitUsd.toFixed(2)} $)`, false, false);
+    this.name = "BuildBudgetError";
+  }
+}
+
 export type ModelUsage = { promptTokens: number | null; completionTokens: number | null; costUsd: number | null };
 export type ModelReply = { text: string; model: string; finishReason: string | null; outputTokens: number | null; usage?: ModelUsage };
 
@@ -343,6 +354,8 @@ export type CodegenUsageEvent = {
   estimated: boolean;
 };
 export class UsageMeter {
+  /** Phase 109: optional per-build cost cap in USD (null = no cap). */
+  constructor(public limitUsd: number | null = null) {}
   promptTokens = 0;
   completionTokens = 0;
   costUsd = 0;
@@ -367,9 +380,24 @@ export class UsageMeter {
     });
   }
 
-  /** Wraps a model caller so every successful reply is metered. */
+  /** Average reported cost of one priced call so far (0 before the first). */
+  get averageCallUsd() {
+    const priced = this.calls - this.unpricedCalls;
+    return priced > 0 ? this.costUsd / priced : 0;
+  }
+  /** True when the next call would likely push the build past its cap (10 % tolerance). */
+  get overBudget() {
+    if (this.limitUsd == null) return false;
+    return this.costUsd >= this.limitUsd || this.costUsd + this.averageCallUsd > this.limitUsd * 1.1;
+  }
+  /** Share of the cap already spent (0 without a cap). */
+  get budgetUsed() {
+    return this.limitUsd ? this.costUsd / this.limitUsd : 0;
+  }
+  /** Wraps a model caller so every successful reply is metered and the cost cap is enforced. */
   wrap(call: typeof callCodegenModel): typeof callCodegenModel {
     return async (...args) => {
+      if (this.overBudget) throw new BuildBudgetError(this.limitUsd!, this.costUsd);
       try {
         const reply = await call(...args);
         this.add(args[0].model, reply.usage);

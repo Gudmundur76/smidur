@@ -998,3 +998,9 @@ Baseline (5 genres): pass 0.4, mean score 3.8. Root causes fixed in the runtime,
 - Credits via Telegram Stars (payload `tc:<id>`; granted once on successful_payment, revoked on refund). Packs in shared/telegramStudio.ts.
 - Bot: menu button "Studio", /studio, /start studio, "Build your own game" under /games.
 - Admin: Telegram Game Studio card on the economics page (Stars revenue vs AI cost) to validate pricing.
+
+## Phase 109 — per-build AI cost cap
+- `UsageMeter(limitUsd)` enforces a cap before every model call (stops when spent ≥ cap or spent + average call > cap × 1.1); `BuildBudgetError` is a non-retryable CodegenModelError tagged `[budget-cap]`, so fallback/retry loops end without new spend and the build is refunded.
+- Caps (`shared/telegramStudio.ts`): Telegram Studio create $1.50, edit $0.60, fix $0.40; all other builds $8 safety cap. QA polish rounds are skipped after 70 % of the cap.
+- Studio shows an English "idea too big — refunded, try a smaller version" message for capped builds.
+- Measured 21 d: capped create avg $0.32 (was $0.67, max $4.37). Expected cost per Studio game ≈ $0.72 incl. fixes/failures/fees; worst case ≈ $2.87.

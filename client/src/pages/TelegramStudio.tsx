@@ -321,7 +321,11 @@ function ProjectView({ projectId, webApp, session, onShortfall }: { projectId: n
         </section>
       )}
       {!running && latest?.status === "failed" && (
-        <p className="ts-error" role="alert">The last build failed and its credits were refunded. Try describing the change a little differently.</p>
+        <p className="ts-error" role="alert">
+          {/budget-cap/.test(String((latest as { error?: unknown }).error ?? ""))
+            ? "That idea was too big for one build, so we stopped it and refunded your credits. Try a smaller version — one core mechanic and a single level."
+            : "The last build failed and its credits were refunded. Try describing the change a little differently."}
+        </p>
       )}
       {code && (
         <section className="ts-play" aria-label="Play">

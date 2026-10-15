@@ -70,3 +70,19 @@ export function studioUrl(origin: string) {
 export function studioDeepLink(botUsername: string) {
   return `https://t.me/${botUsername}?start=studio`;
 }
+
+/**
+ * Phase 109: per-build AI cost caps (USD reported by the provider). Telegram Studio builds are 2D and
+ * paid in Stars (~$2–2.60 net per game), so a single build may never cost more than the pack earns.
+ * Website/workspace builds keep a generous safety cap so a runaway loop cannot burn the OpenRouter key.
+ */
+export const STUDIO_BUILD_BUDGET_USD = { create: 1.5, edit: 0.6, fix: 0.4 } as const;
+export const DEFAULT_BUILD_BUDGET_USD = 8;
+export type BudgetedBuildKind = keyof typeof STUDIO_BUILD_BUDGET_USD;
+
+export function buildBudgetUsd(requestedBy: string | null | undefined, kind: string): number {
+  if (isTelegramOpenId(requestedBy)) {
+    return STUDIO_BUILD_BUDGET_USD[(kind in STUDIO_BUILD_BUDGET_USD ? kind : "edit") as BudgetedBuildKind];
+  }
+  return DEFAULT_BUILD_BUDGET_USD;
+}

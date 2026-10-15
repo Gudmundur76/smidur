@@ -573,3 +573,6 @@
 - [ ] User: test a real 10-Star purchase in Telegram (t.me/Amplifygamebot?start=rune-cascade)
 - [x] Phase 108: Telegram Game Studio (English, 2D, Stars credits)
 - [ ] Validate Studio pack prices against real build costs (admin economics card)
+
+- [x] Phase 109: per-build AI cost cap (Telegram Studio $1.50/$0.60/$0.40, others $8), QA polish skipped at 70 %, Studio message, tests.
+- [ ] User decision: Studio Stars prices (recommendation Single 250⭐, Creator 600⭐, Studio 1500⭐ → 1750⭐).
