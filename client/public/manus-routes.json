@@ -71,6 +71,10 @@
     {
       "path": "/greidslur",
       "title": "Greiðslur"
+    },
+    {
+      "path": "/tg/:slug",
+      "title": "Telegram game player"
     }
   ]
 }

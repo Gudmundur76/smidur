@@ -232,6 +232,13 @@
       "when": 1792002472284,
       "tag": "0032_empty_shard",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1792083156453,
+      "tag": "0033_curvy_absorbing_man",
+      "breakpoints": true
     }
   ]
 }

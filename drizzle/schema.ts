@@ -749,3 +749,22 @@ export const rateWindows = pgTable("rate_windows", {
   windowStart: timestamp("windowStart", { withTimezone: true }).defaultNow().notNull(),
   count: integer("count").default(0).notNull(),
 });
+
+/** Phase 106: one Telegram Stars purchase made inside a published game opened as a Telegram Mini App. */
+export const telegramPurchases = pgTable("telegram_purchases", {
+  id: serial("id").primaryKey(),
+  projectId: integer("projectId").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  itemId: varchar("itemId", { length: 48 }).notNull(),
+  title: varchar("title", { length: 64 }).notNull(),
+  stars: integer("stars").notNull(),
+  consumable: boolean("consumable").notNull().default(true),
+  /** Telegram user ids exceed 2^31, so they are stored as decimal strings. */
+  telegramUserId: varchar("telegramUserId", { length: 24 }).notNull(),
+  status: varchar("status", { length: 16 }).$type<"pending" | "paid" | "failed" | "refunded">().notNull().default("pending"),
+  chargeId: varchar("chargeId", { length: 255 }),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  paidAt: timestamp("paidAt", { withTimezone: true }),
+}, table => ({
+  chargeUnique: uniqueIndex("telegram_purchases_charge_unique").on(table.chargeId),
+  userIndex: index("telegram_purchases_user_idx").on(table.projectId, table.telegramUserId),
+}));

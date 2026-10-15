@@ -565,3 +565,8 @@
 - [x] Phase 105b: on-page PayPal checkout (wallet + card), Stripe removed from credits UI
 - [ ] PayPal for app payments (replaces Stripe Connect) — needs PayPal partner/multiparty approval
 - [ ] PayPal for white-label tenant credit sales
+
+## Phase 106 — Telegram
+- [x] Bot @Amplifygamebot, token stored, /tg/:slug player, sdk.telegram, Stars purchases, webhook, tests
+- [ ] User: set bot profile picture / Mini App in BotFather (optional), add TON wallet in Fragment for Stars payouts (min 1000 Stars, 21-day hold)
+- [ ] Add a shop.json + Stars purchases to one bench game as a live demo

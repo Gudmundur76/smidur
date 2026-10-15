@@ -6,7 +6,7 @@ export const CODE_LIMITS = {
   maxTotalBytes: 250_000,
 } as const;
 
-export const CODE_PATH = /^src\/(?:[A-Za-z0-9_-]+\/){0,3}[A-Za-z0-9_-]+\.(?:tsx|ts|css)$/;
+export const CODE_PATH = /^(?:src\/(?:[A-Za-z0-9_-]+\/){0,3}[A-Za-z0-9_-]+\.(?:tsx|ts|css)|src\/shop\.json)$/;
 export const ENTRY_FILE = "src/App.tsx";
 
 export class CodeOutputError extends Error {

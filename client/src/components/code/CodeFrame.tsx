@@ -12,6 +12,8 @@ export type CodeFrameRuntimeError = { message: string; stack?: string };
 export type CodeFramePlaytestReport = { errors: string[]; frames: number; canvas: boolean };
 /** Phase 52: result of an in-frame screenshot capture for the visual review loop. */
 export type CodeFrameScreenshot = { ok: boolean; image?: string; error?: string };
+/** Phase 106: Telegram Mini App host (only /tg/:slug provides it); answers runtime `telegram.*` ops. */
+export type CodeFrameTelegramHost = (op: string, payload: Record<string, unknown>) => Promise<unknown>;
 
 type Props = {
   bundle: string;
@@ -38,6 +40,7 @@ type Props = {
   inspecting?: boolean;
   onSelect?: (selection: ElementSelection) => void;
   onSelectCancel?: () => void;
+  telegram?: CodeFrameTelegramHost;
   className?: string;
 };
 
@@ -61,6 +64,8 @@ function hostDeviceId(appKey: string) {
 }
 
 type FrameMessage = {
+  op?: unknown;
+  payload?: unknown;
   protocol?: string;
   type?: string;
   id?: unknown;
@@ -86,10 +91,10 @@ const ENTITY_ID = /^[a-z][a-z0-9-]{1,48}$/;
  * Runs a generated app inside `sandbox="allow-scripts allow-forms"` (opaque origin: no cookies, storage or network).
  * The only bridge is postMessage: form submissions are validated here and on the server before anything is stored.
  */
-export function CodeFrame({ bundle, css, title, onSubmit, onList, onRuntimeError, onPlaytest, autoPlaytest, onScreenshot, autoReview, reviewOnReady, onReady, onRoute, appKey, inspecting, onSelect, onSelectCancel, className }: Props) {
+export function CodeFrame({ bundle, css, title, onSubmit, onList, onRuntimeError, onPlaytest, autoPlaytest, onScreenshot, autoReview, reviewOnReady, onReady, onRoute, appKey, inspecting, onSelect, onSelectCancel, telegram, className }: Props) {
   const frameRef = useRef<HTMLIFrameElement>(null);
-  const handlers = useRef({ onSubmit, onList, onRuntimeError, onPlaytest, autoPlaytest, onScreenshot, autoReview, reviewOnReady, onReady, onRoute, appKey, inspecting, onSelect, onSelectCancel });
-  handlers.current = { onSubmit, onList, onRuntimeError, onPlaytest, autoPlaytest, onScreenshot, autoReview, reviewOnReady, onReady, onRoute, appKey, inspecting, onSelect, onSelectCancel };
+  const handlers = useRef({ onSubmit, onList, onRuntimeError, onPlaytest, autoPlaytest, onScreenshot, autoReview, reviewOnReady, onReady, onRoute, appKey, inspecting, onSelect, onSelectCancel, telegram });
+  handlers.current = { onSubmit, onList, onRuntimeError, onPlaytest, autoPlaytest, onScreenshot, autoReview, reviewOnReady, onReady, onRoute, appKey, inspecting, onSelect, onSelectCancel, telegram };
 
   useEffect(() => {
     frameRef.current?.contentWindow?.postMessage({ protocol: CODE_FRAME_PROTOCOL, type: "amplify:inspect", on: inspecting === true }, "*");
@@ -176,6 +181,19 @@ export function CodeFrame({ bundle, css, title, onSubmit, onList, onRuntimeError
             reply({ type: "amplify:list-result", id, ok: result.ok, entries, error: result.error });
           })
           .catch(() => reply({ type: "amplify:list-result", id, ok: false, error: "Ekki tókst að sækja listann." }));
+      } else if (message.type === "amplify:telegram") {
+        const id = typeof message.id === "string" ? message.id.slice(0, 64) : "";
+        if (!id) return;
+        const host = handlers.current.telegram;
+        const op = typeof message.op === "string" ? message.op.slice(0, 24) : "";
+        const payload = message.payload && typeof message.payload === "object" ? (message.payload as Record<string, unknown>) : {};
+        if (!host) {
+          reply({ type: "amplify:telegram-result", id, result: op === "context" ? { available: false } : { status: "unavailable" } });
+          return;
+        }
+        host(op, payload)
+          .then(result => reply({ type: "amplify:telegram-result", id, result: result === undefined ? null : JSON.parse(JSON.stringify(result)) }))
+          .catch(() => reply({ type: "amplify:telegram-result", id, result: { status: "failed", error: "Telegram request failed." } }));
       } else if (message.type === "amplify:device") {
         // Phase 92: anonymous per-app device id kept by the host (the opaque-origin frame has no storage).
         const id = typeof message.id === "string" ? message.id.slice(0, 64) : "";

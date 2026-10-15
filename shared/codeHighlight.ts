@@ -98,5 +98,5 @@ export function highlightCode(source: string, path: string): CodeToken[][] {
 }
 
 /** Same path rule as the server (server/codegen/files.ts CODE_PATH) for files created in the editor. */
-export const EDITABLE_CODE_PATH = /^src\/(?:[A-Za-z0-9_-]+\/){0,3}[A-Za-z0-9_-]+\.(?:tsx|ts|css)$/;
+export const EDITABLE_CODE_PATH = /^(?:src\/(?:[A-Za-z0-9_-]+\/){0,3}[A-Za-z0-9_-]+\.(?:tsx|ts|css)|src\/shop\.json)$/;
 export const ENTRY_CODE_FILE = "src/App.tsx";

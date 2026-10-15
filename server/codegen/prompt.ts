@@ -8,7 +8,7 @@ import { GENERIC_AI_TELLS, fontWeightsLabel, type ArtDirection, type EffectiveDe
 import { CRAFT_RULES } from "../../shared/craft";
 import { CINEMATIC_RULES, isCinematicRequest, wantsCinematic } from "../../shared/cinematic";
 import { DEFAULT_LOCALE, DEFAULT_MARKET, marketLocaleGuidance, type SupportedLocale, type SupportedMarket } from "../../shared/locales";
-import { GAME_CREATE_DIRECTIVE, GAME_RULES, GAME_RULES_2D, GAME_SIZE_GUIDANCE, gameRuntimeAddendum, leaderboardRules } from "../../shared/games";
+import { GAME_CREATE_DIRECTIVE, GAME_RULES, GAME_RULES_2D, GAME_SIZE_GUIDANCE, gameRuntimeAddendum, leaderboardRules, TELEGRAM_GAME_RULES } from "../../shared/games";
 import { detectGenre, genreGuidance } from "../../shared/gameGenres";
 
 /**
@@ -404,8 +404,8 @@ export function buildCreatePrompt(input: {
   const game = input.game === true && !input.source;
   const twoD = game && input.gameArt?.dimension === "2d";
   const gameBlocks = twoD
-    ? [GAME_RULES_2D.trim(), ...(genreGuidance(input.prompt, "2d") ? [genreGuidance(input.prompt, "2d")!] : []), game2dArtBlock(input.assets, input.gameArt?.style2d)!, ...(gameArtBlock(input.gameArt, input.assets) ? [gameArtBlock(input.gameArt, input.assets)!] : [])]
-    : [GAME_RULES.trim(), ...(detectGenre(input.prompt) ? [detectGenre(input.prompt)!.guidance] : []), ...(describeGameModels(input.assets) ? [describeGameModels(input.assets)!] : []), ...(gameTextureBlock(input.assets) ? [gameTextureBlock(input.assets)!] : []), ...(gameArtBlock(input.gameArt, input.assets) ? [gameArtBlock(input.gameArt, input.assets)!] : []), ...(gameLibraryBlock(input.prompt) ? [gameLibraryBlock(input.prompt)!] : [])];
+    ? [GAME_RULES_2D.trim(), TELEGRAM_GAME_RULES.trim(), ...(genreGuidance(input.prompt, "2d") ? [genreGuidance(input.prompt, "2d")!] : []), game2dArtBlock(input.assets, input.gameArt?.style2d)!, ...(gameArtBlock(input.gameArt, input.assets) ? [gameArtBlock(input.gameArt, input.assets)!] : [])]
+    : [GAME_RULES.trim(), TELEGRAM_GAME_RULES.trim(), ...(detectGenre(input.prompt) ? [detectGenre(input.prompt)!.guidance] : []), ...(describeGameModels(input.assets) ? [describeGameModels(input.assets)!] : []), ...(gameTextureBlock(input.assets) ? [gameTextureBlock(input.assets)!] : []), ...(gameArtBlock(input.gameArt, input.assets) ? [gameArtBlock(input.gameArt, input.assets)!] : []), ...(gameLibraryBlock(input.prompt) ? [gameLibraryBlock(input.prompt)!] : [])];
   return [
     targetBlock(input.locale, input.market),
     input.source

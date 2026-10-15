@@ -5,6 +5,7 @@ import { qaEnabled } from "../gameQa";
 import { registerWhiteLabelRoutes } from "../whiteLabel/http";
 import { registerMcpRoutes } from "../mcp/server";
 import { registerAppBackendRoutes } from "../appRoutes";
+import { registerTelegramRoutes } from "../telegramRoutes";
 import { hostCapacity } from "../hostCapacity";
 import { isCodeSaveRequest, isVisualReviewRequest } from "./bodyLimits";
 import "dotenv/config";
@@ -130,6 +131,7 @@ async function startServer() {
   registerSocialRoutes(app);
   registerExportRoutes(app);
   registerAppBackendRoutes(app);
+  registerTelegramRoutes(app);
   registerBetaPublicRoutes(app);
   registerGithubRoutes(app);
   // Phase 83: Amplify MCP server (personal tokens) + export downloads.

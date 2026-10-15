@@ -2246,3 +2246,11 @@ a { color:inherit; text-decoration:none; }
 .builder-qa p { margin: 0; padding: 0 12px 8px; color: #94a3b8; }
 .builder-qa button { margin: 0 10px 10px; font-size: 12px; padding: 4px 10px; border-radius: 7px; border: 1px solid rgba(125,211,252,.35); background: transparent; color: #7dd3fc; cursor: pointer; }
 .credits-pack-price + .credits-pack-builds { margin:-8px 0 16px; color:#8e9389; }
+
+/* Phase 106 — Telegram Mini App player (/tg/:slug) */
+html.tg-mode, html.tg-mode body { background:#0b0d0c; overscroll-behavior:none; }
+.tg-shell { position:fixed; inset:0; height:var(--tg-viewport-stable-height, 100dvh); background:#0b0d0c; display:flex; }
+.tg-shell .tg-frame { flex:1; width:100%; height:100%; max-width:none; min-height:0; margin:0; border:0; border-radius:0; box-shadow:none; background:#0b0d0c; display:block; }
+.tg-message { flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:24px; text-align:center; color:#e8e1d1; font-family:inherit; }
+.tg-message h1 { font-size:20px; margin:0; }
+.tg-message p { margin:0; color:#a7a99f; font-size:14px; max-width:320px; }

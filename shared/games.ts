@@ -335,3 +335,18 @@ STIGATAFLA (gagnalíkan „${entityId}“ — varanleg, sameiginleg):
 - „Mín stig“ milli heimsókna án innskráningar: \`const me = await device.id()\` (\`import { device } from "@amplify/sdk"\`) gefur nafnlaust, stöðugt auðkenni fyrir þennan vafra og þetta app. Ef gagnalíkanið hefur auka textareit fyrir það má vista það með færslunni og sía á það með \`data.list(entityId, { where: { reitur: me }, sort: "-stig" })\`. Aldrei sýna auðkennið í viðmótinu.
 `;
 }
+
+/**
+ * Phase 106 — Telegram Mini App rules for every game prompt. Every published game also runs in
+ * Telegram (t.me/Amplifygamebot → /tg/<slug>); outside Telegram the API degrades to no-ops.
+ */
+export const TELEGRAM_GAME_RULES = `
+TELEGRAM (allir leikir keyra líka sem Telegram Mini App — öll leikjaUI á ensku):
+- \`import { telegram } from "@amplify/sdk"\`. \`await telegram.ready()\` í useEffect á titilskjá; \`telegram.available()\` er true AÐEINS inni í Telegram. Utan Telegram má ALDREI sýna Stars-búð eða Telegram-hnappa.
+- Snerting: \`telegram.haptic("light")\` við hopp/skot/val, \`"success"\` við sigur eða level-up, \`"error"\` við tap/skaða (aldrei í hverjum ramma; hámark nokkrum sinnum á sekúndu).
+- Deiling: á game-over-skjá, ef available(): hnappur „Share score“ → \`telegram.share(\`I scored \${score} in <Game>!\`)\`.
+- Kaup (AÐEINS ef notandinn biður um kaup, búð, „Stars“, aukalíf, skins eða monetization): skrifaðu skrána \`src/shop.json\` (eina leyfða JSON-skráin; ekki importa hana): \`{"items":[{"id":"extra-life","title":"Extra Life","description":"Continue from where you fell.","stars":15,"consumable":true},{"id":"golden-skin","title":"Golden Skin","description":"A shiny gold look for your hero.","stars":50,"consumable":false}]}\` (id: a-z0-9-, title ≤ 32, description ≤ 255, stars 1–10000; verð er AÐEINS lesið úr shop.json á þjóninum).
+- Kaupflæði: \`const r = await telegram.buy("extra-life")\`; veittu hlutinn EINGÖNGU ef \`r.status === "paid"\` (eða \`"owned"\` fyrir consumable:false). \`"cancelled"\` → engin villa, bara loka; \`"pending"\` → „Payment is being confirmed“; \`"failed"\` → stutt villa. Sýndu „Processing…“ á meðan og frystu leikinn (ekki leikjalykkju-kall).
+- Endurheimt: \`const owned = await telegram.owned()\` á titilskjá → virkjaðu consumable:false-hluti sem leikmaðurinn á (\`owned["golden-skin"] > 0\`).
+- Verð í búð: sýndu „⭐ 15“ (Stars), aldrei krónur eða dollara. Leikurinn verður að vera fullspilanlegur án kaupa (engin pay-to-win veggir).
+`;

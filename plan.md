@@ -980,3 +980,10 @@ Baseline (5 genres): pass 0.4, mean score 3.8. Root causes fixed in the runtime,
 - billing.packs exposes public paypalClientId; redirect checkout kept as fallback when SDK fails.
 - Stripe removed from UI: Credits PayPal-only (EUR first, ISK approx), /greidslur shows 'moving to PayPal' (sidebar link hidden), samstarf.html, Economics labels + PayPal fee defaults 3.4% + 50 kr.
 - Still on Stripe server-side: app payments (Stripe Connect) and white-label tenant credit sales — next phase: PayPal for those.
+
+## Phase 106 — Telegram Mini Apps + Telegram Stars (runtime v66)
+- Every published game is playable in Telegram: t.me/Amplifygamebot?start=<slug> → bot replies with a web_app button → /tg/<slug> (full-screen player, noindex).
+- `telegram` in @amplify/sdk: ready/available/user/haptic/shop/buy/owned/share/close; safe no-ops outside Telegram.
+- Prices only from the published version's `src/shop.json` (only JSON file allowed in projects). Invoices in XTR via createInvoiceLink; pre_checkout validated (row, user, amount, currency); successful_payment marks paid once (unique charge id); refunds tracked. Table telegram_purchases (migration 0033).
+- initData HMAC verification (timing-safe, 24 h max age); webhook authenticated by secret_token derived from the bot token.
+- Prompt: TELEGRAM_GAME_RULES added to 2D and 3D game prompts. Tests: server/phase106.test.ts.

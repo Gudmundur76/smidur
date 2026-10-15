@@ -141,7 +141,7 @@ function virtualFiles(files: CodeFile[]): Plugin {
       pluginBuild.onLoad({ filter: /.*/, namespace: "virtual" }, args => {
         const contents = sources.get(args.path);
         if (contents === undefined) return { errors: [{ text: `Skráin ${args.path} fannst ekki.` }] };
-        return { contents, loader: args.path.endsWith(".ts") ? "ts" : "tsx", resolveDir: path.posix.dirname(args.path) };
+        return { contents, loader: args.path.endsWith(".json") ? "json" : args.path.endsWith(".ts") ? "ts" : "tsx", resolveDir: path.posix.dirname(args.path) };
       });
       pluginBuild.onLoad({ filter: /.*/, namespace: "amplify-dep" }, args => ({
         contents: `module.exports = globalThis.__AMPLIFY_DEPS__[${JSON.stringify(EXTERNAL_GLOBALS[args.path])}];`,
