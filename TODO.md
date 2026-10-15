@@ -585,4 +585,4 @@
 - [x] User created Direct Link Mini App t.me/Amplifygamebot/Play (/newapp → https://amplify.is/tg/launch); share links now use it
 - [ ] Optional: Main Mini App (Bot Settings → Configure Mini App) with the same URL
 - [ ] User: BotFather /setinline + Main Mini App + upload 5 preview images
-- [ ] Fjord Rally: kart drives off-track when holding accelerate (needs track walls / edge collision per Phase 104 rules)
+- [x] Fjord Rally: track walls on the kerbs (HALF-2) + steering assist along the racing line (project 53 v5)
