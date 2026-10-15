@@ -40,7 +40,7 @@ export type PurchaseRow = {
 };
 export interface TelegramStore {
   findPublishedGame(slug: string): Promise<PublishedGame | null>;
-  listGames(limit: number): Promise<Array<{ slug: string; title: string }>>;
+  listGames(limit: number): Promise<Array<{ slug: string; title: string; tagline?: string; genres?: string[] }>>;
   insertPurchase(row: Omit<PurchaseRow, "id" | "status" | "chargeId">): Promise<{ id: number }>;
   getPurchase(id: number): Promise<PurchaseRow | null>;
   /** Marks a pending purchase paid; returns false if it was not pending (already paid/failed). */
@@ -102,8 +102,13 @@ export const drizzleTelegramStore: TelegramStore = {
       .where(and(isNotNull(projects.publicSlug), isNotNull(projects.publishedVersion), isNotNull(projects.listing)))
       .orderBy(desc(projects.publishedAt)).limit(limit);
     return rows.filter(row => row.slug).map(row => {
-      const listing = row.listing as { title?: unknown } | null;
-      return { slug: row.slug as string, title: typeof listing?.title === "string" ? listing.title : row.name };
+      const listing = row.listing as { title?: unknown; tagline?: unknown; genres?: unknown } | null;
+      return {
+        slug: row.slug as string,
+        title: typeof listing?.title === "string" ? listing.title : row.name,
+        tagline: typeof listing?.tagline === "string" ? listing.tagline : undefined,
+        genres: Array.isArray(listing?.genres) ? listing.genres.filter((g): g is string => typeof g === "string") : undefined,
+      };
     });
   },
   async insertPurchase(row) {
@@ -368,6 +373,7 @@ export async function telegramPurchases(body: Record<string, unknown>): Promise<
 
 // --- webhook -------------------------------------------------------------------------------------
 type Update = {
+  inline_query?: import("./telegramInline").InlineQuery;
   pre_checkout_query?: { id: string; from: { id: number }; currency: string; total_amount: number; invoice_payload: string };
   message?: {
     chat: { id: number; type?: string };
@@ -473,7 +479,10 @@ export async function handleTelegramWebhook(update: unknown, secretHeader: strin
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) return fail(401, "Unauthorized.");
   const body = (update && typeof update === "object" ? update : {}) as Update;
   try {
-    if (body.pre_checkout_query) {
+    if (body.inline_query) {
+      const { answerInlineQuery } = await import("./telegramInline");
+      await answerInlineQuery(body.inline_query);
+    } else if (body.pre_checkout_query) {
       await answerPreCheckout(body.pre_checkout_query);
     } else if (body.message?.successful_payment) {
       const payment = body.message.successful_payment;
@@ -518,7 +527,7 @@ export async function configureTelegramBot(origin = "https://amplify.is") {
   await call("setWebhook", {
     url: `${origin}/api/telegram/webhook`,
     secret_token: webhookSecretFor(token),
-    allowed_updates: ["message", "pre_checkout_query"],
+    allowed_updates: ["message", "pre_checkout_query", "inline_query"],
     drop_pending_updates: true,
   });
   await call("setMyCommands", { commands: [

@@ -1019,3 +1019,9 @@ Baseline (5 genres): pass 0.4, mean score 3.8. Root causes fixed in the runtime,
 - /tg/launch = Main Mini App entry (t.me/Amplifygamebot?startapp=<slug>__r<ref>__s<beat>) → routes client-side to /tg/:slug or /tg/studio.
 - botLinkMode(): share links use startapp when getMe.has_main_web_app, else ?start=.
 - Codegen rule (TELEGRAM_GAME_RULES 'Spjallkeppni'); 5 bench games get a 'This chat' panel on game over.
+
+## Phase 112 — Telegram inline mode + Mini App Store assets
+- server/telegramInline.ts: inline_query → photo cards (og.jpg) with referral Play links (Direct Link app) + Build-your-own Studio card; is_personal, cache 120s, max 20.
+- Webhook allowed_updates += inline_query; configureTelegramBot re-run after deploy.
+- 5 portrait 1080x1920 preview cards from real prod gameplay (tg-assets/previews), 640x360 bot/app photo at /telegram-amplify-games.jpg.
+- User: BotFather /setinline (placeholder 'Search games…'), set Main Mini App (URL https://amplify.is/tg/launch), upload previews.
