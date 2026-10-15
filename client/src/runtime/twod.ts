@@ -2450,6 +2450,99 @@ export function drawMode7(stage: Stage2D, image: Drawable | null | undefined, ca
   };
 }
 
+export type Mode7Billboard = {
+  x: number;
+  y: number;
+  image: Drawable | null | undefined;
+  /** Height in world units (default 40). Width follows the image aspect ratio. */
+  size?: number;
+  /** Lift above the floor in world units (floating pickups, signs on poles). */
+  lift?: number;
+  flip?: boolean;
+  alpha?: number;
+};
+type Mode7Projector = { horizon: number; project(wx: number, wy: number): { x: number; y: number; scale: number; depth: number } | null };
+/**
+ * Phase 101: scenery and sprites standing ON a mode-7 floor — trees, rocks, signs, rivals, pickups.
+ * Projects every item with floor.project(), culls off-screen ones, sorts far → near and draws each
+ * one bottom-anchored and scaled by distance, fading out toward maxDepth (no per-item filters).
+ * Call right after drawMode7 with the object it returned. Returns how many items were drawn.
+ */
+export function drawMode7Billboards(stage: Stage2D, floor: Mode7Projector | null | undefined, items: readonly Mode7Billboard[], options: { maxDepth?: number; fadeFrom?: number; minPx?: number } = {}) {
+  if (!floor || !items.length) return 0;
+  const ctx = stage.ctx, W = stage.width, H = stage.height;
+  const maxDepth = options.maxDepth ?? 1600;
+  const fadeFrom = options.fadeFrom ?? maxDepth * 0.65;
+  const minPx = options.minPx ?? 1.5;
+  const list: Array<{ it: Mode7Billboard; x: number; y: number; w: number; h: number; d: number }> = [];
+  for (const it of items) {
+    const img = it.image as any;
+    if (!img) continue;
+    const p = floor.project(it.x, it.y);
+    if (!p || p.depth > maxDepth) continue;
+    const iw = Number(img.naturalWidth || img.videoWidth || img.width) || 1;
+    const ih = Number(img.naturalHeight || img.videoHeight || img.height) || 1;
+    const h = (it.size ?? 40) * p.scale;
+    if (h < minPx) continue;
+    const w = h * (iw / ih);
+    const y = p.y - (it.lift ?? 0) * p.scale;
+    if (p.x + w / 2 < 0 || p.x - w / 2 > W || y - h > H || y < floor.horizon - 2) continue;
+    list.push({ it, x: p.x, y, w, h, d: p.depth });
+  }
+  list.sort((a, b) => b.d - a.d);
+  const base = ctx.globalAlpha;
+  for (const b of list) {
+    const fade = b.d > fadeFrom ? 1 - (b.d - fadeFrom) / Math.max(1, maxDepth - fadeFrom) : 1;
+    ctx.globalAlpha = base * Math.max(0, Math.min(1, fade)) * (b.it.alpha ?? 1);
+    if (b.it.flip) {
+      ctx.save(); ctx.translate(b.x, 0); ctx.scale(-1, 1);
+      ctx.drawImage(b.it.image as CanvasImageSource, -b.w / 2, b.y - b.h, b.w, b.h);
+      ctx.restore();
+    } else ctx.drawImage(b.it.image as CanvasImageSource, b.x - b.w / 2, b.y - b.h, b.w, b.h);
+  }
+  ctx.globalAlpha = base;
+  return list.length;
+}
+/**
+ * Phase 101: dress a track. Walks a closed (or open) polyline of world points and places scenery on
+ * both sides at a fixed spacing, offset from the centre line, with seeded variety. Build ONCE (not
+ * per frame) and pass the result to drawMode7Billboards every frame.
+ */
+export function mode7Scatter(path: ReadonlyArray<{ x: number; y: number }>, images: ReadonlyArray<Drawable | null | undefined>, options: { spacing?: number; offset?: number; jitter?: number; size?: [number, number]; sides?: "both" | "left" | "right"; closed?: boolean; seed?: number } = {}): Mode7Billboard[] {
+  const out: Mode7Billboard[] = [];
+  const imgs = images.filter(Boolean);
+  if (path.length < 2 || !imgs.length) return out;
+  const spacing = Math.max(4, options.spacing ?? 90);
+  const offset = options.offset ?? 70;
+  const jitter = options.jitter ?? 25;
+  const [smin, smax] = options.size ?? [30, 60];
+  const sides = options.sides ?? "both";
+  let seed = (options.seed ?? 7) >>> 0;
+  const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const n = path.length, segs = options.closed === false ? n - 1 : n;
+  let carry = 0;
+  for (let i = 0; i < segs; i += 1) {
+    const a = path[i], b = path[(i + 1) % n];
+    const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
+    if (len < 1e-6) continue;
+    const ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
+    for (let t = carry; t < len; t += spacing) {
+      const cx = a.x + ux * t, cy = a.y + uy * t;
+      for (const side of sides === "both" ? [-1, 1] : sides === "left" ? [-1] : [1]) {
+        const o = offset + rnd() * jitter;
+        out.push({
+          x: cx + nx * o * side + (rnd() - 0.5) * jitter,
+          y: cy + ny * o * side + (rnd() - 0.5) * jitter,
+          image: imgs[Math.floor(rnd() * imgs.length)],
+          size: smin + rnd() * (smax - smin),
+          flip: rnd() < 0.5,
+        });
+      }
+    }
+    carry = (carry + spacing - (len % spacing)) % spacing;
+  }
+  return out;
+}
 /**
  * A live three.js scene rendered into its own transparent canvas and drawn into the 2D stage like
  * a sprite: a rotating 3D boss, coins, dice, a ship model from the asset library, a 3D title.

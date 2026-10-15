@@ -546,3 +546,6 @@
 
 ## Phase 100
 - [x] Software mode-7 + drawMode7Sky, QA CPU 2D raster (racer 60/60 fps), runtime v60
+
+## Phase 101
+- [x] Phone start detection + off-screen Start flag, menu-fit rule, mode-7 billboards/scatter, racing props in art plan (runtime v61)

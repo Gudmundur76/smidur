@@ -931,3 +931,9 @@ Baseline (5 genres): pass 0.4, mean score 3.8. Root causes fixed in the runtime,
 - drawMode7 is now a software pixel buffer: floor texels cached per image (WeakMap), capped at 1024 px with a scale factor, rendered into a 400 px (256 lowPower) buffer and blitted once; pattern fallback + English warning when the texture is tainted. New drawMode7Sky (rotating horizon strip).
 - Root cause of the 13–16 fps racer readings: QA Chromium rasterised 2D canvas through SwiftShader. QA browser now uses --disable-accelerated-2d-canvas (CPU Skia for 2D, SwiftShader kept for WebGL). Racer: 15.8 → 60 fps desktop / 60 mobile.
 - RUNTIME_VERSION 60. server/phase100.test.ts.
+
+## Phase 101 — phone title screens + mode-7 scenery
+- QA phone pass now taps with Input.synthesizeTapGesture (touch + synthesized click), records mobileStarted, and flags mobileStartOffscreen when the Start button sits outside 844×390 (then scrolls it into view so the run continues). Found in racer + match3: the hero title overflows a landscape phone.
+- Game rules: menu/game-over screens must fit 844×390 without scrolling (clamp() type, @media (max-height: 500px)).
+- Runtime: drawMode7Billboards (project, cull, far→near sort, bottom-anchored, distance fade) + mode7Scatter (seeded roadside scenery along a track polyline). 2D racing guidance makes sky + scenery mandatory; the 2D art planner reserves two roadside "prop" sprites for racing games.
+- RUNTIME_VERSION 61; server/phase101.test.ts; server/zz-* ignored.

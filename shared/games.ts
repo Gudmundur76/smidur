@@ -147,7 +147,7 @@ export const GAME_RUNTIME_3D = `- GRAFÍKKJARNI (Phase 67) — SKYLDA í ÖLLUM 
 export const GAME_RUNTIME_2D = `
 - 2D-GRAFÍKKJARNI (Phase 79) — SKYLDA í ÞESSUM leik (hann er 2D): EKKERT three.js, EKKERT "@amplify/game/render" (engin createRenderKit/createHumanoid) og EKKI createFX (það er 3D). Allur leikheimurinn teiknast á EITT <canvas> í gegnum "@amplify/game/2d":
     import { createStage2D, createPuppet, loadImage, loadImages, loadPuppetAtlas, drawParallax, drawSkyGradient, createTilemap, drawTilemap, createBody2D, createPlatformerController, moveTopDown, moveAndCollide, overlaps, createFx2D, createLighting2D, createWeather2D, drawVignette, drawFog, drawSprite, drawShadow, drawText, drawBar, damp, clamp, lerp,
-      createTweens, ease, createTimeline, sortByY, findPath, createFlowField, createBulletPool, bulletPatterns, createStarfield, createGrid, findMatches, collapseGrid, fitGrid, drawMode7, drawMode7Sky, createThreeLayer, drawLightRays, drawGroundMist, drawPropLayer } from "@amplify/game/2d";   // flyttu bara inn það sem leikurinn notar
+      createTweens, ease, createTimeline, sortByY, findPath, createFlowField, createBulletPool, bulletPatterns, createStarfield, createGrid, findMatches, collapseGrid, fitGrid, drawMode7, drawMode7Sky, drawMode7Billboards, mode7Scatter, createThreeLayer, drawLightRays, drawGroundMist, drawPropLayer } from "@amplify/game/2d";   // flyttu bara inn það sem leikurinn notar
     const stage = createStage2D({ canvas, height: 360, pixelArt: true });   // pixel art: 360 + pixelArt; painted/vector: height 540, pixelArt false
     //   Sýndarupplausn: hæðin er föst, breiddin fylgir skjáhlutfalli (stage.width). ALLAR tölur leiksins eru í sýndarpixlum. Stage sér um DPR/resize — EKKI stilla canvas.width/height sjálf/ur; canvasinn er 100% × 100% með CSS.
     const art = await loadImages({ hero: "<SPRITE-URL>", grunt: "<SPRITE-URL>", far: "<FAR-URL>", mid: "<MID-URL>" });  // EINU sinni í useEffect; mynd sem mistekst verður null → teiknaðu einfalda procedural varamynd
@@ -209,6 +209,8 @@ export const GAME_RUNTIME_2D = `
     // 3D-ÁHRIF INNI Í 2D:
     drawMode7Sky(stage, art.far, { x: car.x, y: car.y, angle: car.angle }, { horizon: 110, turns: 1 });   // fjallasjóndeildarhringur sem snýst með myndavélinni (teiknað Á UNDAN drawMode7, sami horizon)
     const floor = drawMode7(stage, art.track, { x: car.x, y: car.y, angle: car.angle }, { horizon: 110, height: 46, fog: "#0d1b24" });   // gervi-3D gólf úr top-down mynd (kappakstur, flug, risastór völlur)
+    const scenery = mode7Scatter(trackPoints, [art.tree, art.rock], { spacing: 80, offset: 90, size: [40, 80] });   // EINU sinni við uppsetningu: tré/steinar báðum megin brautar
+    drawMode7Billboards(stage, floor, [...scenery, ...rivals.map(r => ({ x: r.x, y: r.y, image: art.kart, size: 26 }))]);   // strax á eftir drawMode7: raðað fjær→nær, skalað, dofnar í fjarska
     const q = floor.project(rival.x, rival.y); if (q) stage.screen(ctx => drawSprite(ctx, art.kart, q.x, q.y, { height: 40 * q.scale / 4 }));   // billboards, raðaðir eftir q.depth (fjærst fyrst)
     import * as THREE from "three"; const layer3d = createThreeLayer(THREE, { width: 320, height: 320 });   // lifandi 3D-líkan sem sprite (stjóri, skip, mynt, teningur, 3D-titill)
     layer3d.scene.add(model); model.rotation.y += dt; layer3d.render(); stage.world(ctx => layer3d.draw(ctx, boss.x, boss.y, { width: 220, anchorY: 1 }));   // GLB: new GLTFLoader().load(MODEL_URL, g => layer3d.scene.add(g.scene)); layer3d.dispose() í cleanup
@@ -230,7 +232,7 @@ export function gameRuntimeAddendum(dimension: "2d" | "3d" = "3d") {
 export const GAME_RULES = `
 LEIKJAREGLUR (þetta er spilandi leikur, EKKI vefsíða með síðum):
 - Byggðu EINN fullspilæanlegan leik — ekki margar síður. Valmynd, leiðbeiningar og stiga töflur eru hlutir inni í leiknum, ekki aðrar slóðir.
-- Stöðuvél með useState: "menu" | "playing" | "over". Menu-skjár: titill leiksins, einar línur leiðbeiningar og „Byrja“-hnappur (sem kallar sfx.unlock()). Game-over-skjár: stig, besta útkoma og „Spila aftur“-hnappur sem endurstillir allt.
+- Stöðuvél með useState: "menu" | "playing" | "over". Menu-skjár: titill leiksins, einar línur leiðbeiningar og „Byrja“-hnappur (sem kallar sfx.unlock()). Menu- og game-over-skjáir VERÐA að passa á landscape-síma (844×390) án skruns: titilletur með clamp(…, vw/dvh, …), þjappað útlit undir @media (max-height: 500px), og Start-hnappurinn alltaf sýnilegur. Game-over-skjár: stig, besta útkoma og „Spila aftur“-hnappur sem endurstillir allt.
 - Öll leikjastaða (staðsetningar, hraði, stig, árekstrar) býr í useRef og er uppfærð í useGameLoop — ALDREI setState fyrir hvern ramma. React state er bara fyrir menu/HUD (stig, líf, best).
 - Stýring: lyklaborð (örvar/Space eða WASD) OG snerti/mús. Sýndu on-screen stýringu (t.d. „Ýttu til að hoppa“ svæði eða vinstri/hægri takkar) á farsímum. Leikurinn verður að vera spilæanlegur án lyklaborðs.
 - Afköst: endurnýttu geometriur/efni (engin new í lykkjunni); endurteknir hlutir sem scatterInstances; hreinsaðu upp (kit.dispose() + dispose á geometriu/efni) þegar component unmount-ar. Pixel ratio og gæðastig sér createRenderKit um — EKKI setPixelRatio sjálf/ur.
@@ -244,7 +246,7 @@ export const GAME_RULES_2D = `
 LEIKJAREGLUR (þetta er spilandi leikur, EKKI vefsíða með síðum):
 - If the brief says "3D", "third-person" or "camera orbit" but the look is 2D: translate it to a 2D side view (mouse aims attacks/casts toward the cursor, Space jumps, Shift dodges) — or a 2D top-down view when the brief is an arena, dungeon, twin-stick or survivors game; racing/flying becomes mode-7 (drawMode7). Real 3D objects may appear inside the 2D scene via createThreeLayer. Keep every enemy, boss phase, ability, rune and HUD element from the brief.
 - Byggðu EINN fullspilæanlegan leik — ekki margar síður. Valmynd, leiðbeiningar og stiga töflur eru hlutir inni í leiknum, ekki aðrar slóðir.
-- Stöðuvél með useState: "menu" | "playing" | "over". Menu-skjár: titill leiksins, einar línur leiðbeiningar og „Byrja“-hnappur (sem kallar sfx.unlock()). Game-over-skjár: stig, besta útkoma og „Spila aftur“-hnappur sem endurstillir allt.
+- Stöðuvél með useState: "menu" | "playing" | "over". Menu-skjár: titill leiksins, einar línur leiðbeiningar og „Byrja“-hnappur (sem kallar sfx.unlock()). Menu- og game-over-skjáir VERÐA að passa á landscape-síma (844×390) án skruns: titilletur með clamp(…, vw/dvh, …), þjappað útlit undir @media (max-height: 500px), og Start-hnappurinn alltaf sýnilegur. Game-over-skjár: stig, besta útkoma og „Spila aftur“-hnappur sem endurstillir allt.
 - Öll leikjastaða (staðsetningar, hraði, stig, árekstrar) býr í useRef og er uppfærð í useGameLoop — ALDREI setState fyrir hvern ramma. React state er bara fyrir menu/HUD (stig, líf, best).
 - Stýring: lyklaborð (örvar/Space eða WASD) OG snerti/mús. Sýndu on-screen stýringu (t.d. „Ýttu til að hoppa“ svæði eða vinstri/hægri takkar) á farsímum. Leikurinn verður að vera spilæanlegur án lyklaborðs.
 - Afköst: myndir hlaðnar einu sinni, engin hlutasköpun í heitu lykkjunni, stage.dispose() þegar component unmount-ar. DPR og resize sér createStage2D um.

@@ -22,6 +22,10 @@ export type PlaytestReport = {
   warnings: string[];
   errors: string[];
   started: boolean;
+  /** Phase 101: the phone pass visibly left the title screen after a tap (null = no phone pass). */
+  mobileStarted?: boolean | null;
+  /** Phase 101: on the 844×390 phone pass the Start button sat outside the visible area. */
+  mobileStartOffscreen?: boolean;
   blank: boolean;
   fps: { desktop: number | null; mobile: number | null };
   canvas: { desktop: string | null; mobile: string | null };
@@ -78,7 +82,14 @@ const FIND_START = `(() => {
     const r = el.getBoundingClientRect();
     const s = getComputedStyle(el);
     if (r.width < 4 || r.height < 4 || s.visibility === "hidden" || s.display === "none" || Number(s.opacity) < 0.05) continue;
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2, text: text.slice(0, 40) };
+    const off = r.bottom > innerHeight + 1 || r.right > innerWidth + 1 || r.top < -1 || r.left < -1;
+    if (off) {
+      // Phase 101: report it (a player could not see it), then bring it into view so the test can continue.
+      try { el.scrollIntoView({ block: "center", inline: "center" }); } catch {}
+      const q = el.getBoundingClientRect();
+      return { x: q.left + q.width / 2, y: q.top + q.height / 2, text: text.slice(0, 40), off: true };
+    }
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2, text: text.slice(0, 40), off: false };
   }
   return null;
 })()`;
@@ -152,6 +163,11 @@ async function click(page: Page, x: number, y: number) {
     if (type === "mousePressed") await sleep(60);
   }
 }
+/** A real finger tap: Chrome emits touchstart/touchend AND the synthesized click, like a phone does. */
+async function tapGesture(page: Page, x: number, y: number) {
+  const ok = await page.send("Input.synthesizeTapGesture", { x, y, duration: 80, tapCount: 1, gestureSourceType: "touch" }).then(() => true, () => false);
+  if (!ok) await touch(page, x, y);
+}
 async function touch(page: Page, x: number, y: number, holdMs = 120) {
   await page.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y, id: 1 }] }).catch(() => undefined);
   await sleep(holdMs);
@@ -205,7 +221,7 @@ async function pressStart(page: Page, mode: "mouse" | "touch", width: number, he
   for (let round = 0; round < 3; round += 1) {
     const target = await evaluate<{ x: number; y: number; text: string }>(page, FIND_START);
     if (target) {
-      if (mode === "touch") await touch(page, target.x, target.y);
+      if (mode === "touch") await tapGesture(page, target.x, target.y);
       else await click(page, target.x, target.y);
       acted = true;
       await sleep(1_400);
@@ -213,7 +229,7 @@ async function pressStart(page: Page, mode: "mouse" | "touch", width: number, he
     }
     if (round === 0) {
       // No visible button: many games start on a click/tap or Enter/Space.
-      if (mode === "touch") await touch(page, width / 2, height / 2);
+      if (mode === "touch") await tapGesture(page, width / 2, height / 2);
       else await click(page, width / 2, height / 2);
       await tap(page, "Enter");
       await tap(page, "Space");
@@ -343,6 +359,10 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
       await mobile.send("Emulation.setCPUThrottlingRate", { rate: 2 });
       await loadGame(mobile, url, html, failed);
       await sleep(3_500);
+      const mTitle = await screenshot(mobile);
+      const mStart = await evaluate<{ off?: boolean }>(mobile, FIND_START);
+      report.mobileStartOffscreen = Boolean(mStart?.off);
+      const mTextBefore = await evaluate<string>(mobile, "document.body ? document.body.innerText.slice(0, 400) : ''");
       await pressStart(mobile, "touch", MW, MH);
       const from = await evaluate<number>(mobile, "performance.now()");
       await playTouch(mobile, options.mobilePlayMs ?? 6_000, MW, MH);
@@ -350,6 +370,8 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
       await mobile.send("Emulation.setCPUThrottlingRate", { rate: 1 }).catch(() => undefined);
       const shot = await screenshot(mobile);
       if (shot) report.shots.push({ label: "mobile", jpeg: shot });
+      const mTextAfter = await evaluate<string>(mobile, "document.body ? document.body.innerText.slice(0, 400) : ''");
+      report.mobileStarted = (mTextBefore ?? "") !== (mTextAfter ?? "") || (mTitle && shot ? (await imageDiff(mTitle, shot)) > QA_LIMITS.frozenDiff : false);
       const mqa = await evaluate<{ errors: string[]; frames: number[] }>(mobile, "window.__qa ? { errors: __qa.errors.slice(0, 8), frames: __qa.frames.slice(-3000) } : null");
       const mstate = await evaluate<{ canvas: string | null }>(mobile, PAGE_STATE);
       report.canvas.mobile = mstate?.canvas ?? null;
@@ -371,6 +393,8 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
     if (report.fps.desktop != null && report.fps.desktop < QA_LIMITS.hardDesktopFps && phoneAlsoSlow) report.hard.push(`The game runs at only ${report.fps.desktop} fps; remove per-frame ctx.filter/shadowBlur, cache static layers and cut particle counts.`);
     else if (report.fps.desktop != null && report.fps.desktop < QA_LIMITS.warnDesktopFps) report.warnings.push(`Desktop frame rate is low (${report.fps.desktop} fps in the headless test).`);
     if (report.fps.mobile != null && report.fps.mobile < QA_LIMITS.warnMobileFps) report.warnings.push(`Phone frame rate is low (${report.fps.mobile} fps in the throttled test); check stage.lowPower and drop expensive effects on phones.`);
+    if (report.mobileStartOffscreen) report.hard.push("On a landscape phone (844×390) the title screen overflows and the Start/Play button is outside the visible area. Make the menu fit 100dvh without scrolling: clamp() font sizes, a compact layout under @media (max-height: 500px), and keep the Start button visible.");
+    else if (report.started && report.mobileStarted === false) report.hard.push("On a phone (touch only, 844×390 landscape) a tap on the title did not start the game; make the Play/Start button a real <button> reachable by touch, and do not require a keyboard to begin.");
     for (const asset of report.missingAssets.slice(0, 3)) report.warnings.push(`An asset failed to load: ${asset}`);
     for (const line of consoleErrors.slice(0, 2)) report.warnings.push(`Console error: ${line}`);
     report.ok = report.hard.length === 0;

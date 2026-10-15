@@ -107,6 +107,7 @@ export const GAME_GENRES: GameGenre[] = [
 - Stig: fjarlægð + tímaaukar á viðvarðamörkum; sýndu hraðamæli í HUD.`,
     guidance2d: `TEGUND — 2D KAPPAKSTUR (Canvas 2D):
 - Gervi-3D (mode-7) sjálfgefið: drawMode7(stage, art.track, cam, { horizon, height: 40–60, fog }) þar sem art.track er top-down mynd af brautinni (eða procedural canvas sem teiknar brautina); cam = { x, y, angle } fylgir bílnum aftan frá.
+- Dýpt og umhverfi (SKYLDA): drawMode7Sky(stage, art.far, cam, { horizon }) á undan gólfinu (fjöll/borg sem snýst með beygjum); trackPoints = miðlína brautar (sama og AI-bílar elta); scenery = mode7Scatter(trackPoints, [art.tree, art.rock, art.sign], { spacing: 70–110, offset: brautarbreidd/2 + 30 }) EINU sinni; svo drawMode7Billboards(stage, floor, [...scenery, ...keppinautar, ...pickups]) á hverjum ramma. Án umhverfis lítur brautin út eins og flatt teppi.
 - Bíll leikmanns teiknaður sem sprite neðst í miðju; keppinautar/hlutir á brautinni með floor.project(x, y) → sprite skalaður með p.scale, raðað eftir p.depth (fjærst fyrst).
 - Eðlisfræði: hraði, hröðun, bremsa, rek (drift) í beygjum, utan brautar = hægja (lesa lit/maska brautarmyndar eða fjarlægð frá miðlínu).
 - Hringir (laps) með checkpoints, tímataka, staða (1st/2nd ...), „Final lap!“; minimap í horni.
