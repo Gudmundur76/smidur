@@ -14,6 +14,12 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { injectDesignPlan, planDesign } from "../server/design";
 import { planGameArt } from "../server/gameArtPlanner";
 import { generateAppEdit, generateNewApp } from "../server/codegen/generate";
+import { callCodegenModel } from "../server/codegen/llm";
+import { compileProject } from "../server/codegen/compile";
+import { resolveModelsForChoice } from "../server/codegen/modelChoice";
+// Phase 99: same model chain as the production worker for games (premium first), not the generic default.
+const GAME_DEPS = { callModel: callCodegenModel, compile: compileProject, models: resolveModelsForChoice(null, process.env, true) };
+console.log(`[bench] models: ${GAME_DEPS.models.join(" > ")}`);
 import { gameArtDesign } from "../server/codegen/worker";
 import { applyDesignToSpec } from "../shared/designSkills";
 import { normalizeGameSpec } from "../shared/gameArt";
@@ -49,7 +55,7 @@ async function runOne(item: (typeof BENCH)[number]): Promise<Row> {
       spec = { ...spec, visualKit: { ...spec.visualKit, assets: capVisualAssets([...spec.visualKit.assets.filter(asset => !art.some(a => a.id === asset.id)), ...art] as never) } } as typeof spec;
       console.log(`[bench] ${item.id}: art ${art.length} assets (${art.filter(a => (a as { atlasSrc?: string }).atlasSrc).length} animated) in ${Math.round((Date.now() - ta) / 1000)}s`);
     }
-    let result = await generateNewApp({ prompt: item.prompt, suggestion: "", name: item.name, spec } as never, () => undefined);
+    let result = await generateNewApp({ prompt: item.prompt, suggestion: "", name: item.name, spec } as never, () => undefined, GAME_DEPS);
     const genSec = Math.round((Date.now() - t0) / 1000);
     const t1 = Date.now();
     const qaInput = { title: item.name, brief: item.prompt, ownerOpenId: "game-bench" };
@@ -57,7 +63,7 @@ async function runOne(item: (typeof BENCH)[number]): Promise<Row> {
     const loop = await improveWithQa({
       result,
       first,
-      edit: (request, current, images) => generateAppEdit({ request, originalPrompt: item.prompt, files: current.files, spec, images } as never, async () => undefined),
+      edit: (request, current, images) => generateAppEdit({ request, originalPrompt: item.prompt, files: current.files, spec, images } as never, async () => undefined, GAME_DEPS),
       playtest: candidate => runGameQa({ bundle: candidate.bundle, css: candidate.css, ...qaInput }),
       log: message => console.log(`[bench] ${item.id}: ${message}`),
     });

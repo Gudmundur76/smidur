@@ -538,3 +538,8 @@
 - [x] Parallel world/combat/audio stages
 - [x] Reasoning effort "low" instead of ignored max_tokens budget
 - [ ] Bench #4 confirming build time and score with effort low
+
+## Phase 99
+- [x] Screenshots to QA polish/repair edits (vision models)
+- [x] Genre surface texture for 2D (surface2dFor) + prompt usage rules
+- [x] Bench uses the production game model chain

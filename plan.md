@@ -921,3 +921,8 @@ Baseline (5 genres): pass 0.4, mean score 3.8. Root causes fixed in the runtime,
 - Staged games: core → world | combat | audio in parallel → gameplay (STAGED_PARALLEL=0 disables).
 - Bench #3 (2026-10-15-00-44): platformer 6, topdown 3→7, match3 3→6, shmup 8, racer 3 (OpenRouter credit cut-off mid-run). Mean ≈ 6.0 vs 3.8 in bench #2.
 - 98b root cause of slow/length-stopped stages: OpenRouter ignores `reasoning.max_tokens` on claude-sonnet-5.5 (2k budget → 11.7k thinking, finish "length"); `effort: "low"` → ~0 thinking tokens, 3× faster, 3× cheaper. Codegen now sends `{ effort: "low", exclude: true }`.
+
+## Phase 99 — polish pass sees the game + genre surfaces
+- QA polish/repair edits now receive the reviewer's screenshots (play, mobile, title) as image parts (vision models only: Claude/Gemini/GPT; text-only for others).
+- 2D art pass generates one genre-aware tileable surface (track / board / floor / ground) in the sprite style; the 2D prompt makes it mandatory (no flat playfield fills) plus clarity (rim/outline + shadow) and full-frame rules.
+- Benchmark bug found: game-bench used the generic chain (gemini-3.8-flash first) instead of the production game chain (Sonnet 5.5 first). Bench #5 match3/racer + every bench polish round were therefore flash-built and not representative; fixed (GAME_DEPS = resolveModelsForChoice(null, env, true)).
