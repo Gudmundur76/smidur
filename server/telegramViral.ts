@@ -10,7 +10,7 @@ import { creditsLedger, telegramReferrals, users } from "../drizzle/schema";
 import { getDb } from "./db";
 import { SLUG_PATTERN, TELEGRAM_ID_PATTERN, encodeStartParam, telegramViralLink } from "@shared/telegram";
 import { telegramOpenId } from "@shared/telegramStudio";
-import { authenticateTelegram, botUsername, telegramDeps, telegramFail, type TelegramReply } from "./telegram";
+import { authenticateTelegram, botLinkMode, botUsername, telegramDeps, telegramFail, type TelegramReply } from "./telegram";
 
 export const TELEGRAM_REFERRAL_BONUS = 3;
 export type ReferralSource = "bot" | "game" | "studio";
@@ -128,7 +128,7 @@ export async function referralSummary(inviter: string) {
   const stats = await store().stats(inviter).catch(() => ({ invited: 0, qualified: 0, creditsEarned: 0 }));
   return {
     bonus: TELEGRAM_REFERRAL_BONUS,
-    link: username ? telegramViralLink(username, { studio: true, ref: inviter }) : null,
+    link: username ? telegramViralLink(username, { studio: true, ref: inviter }, await botLinkMode()) : null,
     ...stats,
   };
 }
@@ -163,7 +163,7 @@ export async function telegramPrepareShare(body: Record<string, unknown>): Promi
   if (!username) return telegramFail(503, "Telegram is not enabled on this server.");
   const score = Number(body.score);
   const beat = Number.isFinite(score) && score > 0 ? Math.floor(score) : null;
-  const link = telegramViralLink(username, { slug, ref: auth.user.id, beat });
+  const link = telegramViralLink(username, { slug, ref: auth.user.id, beat }, await botLinkMode());
   const name = clean(auth.user.firstName, 40) || "A friend";
   const fallback = beat ? `${name} scored ${beat.toLocaleString("en-US")} in ${game.title}. Can you beat it?` : `${name} challenges you to play ${game.title}.`;
   const caption = `${clean(body.text, 180) || fallback}\n\nFree to play right here in Telegram.`;
@@ -192,7 +192,7 @@ export async function telegramGrowthConfig(slug: string, inviter?: string | null
   return {
     adsBlockId: /^[A-Za-z0-9_-]{1,40}$/.test(block) ? block : null,
     storyImage: SLUG_PATTERN.test(slug) ? `${origin}/share/${encodeURIComponent(slug)}/og.jpg` : null,
-    gameLink: username && SLUG_PATTERN.test(slug) ? telegramViralLink(username, { slug, ref: inviter ?? null }) : null,
+    gameLink: username && SLUG_PATTERN.test(slug) ? telegramViralLink(username, { slug, ref: inviter ?? null }, await botLinkMode()) : null,
     startParam: encodeStartParam({ slug, ref: inviter ?? null }),
   };
 }

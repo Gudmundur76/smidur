@@ -14,6 +14,7 @@ import Workspace from "./pages/Workspace";
 import PublishedPreview from "./pages/PublishedPreview";
 import TelegramPlay from "./pages/TelegramPlay";
 import TelegramStudio from "./pages/TelegramStudio";
+import TelegramLaunch from "./pages/TelegramLaunch";
 import Credits from "./pages/Credits";
 import Connections from "./pages/Connections";
 import Payments from "./pages/Payments";
@@ -58,6 +59,7 @@ function Router() {
       <Route path={"/projects/:id/markadsefni"} component={MarketingStudio} />
       <Route path={"/projects/:id/innsyn"} component={Insights} />
       <Route path={"/share/:slug"} component={PublishedPreview} />
+      <Route path={"/tg/launch"} component={TelegramLaunch} />
       <Route path={"/tg/studio"} component={TelegramStudio} />
       <Route path={"/tg/:slug"} component={TelegramPlay} />
       <Route path={"/inneign"} component={Credits} />

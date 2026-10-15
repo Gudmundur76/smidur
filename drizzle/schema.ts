@@ -807,3 +807,19 @@ export const telegramReferrals = pgTable("telegram_referrals", {
   inviterIdx: index("telegram_referrals_inviter_idx").on(table.inviterTelegramId),
 }));
 export type TelegramReferral = typeof telegramReferrals.$inferSelect;
+
+/** Phase 111: per-chat game boards — best score per player in the chat a Mini App was opened from (chat_instance). */
+export const telegramChatScores = pgTable("telegram_chat_scores", {
+  id: serial("id").primaryKey(),
+  slug: varchar("slug", { length: 80 }).notNull(),
+  chatInstance: varchar("chatInstance", { length: 32 }).notNull(),
+  telegramUserId: varchar("telegramUserId", { length: 32 }).notNull(),
+  name: varchar("name", { length: 40 }).notNull(),
+  bestScore: integer("bestScore").notNull(),
+  plays: integer("plays").default(1).notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull(),
+}, table => ({
+  playerIdx: uniqueIndex("telegram_chat_scores_player_idx").on(table.slug, table.chatInstance, table.telegramUserId),
+  boardIdx: index("telegram_chat_scores_board_idx").on(table.slug, table.chatInstance, table.bestScore),
+}));
+export type TelegramChatScore = typeof telegramChatScores.$inferSelect;

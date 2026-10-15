@@ -1012,3 +1012,10 @@ Baseline (5 genres): pass 0.4, mean score 3.8. Root causes fixed in the runtime,
 - `/api/telegram/share` → Bot API `savePreparedInlineMessage` → `WebApp.shareMessage` rich card (og.jpg + "Beat this score"); falls back to t.me/share/url. `/api/telegram/referral` records game referrals. Per-IP limiter 30/10 min.
 - Runtime `telegram.share(text, { score })`, `story()`, `challenge()`, `adsAvailable()`, `rewardedAd()` (AdsGram, only when `ADSGRAM_BLOCK_ID` is set), `addToHomeScreen()`.
 - Studio: "Invite friends, earn credits" card with counts. Codegen rules tell games to add Challenge friends / Post to story / opt-in rewarded ads.
+
+## Phase 111 — Telegram chat leaderboards + Main Mini App launch (runtime v67)
+- telegram_chat_scores (slug, chat_instance, user) keeps best score + plays; /api/telegram/chat-board and /chat-score (signed initData, chat_type sender = no board).
+- Runtime: telegram.chatBoard(), telegram.submitChatScore(score) → { inChat, entries, players, myRank, passed[] }.
+- /tg/launch = Main Mini App entry (t.me/Amplifygamebot?startapp=<slug>__r<ref>__s<beat>) → routes client-side to /tg/:slug or /tg/studio.
+- botLinkMode(): share links use startapp when getMe.has_main_web_app, else ?start=.
+- Codegen rule (TELEGRAM_GAME_RULES 'Spjallkeppni'); 5 bench games get a 'This chat' panel on game over.

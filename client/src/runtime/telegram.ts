@@ -37,6 +37,20 @@ function framed() {
   }
 }
 
+export type ChatBoardEntry = { name: string; score: number; me: boolean };
+export type ChatBoard = { inChat: boolean; entries: ChatBoardEntry[]; players: number; myBest: number | null; myRank: number | null };
+const EMPTY_BOARD: ChatBoard = { inChat: false, entries: [], players: 0, myBest: null, myRank: null };
+function asBoard(raw: Record<string, unknown>): ChatBoard {
+  if (raw.inChat !== true) return EMPTY_BOARD;
+  const list = Array.isArray(raw.entries) ? raw.entries : [];
+  const entries = list.slice(0, 10).map(item => {
+    const e = (item ?? {}) as Record<string, unknown>;
+    return { name: String(e.name ?? "Player").slice(0, 40), score: Math.max(0, Math.floor(Number(e.bestScore) || 0)), me: e.me === true };
+  });
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  return { inChat: true, entries, players: num(raw.players) ?? entries.length, myBest: num(raw.myBest), myRank: num(raw.myRank) };
+}
+
 function request<T>(op: string, payload: Record<string, unknown>, timeoutMs: number, fallback: T): Promise<T> {
   if (!framed()) return Promise.resolve(fallback);
   const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
@@ -128,6 +142,22 @@ export const telegram = {
     if (!info.available) return false;
     const result = await request<{ ok?: unknown }>("story", { text: String(text).slice(0, 200) }, 5000, {});
     return result.ok === true;
+  },
+  /**
+   * Phase 111: this chat's board. When the game was opened from a group/private chat link, every chat
+   * has its own ranking ("This chat"). inChat=false outside a chat context — then hide the panel.
+   */
+  async chatBoard(): Promise<ChatBoard> {
+    if (!info.available) return EMPTY_BOARD;
+    return asBoard(await request<Record<string, unknown>>("chatBoard", {}, 8000, {}));
+  },
+  /** Submit a finished run to this chat's board. Returns the board plus `passed` (names you overtook). */
+  async submitChatScore(score: number): Promise<ChatBoard & { improved: boolean; passed: string[] }> {
+    const value = Number(score);
+    if (!info.available || !Number.isFinite(value) || value < 0) return { ...EMPTY_BOARD, improved: false, passed: [] };
+    const result = await request<Record<string, unknown>>("chatScore", { score: Math.floor(value) }, 8000, {});
+    const passed = Array.isArray(result.passed) ? result.passed.filter((n): n is string => typeof n === "string").slice(0, 3) : [];
+    return { ...asBoard(result), improved: result.improved === true, passed };
   },
   /** A friend's score to beat (from a challenge link), or null. Show it on the title/HUD. */
   challenge(): { score: number } | null {

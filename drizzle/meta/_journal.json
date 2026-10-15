@@ -253,6 +253,13 @@
       "when": 1792090536454,
       "tag": "0035_bumpy_multiple_man",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1792093427153,
+      "tag": "0036_absurd_slapstick",
+      "breakpoints": true
     }
   ]
 }

@@ -163,6 +163,15 @@ export default function TelegramPlay() {
           return { ok: false };
         }
       }
+      case "chatBoard":
+        return postJson("/api/telegram/chat-board", { slug, initData });
+      case "chatScore": {
+        const score = typeof payload.score === "number" && Number.isFinite(payload.score) ? Math.max(0, Math.floor(payload.score)) : null;
+        if (score == null) return { ok: false };
+        const result = await postJson("/api/telegram/chat-score", { slug, initData, score });
+        if (result.improved === true && Array.isArray(result.passed) && result.passed.length) app.HapticFeedback?.notificationOccurred("success");
+        return result;
+      }
       case "home": {
         if (app.addToHomeScreen && app.isVersionAtLeast("8.0")) {
           try { app.addToHomeScreen(); } catch { /* unsupported device */ }

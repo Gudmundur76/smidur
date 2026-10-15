@@ -1,4 +1,5 @@
 /** Phase 106 — HTTP surface for Telegram Mini Apps (same-origin calls from /tg/:slug + bot webhook). */
+import { telegramChatBoard, telegramChatScore } from "./telegramChat";
 import type { Express, Request, Response } from "express";
 import {
   createTelegramInvoice,
@@ -62,6 +63,8 @@ export function registerTelegramRoutes(app: Express) {
   // Phase 110: growth loops (referrals + rich share cards).
   app.post("/api/telegram/referral", wrap(async req => allowGrowth(req) ? telegramReferral(bodyOf(req)) : { status: 429, body: { ok: false, error: "Too many requests." } }));
   app.post("/api/telegram/share", wrap(async req => allowGrowth(req) ? telegramPrepareShare(bodyOf(req)) : { status: 429, body: { ok: false, error: "Too many requests." } }));
+  app.post("/api/telegram/chat-board", wrap(async req => allowGrowth(req) ? telegramChatBoard(bodyOf(req)) : { status: 429, body: { ok: false, error: "Too many requests." } }));
+  app.post("/api/telegram/chat-score", wrap(async req => allowGrowth(req) ? telegramChatScore(bodyOf(req)) : { status: 429, body: { ok: false, error: "Too many requests." } }));
   app.post("/api/telegram/shop", wrap(req => telegramShop(bodyOf(req))));
   app.post("/api/telegram/invoice", wrap(req => createTelegramInvoice(bodyOf(req))));
   app.post("/api/telegram/purchase", wrap(req => telegramPurchaseStatus(bodyOf(req))));

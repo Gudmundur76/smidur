@@ -32,7 +32,7 @@ import { recordReferral } from "./telegramViral";
 
 // --- types ---------------------------------------------------------------------------------------
 export type TelegramUser = { id: string; firstName: string; lastName?: string; username?: string; languageCode?: string; isPremium?: boolean };
-export type VerifiedInitData = { user: TelegramUser; authDate: number; startParam?: string; queryId?: string };
+export type VerifiedInitData = { user: TelegramUser; authDate: number; startParam?: string; queryId?: string; chatType?: string; chatInstance?: string };
 export type PublishedGame = { projectId: number; slug: string; title: string; files: Array<{ path: string; content: string }> | null };
 export type PurchaseRow = {
   id: number; projectId: number; itemId: string; title: string; stars: number; consumable: boolean;
@@ -196,7 +196,13 @@ export function verifyInitData(initData: string, token: string, nowMs: number, m
     languageCode: text(raw.language_code, 12),
     isPremium: raw.is_premium === true ? true : undefined,
   };
-  return { user, authDate, startParam: text(params.get("start_param"), 64), queryId: text(params.get("query_id"), 128) };
+  const chatInstance = text(params.get("chat_instance"), 64);
+  const chatType = text(params.get("chat_type"), 16);
+  return {
+    user, authDate, startParam: text(params.get("start_param"), 64), queryId: text(params.get("query_id"), 128),
+    chatType: chatType && /^(sender|private|group|supergroup|channel)$/.test(chatType) ? chatType : undefined,
+    chatInstance: chatInstance && /^-?\d{1,24}$/.test(chatInstance) ? chatInstance : undefined,
+  };
 }
 
 // --- per-user rate limit (invoices are rare; in-memory is enough per instance) -------------------
@@ -214,15 +220,24 @@ function allowInvoice(userId: string, now: number) {
 }
 
 // --- helpers -------------------------------------------------------------------------------------
-let botUsernameCache: { username: string; at: number } | null = null;
+let botUsernameCache: { username: string; mainApp: boolean; at: number } | null = null;
 export async function botUsername(): Promise<string | null> {
   const d = deps();
   if (!d.token()) return null;
   if (botUsernameCache && d.now() - botUsernameCache.at < 6 * 60 * 60_000) return botUsernameCache.username;
   const me = await d.api("getMe", {});
   const username = me.ok && me.result && typeof (me.result as { username?: unknown }).username === "string" ? (me.result as { username: string }).username : null;
-  if (username) botUsernameCache = { username, at: d.now() };
+  const mainApp = !!(me.ok && me.result && (me.result as { has_main_web_app?: unknown }).has_main_web_app === true);
+  if (username) botUsernameCache = { username, mainApp, at: d.now() };
   return username;
+}
+
+/** Phase 111: getMe.has_main_web_app → share links open the game directly (`startapp`). Re-checked every 10 min. */
+export async function botLinkMode(): Promise<"start" | "startapp"> {
+  const d = deps();
+  if (botUsernameCache && d.now() - botUsernameCache.at > 10 * 60_000) botUsernameCache = null;
+  await botUsername().catch(() => null);
+  return botUsernameCache?.mainApp ? "startapp" : "start";
 }
 
 function fail(status: number, error: string): TelegramReply {

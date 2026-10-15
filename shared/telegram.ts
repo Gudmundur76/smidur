@@ -108,12 +108,17 @@ export function decodeStartParam(raw: string | null | undefined): StartParam | n
 }
 
 /** Deep link with a referral (and optional score to beat) — what players share. */
-export function telegramViralLink(botUsername: string, input: { slug?: string | null; studio?: boolean; ref?: string | null; beat?: number | null }) {
+/**
+ * Phase 111: when the bot has a Main Mini App (BotFather → Configure Mini App), links use `?startapp=`
+ * so the game opens straight from the chat (one tap) and initData carries chat_instance for per-chat boards.
+ * Otherwise `?start=` opens the bot chat, whose /start reply has the Play button.
+ */
+export function telegramViralLink(botUsername: string, input: { slug?: string | null; studio?: boolean; ref?: string | null; beat?: number | null }, mode: "start" | "startapp" = "start") {
   const param = encodeStartParam(input) ?? (input.studio ? "studio" : "");
-  return param ? `https://t.me/${botUsername}?start=${param}` : `https://t.me/${botUsername}`;
+  return param ? `https://t.me/${botUsername}?${mode}=${param}` : `https://t.me/${botUsername}`;
 }
 
 /** Ops a game can send to its Telegram host page (runtime ↔ /tg/:slug bridge). */
-export const TELEGRAM_OPS = ["context", "haptic", "buy", "purchases", "share", "story", "home", "ad", "close"] as const;
+export const TELEGRAM_OPS = ["context", "haptic", "buy", "purchases", "share", "story", "home", "ad", "close", "chatBoard", "chatScore"] as const;
 export type TelegramOp = (typeof TELEGRAM_OPS)[number];
 export type TelegramBuyStatus = "paid" | "cancelled" | "failed" | "pending" | "unavailable";
