@@ -14,9 +14,9 @@ export type StudioPack = { id: StudioPackId; title: string; description: string;
 
 /** One game build (and one paid edit) costs BUILD_COST_CREDITS = 6 credits. */
 export const STUDIO_PACKS: readonly StudioPack[] = [
-  { id: "single", title: "Single Game", description: "6 credits — build one 2D game.", stars: 200, credits: 6, games: 1 },
-  { id: "creator", title: "Creator Pack", description: "18 credits — build three 2D games or keep improving one.", stars: 500, credits: 18, games: 3 },
-  { id: "studio", title: "Studio Pack", description: "60 credits — build ten 2D games.", stars: 1500, credits: 60, games: 10 },
+  { id: "single", title: "Single Game", description: "6 credits — build one 2D game.", stars: 250, credits: 6, games: 1 },
+  { id: "creator", title: "Creator Pack", description: "18 credits — build three 2D games or keep improving one.", stars: 600, credits: 18, games: 3 },
+  { id: "studio", title: "Studio Pack", description: "60 credits — build ten 2D games.", stars: 1750, credits: 60, games: 10 },
 ] as const;
 
 /** What one Star is worth to Amplify after Telegram's cut (≈ $0.013 on withdrawal). */

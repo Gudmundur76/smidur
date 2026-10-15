@@ -123,8 +123,8 @@ describe("Phase 108 — Stars credit purchase", () => {
     const invoice = calls.find(call => call.method === "createInvoiceLink")!.body;
     expect(invoice.payload).toBe("tc:1");
     expect(invoice.currency).toBe("XTR");
-    expect(invoice.prices).toEqual([{ label: "18 credits", amount: 500 }]);
-    expect(studio.rows[0]).toMatchObject({ ownerOpenId: "tg_42", telegramUserId: "42", credits: 18, stars: 500, status: "pending" });
+    expect(invoice.prices).toEqual([{ label: "18 credits", amount: 600 }]);
+    expect(studio.rows[0]).toMatchObject({ ownerOpenId: "tg_42", telegramUserId: "42", credits: 18, stars: 600, status: "pending" });
     expect((await studioInvoice({ initData: initData(42), pack: "free-money" })).status).toBe(400);
   });
 
@@ -133,22 +133,22 @@ describe("Phase 108 — Stars credit purchase", () => {
     const secret = webhookSecretFor(TOKEN);
     const answers = () => calls.filter(call => call.method === "answerPreCheckoutQuery").map(call => call.body.ok);
     await handleTelegramWebhook({ pre_checkout_query: { id: "a", from: { id: 42 }, currency: "XTR", total_amount: 1, invoice_payload: "tc:1" } }, secret);
-    await handleTelegramWebhook({ pre_checkout_query: { id: "b", from: { id: 7 }, currency: "XTR", total_amount: 200, invoice_payload: "tc:1" } }, secret);
-    await handleTelegramWebhook({ pre_checkout_query: { id: "c", from: { id: 42 }, currency: "XTR", total_amount: 200, invoice_payload: "tc:1" } }, secret);
+    await handleTelegramWebhook({ pre_checkout_query: { id: "b", from: { id: 7 }, currency: "XTR", total_amount: 250, invoice_payload: "tc:1" } }, secret);
+    await handleTelegramWebhook({ pre_checkout_query: { id: "c", from: { id: 42 }, currency: "XTR", total_amount: 250, invoice_payload: "tc:1" } }, secret);
     expect(answers()).toEqual([false, false, true]);
   });
 
   it("grants credits exactly once on successful_payment and removes them on refund", async () => {
     await studioInvoice({ initData: initData(42), pack: "single" });
     const secret = webhookSecretFor(TOKEN);
-    const paid = { message: { chat: { id: 42 }, successful_payment: { currency: "XTR", total_amount: 200, invoice_payload: "tc:1", telegram_payment_charge_id: "stars_1" } } };
+    const paid = { message: { chat: { id: 42 }, successful_payment: { currency: "XTR", total_amount: 250, invoice_payload: "tc:1", telegram_payment_charge_id: "stars_1" } } };
     await handleTelegramWebhook(paid, secret);
     await handleTelegramWebhook(paid, secret);
     expect(studio.ledger.get("tg_42")).toBe(6);
     const status = await studioPurchaseStatus({ initData: initData(42), purchaseId: 1 });
     expect(status.body).toMatchObject({ status: "paid", credits: 6, balance: 6 });
     expect((await studioPurchaseStatus({ initData: initData(7), purchaseId: 1 })).status).toBe(404);
-    await handleTelegramWebhook({ message: { chat: { id: 42 }, refunded_payment: { currency: "XTR", total_amount: 200, invoice_payload: "tc:1", telegram_payment_charge_id: "stars_1" } } }, secret);
+    await handleTelegramWebhook({ message: { chat: { id: 42 }, refunded_payment: { currency: "XTR", total_amount: 250, invoice_payload: "tc:1", telegram_payment_charge_id: "stars_1" } } }, secret);
     expect(studio.ledger.get("tg_42")).toBe(0);
     expect(studio.rows[0].status).toBe("refunded");
   });

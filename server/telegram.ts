@@ -16,16 +16,19 @@ import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { projects, projectVersions, telegramPurchases as tgPurchases } from "../drizzle/schema";
 import { getDb } from "./db";
 import {
+  decodeStartParam,
   findShopFile,
   ITEM_ID_PATTERN,
   parseShop,
   SLUG_PATTERN,
   TELEGRAM_CURRENCY,
+  TELEGRAM_ID_PATTERN,
   telegramGameLink,
   telegramPlayUrl,
   type ShopItem,
 } from "../shared/telegram";
 import { studioUrl } from "../shared/telegramStudio";
+import { recordReferral } from "./telegramViral";
 
 // --- types ---------------------------------------------------------------------------------------
 export type TelegramUser = { id: string; firstName: string; lastName?: string; username?: string; languageCode?: string; isPremium?: boolean };
@@ -383,8 +386,9 @@ async function answerPreCheckout(query: NonNullable<Update["pre_checkout_query"]
   return valid;
 }
 
-function studioKeyboard(origin: string) {
-  return { inline_keyboard: [[{ text: "🛠 Build your own game", web_app: { url: studioUrl(origin) } }]] };
+function studioKeyboard(origin: string, ref: string | null = null) {
+  const url = ref && TELEGRAM_ID_PATTERN.test(ref) ? `${studioUrl(origin)}?ref=${ref}` : studioUrl(origin);
+  return { inline_keyboard: [[{ text: "🛠 Build your own game", web_app: { url } }]] };
 }
 function playKeyboard(games: Array<{ slug: string; title: string }>, origin: string) {
   return { inline_keyboard: games.map(game => [{ text: `▶ ${game.title}`.slice(0, 60), web_app: { url: telegramPlayUrl(origin, game.slug) } }]) };
@@ -404,18 +408,29 @@ async function handleCommand(message: NonNullable<Update["message"]>) {
     await d.api("sendMessage", { chat_id: chatId, text: "Amplify games run right here in Telegram.\n\n/studio — build your own 2D game with AI\n/games — browse games\n/paysupport — help with a purchase" });
     return;
   }
-  if (name === "/studio" || (name === "/start" && arg === "studio")) {
+  // Phase 110: start payloads carry referrals and score challenges: <slug|studio>__r<id>__s<score>.
+  const start = name === "/start" ? decodeStartParam(arg) : null;
+  const fromId = message.from?.id != null ? String(message.from.id) : null;
+  if (start?.ref && fromId) await recordReferral({ inviter: start.ref, invitee: fromId, slug: start.slug, source: "bot" });
+  if (name === "/studio" || start?.target === "studio") {
     await d.api("sendMessage", {
       chat_id: chatId,
       text: "Amplify Game Studio\nDescribe a 2D game in plain English and the AI engine builds it — playable right here in Telegram, ready to share.\n\nCredits are paid with Telegram Stars. One game = 6 credits.",
-      reply_markup: studioKeyboard(d.origin),
+      reply_markup: studioKeyboard(d.origin, start?.ref ?? null),
     });
     return;
   }
-  if (name === "/start" && SLUG_PATTERN.test(arg)) {
-    const game = await d.store.findPublishedGame(arg);
+  if (start?.target === "game" && start.slug) {
+    const game = await d.store.findPublishedGame(start.slug);
     if (game) {
-      await d.api("sendMessage", { chat_id: chatId, text: `${game.title}\nTap Play to start. Built with Amplify.`, reply_markup: playKeyboard([{ slug: game.slug, title: `Play ${game.title}` }], d.origin) });
+      const text = start.beat
+        ? `🏆 ${game.title}\nA friend scored ${start.beat.toLocaleString("en-US")}. Can you beat it?`
+        : `${game.title}\nTap Play to start. Free, right here in Telegram.`;
+      const keyboard = { inline_keyboard: [
+        [{ text: start.beat ? "🏆 Accept the challenge" : `▶ Play ${game.title}`.slice(0, 60), web_app: { url: telegramPlayUrl(d.origin, game.slug, { ref: start.ref, beat: start.beat }) } }],
+        studioKeyboard(d.origin, start.ref).inline_keyboard[0],
+      ] };
+      await d.api("sendMessage", { chat_id: chatId, text, reply_markup: keyboard });
       return;
     }
   }

@@ -2296,6 +2296,10 @@ html.tg-mode, html.tg-mode body { background:#0b0d0c; overscroll-behavior:none; 
 .ts-chip { flex:0 0 auto; font-size:11px; padding:4px 9px; border-radius:999px; border:1px solid rgba(232,225,209,.16); color:#a9aca2; }
 .ts-chip.is-live { border-color:rgba(127,183,201,.5); color:#a9d6e5; background:rgba(127,183,201,.1); }
 .ts-foot { margin:0; text-align:center; font-size:12px; color:#6f746b; word-break:break-all; }
+.ts-invite { display:grid; gap:10px; padding:18px; border:1px solid rgba(201,162,75,.28); border-radius:16px; background:linear-gradient(160deg, rgba(201,162,75,.10), rgba(255,255,255,.02)); }
+.ts-invite h2 { margin:0; font-size:17px; color:#efe7d4; }
+.ts-invite .ts-hint { margin:0; }
+.ts-invite-stats { margin:0; font-size:12px; color:#8e9389; }
 .ts-project-name { margin:0; font-size:22px; line-height:1.15; }
 .ts-progress { display:flex; align-items:center; gap:14px; }
 .ts-progress .loading-orbit { flex:0 0 auto; }

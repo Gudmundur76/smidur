@@ -9,9 +9,17 @@ import { useParams } from "wouter";
 import { CodeFrame, type CodeFrameList, type CodeFrameSubmit, type CodeFrameTelegramHost } from "@/components/code/CodeFrame";
 import { trpc } from "@/lib/trpc";
 import { toEntityData } from "@shared/entityData";
-import { loadTelegramSdk, postJson, prepareWebApp, sleep, telegramWebApp, type WebApp } from "@/lib/telegramWebApp";
+import { loadAdsGram, loadTelegramSdk, postJson, prepareWebApp, sleep, telegramWebApp, type WebApp } from "@/lib/telegramWebApp";
 
 const SLUG_PATTERN = /^[a-z0-9-]{3,80}$/;
+const ID_PATTERN = /^[1-9][0-9]{0,19}$/;
+/** Phase 110: ?ref=<telegram id>&beat=<score> from challenge links (bot web_app buttons). */
+function viralParams() {
+  const query = new URLSearchParams(window.location.search);
+  const ref = query.get("ref");
+  const beat = Number(query.get("beat"));
+  return { ref: ref && ID_PATTERN.test(ref) ? ref : null, beat: Number.isFinite(beat) && beat > 0 ? Math.floor(beat) : null };
+}
 export default function TelegramPlay() {
   const { slug = "" } = useParams<{ slug: string }>();
   const valid = SLUG_PATTERN.test(slug);
@@ -21,6 +29,8 @@ export default function TelegramPlay() {
   const utils = trpc.useUtils();
   const [webApp, setWebApp] = useState<WebApp | null | undefined>(undefined);
   const gameLink = useRef<string | null>(null);
+  const growth = useRef<{ adsBlockId: string | null; storyImage: string | null }>({ adsBlockId: null, storyImage: null });
+  const viral = useRef(viralParams());
 
   useEffect(() => {
     document.documentElement.lang = "en";
@@ -37,9 +47,17 @@ export default function TelegramPlay() {
       if (cancelled) return;
       if (app) prepareWebApp(app);
       setWebApp(app);
+      // A friend's link: credit the inviter (first touch wins, server ignores self/known users).
+      const ref = viral.current.ref;
+      if (app && ref && String(app.initDataUnsafe.user?.id ?? "") !== ref) void postJson("/api/telegram/referral", { initData: app.initData, ref, slug });
     });
-    void fetch(`/api/telegram/config?slug=${encodeURIComponent(slug)}`).then(r => r.json()).then((config: { gameLink?: unknown }) => {
+    void fetch(`/api/telegram/config?slug=${encodeURIComponent(slug)}`).then(r => r.json()).then((config: { gameLink?: unknown; adsBlockId?: unknown; storyImage?: unknown }) => {
       if (typeof config.gameLink === "string") gameLink.current = config.gameLink;
+      growth.current = {
+        adsBlockId: typeof config.adsBlockId === "string" ? config.adsBlockId : null,
+        storyImage: typeof config.storyImage === "string" ? config.storyImage : null,
+      };
+      if (growth.current.adsBlockId) void loadAdsGram(growth.current.adsBlockId);
     }).catch(() => undefined);
     return () => {
       cancelled = true;
@@ -77,6 +95,8 @@ export default function TelegramPlay() {
           platform: app.platform,
           colorScheme: app.colorScheme,
           startParam: app.initDataUnsafe.start_param ?? null,
+          challenge: viral.current.beat ? { score: viral.current.beat } : null,
+          ads: Boolean(growth.current.adsBlockId),
         };
       }
       case "haptic": {
@@ -115,10 +135,50 @@ export default function TelegramPlay() {
         return { status: "pending", error: "Payment is still being confirmed. It will appear shortly." };
       }
       case "share": {
-        const link = gameLink.current ?? `${window.location.origin}/share/${slug}`;
         const text = typeof payload.text === "string" ? payload.text : "";
-        app.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`);
+        const score = typeof payload.score === "number" ? payload.score : null;
+        // Rich card (key art + Play button) when supported; otherwise Telegram's share-url sheet.
+        const prepared = await postJson("/api/telegram/share", { slug, initData, text, score });
+        if (prepared.ok === true && typeof prepared.id === "string" && app.shareMessage && app.isVersionAtLeast("8.0")) {
+          const sent = await new Promise<boolean>(resolve => {
+            try { app.shareMessage!(prepared.id as string, ok => resolve(Boolean(ok))); } catch { resolve(false); }
+          });
+          return { sent };
+        }
+        const link = typeof prepared.link === "string" ? prepared.link : gameLink.current ?? `${window.location.origin}/share/${slug}`;
+        const caption = typeof prepared.text === "string" ? prepared.text : text;
+        app.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(caption)}`);
+        return { sent: false };
+      }
+      case "story": {
+        const image = growth.current.storyImage;
+        if (!image || !app.shareToStory || !app.isVersionAtLeast("7.8")) return { ok: false };
+        const text = (typeof payload.text === "string" ? payload.text : "").slice(0, 200);
+        const link = gameLink.current;
+        const premium = app.initDataUnsafe.user?.is_premium === true;
+        try {
+          app.shareToStory(image, { text, ...(premium && link ? { widget_link: { url: link, name: "Play now" } } : {}) });
+          return { ok: true };
+        } catch {
+          return { ok: false };
+        }
+      }
+      case "home": {
+        if (app.addToHomeScreen && app.isVersionAtLeast("8.0")) {
+          try { app.addToHomeScreen(); } catch { /* unsupported device */ }
+        }
         return null;
+      }
+      case "ad": {
+        const block = growth.current.adsBlockId;
+        const controller = block ? await loadAdsGram(block) : null;
+        if (!controller) return { status: "unavailable" };
+        try {
+          const result = await controller.show();
+          return { status: result.done ? "rewarded" : "skipped" };
+        } catch {
+          return { status: "skipped" };
+        }
       }
       case "close":
         app.close();

@@ -576,3 +576,8 @@
 
 - [x] Phase 109: per-build AI cost cap (Telegram Studio $1.50/$0.60/$0.40, others $8), QA polish skipped at 70 %, Studio message, tests.
 - [ ] User decision: Studio Stars prices (recommendation Single 250⭐, Creator 600⭐, Studio 1500⭐ → 1750⭐).
+
+## Phase 110 — Telegram growth
+- [x] Referrals, challenge links, rich share cards, stories, home screen, rewarded-ad bridge, Studio invite card
+- [ ] User: create an AdsGram publisher account (partner.adsgram.ai), add the Mini App, then set ADSGRAM_BLOCK_ID
+- [ ] Update the 5 bench games to use share(score) + challenge() + rewardedAd()

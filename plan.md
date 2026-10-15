@@ -1004,3 +1004,11 @@ Baseline (5 genres): pass 0.4, mean score 3.8. Root causes fixed in the runtime,
 - Caps (`shared/telegramStudio.ts`): Telegram Studio create $1.50, edit $0.60, fix $0.40; all other builds $8 safety cap. QA polish rounds are skipped after 70 % of the cap.
 - Studio shows an English "idea too big — refunded, try a smaller version" message for capped builds.
 - Measured 21 d: capped create avg $0.32 (was $0.67, max $4.37). Expected cost per Studio game ≈ $0.72 incl. fixes/failures/fees; worst case ≈ $2.87.
+
+## Phase 110 — Telegram growth loops + revenue for our own games
+- Studio Stars packs repriced to 250 / 600 / 1750 Stars (single / creator / studio).
+- `telegram_referrals` (migration 0035): first touch wins; inviter earns `TELEGRAM_REFERRAL_BONUS` (3) credits once, when the friend's first Studio pack is paid (idempotent ledger key `tg-ref:<id>`). Self-invites and existing users are ignored.
+- Start payloads `<slug|studio>__r<telegramId>__s<score>` (≤64 chars) — bot `/start` opens the game with `?ref=&beat=` and a "Build your own game" button.
+- `/api/telegram/share` → Bot API `savePreparedInlineMessage` → `WebApp.shareMessage` rich card (og.jpg + "Beat this score"); falls back to t.me/share/url. `/api/telegram/referral` records game referrals. Per-IP limiter 30/10 min.
+- Runtime `telegram.share(text, { score })`, `story()`, `challenge()`, `adsAvailable()`, `rewardedAd()` (AdsGram, only when `ADSGRAM_BLOCK_ID` is set), `addToHomeScreen()`.
+- Studio: "Invite friends, earn credits" card with counts. Codegen rules tell games to add Challenge friends / Post to story / opt-in rewarded ads.

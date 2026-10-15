@@ -16,7 +16,8 @@ import { trpc } from "@/lib/trpc";
 import { loadTelegramSdk, postJson, prepareWebApp, sleep, telegramWebApp, type WebApp } from "@/lib/telegramWebApp";
 
 type Pack = { id: string; title: string; description: string; stars: number; credits: number; games: number };
-type Session = { name: string; packs: Pack[]; botUsername: string | null; startParam: string | null };
+type Referrals = { bonus: number; link: string | null; invited: number; qualified: number; creditsEarned: number };
+type Session = { name: string; packs: Pack[]; botUsername: string | null; startParam: string | null; referrals: Referrals | null };
 
 const IDEAS = [
   "A fox runs across glowing aurora cliffs, collecting rune stones and dodging ice spikes.",
@@ -63,7 +64,8 @@ export default function TelegramStudio() {
       setWebApp(app);
       if (!app) return;
       prepareWebApp(app, { fullscreen: false });
-      const reply = await postJson("/api/telegram/studio/session", { initData: app.initData });
+      const ref = new URLSearchParams(window.location.search).get("ref");
+      const reply = await postJson("/api/telegram/studio/session", { initData: app.initData, ...(ref && /^[1-9][0-9]{0,19}$/.test(ref) ? { ref } : {}) });
       if (cancelled) return;
       if (reply.ok !== true || typeof reply.token !== "string") {
         setSignInError(typeof reply.error === "string" ? reply.error : "Could not sign in with Telegram.");
@@ -76,6 +78,7 @@ export default function TelegramStudio() {
         packs: Array.isArray(reply.packs) ? (reply.packs as Pack[]) : [],
         botUsername: typeof reply.botUsername === "string" ? reply.botUsername : null,
         startParam: typeof reply.startParam === "string" ? reply.startParam : null,
+        referrals: reply.referrals && typeof reply.referrals === "object" ? (reply.referrals as Referrals) : null,
       });
       await utils.invalidate();
     });
@@ -220,8 +223,27 @@ function HomeView({ session, onOpen, onShortfall, webApp }: { session: Session; 
           ))}
         </ul>
       </section>
-      {session.botUsername && (
-        <p className="ts-foot">Share the studio: t.me/{session.botUsername}?start=studio</p>
+      {session.referrals?.link && (
+        <section className="ts-invite" aria-labelledby="ts-invite-title">
+          <h2 id="ts-invite-title">Invite friends, earn credits</h2>
+          <p className="ts-hint">
+            You get {session.referrals.bonus} free credits for every friend who joins with your link and buys their first pack.
+          </p>
+          <button
+            type="button"
+            className="ts-btn ts-btn-primary"
+            onClick={() => {
+              const text = "I'm building my own games in Telegram with Amplify Studio. Try it:";
+              webApp.HapticFeedback?.impactOccurred("light");
+              webApp.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(session.referrals!.link!)}&text=${encodeURIComponent(text)}`);
+            }}
+          >
+            Invite friends
+          </button>
+          <p className="ts-invite-stats">
+            {session.referrals.invited} invited · {session.referrals.qualified} joined · {session.referrals.creditsEarned} credits earned
+          </p>
+        </section>
       )}
     </main>
   );

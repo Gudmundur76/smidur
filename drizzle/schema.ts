@@ -789,3 +789,21 @@ export const telegramCreditPurchases = pgTable("telegram_credit_purchases", {
   chargeUnique: uniqueIndex("telegram_credit_purchases_charge_unique").on(table.chargeId),
   ownerIndex: index("telegram_credit_purchases_owner_idx").on(table.ownerOpenId, table.createdAt),
 }));
+
+/**
+ * Phase 110: Telegram referrals. First touch wins (one row per invitee). The inviter earns
+ * TELEGRAM_REFERRAL_BONUS credits once, when the invitee first buys a Studio pack.
+ */
+export const telegramReferrals = pgTable("telegram_referrals", {
+  id: serial("id").primaryKey(),
+  inviteeTelegramId: varchar("inviteeTelegramId", { length: 32 }).notNull().unique(),
+  inviterTelegramId: varchar("inviterTelegramId", { length: 32 }).notNull(),
+  slug: varchar("slug", { length: 80 }),
+  source: varchar("source", { length: 16 }).notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  qualifiedAt: timestamp("qualifiedAt", { withTimezone: true }),
+  rewardedAt: timestamp("rewardedAt", { withTimezone: true }),
+}, table => ({
+  inviterIdx: index("telegram_referrals_inviter_idx").on(table.inviterTelegramId),
+}));
+export type TelegramReferral = typeof telegramReferrals.$inferSelect;

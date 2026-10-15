@@ -11,6 +11,7 @@
  * - studioEconomics() compares Stars revenue with the AI cost of Telegram users' builds so the
  *   pack prices can be validated.
  */
+import { grantPendingReferralRewards, qualifyReferral, recordReferral, referralSummary } from "./telegramViral";
 import { and, eq, gte, like, ne, sql } from "drizzle-orm";
 import { authIdentities, creditsLedger, projectBuilds, projects, telegramCreditPurchases, users } from "../drizzle/schema";
 import { ONE_YEAR_MS } from "@shared/const";
@@ -139,10 +140,13 @@ export type StudioSessionReply = TelegramReply & { token?: string };
 export async function studioSession(body: Record<string, unknown>): Promise<StudioSessionReply> {
   const auth = authenticateTelegram(body);
   if ("status" in auth) return auth;
+  // Phase 110: a friend's invite link (?ref= on the studio URL) — must run before the user row exists.
+  if (body.ref != null) await recordReferral({ inviter: body.ref, invitee: auth.user.id, source: "studio" });
   const openId = await store().ensureUser(auth.user);
+  await grantPendingReferralRewards(auth.user.id);
   const name = auth.user.firstName || auth.user.username || "Player";
   const token = await sdk.createSessionToken(openId, { name, expiresInMs: STUDIO_SESSION_MS });
-  const [balance, username] = await Promise.all([store().balance(openId), botUsername().catch(() => null)]);
+  const [balance, username, referrals] = await Promise.all([store().balance(openId), botUsername().catch(() => null), referralSummary(auth.user.id)]);
   return {
     status: 200,
     token,
@@ -154,6 +158,7 @@ export async function studioSession(body: Record<string, unknown>): Promise<Stud
       packs: STUDIO_PACKS.map(publicPack),
       botUsername: username,
       startParam: auth.startParam ?? null,
+      referrals,
     },
   };
 }
@@ -203,7 +208,9 @@ registerTelegramPaymentHandler("tc", {
   async paid(id, payment) {
     const row = await store().getPurchase(id);
     if (!row || payment.currency !== TELEGRAM_CURRENCY || payment.total_amount !== row.stars) return false;
-    return store().markPaidAndGrant(row.id, payment.telegram_payment_charge_id.slice(0, 255));
+    const granted = await store().markPaidAndGrant(row.id, payment.telegram_payment_charge_id.slice(0, 255));
+    if (granted) await qualifyReferral(row.telegramUserId);
+    return granted;
   },
   refunded: chargeId => store().markRefundedAndRevoke(chargeId),
 });

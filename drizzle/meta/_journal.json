@@ -246,6 +246,13 @@
       "when": 1792086691814,
       "tag": "0034_free_toro",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1792090536454,
+      "tag": "0035_bumpy_multiple_man",
+      "breakpoints": true
     }
   ]
 }

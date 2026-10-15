@@ -3,7 +3,7 @@ const SDK_URL = "https://telegram.org/js/telegram-web-app.js";
 
 export type WebApp = {
   initData: string;
-  initDataUnsafe: { user?: { id: number; first_name?: string; username?: string; language_code?: string }; start_param?: string };
+  initDataUnsafe: { user?: { id: number; first_name?: string; username?: string; language_code?: string; is_premium?: boolean }; start_param?: string };
   platform: string;
   colorScheme: "light" | "dark";
   version: string;
@@ -17,6 +17,12 @@ export type WebApp = {
   requestFullscreen?(): void;
   openInvoice(url: string, callback: (status: "paid" | "cancelled" | "failed" | "pending") => void): void;
   openTelegramLink(url: string): void;
+  /** Bot API 8.0+: send a prepared rich message (savePreparedInlineMessage) to any chat. */
+  shareMessage?(id: string, callback?: (sent: boolean) => void): void;
+  /** Bot API 7.8+: open the story editor; widget_link works for Premium users only. */
+  shareToStory?(mediaUrl: string, params?: { text?: string; widget_link?: { url: string; name?: string } }): void;
+  /** Bot API 8.0+ */
+  addToHomeScreen?(): void;
   HapticFeedback?: {
     impactOccurred(style: "light" | "medium" | "heavy" | "rigid" | "soft"): void;
     notificationOccurred(type: "error" | "success" | "warning"): void;
@@ -67,4 +73,25 @@ export function prepareWebApp(app: WebApp, options: { fullscreen?: boolean } = {
   if (options.fullscreen !== false && app.isVersionAtLeast("8.0") && /^(ios|android)$/.test(app.platform)) {
     try { app.requestFullscreen?.(); } catch { /* optional */ }
   }
+}
+
+/* Phase 110: AdsGram rewarded video (https://docs.adsgram.ai). Loaded only when a block id is configured. */
+type AdController = { show(): Promise<{ done: boolean; error: boolean }> };
+let adsPromise: Promise<AdController | null> | null = null;
+export function loadAdsGram(blockId: string): Promise<AdController | null> {
+  if (adsPromise) return adsPromise;
+  adsPromise = new Promise(resolve => {
+    const ready = () => {
+      const sdk = (window as unknown as { Adsgram?: { init(options: { blockId: string }): AdController } }).Adsgram;
+      try { resolve(sdk ? sdk.init({ blockId }) : null); } catch { resolve(null); }
+    };
+    const script = document.createElement("script");
+    script.src = "https://sad.adsgram.ai/js/sad.min.js";
+    script.async = true;
+    const timer = window.setTimeout(() => resolve(null), 8000);
+    script.onload = () => { window.clearTimeout(timer); ready(); };
+    script.onerror = () => { window.clearTimeout(timer); resolve(null); };
+    document.head.appendChild(script);
+  });
+  return adsPromise;
 }

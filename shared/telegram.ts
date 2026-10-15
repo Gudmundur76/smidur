@@ -64,11 +64,56 @@ export function telegramGameLink(botUsername: string, slug: string) {
   return `https://t.me/${botUsername}?start=${encodeURIComponent(slug.slice(0, 64))}`;
 }
 
-export function telegramPlayUrl(origin: string, slug: string) {
-  return `${origin.replace(/\/$/, "")}${TELEGRAM_PLAY_PREFIX}${encodeURIComponent(slug)}`;
+export function telegramPlayUrl(origin: string, slug: string, viral?: { ref?: string | null; beat?: number | null }) {
+  const url = `${origin.replace(/\/$/, "")}${TELEGRAM_PLAY_PREFIX}${encodeURIComponent(slug)}`;
+  const query = new URLSearchParams();
+  if (viral?.ref && TELEGRAM_ID_PATTERN.test(viral.ref)) query.set("ref", viral.ref);
+  if (viral?.beat != null && Number.isFinite(viral.beat) && viral.beat > 0) query.set("beat", String(Math.min(Math.floor(viral.beat), 999_999_999)));
+  const text = query.toString();
+  return text ? `${url}?${text}` : url;
+}
+
+/* ---------- Phase 110: viral start parameters ----------------------------------------------------
+ * Telegram start payloads allow A–Z a–z 0–9 _ - and at most 64 characters. Slugs never contain "_",
+ * so "__" safely separates the parts:  <slug | studio>[__r<telegramId>][__s<score>]
+ */
+export const TELEGRAM_ID_PATTERN = /^[1-9][0-9]{0,19}$/;
+export const START_PARAM_MAX = 64;
+export type StartParam = { target: "studio" | "game"; slug: string | null; ref: string | null; beat: number | null };
+
+export function encodeStartParam(input: { slug?: string | null; studio?: boolean; ref?: string | null; beat?: number | null }): string | null {
+  const head = input.studio ? "studio" : input.slug && SLUG_PATTERN.test(input.slug) ? input.slug : null;
+  if (!head) return null;
+  const ref = input.ref && TELEGRAM_ID_PATTERN.test(input.ref) ? `__r${input.ref}` : "";
+  const beat = !input.studio && input.beat != null && Number.isFinite(input.beat) && input.beat > 0 ? `__s${Math.min(Math.floor(input.beat), 999_999_999)}` : "";
+  for (const candidate of [head + ref + beat, head + ref, head]) {
+    if (candidate.length <= START_PARAM_MAX) return candidate;
+  }
+  return null;
+}
+
+export function decodeStartParam(raw: string | null | undefined): StartParam | null {
+  const value = String(raw ?? "").trim();
+  if (!value || value.length > START_PARAM_MAX || !/^[A-Za-z0-9_-]+$/.test(value)) return null;
+  const [head, ...rest] = value.split("__");
+  const studio = head === "studio";
+  if (!studio && !SLUG_PATTERN.test(head)) return null;
+  let ref: string | null = null;
+  let beat: number | null = null;
+  for (const part of rest) {
+    if (part.startsWith("r") && TELEGRAM_ID_PATTERN.test(part.slice(1))) ref = part.slice(1);
+    else if (part.startsWith("s") && /^[0-9]{1,9}$/.test(part.slice(1)) && Number(part.slice(1)) > 0) beat = Number(part.slice(1));
+  }
+  return { target: studio ? "studio" : "game", slug: studio ? null : head, ref, beat: studio ? null : beat };
+}
+
+/** Deep link with a referral (and optional score to beat) — what players share. */
+export function telegramViralLink(botUsername: string, input: { slug?: string | null; studio?: boolean; ref?: string | null; beat?: number | null }) {
+  const param = encodeStartParam(input) ?? (input.studio ? "studio" : "");
+  return param ? `https://t.me/${botUsername}?start=${param}` : `https://t.me/${botUsername}`;
 }
 
 /** Ops a game can send to its Telegram host page (runtime ↔ /tg/:slug bridge). */
-export const TELEGRAM_OPS = ["context", "haptic", "buy", "purchases", "share", "close"] as const;
+export const TELEGRAM_OPS = ["context", "haptic", "buy", "purchases", "share", "story", "home", "ad", "close"] as const;
 export type TelegramOp = (typeof TELEGRAM_OPS)[number];
 export type TelegramBuyStatus = "paid" | "cancelled" | "failed" | "pending" | "unavailable";

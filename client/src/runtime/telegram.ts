@@ -14,12 +14,17 @@ export type TelegramInfo = {
   platform: string | null;
   colorScheme: "light" | "dark";
   startParam: string | null;
+  /** Phase 110: a friend's score to beat when the game was opened from a challenge link. */
+  challenge: { score: number } | null;
+  /** Phase 110: rewarded video ads are configured (AdsGram). */
+  ads: boolean;
 };
+export type TelegramAdResult = "rewarded" | "skipped" | "unavailable";
 export type TelegramShopItem = { id: string; title: string; description: string; stars: number; consumable: boolean };
 export type TelegramBuyResult = { status: "paid" | "cancelled" | "failed" | "pending" | "unavailable" | "owned"; item: string; error?: string };
 export type HapticKind = "light" | "medium" | "heavy" | "rigid" | "soft" | "success" | "warning" | "error" | "selection";
 
-const UNAVAILABLE: TelegramInfo = { available: false, user: null, platform: null, colorScheme: "dark", startParam: null };
+const UNAVAILABLE: TelegramInfo = { available: false, user: null, platform: null, colorScheme: "dark", startParam: null, challenge: null, ads: false };
 const pending = new Map<string, (result: unknown) => void>();
 let info: TelegramInfo = UNAVAILABLE;
 let infoPromise: Promise<TelegramInfo> | null = null;
@@ -60,6 +65,10 @@ function asInfo(value: unknown): TelegramInfo {
     platform: typeof raw.platform === "string" ? raw.platform : null,
     colorScheme: raw.colorScheme === "light" ? "light" : "dark",
     startParam: typeof raw.startParam === "string" ? raw.startParam : null,
+    challenge: raw.challenge && typeof raw.challenge === "object" && Number((raw.challenge as { score?: unknown }).score) > 0
+      ? { score: Math.floor(Number((raw.challenge as { score: unknown }).score)) }
+      : null,
+    ads: raw.ads === true,
   };
 }
 
@@ -103,9 +112,43 @@ export const telegram = {
     const result = await request<{ counts?: unknown }>("purchases", {}, 15000, {});
     return result.counts && typeof result.counts === "object" ? (result.counts as Record<string, number>) : {};
   },
-  /** Opens Telegram's share sheet with a link to this game (e.g. after a new high score). */
-  share(text = "") {
-    if (info.available) void request("share", { text: String(text).slice(0, 200) }, 3000, null);
+  /**
+   * Shares this game to any Telegram chat as a rich card (key art + "Play"/"Beat this score" button).
+   * Pass the score on game over: friends who open the link see it as a challenge, and the sharer
+   * earns referral credit. Resolves true when the message was sent (false when cancelled/unavailable).
+   */
+  async share(text = "", options: { score?: number } = {}): Promise<boolean> {
+    if (!info.available) return false;
+    const score = Number(options.score);
+    const result = await request<{ sent?: unknown }>("share", { text: String(text).slice(0, 200), score: Number.isFinite(score) && score > 0 ? Math.floor(score) : null }, 120_000, {});
+    return result.sent === true;
+  },
+  /** Opens Telegram's story editor with this game's key art and a caption (e.g. "I reached Night 9!"). */
+  async story(text = ""): Promise<boolean> {
+    if (!info.available) return false;
+    const result = await request<{ ok?: unknown }>("story", { text: String(text).slice(0, 200) }, 5000, {});
+    return result.ok === true;
+  },
+  /** A friend's score to beat (from a challenge link), or null. Show it on the title/HUD. */
+  challenge(): { score: number } | null {
+    return info.challenge;
+  },
+  /** true when rewarded video ads are available — only then show a "Watch an ad" button. */
+  adsAvailable(): boolean {
+    return info.available && info.ads;
+  },
+  /**
+   * Plays a rewarded video ad. Grant the reward ONLY when the result is "rewarded".
+   * Always offer a Stars purchase or a free path as well; ads are not shown everywhere.
+   */
+  async rewardedAd(): Promise<TelegramAdResult> {
+    if (!info.available || !info.ads) return "unavailable";
+    const result = await request<{ status?: unknown }>("ad", {}, 90_000, { status: "unavailable" });
+    return result.status === "rewarded" || result.status === "skipped" ? result.status : "unavailable";
+  },
+  /** Asks Telegram to add the game to the phone's home screen (Telegram 8.0+; no-op elsewhere). */
+  addToHomeScreen() {
+    if (info.available) void request("home", {}, 3000, null);
   },
   /** Closes the Mini App. */
   close() {
