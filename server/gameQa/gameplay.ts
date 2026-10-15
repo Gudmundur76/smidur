@@ -104,7 +104,21 @@ export function analyzeGameplay(input: GameplayInput): GameplayReport {
   if (input.started) {
     const hasPositions = input.probes.some(p => p.before?.player && p.after?.player);
     if (hasPositions && out.moved != null && out.moved < GAMEPLAY_LIMITS.minMove) {
-      out.hard.push(`Holding the arrow keys / WASD for over a second did not move the player (qaReport player position changed by only ${out.moved}). Make keyboard movement move the player right away, without extra clicks.`);
+      // Phase 115: tell the repair *why*, from what the game itself reported during the probe.
+      const probeStates = input.probes.map(p => p.after?.state ?? p.before?.state).filter(Boolean);
+      const stuckInMenu = probeStates.length > 0 && probeStates.every(st => st === "menu");
+      const deadDuring = input.probes.some(p => p.after?.alive === false);
+      // Phase 115: a start/reset effect that re-runs every render keeps snapping the player to spawn.
+      const spawn = playing.find(x => x.player)?.player;
+      const withPos = playing.filter(x => x.player);
+      const atSpawn = spawn ? withPos.filter(x => dist(x.player, spawn)! < 0.5).length : 0;
+      const snapping = withPos.length >= 10 && atSpawn / withPos.length > 0.6;
+      let why = "";
+      if (snapping) why = " Diagnosis: the player position keeps snapping back to the same spawn point and the run never progresses — the start/reset code is re-running constantly. Usual cause: a useEffect that resets the run lists an inline object/function prop (e.g. callbacks={{ onHud, onOver }}) or other per-render value in its dependency array, so every HUD update restarts the game. Reset ONLY when runId changes: keep callbacks in a ref (cbRef.current = callbacks) and use [runId] as the dependency.";
+      else if (stuckInMenu) why = " Diagnosis: after Start was pressed the game still reported state 'menu' — the start handler never switched to playing. Look for an early return before the phase/state is set to playing (e.g. `if (!audio) return`, waiting for art, assets or an AudioContext) and make starting NEVER depend on audio or assets being ready; unlock audio after setting the phase.";
+      else if (deadDuring) why = " Diagnosis: the game reported alive=false during the probe — the player starts dead or dies instantly; check spawn state and invulnerability on start.";
+      else if (probeStates.includes("playing")) why = " Diagnosis: the game reported 'playing' but the position did not change — read the keys every frame (useKeys().current), make sure the running/alive gates are true right after start, and that nothing resets x/y afterwards.";
+      out.hard.push(`Holding the arrow keys / WASD for over a second did not move the player (qaReport player position changed by only ${out.moved}). Make keyboard movement move the player right away, without extra clicks.${why}`);
     } else if (!out.telemetry && out.inputEffect != null && out.inputEffect < GAMEPLAY_LIMITS.minInputEffect && diffs.length >= 2) {
       // Screen diffs are too coarse to judge a small sprite on a static background — reviewer fact only.
       out.facts.push("holding movement keys changed the screen no more than idling did (black-box; may be a small sprite)");

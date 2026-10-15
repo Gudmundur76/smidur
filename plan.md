@@ -1041,3 +1041,9 @@ Baseline (5 genres): pass 0.4, mean score 3.8. Root causes fixed in the runtime,
 - UsageMeter.externalUsd: Tripo spend counts toward the per-build cap; meshes get 40% of the cap (Studio create → 2 characters, web → 3).
 - Tripo rows logged in ai_usage_events (category visual, provider tripo).
 - game-bench: BENCH_ANIMATED=1 adds animated characters and records animated/tripoUsd/artSec.
+
+## Phase 115 — playtest bot: start detection + reset-loop diagnosis
+- FIND_START: [data-start], wider words (engage/launch/deploy/sortie…), lone primary button only in the first round (FIND_START_STRICT afterwards).
+- gameplay.ts diagnoses WHY input fails: stuck in menu / gated / snapping back to spawn (reset useEffect re-running because of inline callbacks in deps).
+- Rules: <button data-start>, start never waits on audio/assets, reset effects depend on [runId] only (callbacks in a ref).
+- Verified on bench #12 shmup: original → diagnosis; deps fixed → moved 396, score 963, no hard issues.

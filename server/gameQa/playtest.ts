@@ -73,15 +73,28 @@ const PROBE = `(() => {
   requestAnimationFrame(tick);
 })();`;
 
-const START_RE = "^(play|start|begin|new game|new run|continue|enter|tap to (start|play)|press (start|any key)|start game|play now|let'?s go|go)\\b";
+const START_RE = "^(play|start|begin|new game|new run|continue|enter|tap to (start|play)|press (start|any key)|start game|play now|let'?s go|go|engage|launch|deploy|sortie|fight|race|ride|drive|fly|take ?off|embark|descend|dive|awaken|rise|explore|enter the|begin run|start run|start race|start mission|new mission)\\b";
 
 /** Finds a visible start-like control and returns its centre (CSS px), or null. */
-const FIND_START = `(() => {
+const FIND_START_SRC = `(() => {
+  const LOOSE = __LOOSE__;
   const re = new RegExp(${JSON.stringify(START_RE)}, "i");
-  const els = [...document.querySelectorAll("button, a, [role=button], .btn, [data-action]")];
+  const all = [...document.querySelectorAll("button, a, [role=button], .btn, [data-action]")];
+  const visible = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width >= 4 && r.height >= 4 && s.visibility !== "hidden" && s.display !== "none" && Number(s.opacity) >= 0.05; };
+  const textOf = (el) => (el.innerText || el.textContent || el.getAttribute("aria-label") || "").trim();
+  // Phase 115: explicit marker first, then start-like wording, then a lone primary/autofocused button.
+  let els = [...document.querySelectorAll("[data-start]")].filter(visible);
+  if (!els.length) els = all.filter((el) => re.test(textOf(el)));
+  if (!els.length && LOOSE) {
+    const a = document.activeElement;
+    if (a && a !== document.body && a.matches && a.matches("button, [role=button], .btn") && visible(a)) els = [a];
+  }
+  if (!els.length && LOOSE) {
+    const prim = all.filter((el) => visible(el) && /(^|[\s_-])(primary|cta|start|play)([\s_-]|$)/i.test(String(el.className || "")));
+    if (prim.length === 1) els = prim;
+  }
   for (const el of els) {
-    const text = (el.innerText || el.textContent || el.getAttribute("aria-label") || "").trim();
-    if (!text || !re.test(text)) continue;
+    const text = textOf(el) || "start";
     const r = el.getBoundingClientRect();
     const s = getComputedStyle(el);
     if (r.width < 4 || r.height < 4 || s.visibility === "hidden" || s.display === "none" || Number(s.opacity) < 0.05) continue;
@@ -96,6 +109,10 @@ const FIND_START = `(() => {
   }
   return null;
 })()`;
+
+const FIND_START = FIND_START_SRC.replace("__LOOSE__", "true");
+/** Later rounds only follow explicit/start-worded controls, never a lone in-game primary button. */
+const FIND_START_STRICT = FIND_START_SRC.replace("__LOOSE__", "false");
 
 const PAGE_STATE = `(() => {
   const c = document.querySelector("canvas");
@@ -226,7 +243,7 @@ async function loadGame(page: Page, url: string, html: string, failed: string[])
 async function pressStart(page: Page, mode: "mouse" | "touch", width: number, height: number) {
   let acted = false;
   for (let round = 0; round < 3; round += 1) {
-    const target = await evaluate<{ x: number; y: number; text: string }>(page, FIND_START);
+    const target = await evaluate<{ x: number; y: number; text: string }>(page, round === 0 ? FIND_START : FIND_START_STRICT);
     if (target) {
       if (mode === "touch") await tapGesture(page, target.x, target.y);
       else await click(page, target.x, target.y);
@@ -451,7 +468,7 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
     else if (report.fps.desktop != null && report.fps.desktop < QA_LIMITS.warnDesktopFps) report.warnings.push(`Desktop frame rate is low (${report.fps.desktop} fps in the headless test).`);
     if (report.fps.mobile != null && report.fps.mobile < QA_LIMITS.warnMobileFps) report.warnings.push(`Phone frame rate is low (${report.fps.mobile} fps in the throttled test); check stage.lowPower and drop expensive effects on phones.`);
     if (report.mobileStartOffscreen) report.hard.push("On a landscape phone (844×390) the title screen overflows and the Start/Play button is outside the visible area. Make the menu fit 100dvh without scrolling: clamp() font sizes, a compact layout under @media (max-height: 500px), and keep the Start button visible.");
-    else if (report.started && report.mobileStarted === false) report.hard.push("On a phone (touch only, 844×390 landscape) a tap on the title did not start the game; make the Play/Start button a real <button> reachable by touch, and do not require a keyboard to begin.");
+    else if (report.started && report.mobileStarted === false) report.hard.push("On a phone (touch only, 844×390 landscape) a tap on the title did not start the game; make the Play/Start button a real <button data-start> reachable by touch, and do not require a keyboard to begin.");
     for (const asset of report.missingAssets.slice(0, 3)) report.warnings.push(`An asset failed to load: ${asset}`);
     for (const line of consoleErrors.slice(0, 2)) report.warnings.push(`Console error: ${line}`);
     report.ok = report.hard.length === 0;

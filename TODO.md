@@ -589,3 +589,4 @@
 - [x] Phase 113: gameplay playtest bot (qaReport telemetry, movement/off-track/early-death checks)
 - [x] Bench #11: pass 5/5, mean 6.4 (was 4/5, 6.0)
 - [x] Phase 114: meter Tripo cost, cap meshes, bench with animated characters
+- [x] Phase 115: playtest bot start detection + reset-loop diagnosis (bench #12 shmup root cause: callbacks in effect deps)
