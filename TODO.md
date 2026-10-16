@@ -594,3 +594,4 @@
 - [x] Phase 117-B: FÚÞARK 2D game core — 9 nights, 3 bosses, 9 runes, co-op, save, Overdrive, shop. Live on /share/futhark-2d (version+1)
 - [ ] Phase 118: Polish — bigger hero sprite, weapon projectiles visible during play, kill XP orb physics, balance wave spawn counts per night
 - [ ] Phase 119: Steam export (.exe via web bundle + Electron wrapper), playtest script (50+ waves) for grading
+- [x] Phase 118: FÚÞARK 2D mobile playability (touch joystick/attack/jump/berserk/runes, v70, project 51 v21 on amplify.is)

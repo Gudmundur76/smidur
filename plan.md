@@ -1070,3 +1070,10 @@ Baseline (5 genres): pass 0.4, mean score 3.8. Root causes fixed in the runtime,
 - Shop: fixed-price currency packs, no loot boxes, no real-money RNG, no ads (Telegram rules)
 - Critical bug found & fixed: App.tsx drew on `stage.world.ctx` (undefined — Proxy no-op) → all gameplay rendered blank. Now uses `stage.begin()` + `stage.world(draw => ...)` pattern
 - /share/futhark-2d live, version+1 published
+
+## Phase 118 — FÚÞARK 2D mobile playability (runtime v70)
+- Touch detection fallback: show controls whenever viewport is phone-sized, not just `(pointer: coarse)` (headless browsers report coarse=false).
+- Joystick + ATTACK + JUMP + BERSERK + 9 RUNE quick-bar visible on portrait and landscape phones.
+- Local co-op share canvas (WASD + Arrows + Space) — touch shows player-1 controls only.
+- RUNTIME_VERSION bumped to 70.
+- Published as project 51 v21.
