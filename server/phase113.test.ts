@@ -63,7 +63,7 @@ describe("Phase 113 — gameplay bot", () => {
     expect(runtime).toContain("export function qaReport(");
     expect(runtime).toContain("__AMPLIFY_QA_STATE__");
     expect(GAME_RULES_2D).toContain("SPILUNARMÆLING (Phase 113, SKYLDA)");
-    expect(readFileSync("shared/games.ts", "utf8")).toContain("qaReport } from \"@amplify/game/2d\"");
-    expect(Number(RUNTIME_VERSION)).toBeGreaterThanOrEqual(68);
+    expect(readFileSync("shared/games.ts", "utf8")).toContain("qaReport,\n      // Phase 117: survivors-like primitives");
+    expect(Number(RUNTIME_VERSION)).toBeGreaterThanOrEqual(69);
   });
 });

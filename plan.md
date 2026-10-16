@@ -1047,3 +1047,15 @@ Baseline (5 genres): pass 0.4, mean score 3.8. Root causes fixed in the runtime,
 - gameplay.ts diagnoses WHY input fails: stuck in menu / gated / snapping back to spawn (reset useEffect re-running because of inline callbacks in deps).
 - Rules: <button data-start>, start never waits on audio/assets, reset effects depend on [runId] only (callbacks in a ref).
 - Verified on bench #12 shmup: original → diagnosis; deps fixed → moved 396, score 963, no hard issues.
+
+## Phase 117 — FÚÞARK 2D Survivors (runtime v69)
+- Project: 51 (`futhark-2d`) — replaces 5-page story app with playable survivors-like game
+- Local co-op (2 players, 1 keyboard); online co-op deferred to Phase 130 (server + WebSocket)
+- Save mid-run via "Checkpoint Raven" power-up (Hrímgrímnir phase 2 drop); LocalStorage + IndexedDB
+- Runtime additions (close doc/impl gap): createPlayerStats, createStyleMeter, createAugmentDeck, createOverdrive, createWeaponRig, createRoomSession(local), createRunSave
+- F-U-Þ-A-R-K rune unlocks (ᚠᚢᚦᚨᚱᚲᚺᛁᛏ); 3 multi-phase bosses (Níðhöggr, Hrímgrímnir, Surtr's Herald)
+- ÓÐR meter (Þræll → Karl → Drengr → Berserkr → Einherji)
+- Steam export stretch: npm run export:steam with greenworks stub + SteamworksAppId 2631460
+- Shop items fixed-price runes ("Second Wind" / "ÓÐR Surge"); no loot boxes
+- Rewarded continue web-only (AdsGram gated by `!window.Telegram?.WebApp`)
+- Phase 130 (deferred): online co-op, cloud saves

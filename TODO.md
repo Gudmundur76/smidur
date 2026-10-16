@@ -590,3 +590,4 @@
 - [x] Bench #11: pass 5/5, mean 6.4 (was 4/5, 6.0)
 - [x] Phase 114: meter Tripo cost, cap meshes, bench with animated characters
 - [x] Phase 115: playtest bot start detection + reset-loop diagnosis (bench #12 shmup root cause: callbacks in effect deps)
+- [x] Phase 117: FÚÞARK 2D survivors helpers (createPlayerStats, createStyleMeter/ÓÐR, createAugmentDeck, createOverdrive, createWeaponRig, createRoomSession, createRunSave) + 26 unit tests + runtime v69

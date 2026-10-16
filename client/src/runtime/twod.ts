@@ -3549,6 +3549,192 @@ export function drawPropLayer(stage: Stage2D, items: PropItem[], options: PropLa
 // ---------------------------------------------------------------------------------------------
 // Phase 113 — gameplay telemetry for the automatic playtest bot.
 // ---------------------------------------------------------------------------------------------
+
+// ─── Phase 117: Survivors-like high-level helpers ────────────────────────────────────────────────
+/** Player stats (HP, attack, speed, pickup range) with cap + regen + brief i-frames on damage. */
+export type PlayerStatsOptions = {
+  hp?: number; hpMax?: number;
+  attack?: number;
+  speed?: number;
+  pickupRange?: number;
+  regenPerSec?: number;
+};
+export type PlayerStats = ReturnType<typeof createPlayerStats>;
+export function createPlayerStats(opts: PlayerStatsOptions = {}) {
+  const hpMax = opts.hpMax ?? 100;
+  const s = {
+    hp: opts.hp ?? hpMax,
+    hpMax,
+    attack: opts.attack ?? 8,
+    speed: opts.speed ?? 220,
+    pickupRange: opts.pickupRange ?? 90,
+    regenPerSec: opts.regenPerSec ?? 1.2,
+    iFrames: 0,
+  };
+  return {
+    state: s,
+    update(dt: number) {
+      if (s.hp < s.hpMax) s.hp = Math.min(s.hpMax, s.hp + s.regenPerSec * dt);
+      if (s.iFrames > 0) s.iFrames = Math.max(0, s.iFrames - dt);
+    },
+    damage(amount: number) {
+      if (s.iFrames > 0) return false;
+      s.hp = Math.max(0, s.hp - amount);
+      s.iFrames = 0.5;
+      return true;
+    },
+    heal(amount: number) { s.hp = Math.min(s.hpMax, s.hp + amount); },
+  };
+}
+
+/** ÓÐR style meter — ranks from Þræll to Einherji, fills with kills × multiplier + time bonus. */
+export type StyleRank = "thraell" | "karl" | "drengr" | "berserkr" | "einherji";
+export const STYLE_RANKS: Array<{ id: StyleRank; name: string; threshold: number }> = [
+  { id: "thraell",  name: "Þræll",    threshold: 0 },
+  { id: "karl",     name: "Karl",     threshold: 100 },
+  { id: "drengr",   name: "Drengr",   threshold: 320 },
+  { id: "berserkr", name: "Berserkr", threshold: 800 },
+  { id: "einherji", name: "Einherji", threshold: 1800 },
+];
+export function styleRankFor(score: number) {
+  let r = STYLE_RANKS[0];
+  for (const cand of STYLE_RANKS) if (score >= cand.threshold) r = cand; else break;
+  return r;
+}
+export function createStyleMeter() {
+  const m = { score: 0, kills: 0, multiplier: 1, timeBonus: 0 };
+  return {
+    state: m,
+    addKill(killScore = 25) { m.kills += 1; m.score += Math.round(killScore * m.multiplier); },
+    tickTime(dt: number) { m.timeBonus += dt; m.score += Math.round(dt * 2 * m.multiplier); },
+    bump(multDelta: number) { m.multiplier = Math.min(8, Math.max(1, m.multiplier + multDelta)); },
+    rank: () => styleRankFor(m.score),
+    nextThreshold: () => {
+      const r = styleRankFor(m.score);
+      const idx = STYLE_RANKS.findIndex(c => c.id === r.id);
+      return STYLE_RANKS[idx + 1]?.threshold ?? null;
+    },
+  };
+}
+
+/** Augment deck — pick 1 of 3 between waves; reroll once per offer. */
+export type Augment = { id: string; name: string; description: string; apply: (stats: PlayerStats["state"]) => void };
+export const AUGMENT_DECK: Augment[] = [
+  { id: "might",     name: "Might",     description: "+20% attack",            apply: s => { s.attack *= 1.2; } },
+  { id: "vigor",     name: "Vigor",     description: "+30 max HP, +50% regen", apply: s => { s.hpMax += 30; s.hp = Math.min(s.hpMax, s.hp + 30); s.regenPerSec *= 1.5; } },
+  { id: "haste",     name: "Haste",     description: "+15% speed",             apply: s => { s.speed *= 1.15; } },
+  { id: "magnetism", name: "Magnetism", description: "+50% pickup range",      apply: s => { s.pickupRange *= 1.5; } },
+];
+export function createAugmentDeck(seed: () => number = Math.random) {
+  let deck: Augment[] = [];
+  function roll3() {
+    const pool = [...AUGMENT_DECK];
+    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(seed() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+    deck = pool.slice(0, 3);
+  }
+  roll3();
+  return {
+    offer: () => deck,
+    pick(id: string) { const a = deck.find(x => x.id === id); deck = []; return a ?? null; },
+    reroll: () => { roll3(); return deck; },
+  };
+}
+
+/** Overdrive burst — limited-time multiplier boost (F = Berserkergangr). */
+export function createOverdrive(durationSec = 8, multiplier = 2) {
+  const o = { active: false, t: 0, duration: durationSec, multiplier };
+  return {
+    state: o,
+    trigger() { if (!o.active) { o.active = true; o.t = o.duration; } },
+    update(dt: number) { if (o.active) { o.t -= dt; if (o.t <= 0) { o.active = false; o.t = 0; } } },
+    isActive: () => o.active,
+    progress: () => o.active ? 1 - o.t / o.duration : 0,
+  };
+}
+
+/** Weapon rig — auto-aims at nearest enemy and fires on cooldown. */
+export type WeaponRigOptions = {
+  range?: number; cooldown?: number; damage?: number; pierce?: number; projectileSpeed?: number;
+  projectileShape?: "bolt" | "orb" | "wave" | "spear";
+  color?: string;
+};
+export function createWeaponRig(opts: WeaponRigOptions = {}) {
+  const w = {
+    range: opts.range ?? 280,
+    cooldown: opts.cooldown ?? 0.45,
+    t: 0,
+    damage: opts.damage ?? 10,
+    pierce: opts.pierce ?? 1,
+    projectileSpeed: opts.projectileSpeed ?? 700,
+    projectileShape: opts.projectileShape ?? "bolt" as const,
+    color: opts.color ?? "#ffd28a",
+  };
+  return {
+    state: w,
+    canFire: () => w.t <= 0,
+    trigger() { w.t = w.cooldown; },
+    update(dt: number) { if (w.t > 0) w.t = Math.max(0, w.t - dt); },
+    nearestEnemy(self: { x: number; y: number }, enemies: Array<{ x: number; y: number; alive: boolean }>) {
+      let best: typeof enemies[number] | null = null; let bestD = w.range;
+      for (const e of enemies) { if (!e.alive) continue; const dx = e.x - self.x; const dy = e.y - self.y; const d = Math.hypot(dx, dy); if (d < bestD) { best = e; bestD = d; } }
+      return best;
+    },
+    aim(self: { x: number; y: number }, target: { x: number; y: number }) {
+      const dx = target.x - self.x; const dy = target.y - self.y; const len = Math.hypot(dx, dy) || 1;
+      return { vx: (dx / len) * w.projectileSpeed, vy: (dy / len) * w.projectileSpeed };
+    },
+  };
+}
+
+/** Local co-op room — Phase 117 local; Phase 130 swaps `local: false` for a server room. */
+export type RoomMode = "local" | "online";
+export type RoomPlayer = { id: string; x: number; y: number; hp: number; alive: boolean; score: number };
+export function createRoomSession(opts: { mode?: RoomMode; maxPlayers?: number } = {}) {
+  const mode = opts.mode ?? "local";
+  const max = opts.maxPlayers ?? 2;
+  const players: RoomPlayer[] = [];
+  return {
+    mode, max,
+    join(id: string, x = 0, y = 0) { if (players.length >= max) return false; players.push({ id, x, y, hp: 100, alive: true, score: 0 }); return true; },
+    leave(id: string) { const i = players.findIndex(p => p.id === id); if (i >= 0) players.splice(i, 1); },
+    list: () => players,
+    isFull: () => players.length >= max,
+    isLocal: () => mode === "local",
+  };
+}
+
+/** Mid-run save (LocalStorage primary, in-memory fallback). Versioned; refuses unknown schemas. */
+export const SAVE_SCHEMA_VERSION = 1;
+export type RunSave = { schemaVersion: number; savedAt: number; night: number; rngSeed: number; stats: any; odrScore: number; runes: string[]; cooldowns: Record<string, number>; checkpoints: string[]; };
+export function createRunSave(key: string) {
+  let mem: RunSave | null = null;
+  function storage(): Storage | null { try { return typeof localStorage !== "undefined" ? localStorage : null; } catch { return null; } }
+  function load(): RunSave | null {
+    if (mem) return mem;
+    const ls = storage();
+    if (ls) {
+      const raw = ls.getItem(key);
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw);
+          if (parsed?.schemaVersion === SAVE_SCHEMA_VERSION) { mem = parsed; return mem; }
+          ls.removeItem(key);
+        } catch { ls.removeItem(key); }
+      }
+    }
+    return null;
+  }
+  function save(data: Omit<RunSave, "schemaVersion" | "savedAt">) {
+    const payload: RunSave = { schemaVersion: SAVE_SCHEMA_VERSION, savedAt: Date.now(), ...data };
+    mem = payload;
+    const ls = storage();
+    if (ls) { try { ls.setItem(key, JSON.stringify(payload)); } catch { /* quota exceeded; in-memory only */ } }
+    return payload;
+  }
+  function clear() { mem = null; const ls = storage(); if (ls) ls.removeItem(key); }
+  return { load, save, clear, key };
+}
+
 export type QaGameState = {
   /** Which screen the player is on. */
   state?: "menu" | "playing" | "paused" | "over" | "won";
