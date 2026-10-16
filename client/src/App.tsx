@@ -1,3 +1,4 @@
+import WhopApp from "./pages/WhopApp";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/NotFound";
@@ -59,6 +60,9 @@ function Router() {
       <Route path={"/projects/:id/markadsefni"} component={MarketingStudio} />
       <Route path={"/projects/:id/innsyn"} component={Insights} />
       <Route path={"/share/:slug"} component={PublishedPreview} />
+      <Route path={"/experiences/:experienceId"} component={WhopApp} />
+      <Route path={"/dashboard/:companyId"} component={WhopApp} />
+      <Route path={"/discover"} component={WhopApp} />
       <Route path={"/tg/launch"} component={TelegramLaunch} />
       <Route path={"/tg/studio"} component={TelegramStudio} />
       <Route path={"/tg/:slug"} component={TelegramPlay} />
