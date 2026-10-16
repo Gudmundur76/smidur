@@ -1059,3 +1059,14 @@ Baseline (5 genres): pass 0.4, mean score 3.8. Root causes fixed in the runtime,
 - Shop items fixed-price runes ("Second Wind" / "ÓÐR Surge"); no loot boxes
 - Rewarded continue web-only (AdsGram gated by `!window.Telegram?.WebApp`)
 - Phase 130 (deferred): online co-op, cloud saves
+
+## Phase 117-B — FÚÞARK 2D survivors game (runtime v69)
+- Project 51 (`futhark-2d`) replaces 5-page sequence with single page: survivors-like game
+- 9 escalating nights on Yggdrasil; survivor fights endlessly until dawn timer or death
+- 9 Elder Futhark runes (F-U-Þ-A-R-K-H-I-T) cast on hotkeys 1–9 with cooldowns
+- 3 enemy types (draugr/helhound/jötunn) and 3 multi-phase bosses (N3 Níðhöggr / N6 Hrímgrímnir / N9 Surtr's Herald)
+- Local co-op (P1 WASD, P2 Arrows+Enter), Checkpoint Raven (save mid-run), Berserkergangr Overdrive
+- Style rank meter ÓÐR (Þræll → Karl → Drengr → Berserkr → Einherji), augments deck, weapon rig, run save (localStorage)
+- Shop: fixed-price currency packs, no loot boxes, no real-money RNG, no ads (Telegram rules)
+- Critical bug found & fixed: App.tsx drew on `stage.world.ctx` (undefined — Proxy no-op) → all gameplay rendered blank. Now uses `stage.begin()` + `stage.world(draw => ...)` pattern
+- /share/futhark-2d live, version+1 published

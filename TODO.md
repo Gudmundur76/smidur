@@ -591,3 +591,6 @@
 - [x] Phase 114: meter Tripo cost, cap meshes, bench with animated characters
 - [x] Phase 115: playtest bot start detection + reset-loop diagnosis (bench #12 shmup root cause: callbacks in effect deps)
 - [x] Phase 117: FÚÞARK 2D survivors helpers (createPlayerStats, createStyleMeter/ÓÐR, createAugmentDeck, createOverdrive, createWeaponRig, createRoomSession, createRunSave) + 26 unit tests + runtime v69
+- [x] Phase 117-B: FÚÞARK 2D game core — 9 nights, 3 bosses, 9 runes, co-op, save, Overdrive, shop. Live on /share/futhark-2d (version+1)
+- [ ] Phase 118: Polish — bigger hero sprite, weapon projectiles visible during play, kill XP orb physics, balance wave spawn counts per night
+- [ ] Phase 119: Steam export (.exe via web bundle + Electron wrapper), playtest script (50+ waves) for grading
