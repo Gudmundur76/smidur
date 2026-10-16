@@ -1,17 +1,15 @@
 /**
- * Phase 121 — verifies the short-lived JWT Whop sends in `x-whop-user-token`.
- *
- * UNVERIFIED (Whop docs do not publish them for Node): the signing key and the claim names. This
- * module therefore takes the key from the environment and only trusts `aud` and `sub`:
- *   WHOP_JWKS_URL        remote JWKS (preferred if Whop provides one)
- *   WHOP_JWT_PUBLIC_KEY  SPKI PEM public key
- *   WHOP_JWT_ALG         algorithm for WHOP_JWT_PUBLIC_KEY (default ES256)
- *   WHOP_APP_ID          expected `aud`
- * With neither key set, every token is rejected.
+ * Phase 121 — verifies the short-lived ES256 JWT Whop sends in `x-whop-user-token`.
+ * Verified against Whop's own Python SDK (verify_user_token.py): keys come from
+ * https://api.whop.com/.well-known/jwks.json, issuer is `urn:whopcom:exp-proxy`, `sub` is the Whop
+ * user id and `aud` must equal our app id (a single string).
+ * Env: WHOP_APP_ID (required), WHOP_JWKS_URL (optional override), WHOP_JWT_PUBLIC_KEY (SPKI PEM, tests/override).
  */
 import { createRemoteJWKSet, importSPKI, jwtVerify, type JWTVerifyGetKey, type CryptoKey } from "jose";
 import { whopOpenId } from "@shared/whop";
 
+export const WHOP_JWKS_URL = "https://api.whop.com/.well-known/jwks.json";
+export const WHOP_TOKEN_ISSUER = "urn:whopcom:exp-proxy";
 export type WhopTokenConfig = { appId: string; key: CryptoKey | Uint8Array | JWTVerifyGetKey | null; alg?: string[] };
 export type WhopIdentity = { whopUserId: string; openId: string };
 
@@ -22,16 +20,12 @@ export function whopEnabled(env: NodeJS.ProcessEnv = process.env) {
 let cached: { sig: string; config: WhopTokenConfig } | null = null;
 export async function whopTokenConfigFromEnv(env: NodeJS.ProcessEnv = process.env): Promise<WhopTokenConfig> {
   const appId = env.WHOP_APP_ID ?? "";
-  const sig = [appId, env.WHOP_JWKS_URL, env.WHOP_JWT_PUBLIC_KEY, env.WHOP_JWT_ALG].join("|");
+  const sig = [appId, env.WHOP_JWKS_URL, env.WHOP_JWT_PUBLIC_KEY].join("|");
   if (cached?.sig === sig) return cached.config;
-  let key: WhopTokenConfig["key"] = null;
-  let alg: string[] | undefined;
-  if (env.WHOP_JWKS_URL) key = createRemoteJWKSet(new URL(env.WHOP_JWKS_URL));
-  else if (env.WHOP_JWT_PUBLIC_KEY) {
-    const a = env.WHOP_JWT_ALG || "ES256";
-    key = await importSPKI(env.WHOP_JWT_PUBLIC_KEY, a);
-    alg = [a];
-  }
+  let key: WhopTokenConfig["key"];
+  if (env.WHOP_JWT_PUBLIC_KEY) key = await importSPKI(env.WHOP_JWT_PUBLIC_KEY, "ES256");
+  else key = createRemoteJWKSet(new URL(env.WHOP_JWKS_URL || WHOP_JWKS_URL), { cacheMaxAge: 12 * 60 * 60 * 1000, cooldownDuration: 30_000 });
+  const alg = ["ES256"];
   const config = { appId, key, alg };
   cached = { sig, config };
   return config;
@@ -41,7 +35,7 @@ export async function whopTokenConfigFromEnv(env: NodeJS.ProcessEnv = process.en
 export async function verifyWhopUserToken(token: string | undefined | null, config: WhopTokenConfig): Promise<WhopIdentity | null> {
   if (!token || !config.appId || !config.key) return null;
   try {
-    const { payload } = await jwtVerify(token, config.key as CryptoKey, { audience: config.appId, algorithms: config.alg });
+    const { payload } = await jwtVerify(token, config.key as CryptoKey, { audience: config.appId, issuer: WHOP_TOKEN_ISSUER, algorithms: config.alg ?? ["ES256"] });
     const sub = typeof payload.sub === "string" ? payload.sub : "";
     return { whopUserId: sub, openId: whopOpenId(sub) };
   } catch {

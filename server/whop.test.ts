@@ -26,12 +26,12 @@ describe("verifyWhopUserToken", () => {
   const appId = "app_test123";
   async function setup() {
     const { publicKey, privateKey } = await generateKeyPair("ES256");
-    const env = { WHOP_APP_ID: appId, WHOP_JWT_PUBLIC_KEY: await exportSPKI(publicKey), WHOP_JWT_ALG: "ES256" + "" } as NodeJS.ProcessEnv;
+    const env = { WHOP_APP_ID: appId, WHOP_JWT_PUBLIC_KEY: await exportSPKI(publicKey) } as NodeJS.ProcessEnv;
     const config = await whopTokenConfigFromEnv(env);
-    const sign = (claims: { sub?: string; aud?: string; exp?: string | number }) => {
+    const sign = (claims: { sub?: string; aud?: string; exp?: string | number; iss?: string }) => {
       let jwt = new SignJWT({}).setProtectedHeader({ alg: "ES256" }).setIssuedAt();
       if (claims.sub) jwt = jwt.setSubject(claims.sub);
-      jwt = jwt.setAudience(claims.aud ?? appId).setExpirationTime(claims.exp ?? "5m");
+      jwt = jwt.setIssuer(claims.iss ?? "urn:whopcom:exp-proxy").setAudience(claims.aud ?? appId).setExpirationTime(claims.exp ?? "5m");
       return jwt.sign(privateKey);
     };
     return { config, sign, privateKey };
@@ -48,12 +48,12 @@ describe("verifyWhopUserToken", () => {
     const good = await sign({ sub: "user_abc123XYZ" });
     expect(await verifyWhopUserToken(good.slice(0, -4) + "AAAA", config)).toBeNull();
     expect(await verifyWhopUserToken(await sign({ sub: "../x" }), config)).toBeNull();
+    expect(await verifyWhopUserToken(await sign({ sub: "user_abc123XYZ", iss: "evil" }), config)).toBeNull();
     expect(await verifyWhopUserToken(await sign({}), config)).toBeNull();
   });
-  it("rejects everything without a configured key and respects the feature flag", async () => {
-    const config = await whopTokenConfigFromEnv({ WHOP_APP_ID: appId } as NodeJS.ProcessEnv);
+  it("rejects everything when no key is available and respects the feature flag", async () => {
     const { sign } = await setup();
-    expect(await verifyWhopUserToken(await sign({ sub: "user_abc123XYZ" }), config)).toBeNull();
+    expect(await verifyWhopUserToken(await sign({ sub: "user_abc123XYZ" }), { appId, key: null })).toBeNull();
     expect(whopEnabled({ WHOP_ENABLED: "true", WHOP_APP_ID: appId } as NodeJS.ProcessEnv)).toBe(true);
     expect(whopEnabled({ WHOP_APP_ID: appId } as NodeJS.ProcessEnv)).toBe(false);
   });
