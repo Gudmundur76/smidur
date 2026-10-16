@@ -145,6 +145,7 @@ function HomeView({ session, onOpen, onShortfall, webApp }: { session: Session; 
   const [idea, setIdea] = useState("");
   const [genre, setGenre] = useState<StudioGenreId | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   const start = trpc.projects.start.useMutation();
   const projects = trpc.projects.list.useQuery(undefined, { retry: false });
   const balance = trpc.credits.balance.useQuery(undefined, { retry: false });
@@ -240,6 +241,27 @@ function HomeView({ session, onOpen, onShortfall, webApp }: { session: Session; 
           >
             Invite friends
           </button>
+          <button
+            type="button"
+            className="ts-btn"
+            onClick={async () => {
+              const link = session.referrals!.link!;
+              try { await navigator.clipboard.writeText(link); }
+              catch {
+                const ta = document.createElement("textarea");
+                ta.value = link; ta.style.position = "fixed"; ta.style.opacity = "0";
+                document.body.appendChild(ta); ta.select();
+                try { document.execCommand("copy"); } catch { /* shown below for manual copy */ }
+                ta.remove();
+              }
+              webApp.HapticFeedback?.notificationOccurred("success");
+              setCopied(true);
+              window.setTimeout(() => setCopied(false), 2200);
+            }}
+          >
+            {copied ? "Copied" : "Copy link"}
+          </button>
+          <p className="ts-hint" style={{ wordBreak: "break-all", userSelect: "all" }}>{session.referrals.link}</p>
           <p className="ts-invite-stats">
             {session.referrals.invited} invited · {session.referrals.qualified} joined · {session.referrals.creditsEarned} credits earned
           </p>

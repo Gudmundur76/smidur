@@ -12,7 +12,8 @@ import { SLUG_PATTERN, TELEGRAM_ID_PATTERN, encodeStartParam, telegramViralLink 
 import { telegramOpenId } from "@shared/telegramStudio";
 import { authenticateTelegram, botLinkMode, botUsername, telegramDeps, telegramFail, type TelegramReply } from "./telegram";
 
-export const TELEGRAM_REFERRAL_BONUS = 3;
+/** 6 credits = one full game build (BUILD_COST_CREDITS); paid out only when the invited friend buys. */
+export const TELEGRAM_REFERRAL_BONUS = 6;
 export type ReferralSource = "bot" | "game" | "studio";
 
 export type ReferralStore = {
