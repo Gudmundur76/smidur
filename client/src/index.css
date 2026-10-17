@@ -2324,3 +2324,5 @@ html.tg-mode, html.tg-mode body { background:#0b0d0c; overscroll-behavior:none; 
 @keyframes ts-fade { from { opacity:0; } to { opacity:1; } }
 @keyframes ts-rise { from { transform:translateY(24px); opacity:.4; } to { transform:none; opacity:1; } }
 @media (prefers-reduced-motion: reduce) { .ts-sheet, .ts-sheet-backdrop { animation:none; } }
+.tg-btn { appearance:none; border:1px solid #C9A24B; background:#E0622A; color:#0b0f0c; font:600 14px/1 inherit; padding:12px 22px; border-radius:6px; cursor:pointer; }
+.tg-btn:active { transform:translateY(1px); }

@@ -23,7 +23,12 @@ function viralParams() {
 export default function TelegramPlay() {
   const { slug = "" } = useParams<{ slug: string }>();
   const valid = SLUG_PATTERN.test(slug);
-  const query = trpc.projects.shared.useQuery({ slug }, { enabled: valid, retry: false });
+  const query = trpc.projects.shared.useQuery({ slug }, {
+    enabled: valid,
+    // Retry transient failures (cold start, redeploy, flaky mobile network); a real NOT_FOUND is final.
+    retry: (count, error) => error.data?.code !== "NOT_FOUND" && count < 3,
+    retryDelay: attempt => Math.min(800 * 2 ** attempt, 4000),
+  });
   const submit = trpc.projects.sharedSubmit.useMutation();
   const recordView = trpc.projects.sharedView.useMutation();
   const utils = trpc.useUtils();
@@ -215,11 +220,21 @@ export default function TelegramPlay() {
   };
 
   const version = query.data?.version;
-  if (!valid || query.isError || (query.isSuccess && !(version?.kind === "code" && version.bundle))) {
+  const missing = !valid || query.error?.data?.code === "NOT_FOUND" || (query.isSuccess && !(version?.kind === "code" && version.bundle));
+  if (missing) {
     return (
       <div className="tg-shell tg-message">
         <h1>Game not found</h1>
         <p>This game is no longer published. Send /games to the bot to see what you can play.</p>
+      </div>
+    );
+  }
+  if (query.isError) {
+    return (
+      <div className="tg-shell tg-message">
+        <h1>Could not load the game</h1>
+        <p>Something went wrong on our side or with your connection. Your progress is safe.</p>
+        <button type="button" className="tg-btn" onClick={() => void query.refetch()}>Try again</button>
       </div>
     );
   }
