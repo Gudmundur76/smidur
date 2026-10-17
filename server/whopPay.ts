@@ -5,7 +5,7 @@
  *   2. Whop calls POST /api/whop/webhook. The raw body is verified with the Standard Webhooks helper from
  *      @whop/sdk (WHOP_WEBHOOK_SECRET). `payment.succeeded` marks the row paid ONCE and writes one ledger row
  *      in the same transaction. The return URL never grants anything.
- * Env: WHOP_API_KEY, WHOP_WEBHOOK_SECRET (both server-only), WHOP_ENABLED, WHOP_APP_ID.
+ * Env: WHOP_API_KEY, WHOP_WEBHOOK_SECRET (both server-only), WHOP_ENABLED, WHOP_APP_ID, optional WHOP_ENV=sandbox.
  */
 import { and, eq } from "drizzle-orm";
 import { creditsLedger, whopCreditPurchases } from "../drizzle/schema";
@@ -92,8 +92,9 @@ export type CreateCheckoutFn = (input: { pack: WhopPack; purchaseId: number; own
 export const createWhopCheckoutConfig: CreateCheckoutFn = async ({ pack, purchaseId, ownerOpenId, redirectUrl }) => {
   const apiKey = process.env.WHOP_API_KEY;
   if (!apiKey) throw new Error("WHOP_API_KEY is not configured");
-  const { WhopClient } = await import("@whop/sdk");
-  const client = new WhopClient({ token: apiKey });
+  const { WhopClient, WhopEnvironment } = await import("@whop/sdk");
+  // WHOP_ENV=sandbox points every request at sandbox.whop.com (test cards, no real money). Anything else is live.
+  const client = new WhopClient({ token: apiKey, ...(process.env.WHOP_ENV === "sandbox" ? { environment: WhopEnvironment.Sandbox } : {}) });
   const created = await client.checkoutConfigurations.create({
     plan: { title: `${pack.title} (${pack.credits} credits)`, plan_type: "one_time", initial_price: pack.priceCents / 100, currency: "usd" },
     metadata: { purchase_id: String(purchaseId), owner: ownerOpenId, pack: pack.id },
