@@ -7,19 +7,19 @@ Items still needing a decision are marked **[DECIDE]** and listed at the bottom.
 
 ## Product listing
 
-**Product name:** Amplify Games: AI Game Studio
+**Product name:** Amplify: AI Studio for Games, Websites and Web Apps
 
-**Tagline (78 chars):** Play AI-built 2D games, or describe your own and play it in minutes.
+**Tagline (<80 chars):** Describe it. Amplify builds it: 2D games, websites and web apps.
 
 **Description:**
-Amplify is a small AI game studio from Iceland. Play our growing library of 2D games, including Rune Cascade, a Norse match-3 rune puzzle, and FÚÞARK 2D, a Norse myth survival action game, or build your own. Describe the game you want, pick a genre (Platformer, Racer, Shooter, Match-3, Top-down or Puzzle) and Amplify builds a playable 2D game in minutes. One build costs 6 build credits. If a build fails, the credits for it come back. Choose a pack that fits: Creator (3 games) or Studio (10 games). Play in your browser here, or on Telegram via @Amplifygamebot. Amplify is in closed beta, so expect new games, new genres and frequent improvements.
+Amplify is a small AI studio from Iceland. Describe what you want and Amplify builds it as real code: 2D games, websites and web apps, all in minutes. Games are our specialty. Play our growing library of 2D games, including Rune Cascade, a Norse match-3 rune puzzle, and FÚÞARK 2D, a Norse myth survival action game, or build your own. For games, pick a genre (Platformer, Racer, Shooter, Match-3, Top-down or Puzzle) and get a playable 2D game. For websites and web apps, describe the pages or features you need and get a working, publishable site. A game build costs 6 build credits. If a build fails, the credits for it come back. Choose a pack that fits: Creator (3 games) or Studio (10 games). Play in your browser here, or on Telegram via @Amplifygamebot. Amplify is in closed beta, so expect new games, new genres and frequent improvements.
 
 ---
 
 ## Hero
 
-# Your game idea, playable in minutes.
-Play 2D games built with AI by a small studio in Iceland, or describe your own and play it in minutes.
+# Your idea, built in minutes.
+Play 2D games from a small studio in Iceland, or describe a game, website or web app and Amplify builds it.
 
 **[Get build credits]** · **[Play the games]**
 
@@ -30,9 +30,12 @@ Play 2D games built with AI by a small studio in Iceland, or describe your own a
 ### Play
 A growing library of 2D games, from Norse puzzles to survival action and arcade shooters. Play in your browser or on Telegram.
 
-### Build
+### Build games
 Describe the game you want, pick a genre, and Amplify builds it for you. No coding needed.
-Genres: **Platformer · Racer · Shooter · Match-3 · Top-down · Puzzle**
+Genres: **Platformer · Racer · Shooter · Match-3 · Top-down · Puzzle**. All games are 2D.
+
+### Build websites and web apps
+Describe the site or app you need: landing pages, portfolios, small business sites, dashboards and simple web apps. Amplify writes the code, shows a live preview and lets you publish it. Web apps run in the browser and work on phones. **[DECIDE: do not promise App Store / Google Play apps; only web apps are supported today.]**
 
 ---
 
@@ -53,9 +56,9 @@ Links: `https://amplify.is/tg/<slug>` with slugs `rune-cascade`, `futhark-2d`, `
 
 ## How it works
 
-1. **Get credits.** Choose a pack. One game build uses 6 build credits.
-2. **Describe your game.** Tell us your idea and pick a genre.
-3. **Play it.** Your game is ready in minutes. If a build fails, its credits come back.
+1. **Get credits.** Choose a pack.
+2. **Describe it.** Tell us your game, website or web app idea. For games, pick a genre.
+3. **Use it.** Play your game or preview your site in minutes. If a build fails, its credits come back.
 
 ---
 
@@ -69,14 +72,14 @@ Links: `https://amplify.is/tg/<slug>` with slugs `rune-cascade`, `futhark-2d`, `
 
 Reference: Telegram Stars prices today are Single 250 / Creator 600 / Studio 1750 Stars for the same 6 / 18 / 60 credits.
 
-Build credits have no cash value, cannot be transferred and can only be used for builds on Amplify.
+One game build uses 6 credits. **[DECIDE: websites and web apps use a different number of credits per build and edit, depending on the AI model chosen. State a clear price in the listing, e.g. "a typical website build uses about X credits".]** Build credits have no cash value, cannot be transferred and can only be used for builds on Amplify.
 
 ---
 
 ## FAQ
 
 **What is a build credit?**
-What you spend to create a game on Amplify. One game build costs 6 credits. Credits have no cash value and can only be used on Amplify.
+What you spend to create something on Amplify. One game build costs 6 credits; websites and web apps cost a different amount. Credits have no cash value and can only be used on Amplify.
 
 **Do credits expire?**
 No. There is no expiry in the product today. **[DECIDE: keep "no expiry" or introduce one before launch.]**
@@ -93,6 +96,9 @@ The credits for that build are refunded to your account so you can try again.
 **How long does a build take?**
 Minutes. You can play as soon as it is ready.
 
+**What can I build besides games?**
+Websites and web apps that run in the browser, with a live preview and one-click publishing on Amplify. Native App Store / Google Play apps are not supported yet.
+
 **What kinds of games can I build?**
 2D games in six genres: Platformer, Racer, Shooter, Match-3, Top-down and Puzzle.
 
@@ -106,7 +112,7 @@ No. Amplify is in closed beta. Expect new games, improvements and the occasional
 
 ## About
 
-Amplify is a small AI game studio from Iceland. We build 2D games with AI and give everyone the tools to make their own. Inspired by Norse myth, fjords and the northern lights, and open to players worldwide in closed beta.
+Amplify is a small AI studio from Iceland. We build 2D games with AI, and give everyone the tools to make their own games, websites and web apps. Inspired by Norse myth, fjords and the northern lights, and open to players worldwide in closed beta.
 
 Telegram: [@Amplifygamebot](https://t.me/Amplifygamebot)
 
@@ -119,6 +125,8 @@ Telegram: [@Amplifygamebot](https://t.me/Amplifygamebot)
 - "AI games" were reworded to "2D games built with AI" throughout.
 
 ## Still undecided (owner)
+
+0. Websites and web apps: credit cost per build (varies by model, not 6) and whether the Whop listing should lead with games or with the studio as a whole. Do not claim native mobile apps.
 
 1. Credit expiry: none exists in code. Keep "no expiry" or add one.
 2. Refund policy for purchased packs (none exists).
