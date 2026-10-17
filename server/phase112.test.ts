@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { encodeStartParam } from "../shared/telegram";
 import { handleTelegramWebhook, setTelegramDepsForTests, webhookSecretFor, type TelegramStore } from "./telegram";
-import { INLINE_MAX_RESULTS, buildInlineResults, matchesQuery } from "./telegramInline";
+import { INLINE_MAX_RESULTS, buildInlineResults, resetInlineCache, matchesQuery } from "./telegramInline";
 
 const TOKEN = "123456789:AAFakeTokenForTestsOnly_abcdefghijklmnop";
 const games = [
@@ -13,6 +13,7 @@ const games = [
 let calls: Array<{ method: string; payload: Record<string, unknown> }> = [];
 
 beforeEach(() => {
+  resetInlineCache();
   calls = [];
   const store = { listGames: async (limit: number) => games.slice(0, limit) } as unknown as TelegramStore;
   setTelegramDepsForTests({
@@ -34,13 +35,15 @@ describe("Phase 112 — inline mode", () => {
     expect(matchesQuery(games[1], "puzzle")).toBe(false);
   });
 
-  it("builds photo cards with a referral Play link and a Studio card", async () => {
+  it("builds article cards (title, description, thumbnail) with a referral Play link and a Studio card", async () => {
     const results = await buildInlineResults({ id: "q1", from: { id: 42 }, query: "" });
     expect(results).not.toBeNull();
-    const photos = results!.filter(r => r.type === "photo");
+    const photos = results!.filter(r => r.id !== "studio");
     expect(photos).toHaveLength(3);
-    const first = photos[0] as { photo_url: string; caption: string; reply_markup: { inline_keyboard: Array<Array<{ text: string; url: string }>> } };
-    expect(first.photo_url).toBe("https://amplify.is/share/rune-cascade/og.jpg");
+    expect(photos.every(r => r.type === "article" && typeof r.title === "string" && r.title && r.description)).toBe(true);
+    const first = photos[0] as { thumbnail_url: string; title: string; reply_markup: { inline_keyboard: Array<Array<{ text: string; url: string }>> } };
+    expect(first.title).not.toContain("|");
+    expect(first.thumbnail_url).toBe("https://amplify.is/share/rune-cascade/og.jpg");
     const button = first.reply_markup.inline_keyboard[0][0];
     expect(button.text).toBe("▶ Play Rune Cascade");
     expect(button.url).toContain("t.me/Amplifygamebot");
