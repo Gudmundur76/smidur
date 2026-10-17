@@ -72,14 +72,23 @@ Links: `https://amplify.is/tg/<slug>` with slugs `rune-cascade`, `futhark-2d`, `
 
 Reference: Telegram Stars prices today are Single 250 / Creator 600 / Studio 1750 Stars for the same 6 / 18 / 60 credits.
 
-One game build uses 6 credits. **[DECIDE: websites and web apps use a different number of credits per build and edit, depending on the AI model chosen. State a clear price in the listing, e.g. "a typical website build uses about X credits".]** Build credits have no cash value, cannot be transferred and can only be used for builds on Amplify.
+**What a build costs (verified in code):**
+
+| Action | Credits |
+|---|---|
+| Game, website or web app build or paid edit, standard AI model | 6 |
+| Same with a premium AI model (Claude Sonnet 5.5, GPT-5.2, Kimi K3) | 12 |
+| One generated image (hero or art) | 8 |
+| Automatic fix of a runtime error | 0 |
+
+Build credits have no cash value, cannot be transferred and can only be used for builds on Amplify.
 
 ---
 
 ## FAQ
 
 **What is a build credit?**
-What you spend to create something on Amplify. One game build costs 6 credits; websites and web apps cost a different amount. Credits have no cash value and can only be used on Amplify.
+What you spend to create something on Amplify. A standard build or edit costs 6 credits, a premium-model build costs 12, and a generated image costs 8. Credits have no cash value and can only be used on Amplify. Credits have no cash value and can only be used on Amplify.
 
 **Do credits expire?**
 No. There is no expiry in the product today. **[DECIDE: keep "no expiry" or introduce one before launch.]**
@@ -126,12 +135,26 @@ Telegram: [@Amplifygamebot](https://t.me/Amplifygamebot)
 
 ## Still undecided (owner)
 
-0. Websites and web apps: credit cost per build (varies by model, not 6) and whether the Whop listing should lead with games or with the studio as a whole. Do not claim native mobile apps.
+0. Resolved: the listing leads with the whole studio (games, websites, web apps). Pricing verified, see PRICING_FACTS.md. Do not claim native mobile apps.
 
 1. Credit expiry: none exists in code. Keep "no expiry" or add one.
 2. Refund policy for purchased packs (none exists).
 3. Ownership and commercial-use licence for user-built games (no terms page exists).
 4. Shared credits between Telegram and Whop (not shared today; account linking would be new work).
-5. Final USD prices and whether to sell the Single pack. Whop takes a fee, so check margin against the build cost cap before locking prices.
+5. Final USD prices: margins below are positive at the proposed prices, but confirm the extra Whop marketplace fee (unverified, up to ~30% on marketplace discovery sales) in your dashboard first.
 6. Confirm failed-build refunds on Studio game builds specifically. The refund is documented in code for `codeBuild`; I have not tested the Studio path.
 7. Whop payments are not wired yet (Phase 2: needs a Whop API key and webhook secret).
+
+## Price verification (17 Oct 2026)
+
+Whop fee used: 2.7% + $0.30 per card payment, +1.5% international, +1% currency conversion (source: docs.whop.com/fees). Worst case below assumes international plus conversion (+2.5%).
+
+| Pack | Price | Net after Whop (domestic / worst) | Net per credit | Net per 6-credit build | Net per 12-credit build |
+|---|---|---|---|---|---|
+| Single | $4.99 | $4.56 / $4.44 | $0.76 / $0.74 | $4.56 / $4.44 | n/a |
+| Creator | $9.99 | $9.43 / $9.18 | $0.52 / $0.51 | $3.14 / $3.06 | $6.29 / $6.12 |
+| Studio | $29.99 | $28.88 / $28.14 | $0.48 / $0.47 | $2.89 / $2.82 | $5.77 / $5.63 |
+
+Our real AI cost per build, from project_builds (small sample): DeepSeek Flash about $0.03, auto and Kimi about $0.12, a free fix about $0.23, failed build (refunded) about $0.29. The only expensive case was Claude Sonnet at $2.8 average (max $4.37) before the 12-credit premium tier existed; the one build on the current tier cost $0.20.
+
+Conclusion: the proposed prices leave a positive margin on standard builds at every pack. A 12-credit premium build on Studio nets $5.77 against a worst observed cost of $4.37, so margin is thin only if every build is premium and heavy. Image generation (8 credits) is not costed here. If the Whop marketplace fee applies at 30%, Studio nets about $2.0 per standard build, still above typical cost.
