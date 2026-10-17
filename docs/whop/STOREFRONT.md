@@ -66,7 +66,7 @@ Links: `https://amplify.is/tg/<slug>` with slugs `rune-cascade`, `futhark-2d`, `
 
 | Pack | Build credits | Games | Price |
 |---|---|---|---|
-| Single | 6 | 1 | $4.99 |
+| Single | 6 | 1 | $4.99 (standard AI models only, premium needs 12 credits) |
 | **Creator** | 18 | 3 | $9.99 |
 | **Studio** | 60 | 10 | $29.99 |
 
@@ -88,19 +88,19 @@ Build credits have no cash value, cannot be transferred and can only be used for
 ## FAQ
 
 **What is a build credit?**
-What you spend to create something on Amplify. A standard build or edit costs 6 credits, a premium-model build costs 12, and a generated image costs 8. Credits have no cash value and can only be used on Amplify. Credits have no cash value and can only be used on Amplify.
+What you spend to create something on Amplify. A standard build or edit costs 6 credits, a premium-model build costs 12, and a generated image costs 8. Credits have no cash value and can only be used on Amplify.
 
 **Do credits expire?**
-No. There is no expiry in the product today. **[DECIDE: keep "no expiry" or introduce one before launch.]**
+No. Build credits never expire.
 
 **What happens if a build fails?**
 The credits for that build are refunded to your account so you can try again.
 
 **Can I get a refund on a pack?**
-**[DECIDE]** Proposed wording: "Unused credits in a pack can be refunded within 14 days of purchase. Contact us through Whop support."
+Unused credits can be refunded within 14 days of purchase. Contact us through Whop support. Credits that have already been spent on builds are not refundable, except failed builds, which are refunded automatically.
 
 **Who owns the games I build?**
-**[DECIDE]** There is no written licence in the product today. Proposed wording: "You own the idea and content you provide. Games you build are yours to play and share. Amplify keeps the right to run and host them."
+You own the ideas and content you provide. Games, websites and web apps you build are yours to play, share and publish. Amplify keeps the right to host and run them on its platform. See the Terms of Use.
 
 **How long does a build take?**
 Minutes. You can play as soon as it is ready.
@@ -112,7 +112,7 @@ Websites and web apps that run in the browser, with a live preview and one-click
 2D games in six genres: Platformer, Racer, Shooter, Match-3, Top-down and Puzzle.
 
 **Are my credits shared between Whop and Telegram?**
-Not today. Accounts and credit balances are separate: Whop buyers have a Whop account, Telegram players a Telegram account. **[DECIDE]** whether to build account linking before launch. Until then say: "Credits bought on Whop are used on Whop; credits bought on Telegram are used on Telegram."
+No. Whop and Telegram are separate accounts with separate balances. Credits bought on Whop are used on Whop; credits bought on Telegram are used on Telegram.
 
 **Is Amplify finished?**
 No. Amplify is in closed beta. Expect new games, improvements and the occasional rough edge. Your feedback shapes it.
@@ -123,7 +123,7 @@ No. Amplify is in closed beta. Expect new games, improvements and the occasional
 
 Amplify is a small AI studio from Iceland. We build 2D games with AI, and give everyone the tools to make their own games, websites and web apps. Inspired by Norse myth, fjords and the northern lights, and open to players worldwide in closed beta.
 
-Telegram: [@Amplifygamebot](https://t.me/Amplifygamebot)
+Telegram: [@Amplifygamebot](https://t.me/Amplifygamebot) · Channel: [t.me/amplifygames](https://t.me/amplifygames) · Web: [amplify.is](https://amplify.is)
 
 ---
 
@@ -158,3 +158,8 @@ Whop fee used: 2.7% + $0.30 per card payment, +1.5% international, +1% currency 
 Our real AI cost per build, from project_builds (small sample): DeepSeek Flash about $0.03, auto and Kimi about $0.12, a free fix about $0.23, failed build (refunded) about $0.29. The only expensive case was Claude Sonnet at $2.8 average (max $4.37) before the 12-credit premium tier existed; the one build on the current tier cost $0.20.
 
 Conclusion: the proposed prices leave a positive margin on standard builds at every pack. A 12-credit premium build on Studio nets $5.78 against a worst observed cost of $4.37, so margin is thin only if every build is premium and heavy. Image generation (8 credits) is not costed here. If the Whop marketplace fee applies at 30%, Studio nets about $2.0 per standard build, still above typical cost.
+
+## Decisions applied (17 Oct, owner)
+
+1. No credit expiry. 2. Refund: unused credits within 14 days. 3. Ownership wording above, plus Terms of Use (draft: TERMS_DRAFT.md). 4. Whop and Telegram stay separate. 5. Single pack can only buy standard builds (6 credits), so a premium build (12) is impossible on Single by design. Keep watching cost per build.
+Still open: the Whop marketplace fee (check in the Whop dashboard; I cannot open it from here) and Whop payments (needs API key and webhook secret).
