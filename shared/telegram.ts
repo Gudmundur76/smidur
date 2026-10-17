@@ -95,7 +95,9 @@ export function encodeStartParam(input: { slug?: string | null; studio?: boolean
 export function decodeStartParam(raw: string | null | undefined): StartParam | null {
   const value = String(raw ?? "").trim();
   if (!value || value.length > START_PARAM_MAX || !/^[A-Za-z0-9_-]+$/.test(value)) return null;
-  const [head, ...rest] = value.split("__");
+  let [head, ...rest] = value.split("__");
+  // Tolerate the mistaken long form "game__<slug>" that has been pasted into posts.
+  if (head === "game" && rest[0] && SLUG_PATTERN.test(rest[0])) [head, ...rest] = rest;
   const studio = head === "studio";
   if (!studio && !SLUG_PATTERN.test(head)) return null;
   let ref: string | null = null;

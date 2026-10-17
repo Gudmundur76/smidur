@@ -172,3 +172,12 @@ describe("Phase 106 — runtime + prompt", () => {
     expect(result.ok).toBe(true);
   });
 });
+
+describe("decodeStartParam legacy form", () => {
+  it("accepts game__<slug> like <slug>", async () => {
+    const { decodeStartParam } = await import("../shared/telegram");
+    expect(decodeStartParam("game__rune-cascade")).toMatchObject({ target: "game", slug: "rune-cascade" });
+    expect(decodeStartParam("game__rune-cascade__r123456")).toMatchObject({ slug: "rune-cascade", ref: "123456" });
+    expect(decodeStartParam("rune-cascade")).toMatchObject({ slug: "rune-cascade" });
+  });
+});
