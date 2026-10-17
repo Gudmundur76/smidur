@@ -37,3 +37,14 @@ export function detectPlatform(input: { telegramInitData?: string | null; pathna
   if (parseWhopView(input.pathname)) return "whop";
   return "web";
 }
+
+/** Phase 122: Whop credit packs. Prices are USD list prices (cents); credits match the Telegram studio packs. */
+export type WhopPack = { id: "single" | "creator" | "studio"; title: string; credits: number; priceCents: number };
+export const WHOP_PACKS: readonly WhopPack[] = [
+  { id: "single", title: "Single Game", credits: 6, priceCents: 499 },
+  { id: "creator", title: "Creator Pack", credits: 18, priceCents: 999 },
+  { id: "studio", title: "Studio Pack", credits: 60, priceCents: 2999 },
+] as const;
+export function findWhopPack(id: unknown): WhopPack | null {
+  return typeof id === "string" ? WHOP_PACKS.find(p => p.id === id) ?? null : null;
+}

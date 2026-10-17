@@ -1,17 +1,18 @@
 /**
  * Phase 121 — Whop iframe identity. `POST /api/whop/session` verifies `x-whop-user-token`, creates or
  * refreshes the `wh_<id>` Amplify user and sets the normal session cookie. Gated by WHOP_ENABLED.
- * Payments (Phase 2) are NOT wired yet: this build never grants credits.
+ * Phase 122 adds pack payments: POST /api/whop/checkout and the signed POST /api/whop/webhook (whopPay.ts).
  */
-import type { Express, Request, Response } from "express";
+import express, { type Express, type Request, type Response } from "express";
 import { eq } from "drizzle-orm";
 import { COOKIE_NAME } from "@shared/const";
-import { parseWhopView } from "@shared/whop";
+import { isWhopOpenId, parseWhopView } from "@shared/whop";
 import { users } from "../drizzle/schema";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { sdk } from "./_core/sdk";
 import { getCreditBalance, getDb } from "./db";
 import { verifyWhopUserToken, whopEnabled, whopTokenConfigFromEnv } from "./whopAuth";
+import { applyWhopEvent, startWhopCheckout, whopPaymentsEnabled, type WhopEvent } from "./whopPay";
 
 const WHOP_SESSION_MS = 1000 * 60 * 60 * 24 * 7;
 
@@ -34,6 +35,40 @@ export async function whopSession(req: Request, res: Response) {
   return res.json({ ok: true, user: { name: row?.name ?? "Whop member" }, balance, view });
 }
 
+
+/** Phase 122: signed webhook. MUST be registered before the global JSON parser (needs the raw body). */
+export function registerWhopWebhook(app: Express) {
+  app.post("/api/whop/webhook", express.raw({ type: "*/*", limit: "1mb" }), async (req, res) => {
+    const secret = process.env.WHOP_WEBHOOK_SECRET;
+    if (!whopPaymentsEnabled() || !secret) return res.status(404).json({ error: "Not available." });
+    let event: WhopEvent;
+    try {
+      const { unwrapWebhook } = await import("@whop/sdk/helpers");
+      const raw = Buffer.isBuffer(req.body) ? req.body.toString("utf8") : "";
+      event = unwrapWebhook(raw, { headers: req.headers as Record<string, string>, key: secret }) as WhopEvent;
+    } catch {
+      return res.status(400).json({ error: "Invalid signature" });
+    }
+    try {
+      const outcome = await applyWhopEvent(event);
+      console.log("[whop] webhook", { type: event.type, outcome });
+      return res.status(200).json({ ok: true });
+    } catch (error) {
+      console.error("[whop] webhook failed", error instanceof Error ? error.message : "unknown");
+      return res.status(500).json({ error: "Webhook processing failed" });
+    }
+  });
+}
+
+async function whopCheckout(req: Request, res: Response) {
+  if (!whopPaymentsEnabled()) return res.status(404).json({ ok: false, error: "Payments are not available yet." });
+  // Identity comes from the session cookie set by /api/whop/session (the token header is only sent on the first request).
+  const user = await sdk.authenticateRequest(req).catch(() => null);
+  if (!user || !isWhopOpenId(user.openId)) return res.status(401).json({ ok: false, error: "Open Amplify from inside Whop to buy credits." });
+  const result = await startWhopCheckout({ ownerOpenId: user.openId, packId: req.body?.packId, redirectUrl: "https://amplify.is/whop/thanks" });
+  if (!result.ok) return res.status(result.status).json({ ok: false, error: result.error });
+  return res.json({ ok: true, url: result.url });
+}
 export function registerWhopRoutes(app: Express) {
   // Whop views are iframe-only and not meant for search.
   app.use(/^\/(experiences|dashboard|discover)(\/|$)/, (_req, res, next) => {
@@ -43,6 +78,12 @@ export function registerWhopRoutes(app: Express) {
   app.post("/api/whop/session", (req, res) => {
     whopSession(req, res).catch(error => {
       console.error("[whop] session error", error instanceof Error ? error.message : "unknown");
+      if (!res.headersSent) res.status(500).json({ ok: false, error: "Unexpected server error." });
+    });
+  });
+  app.post("/api/whop/checkout", (req, res) => {
+    whopCheckout(req, res).catch(error => {
+      console.error("[whop] checkout error", error instanceof Error ? error.message : "unknown");
       if (!res.headersSent) res.status(500).json({ ok: false, error: "Unexpected server error." });
     });
   });

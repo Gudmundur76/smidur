@@ -54,6 +54,7 @@
     "@trpc/client": "^11.19.0",
     "@trpc/react-query": "^11.19.0",
     "@trpc/server": "^11.19.0",
+    "@whop/sdk": "^2.6.0",
     "axios": "^1.20.0",
     "cannon-es": "^0.20.0",
     "class-variance-authority": "^0.7.1",

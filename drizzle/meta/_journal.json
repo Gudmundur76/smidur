@@ -260,6 +260,13 @@
       "when": 1792093427153,
       "tag": "0036_absurd_slapstick",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1792196095147,
+      "tag": "0037_whop_purchases",
+      "breakpoints": true
     }
   ]
 }

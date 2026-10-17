@@ -790,6 +790,23 @@ export const telegramCreditPurchases = pgTable("telegram_credit_purchases", {
   ownerIndex: index("telegram_credit_purchases_owner_idx").on(table.ownerOpenId, table.createdAt),
 }));
 
+/** Phase 122: Whop pack purchases. Created `pending` at checkout, paid exactly once by the verified payment.succeeded webhook. */
+export const whopCreditPurchases = pgTable("whop_credit_purchases", {
+  id: serial("id").primaryKey(),
+  ownerOpenId: varchar("ownerOpenId", { length: 64 }).notNull().references(() => users.openId, { onDelete: "cascade" }),
+  packId: varchar("packId", { length: 32 }).notNull(),
+  credits: integer("credits").notNull(),
+  priceCents: integer("priceCents").notNull(),
+  status: varchar("status", { length: 16 }).$type<"pending" | "paid" | "failed" | "refunded">().notNull().default("pending"),
+  checkoutConfigId: varchar("checkoutConfigId", { length: 64 }),
+  paymentId: varchar("paymentId", { length: 64 }),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  paidAt: timestamp("paidAt", { withTimezone: true }),
+}, table => ({
+  paymentUnique: uniqueIndex("whop_credit_purchases_payment_unique").on(table.paymentId),
+  ownerIndex: index("whop_credit_purchases_owner_idx").on(table.ownerOpenId, table.createdAt),
+}));
+
 /**
  * Phase 110: Telegram referrals. First touch wins (one row per invitee). The inviter earns
  * TELEGRAM_REFERRAL_BONUS credits once, when the invitee first buys a Studio pack.

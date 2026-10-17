@@ -6,7 +6,7 @@ import { registerWhiteLabelRoutes } from "../whiteLabel/http";
 import { registerMcpRoutes } from "../mcp/server";
 import { registerAppBackendRoutes } from "../appRoutes";
 import { registerTelegramRoutes } from "../telegramRoutes";
-import { registerWhopRoutes } from "../whopRoutes";
+import { registerWhopRoutes, registerWhopWebhook } from "../whopRoutes";
 import { hostCapacity } from "../hostCapacity";
 import { isCodeSaveRequest, isVisualReviewRequest } from "./bodyLimits";
 import "dotenv/config";
@@ -42,6 +42,8 @@ async function startServer() {
   // Stripe signs the exact bytes it sends, so this route must receive the raw
   // body and be registered before the JSON parser. It is server-to-server and
   // authenticated by signature, so it sits outside the browser CSRF check.
+  // Phase 122: Whop webhook also needs the raw body, so it sits before the JSON parser.
+  registerWhopWebhook(app);
   app.post("/api/stripe/webhook", express.raw({ type: "application/json", limit: "1mb" }), async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     try {
