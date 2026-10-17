@@ -151,10 +151,10 @@ Whop fee used: 2.7% + $0.30 per card payment, +1.5% international, +1% currency 
 
 | Pack | Price | Net after Whop (domestic / worst) | Net per credit | Net per 6-credit build | Net per 12-credit build |
 |---|---|---|---|---|---|
-| Single | $4.99 | $4.56 / $4.44 | $0.76 / $0.74 | $4.56 / $4.44 | n/a |
-| Creator | $9.99 | $9.43 / $9.18 | $0.52 / $0.51 | $3.14 / $3.06 | $6.29 / $6.12 |
-| Studio | $29.99 | $28.88 / $28.14 | $0.48 / $0.47 | $2.89 / $2.82 | $5.77 / $5.63 |
+| Single | $4.99 | $4.56 / $4.43 | $0.76 / $0.74 | $4.56 / $4.43 | n/a |
+| Creator | $9.99 | $9.42 / $9.17 | $0.52 / $0.51 | $3.14 / $3.06 | $6.28 / $6.11 |
+| Studio | $29.99 | $28.88 / $28.13 | $0.48 / $0.47 | $2.89 / $2.81 | $5.78 / $5.63 |
 
 Our real AI cost per build, from project_builds (small sample): DeepSeek Flash about $0.03, auto and Kimi about $0.12, a free fix about $0.23, failed build (refunded) about $0.29. The only expensive case was Claude Sonnet at $2.8 average (max $4.37) before the 12-credit premium tier existed; the one build on the current tier cost $0.20.
 
-Conclusion: the proposed prices leave a positive margin on standard builds at every pack. A 12-credit premium build on Studio nets $5.77 against a worst observed cost of $4.37, so margin is thin only if every build is premium and heavy. Image generation (8 credits) is not costed here. If the Whop marketplace fee applies at 30%, Studio nets about $2.0 per standard build, still above typical cost.
+Conclusion: the proposed prices leave a positive margin on standard builds at every pack. A 12-credit premium build on Studio nets $5.78 against a worst observed cost of $4.37, so margin is thin only if every build is premium and heavy. Image generation (8 credits) is not costed here. If the Whop marketplace fee applies at 30%, Studio nets about $2.0 per standard build, still above typical cost.
