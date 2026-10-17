@@ -225,13 +225,13 @@ export const appRouter = router({
   }),
   billing: router({
     packs: publicProcedure.query(async () => {
-      const paypal = await isPaypalUsable();
       return {
-        configured: isBillingConfigured() || paypal,
+        configured: isBillingConfigured(),
         stripe: isBillingConfigured(),
-        paypal,
-        paypalSandbox: paypal && paypalEnvironment() === "sandbox",
-        paypalClientId: paypal ? paypalPublicClientId() : null,
+        stripeTest: (process.env.STRIPE_SECRET_KEY ?? "").startsWith("sk_test_"),
+        stripePublishableKey: process.env.STRIPE_PUBLISHABLE_KEY || process.env.VITE_STRIPE_PUBLISHABLE_KEY || null,
+        // Phase 121: PayPal is retired for new purchases; only historic orders are still reconciled.
+        paypal: false,
         packs: CREDIT_PACKS,
       };
     }),
@@ -256,12 +256,12 @@ export const appRouter = router({
         }
       }),
     checkout: protectedProcedure
-      .input(z.object({ packId: z.enum(CREDIT_PACK_IDS), returnOrigin: z.string().trim().url().max(300) }))
+      .input(z.object({ packId: z.enum(CREDIT_PACK_IDS), returnOrigin: z.string().trim().url().max(300), embedded: z.boolean().optional() }))
       .mutation(async ({ ctx, input }) => {
         if (ctx.tenant) throw new TRPCError({ code: "FORBIDDEN", message: "Use this builder's own credit packs." });
         try {
           enforceCheckoutRateLimit(ctx.user.openId);
-          return await createCreditCheckout({ user: { openId: ctx.user.openId, email: ctx.user.email, name: ctx.user.name }, packId: input.packId, returnOrigin: input.returnOrigin, originContext: { requestOrigin: ctx.req.headers.origin ?? null } });
+          return await createCreditCheckout({ user: { openId: ctx.user.openId, email: ctx.user.email, name: ctx.user.name }, packId: input.packId, returnOrigin: input.returnOrigin, embedded: input.embedded, originContext: { requestOrigin: ctx.req.headers.origin ?? null } });
         } catch (error) {
           throw toBillingError(error);
         }

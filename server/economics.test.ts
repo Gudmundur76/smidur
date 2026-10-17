@@ -258,18 +258,18 @@ describe("AI usage event accounting", () => {
 });
 
 describe("payment fee assumptions", () => {
-  it("estimates PayPal fees on gross charged amount and nets them out of credit value", () => {
+  it("estimates Stripe fees on gross charged amount and nets them out of credit value", () => {
     const config = resolveStripeFeeConfig({});
-    expect(config).toEqual({ rate: 0.034, fixedIsk: 50 });
+    expect(config).toEqual({ rate: 0.015, fixedIsk: 10 });
     const fees = estimateStripeFeesIsk([{ amountIsk: 4900 }, { amountIsk: 14_900 }], config);
-    expect(fees).toBeCloseTo(19_800 * 0.034 + 100, 6);
+    expect(fees).toBeCloseTo(19_800 * 0.015 + 20, 6);
     const gross = 4_900 / 1.24 / 100;
     expect(netCreditValueIsk(gross, 83.5, 100)).toBeCloseTo(gross - 0.835, 6);
   });
 
   it("allows explicit fee and image-estimate overrides without accepting nonsense", () => {
     expect(resolveStripeFeeConfig({ STRIPE_FEE_RATE: "0.018", STRIPE_FIXED_FEE_ISK: "12" })).toEqual({ rate: 0.018, fixedIsk: 12 });
-    expect(resolveStripeFeeConfig({ STRIPE_FEE_RATE: "2", STRIPE_FIXED_FEE_ISK: "-1" })).toEqual({ rate: 0.034, fixedIsk: 50 });
+    expect(resolveStripeFeeConfig({ STRIPE_FEE_RATE: "2", STRIPE_FIXED_FEE_ISK: "-1" })).toEqual({ rate: 0.015, fixedIsk: 10 });
     expect(resolveEstimatedImageCostUsd({ MANUS_IMAGE_ESTIMATED_COST_USD: "0.08" })).toBe(0.08);
     expect(resolveEstimatedImageCostUsd({ MANUS_IMAGE_ESTIMATED_COST_USD: "null" })).toBeNull();
     expect(resolveEstimatedImageCostUsd({ MANUS_IMAGE_ESTIMATED_COST_USD: "banana" })).toBe(0.13);

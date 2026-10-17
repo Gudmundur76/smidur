@@ -256,13 +256,14 @@ export function resolveReturnOrigin(candidate: string, context: ReturnOriginCont
 // ---------------------------------------------------------------------------
 export type CheckoutUser = { openId: string; email?: string | null; name?: string | null };
 
-export async function createCreditCheckout(input: { user: CheckoutUser; packId: string; returnOrigin: string; originContext?: ReturnOriginContext; now?: number }) {
+export async function createCreditCheckout(input: { user: CheckoutUser; packId: string; returnOrigin: string; originContext?: ReturnOriginContext; now?: number; embedded?: boolean }) {
   const pack = getCreditPack(input.packId);
   if (!pack) throw new UnknownPackError();
   const origin = resolveReturnOrigin(input.returnOrigin, input.originContext);
 
   const email = input.user.email?.trim() || undefined;
   const nowSeconds = Math.floor((input.now ?? Date.now()) / 1000);
+  const embedded = input.embedded === true;
   const session = await stripe().checkout.sessions.create({
     mode: "payment",
     line_items: [
@@ -291,10 +292,11 @@ export async function createCreditCheckout(input: { user: CheckoutUser; packId: 
     allow_promotion_codes: true,
     // Stripe's minimum is 30 minutes; a short window keeps "pending" honest.
     expires_at: nowSeconds + 31 * 60,
-    success_url: `${origin}/inneign?kaup={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${origin}/inneign?stada=haett`,
+    ...(embedded
+      ? { ui_mode: "embedded_page" as const, return_url: `${origin}/inneign?kaup={CHECKOUT_SESSION_ID}` }
+      : { success_url: `${origin}/inneign?kaup={CHECKOUT_SESSION_ID}`, cancel_url: `${origin}/inneign?stada=haett` }),
   });
-  if (!session.url) throw new Error("Stripe returned a session without a URL");
+  if (embedded ? !session.client_secret : !session.url) throw new Error("Stripe returned a session without a checkout target");
 
   try {
     await store().insertPurchase({
@@ -309,7 +311,7 @@ export async function createCreditCheckout(input: { user: CheckoutUser; packId: 
     await stripe().checkout.sessions.expire(session.id).catch(() => undefined);
     throw error;
   }
-  return { url: session.url, sessionId: session.id };
+  return { url: session.url ?? null, clientSecret: embedded ? session.client_secret : null, sessionId: session.id };
 }
 
 // ---------------------------------------------------------------------------

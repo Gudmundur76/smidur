@@ -7,9 +7,9 @@ export const VAT_RATE = 0.24;
  * We allocate the purchase fee proportionally to reported usage as an explicit estimate.
  */
 export const OPENROUTER_CREDIT_FEE_RATE = 0.055;
-/** Payment processor fee assumption (PayPal, Icelandic seller, domestic/EEA buyers: 3.40% + 0.35 EUR ≈ 50 kr); overridden by env on the server. */
-export const DEFAULT_STRIPE_FEE_RATE = 0.034;
-export const DEFAULT_STRIPE_FIXED_FEE_ISK = 50;
+/** Stripe's standard domestic/EEA card assumption; overridden by env on the server. */
+export const DEFAULT_STRIPE_FEE_RATE = 0.015;
+export const DEFAULT_STRIPE_FIXED_FEE_ISK = 10;
 /** Fallback exchange rate (USD → ISK, 7 Oct 2026); override with USD_ISK_RATE. */
 export const DEFAULT_USD_ISK = 122;
 export const ECONOMICS_PERIODS = [7, 30, 90] as const;

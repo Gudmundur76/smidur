@@ -140,7 +140,7 @@ export default function Economics() {
             <article className="econ-kpi">
               <span>Nettótekjur af notkun</span>
               <strong>{formatIskAmount(totals.revenueIsk)}</strong>
-              <small>{formatCount(totals.creditsEarned)} inneignir · án vsk og áætlaðra PayPal-gjalda</small>
+              <small>{formatCount(totals.creditsEarned)} inneignir · án vsk og áætlaðra Stripe-gjalda</small>
             </article>
             <article className="econ-kpi">
               <span>AI-kostnaður alls</span>
@@ -249,7 +249,7 @@ export default function Economics() {
                 <p className="econ-card-figure">{formatIsk(data.purchases.amountIsk)}</p>
                 <p className="econ-card-note">
                   {formatCount(data.purchases.count)} kaup · {formatCount(data.purchases.credits)} inneignir<br />
-                  {formatIskAmount(data.purchases.amountExVatIsk)} án vsk · áætluð PayPal-gjöld {formatIskAmount(data.purchases.estimatedStripeFeesIsk)}
+                  {formatIskAmount(data.purchases.amountExVatIsk)} án vsk · áætluð Stripe-gjöld {formatIskAmount(data.purchases.estimatedStripeFeesIsk)}
                 </p>
               </section>
               {telegram.data && (
@@ -283,7 +283,7 @@ export default function Economics() {
                     </dd>
                   </div>
                   <div>
-                    <dt>Virði fyrir PayPal-gjöld</dt>
+                    <dt>Virði fyrir Stripe</dt>
                     <dd>
                       {formatIskAmount(data.assumptions.creditValueBeforeFeesIsk)}
                       <small>án vsk, áður en greiðslugjöld eru dregin frá</small>
@@ -299,7 +299,7 @@ export default function Economics() {
                   <div>
                     <dt>Gjöld</dt>
                     <dd>
-                      PayPal {formatPercent(data.assumptions.stripeFeeRate)} + {formatIskAmount(data.assumptions.stripeFixedFeeIsk)} á kaup · OpenRouter {formatPercent(data.assumptions.openRouterFeeRate)}
+                      Stripe {formatPercent(data.assumptions.stripeFeeRate)} + {formatIskAmount(data.assumptions.stripeFixedFeeIsk)} á kaup · OpenRouter {formatPercent(data.assumptions.openRouterFeeRate)}
                       <small>OpenRouter-gjaldið er áætlað úthlutun á kaupgjaldi; það er ekki markup á API-notkun</small>
                     </dd>
                   </div>

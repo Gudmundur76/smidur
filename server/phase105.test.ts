@@ -304,25 +304,15 @@ describe("Phase 105b — on-page PayPal checkout (JS SDK)", () => {
   });
 });
 
-describe("Phase 105b — Stripe removed from the credit and app-payment UI", () => {
-  it("credits page is PayPal-only with the on-page checkout", async () => {
-    const { readFileSync } = await import("node:fs");
+describe("Phase 121 — Stripe replaces PayPal for new credit purchases", () => {
+  it("credits page uses the embedded Stripe checkout and no PayPal UI", async () => {
+    const { readFileSync, existsSync } = await import("node:fs");
     const page = readFileSync("client/src/pages/Credits.tsx", "utf8");
-    expect(page).not.toMatch(/stripe/i);
-    expect(page).toContain("PaypalCheckout");
-    const comp = readFileSync("client/src/components/billing/PaypalCheckout.tsx", "utf8");
-    expect(comp).toContain("https://www.paypal.com/sdk/js?");
-    expect(comp).toContain('"enable-funding": "card"');
+    expect(page).toContain("StripeCheckout");
+    expect(page).not.toMatch(/paypal/i);
+    expect(existsSync("client/src/components/billing/PaypalCheckout.tsx")).toBe(false);
+    const comp = readFileSync("client/src/components/billing/StripeCheckout.tsx", "utf8");
+    expect(comp).toContain("EmbeddedCheckoutProvider");
     expect(comp).toContain("embedded: true");
-    expect(comp).toContain("actions.restart");
-  });
-  it("sidebar, payments page and partner page no longer mention Stripe", async () => {
-    const { readFileSync } = await import("node:fs");
-    expect(readFileSync("client/src/components/home/HomeSidebar.tsx", "utf8")).not.toContain('href="/greidslur"');
-    expect(readFileSync("client/public/landing/samstarf.html", "utf8")).not.toMatch(/stripe/i);
-    const pay = readFileSync("client/src/pages/Payments.tsx", "utf8");
-    const rendered = pay.slice(pay.indexOf('aria-labelledby="payments-title"'));
-    expect(rendered).not.toMatch(/stripe/i);
-    expect(rendered).toContain("PayPal");
   });
 });

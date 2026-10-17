@@ -109,7 +109,8 @@ function createStripeDouble() {
     const amount = params.line_items?.[0]?.price_data?.unit_amount ?? 0;
     const session = {
       id,
-      url: `https://checkout.stripe.com/c/pay/${id}`,
+      url: params.ui_mode === "embedded_page" ? null : `https://checkout.stripe.com/c/pay/${id}`,
+      client_secret: params.ui_mode === "embedded_page" ? `${id}_secret_abc` : null,
       mode: "payment" as const,
       status: "open" as const,
       payment_status: "unpaid" as const,
@@ -253,6 +254,14 @@ describe("checkout guards", () => {
 });
 
 describe("createCreditCheckout", () => {
+  it("embedded mode creates an embedded_page session with a return_url and returns the client secret", async () => {
+    const result = await createCreditCheckout({ user: { openId: BUYER }, packId: "grunnur", returnOrigin: "https://amplify.is", embedded: true });
+    expect(result.clientSecret).toMatch(/_secret_abc$/);
+    expect(result.url).toBeNull();
+    const params = stripeDouble.create.mock.calls[0][0];
+    expect(params).toMatchObject({ ui_mode: "embedded_page", return_url: "https://amplify.is/inneign?kaup={CHECKOUT_SESSION_ID}" });
+    expect(params).not.toHaveProperty("success_url");
+  });
   it("derives the amount on the server and links the session to the buyer", async () => {
     const result = await checkout("voxtur");
     expect(result.url).toMatch(/^https:\/\/checkout\.stripe\.com\//);

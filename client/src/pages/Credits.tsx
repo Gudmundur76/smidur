@@ -2,14 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useSearch } from "wouter";
 import { ArrowLeft, Check, CreditCard, Loader2, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
-import { canonicalOrigin } from "@shared/canonicalHost";
 import { BUILD_COST_CREDITS, VISUAL_ASSET_COST_CREDITS } from "@shared/const";
 import { CREDIT_PACKS, buildsForCredits, formatCount, formatEur, formatIsk, type CreditPackId } from "@shared/creditPacks";
 import { formatIsDateTime } from "@shared/icelandicDate";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { startLogin } from "@/const";
 import { trpc } from "@/lib/trpc";
-import { PaypalCheckout } from "@/components/billing/PaypalCheckout";
+import { StripeCheckout } from "@/components/billing/StripeCheckout";
 
 type ConfirmState = "idle" | "checking" | "paid" | "pending" | "expired" | "failed" | "error";
 
@@ -23,50 +22,32 @@ const STATUS_LABEL: Record<string, string> = {
 const CONFIRM_INTERVAL_MS = 2500;
 const CONFIRM_MAX_ATTEMPTS = 12;
 
-function openPlaceholderTab(): Window | null {
-  // Fallback only (on-page checkout failed): opened synchronously inside the click so
-  // popup blockers allow it; the PayPal URL is assigned once the server created the order.
-  const tab = window.open("", "_blank");
-  if (!tab) return null;
-  try {
-    tab.opener = null;
-    tab.document.title = "Opna greiðslusíðu…";
-    tab.document.body.style.cssText = "margin:0;background:#090a09;color:#f2f1ea;font:16px system-ui,sans-serif;display:grid;place-items:center;height:100vh";
-    tab.document.body.textContent = "Opna örugga greiðslusíðu PayPal…";
-  } catch {
-    /* cosmetic only */
-  }
-  return tab;
-}
-
 export default function Credits() {
   const { isAuthenticated, loading: authLoading } = useAuth();
   const search = useSearch();
   const params = new URLSearchParams(search);
-  // Redirect fallback: PayPal returns ?pp=1&token=<orderId>&PayerID=…
-  const returnedSession = params.get("pp") === "1" ? params.get("token") : null;
+  // Stripe returns to /inneign?kaup=<checkout session id> (embedded and hosted checkout alike).
+  const returnedSession = params.get("kaup");
   const cancelled = params.get("stada") === "haett";
 
   const utils = trpc.useUtils();
   const packsQuery = trpc.billing.packs.useQuery(undefined, { retry: false });
   const balance = trpc.credits.balance.useQuery(undefined, { enabled: isAuthenticated, retry: false });
   const purchases = trpc.billing.purchases.useQuery(undefined, { enabled: isAuthenticated, retry: false });
-  const paypalCheckout = trpc.billing.paypalCheckout.useMutation();
-  const paypalConfirm = trpc.billing.paypalConfirm.useMutation();
-  const confirmRef = useRef((id: string) => paypalConfirm.mutateAsync({ orderId: id }));
-  confirmRef.current = (id: string) => paypalConfirm.mutateAsync({ orderId: id });
+  const stripeConfirm = trpc.billing.confirm.useMutation();
+  const confirmRef = useRef((id: string) => stripeConfirm.mutateAsync({ sessionId: id }));
+  confirmRef.current = (id: string) => stripeConfirm.mutateAsync({ sessionId: id });
 
-  const [pendingPack, setPendingPack] = useState<CreditPackId | null>(null);
-  const [selectedPack, setSelectedPack] = useState<CreditPackId | null>(null);
+    const [selectedPack, setSelectedPack] = useState<CreditPackId | null>(null);
   const [justPaid, setJustPaid] = useState<number | null>(null);
   const checkoutRef = useRef<HTMLElement>(null);
   const [confirmState, setConfirmState] = useState<ConfirmState>("idle");
   const [confirmedCredits, setConfirmedCredits] = useState<number | null>(null);
 
-  const paypalReady = packsQuery.data?.paypal === true;
-  const paypalClientId = packsQuery.data?.paypalClientId ?? null;
-  const paypalSandbox = packsQuery.data?.paypalSandbox === true;
-  const billingReady = packsQuery.isLoading || paypalReady;
+  const stripeReady = packsQuery.data?.stripe === true;
+  const publishableKey = packsQuery.data?.stripePublishableKey ?? null;
+  const stripeTest = packsQuery.data?.stripeTest === true;
+  const billingReady = packsQuery.isLoading || (stripeReady && Boolean(publishableKey));
   const selected = CREDIT_PACKS.find(pack => pack.id === selectedPack) ?? null;
 
   const choose = (packId: CreditPackId) => {
@@ -127,33 +108,6 @@ export default function Credits() {
     };
   }, [returnedSession, isAuthenticated, utils]);
 
-  /** Fallback when the on-page buttons cannot load: approve on paypal.com instead. */
-  const buyOnPaypal = async (packId: CreditPackId) => {
-    if (!isAuthenticated) {
-      startLogin("/inneign");
-      return;
-    }
-    const tab = openPlaceholderTab();
-    setPendingPack(packId);
-    try {
-      const { url } = await paypalCheckout.mutateAsync({ packId, returnOrigin: canonicalOrigin(window.location.href) });
-      if (tab && !tab.closed) {
-        tab.location.href = url;
-        toast("Greiðslusíða PayPal opnaðist í nýjum flipa.", {
-          description: "Inneignin bætist við um leið og greiðslan er staðfest.",
-        });
-      } else {
-        window.location.assign(url);
-      }
-      void utils.billing.purchases.invalidate();
-    } catch (error) {
-      tab?.close();
-      toast.error(error instanceof Error ? error.message : "Ekki tókst að opna greiðslusíðuna.");
-    } finally {
-      setPendingPack(null);
-    }
-  };
-
   const rows = purchases.data ?? [];
 
   return (
@@ -193,7 +147,7 @@ export default function Credits() {
             <button
               type="button"
               className="credits-inline-login"
-              onClick={() => startLogin(`/inneign?pp=1&token=${encodeURIComponent(returnedSession)}`)}
+              onClick={() => startLogin(`/inneign?kaup=${encodeURIComponent(returnedSession)}`)}
             >
               Skrá inn
             </button>
@@ -210,10 +164,10 @@ export default function Credits() {
             {(confirmState === "checking" || confirmState === "idle") && (
               <>
                 <Loader2 size={16} className="spin" aria-hidden="true" />
-                Staðfesti greiðsluna hjá PayPal…
+                Staðfesti greiðsluna hjá Stripe…
               </>
             )}
-            {confirmState === "pending" && <>Greiðslan er enn í vinnslu. Inneignin bætist sjálfkrafa við þegar PayPal staðfestir hana.</>}
+            {confirmState === "pending" && <>Greiðslan er enn í vinnslu. Inneignin bætist sjálfkrafa við þegar Stripe staðfestir hana.</>}
             {confirmState === "expired" && <>Greiðslusíðan rann út áður en greitt var. Engin upphæð var gjaldfærð.</>}
             {confirmState === "failed" && <>Ekki tókst að staðfesta greiðsluna. Hafðu samband ef upphæð var gjaldfærð.</>}
             {confirmState === "error" && <>Ekki tókst að sækja stöðu greiðslunnar. Endurhlaðið síðuna eftir smástund.</>}
@@ -224,10 +178,10 @@ export default function Credits() {
             Hætt var við greiðsluna. Engin upphæð var gjaldfærð.
           </div>
         )}
-        {paypalSandbox && (
+        {stripeTest && (
           <div className="credits-notice is-test" role="note">
             <CreditCard size={16} aria-hidden="true" />
-            Prófunarhamur PayPal (sandbox): engar raunverulegar greiðslur. Notaðu prófunaraðgang úr PayPal Developer.
+            Prófunarhamur: engar raunverulegar greiðslur. Notaðu kortið <code>4242 4242 4242 4242</code>, hvaða framtíðardagsetningu sem er og hvaða CVC sem er.
           </div>
         )}
         {justPaid !== null && (
@@ -242,7 +196,7 @@ export default function Credits() {
           </div>
         )}
 
-        {selected && isAuthenticated && paypalClientId ? (
+        {selected && isAuthenticated && publishableKey ? (
           <section ref={checkoutRef} className="credits-checkout" aria-labelledby="credits-checkout-title">
             <ol className="credits-steps" aria-label="Skref">
               <li className="is-done">
@@ -268,16 +222,12 @@ export default function Credits() {
                     <dt>Dugar í</dt>
                     <dd>≈ {buildsForCredits(selected.credits)} byggingar</dd>
                   </div>
-                  <div>
-                    <dt>Í krónum</dt>
-                    <dd>≈ {formatIsk(selected.priceIsk)}</dd>
-                  </div>
                   <div className="is-total">
                     <dt>Samtals</dt>
-                    <dd>{formatEur(selected.priceEurCents)}</dd>
+                    <dd>{formatIsk(selected.priceIsk)}</dd>
                   </div>
                 </dl>
-                <p className="credits-checkout-note">Virðisaukaskattur innifalinn. Gjaldfært í evrum — engin áskrift, engin binding.</p>
+                <p className="credits-checkout-note">Verð í íslenskum krónum, virðisaukaskattur innifalinn. Engin áskrift, engin binding.</p>
                 <button type="button" className="credits-checkout-close" onClick={() => setSelectedPack(null)}>
                   <ArrowLeft size={14} aria-hidden="true" /> Breyta pakka
                 </button>
@@ -289,21 +239,14 @@ export default function Credits() {
                     <ShieldCheck size={13} aria-hidden="true" /> Dulkóðað
                   </span>
                 </div>
-                <p className="credits-checkout-pay-hint">
-                  <CreditCard size={14} aria-hidden="true" />
-                  <span>
-                    Veldu <b>Debit or Credit Card</b> til að greiða með korti hér á síðunni — enginn PayPal-aðgangur nauðsynlegur.
-                  </span>
-                </p>
-                <PaypalCheckout clientId={paypalClientId} packId={selected.id} onPaid={handlePaid} onFallback={() => void buyOnPaypal(selected.id)} />
+                <StripeCheckout publishableKey={publishableKey} packId={selected.id} />
               </div>
             </div>
           </section>
         ) : (
           <section className="credits-packs" aria-label="Inneignapakkar">
             {CREDIT_PACKS.map(pack => {
-              const busy = pendingPack === pack.id;
-              return (
+                        return (
                 <article key={pack.id} className={`credits-pack${pack.highlight ? " is-highlight" : ""}`}>
                   {pack.highlight && <span className="credits-pack-flag">Vinsælast</span>}
                   <h2>{pack.name}</h2>
@@ -312,22 +255,15 @@ export default function Credits() {
                   </p>
                   <p className="credits-pack-builds">≈ {buildsForCredits(pack.credits)} byggingar</p>
                   <p className="credits-pack-desc">{pack.description}</p>
-                  <p className="credits-pack-price">{formatEur(pack.priceEurCents)}</p>
-                  <p className="credits-pack-builds">≈ {formatIsk(pack.priceIsk)}</p>
+                  <p className="credits-pack-price">{formatIsk(pack.priceIsk)}</p>
                   <button
                     type="button"
                     className={`credits-buy${selectedPack === pack.id ? " is-selected" : ""}`}
                     onClick={() => choose(pack.id)}
-                    disabled={!billingReady || pendingPack !== null || authLoading}
-                    aria-busy={busy}
-                    aria-pressed={selectedPack === pack.id}
+                    disabled={!billingReady || authLoading}
+                        aria-pressed={selectedPack === pack.id}
                   >
-                    {busy ? (
-                      <>
-                        <Loader2 size={15} className="spin" aria-hidden="true" />
-                        Opna greiðslusíðu…
-                      </>
-                    ) : !isAuthenticated ? (
+                    {!isAuthenticated ? (
                       "Skráðu þig inn til að kaupa"
                     ) : selectedPack === pack.id ? (
                       <>
@@ -383,7 +319,7 @@ export default function Credits() {
 
         <p className="credits-fineprint">
           <ShieldCheck size={14} aria-hidden="true" />
-          Greiðslur fara fram hjá PayPal og eru gjaldfærðar í evrum. Amplify sér hvorki né geymir kort- eða aðgangsupplýsingar.
+          Greiðslur fara fram hjá Stripe og eru gjaldfærðar í íslenskum krónum. Amplify sér hvorki né geymir kortaupplýsingar.
         </p>
       </main>
     </div>
