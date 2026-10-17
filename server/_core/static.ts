@@ -45,6 +45,11 @@ const KNOWN_SPA_ROUTES: RegExp[] = [
   /^\/share\/[^/]+$/,
   /^\/(inneign|tengingar|white-label|kostnadur|greidslur)$/,
   /^\/w\/[^/]+(\/.*)?$/,
+  // Whop iframe app (Base URL https://amplify.is): must be 200, Whop may refuse to embed a 404.
+  /^\/experiences\/[A-Za-z0-9_-]+$/,
+  /^\/dashboard\/[A-Za-z0-9_-]+$/,
+  /^\/discover$/,
+  /^\/whop\/thanks$/,
 ];
 const CANONICAL_HOSTS = new Set(["amplify.is", "www.amplify.is"]);
 /** True when the SPA has a page for this path. Partner (white-label) domains own their own routes. */

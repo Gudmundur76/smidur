@@ -90,6 +90,7 @@ describe("Phase 106 — shop.json", () => {
   });
   it("serves /tg/:slug as a known SPA route", () => {
     expect(isKnownSpaRoute("/tg/rune-cascade", "amplify.is")).toBe(true);
+    for (const p of ["/experiences/exp_abc123", "/dashboard/biz_B43HTucvPjePZC", "/discover", "/whop/thanks"]) expect(isKnownSpaRoute(p, "amplify.is")).toBe(true);
     expect(isKnownSpaRoute("/tg/../x", "amplify.is")).toBe(false);
   });
   it("builds deep links", () => {
