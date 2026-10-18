@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countryFromHeaders, decideLang, isBot, landingRedirect, langFromAcceptLanguage, parseCookie } from "./geoLang";
+import { clientIp, countryForRequest, countryFromHeaders, decideLang, isBot, landingRedirect, langFromAcceptLanguage, parseCookie } from "./geoLang";
 
 function fakeReq(headers: Record<string, string>, query: Record<string, string> = {}) {
   return { headers, query, protocol: "https" } as never;
@@ -15,6 +15,15 @@ describe("language routing", () => {
     expect(countryFromHeaders({ "x-vercel-ip-country": "US" })).toBe("US");
     expect(countryFromHeaders({ "cf-ipcountry": "XX" })).toBeNull();
     expect(countryFromHeaders({})).toBeNull();
+  });
+  it("looks the country up from the visitor IP when no country header exists", () => {
+    expect(countryForRequest({ "cf-connecting-ip": "85.220.100.1" })).toBe("IS");
+    expect(countryForRequest({ "x-forwarded-for": "8.8.8.8, 10.0.0.1" })).toBe("US");
+    expect(countryForRequest({ "cf-connecting-ip": "not-an-ip" })).toBeNull();
+    expect(countryForRequest({})).toBeNull();
+    expect(clientIp({ "x-forwarded-for": "::ffff:1.2.3.4, 5.6.7.8" })).toBe("1.2.3.4");
+    expect(decideLang({ headers: { "cf-connecting-ip": "157.157.1.1", "accept-language": "en-US" } }).lang).toBe("is");
+    expect(decideLang({ headers: { "cf-connecting-ip": "8.8.8.8", "accept-language": "is" } }).lang).toBe("en");
   });
   it("Iceland gets Icelandic, every other country English, even with Icelandic browser", () => {
     expect(decideLang({ headers: { "cf-ipcountry": "IS", "accept-language": "en-US" } }).lang).toBe("is");

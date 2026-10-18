@@ -1,4 +1,5 @@
 import type { Express, Request, Response } from "express";
+import geoip from "geoip-country";
 
 /**
  * Language routing: Icelandic visitors get the Icelandic site, everyone else English.
@@ -35,6 +36,26 @@ export function countryFromHeaders(headers: HeaderBag): string | null {
   return null;
 }
 
+/** Visitor IP as seen through Cloudflare/GFE: cf-connecting-ip, else the first x-forwarded-for hop. */
+export function clientIp(headers: HeaderBag): string | null {
+  const ip = first(headers["cf-connecting-ip"]) || first(headers["x-forwarded-for"]);
+  return ip ? ip.replace(/^::ffff:/, "") : null;
+}
+
+/** Country from proxy headers when present, else an offline IP lookup (production gets no country header). */
+export function countryForRequest(headers: HeaderBag): string | null {
+  const fromHeader = countryFromHeaders(headers);
+  if (fromHeader) return fromHeader;
+  const ip = clientIp(headers);
+  if (!ip) return null;
+  try {
+    const c = geoip.lookup(ip)?.country;
+    return c && /^[A-Z]{2}$/.test(c) ? c : null;
+  } catch {
+    return null;
+  }
+}
+
 export function parseCookie(header: string | undefined, name: string): string | null {
   if (!header) return null;
   for (const part of header.split(";")) {
@@ -61,7 +82,7 @@ export function langForCountry(country: string | null): SiteLang | null {
 
 export type LangDecision = { lang: SiteLang; source: "query" | "cookie" | "country" | "accept-language"; country: string | null };
 export function decideLang(input: { query?: string | null; cookie?: string | null; headers: HeaderBag }): LangDecision {
-  const country = countryFromHeaders(input.headers);
+  const country = countryForRequest(input.headers);
   if (input.query === "is" || input.query === "en") return { lang: input.query, source: "query", country };
   if (input.cookie === "is" || input.cookie === "en") return { lang: input.cookie, source: "cookie", country };
   const byCountry = langForCountry(country);

@@ -70,6 +70,7 @@
     "esbuild": "^0.25.10",
     "express": "^4.22.3",
     "fflate": "0.8.3",
+    "geoip-country": "^5.0.202610170130",
     "input-otp": "^1.4.2",
     "jose": "6.1.0",
     "lucide-react": "^0.453.0",
