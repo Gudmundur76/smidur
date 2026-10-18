@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import { countryFromHeaders, decideLang, isBot, landingRedirect, langFromAcceptLanguage, parseCookie } from "./geoLang";
+
+function fakeReq(headers: Record<string, string>, query: Record<string, string> = {}) {
+  return { headers, query, protocol: "https" } as never;
+}
+function fakeRes() {
+  const set: Record<string, unknown> = {};
+  return { set, setHeader: (k: string, v: unknown) => { set[k] = v; }, append: (k: string, v: unknown) => { set[k] = v; } } as never as { set: Record<string, unknown> };
+}
+
+describe("language routing", () => {
+  it("reads country from common proxy headers", () => {
+    expect(countryFromHeaders({ "cf-ipcountry": "is" })).toBe("IS");
+    expect(countryFromHeaders({ "x-vercel-ip-country": "US" })).toBe("US");
+    expect(countryFromHeaders({ "cf-ipcountry": "XX" })).toBeNull();
+    expect(countryFromHeaders({})).toBeNull();
+  });
+  it("Iceland gets Icelandic, every other country English, even with Icelandic browser", () => {
+    expect(decideLang({ headers: { "cf-ipcountry": "IS", "accept-language": "en-US" } }).lang).toBe("is");
+    expect(decideLang({ headers: { "cf-ipcountry": "DE", "accept-language": "is" } }).lang).toBe("en");
+  });
+  it("falls back to Accept-Language, then English", () => {
+    expect(langFromAcceptLanguage("is-IS,is;q=0.9")).toBe("is");
+    expect(langFromAcceptLanguage("de-DE,en;q=0.8")).toBe("en");
+    expect(decideLang({ headers: {} }).lang).toBe("en");
+  });
+  it("explicit ?lang and saved cookie beat geography", () => {
+    expect(decideLang({ query: "en", headers: { "cf-ipcountry": "IS" } })).toMatchObject({ lang: "en", source: "query" });
+    expect(decideLang({ cookie: "is", headers: { "cf-ipcountry": "US" } })).toMatchObject({ lang: "is", source: "cookie" });
+    expect(parseCookie("a=1; amplify_lang=en", "amplify_lang")).toBe("en");
+  });
+  it("detects crawlers", () => {
+    expect(isBot("Mozilla/5.0 (compatible; Googlebot/2.1)")).toBe(true);
+    expect(isBot(undefined)).toBe(true);
+    expect(isBot("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) AppleWebKit/605.1.15 Safari/604.1")).toBe(false);
+  });
+  const human = "Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/120 Safari/537.36";
+  it("redirects humans to the right page but never crawlers", () => {
+    expect(landingRedirect(fakeReq({ "cf-ipcountry": "US", "user-agent": human }), fakeRes() as never, "is")).toBe("/en");
+    expect(landingRedirect(fakeReq({ "cf-ipcountry": "IS", "user-agent": human }), fakeRes() as never, "en")).toBe("/");
+    expect(landingRedirect(fakeReq({ "cf-ipcountry": "IS", "user-agent": human }), fakeRes() as never, "is")).toBeNull();
+    expect(landingRedirect(fakeReq({ "cf-ipcountry": "US", "user-agent": "Googlebot/2.1" }), fakeRes() as never, "is")).toBeNull();
+  });
+  it("an explicit choice is saved in a cookie and respected", () => {
+    const res = fakeRes();
+    const to = landingRedirect(fakeReq({ "cf-ipcountry": "IS", "user-agent": human }, { lang: "en" }), res as never, "is");
+    expect(to).toBe("/en");
+    expect(String(res.set["Set-Cookie"])).toContain("amplify_lang=en");
+    expect(landingRedirect(fakeReq({ "cf-ipcountry": "IS", "user-agent": human, cookie: "amplify_lang=en" }), fakeRes() as never, "en")).toBeNull();
+  });
+});

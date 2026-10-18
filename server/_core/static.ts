@@ -1,6 +1,7 @@
 import express, { type Express } from "express";
 import fs from "node:fs";
 import path from "node:path";
+import { landingRedirect } from "../geoLang";
 
 const NON_PAGE_PREFIXES = ["/api/", "/assets/", "/runtime/", "/manus-storage/"];
 
@@ -68,12 +69,20 @@ export function serveStatic(app: Express) {
 
   app.get(["/", "/beta"], (req, res, next) => {
     if (!shouldServeLanding(req.originalUrl)) return next();
+    if (req.path === "/") {
+      const to = landingRedirect(req, res, "is");
+      if (to) return res.redirect(302, to);
+    }
     res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
     res.sendFile(path.resolve(distPath, "landing", "index.html"));
   });
   app.get(Object.keys(LANDING_SUBPAGES), (req, res, next) => {
     const file = landingSubpageFile(req.originalUrl);
     if (!file) return next();
+    if (req.path.replace(/\/+$/, "") === "/en") {
+      const to = landingRedirect(req, res, "en");
+      if (to) return res.redirect(302, to);
+    }
     res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
     res.sendFile(path.resolve(distPath, "landing", file));
   });

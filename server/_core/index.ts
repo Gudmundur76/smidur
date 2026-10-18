@@ -7,6 +7,7 @@ import { registerMcpRoutes } from "../mcp/server";
 import { registerAppBackendRoutes } from "../appRoutes";
 import { registerTelegramRoutes } from "../telegramRoutes";
 import { registerWhopRoutes, registerWhopWebhook } from "../whopRoutes";
+import { registerGeoRoutes } from "../geoLang";
 import { hostCapacity } from "../hostCapacity";
 import { isCodeSaveRequest, isVisualReviewRequest } from "./bodyLimits";
 import "dotenv/config";
@@ -135,6 +136,7 @@ async function startServer() {
   registerExportRoutes(app);
   registerAppBackendRoutes(app);
   registerTelegramRoutes(app);
+  registerGeoRoutes(app);
   registerWhopRoutes(app);
   registerBetaPublicRoutes(app);
   registerGithubRoutes(app);
