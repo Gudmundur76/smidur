@@ -9,6 +9,7 @@ import { useAuth } from "./_core/hooks/useAuth";
 import { takeReturnPath } from "./lib/returnPath";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
+import { LangProvider } from "./lib/i18n";
 import Home from "./pages/Home";
 import ProjectPreview from "./pages/ProjectPreview";
 import Builder from "./pages/Builder";
@@ -101,16 +102,18 @@ function App() {
   }
   return (
     <ErrorBoundary>
-      <ThemeProvider
-        defaultTheme="dark"
-        // switchable
-      >
-        <TooltipProvider>
-          <Toaster />
-          <ReturnAfterLogin />
-          <Router />
-        </TooltipProvider>
-      </ThemeProvider>
+      <LangProvider>
+        <ThemeProvider
+          defaultTheme="dark"
+          // switchable
+        >
+          <TooltipProvider>
+            <Toaster />
+            <ReturnAfterLogin />
+            <Router />
+          </TooltipProvider>
+        </ThemeProvider>
+      </LangProvider>
     </ErrorBoundary>
   );
 }
