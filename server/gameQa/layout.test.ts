@@ -1,0 +1,24 @@
+import { describe, expect, it } from "vitest";
+
+import { needsPolish, needsRepair, qaBetter, qaPolishRequest, qaRepairRequest, summarize } from "./index";
+describe("layout findings drive the QA loop", () => {
+  const base = { ran: true, score: 8, phase: "play", started: true, fps: { desktop: 60, mobile: 30 }, hard: [] as string[], issues: [] as string[], warnings: [] as string[], durationMs: 1 } as never as Parameters<typeof needsPolish>[0];
+  it("hard layout failures request a repair that names them", () => {
+    const s = { ...base, hard: ["On a portrait phone (390×844) the JUMP button overlaps the rune bar."] };
+    expect(needsRepair(s)).toBe(true);
+    expect(qaRepairRequest(s)).toContain("JUMP button overlaps");
+  });
+  it("soft layout warnings trigger a polish round even at a good score, and fewer warnings count as better", () => {
+    const a = { ...base, layoutWarnings: ["HUD panel touches the screen edge on a landscape phone."] };
+    expect(needsPolish(a)).toBe(true);
+    expect(qaPolishRequest(a)).toContain("HUD panel touches");
+    const b = { ...base, layoutWarnings: [] };
+    expect(needsPolish(b)).toBe(false);
+    expect(qaBetter(b, a)).toBe(true);
+    expect(qaBetter(a, b)).toBe(false);
+  });
+  it("summarize exposes layout warnings from the report", () => {
+    const report = { ran: true, started: true, fps: {}, hard: [], warnings: [], errors: [], missingAssets: [], shots: [], layout: { hard: [], warnings: ["x overlaps y"] }, durationMs: 1 } as never;
+    expect(summarize(report, null).layoutWarnings).toEqual(["x overlaps y"]);
+  });
+});
