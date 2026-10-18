@@ -6,6 +6,20 @@ import { formatIsk, getCreditPack, toStripeIskAmount } from "../shared/creditPac
 import { getDb } from "./db";
 import { notifyOwner } from "./_core/notification";
 
+/** Owner-set names (STRIPE_SECRET / STRIPE_WEBHOOK) win over the sandbox-managed *_KEY / *_SECRET names. */
+export function stripeSecretKey(): string | undefined {
+  const c = [process.env.STRIPE_SECRET, process.env.STRIPE_SECRET_KEY];
+  return c.find((k) => typeof k === "string" && /^(sk|rk)_(live|test)_/.test(k)) ?? undefined;
+}
+export function stripeWebhookSecret(): string | undefined {
+  return process.env.STRIPE_WEBHOOK || process.env.STRIPE_WEBHOOK_SECRET || undefined;
+}
+export function stripePublishableKey(): string | null {
+  // Browser-bound: only ever return a real publishable key (pk_...), never a secret/restricted key.
+  const c = [process.env.STRIPE_PUBLIC, process.env.STRIPE_PUBLISHABLE_KEY, process.env.VITE_STRIPE_PUBLISHABLE_KEY];
+  return c.find((k) => typeof k === "string" && /^pk_(live|test)_/.test(k)) ?? null;
+}
+
 // ---------------------------------------------------------------------------
 // Errors (Icelandic messages are safe to show to the buyer)
 // ---------------------------------------------------------------------------
@@ -163,7 +177,7 @@ export function setStripeClientForTests(client: Stripe | null) {
 }
 
 export function isBillingConfigured() {
-  return Boolean(stripeOverride || process.env.STRIPE_SECRET_KEY);
+  return Boolean(stripeOverride || stripeSecretKey());
 }
 
 /** Phase 88: shared Stripe client for app payments (same platform account and test override). */
@@ -173,7 +187,7 @@ export function platformStripe(): Stripe {
 
 function stripe(): Stripe {
   if (stripeOverride) return stripeOverride;
-  const key = process.env.STRIPE_SECRET_KEY;
+  const key = stripeSecretKey();
   if (!key) throw new BillingUnavailableError();
   if (!stripeClient) {
     stripeClient = new Stripe(key, { maxNetworkRetries: 2, timeout: 20_000, appInfo: { name: "Amplify" } });
@@ -450,7 +464,7 @@ export async function processStripeEvent(event: Pick<Stripe.Event, "id" | "type"
 }
 
 export async function handleStripeWebhook(rawBody: Buffer, signature: string | undefined) {
-  const secret = process.env.STRIPE_WEBHOOK_SECRET;
+  const secret = stripeWebhookSecret();
   if (!secret) throw new BillingUnavailableError();
   if (!signature || !Buffer.isBuffer(rawBody)) throw new WebhookSignatureError();
   let event: Stripe.Event;

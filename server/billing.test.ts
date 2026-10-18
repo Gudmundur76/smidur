@@ -159,6 +159,7 @@ beforeEach(() => {
   setBillingStoreForTests(memory.store);
   setStripeClientForTests(stripeDouble.client);
   resetCheckoutRateLimitForTests();
+  delete process.env.STRIPE_WEBHOOK;
   process.env.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET;
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
   vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -302,6 +303,7 @@ describe("Stripe webhook", () => {
 
   it("refuses to process when the webhook secret is not configured", async () => {
     delete process.env.STRIPE_WEBHOOK_SECRET;
+    delete process.env.STRIPE_WEBHOOK;
     await expect(handleStripeWebhook(Buffer.from("{}"), "t=1,v1=x")).rejects.toBeInstanceOf(BillingUnavailableError);
   });
 
