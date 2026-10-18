@@ -45,7 +45,7 @@ export function isServedStatus(status: string): boolean {
 }
 
 export function isMainHost(host: string): boolean {
-  return MAIN_HOSTS.has(host) || /\.manus\.computer$/.test(host) || /\.manus\.space$/.test(host);
+  return MAIN_HOSTS.has(host) || /\.manus\.computer$/.test(host) || /\.manus\.space$/.test(host) || /\.apps\.whop\.com$/.test(host);
 }
 
 // ---------------------------------------------------------------------------

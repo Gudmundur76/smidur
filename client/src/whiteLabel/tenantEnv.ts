@@ -1,5 +1,5 @@
 /** Phase 84: is this page a white-label builder (partner domain or amplify.is/w/<slug>)? */
-const MAIN_HOST_SUFFIXES = [".manus.space", ".manus.computer", ".manus.im"];
+const MAIN_HOST_SUFFIXES = [".manus.space", ".manus.computer", ".manus.im", ".apps.whop.com"];
 const MAIN_HOSTS = new Set(["amplify.is", "www.amplify.is", "localhost", "127.0.0.1"]);
 
 export function isMainClientHost(hostname: string): boolean {

@@ -181,3 +181,13 @@ describe("decodeStartParam legacy form", () => {
     expect(decodeStartParam("rune-cascade")).toMatchObject({ slug: "rune-cascade" });
   });
 });
+
+describe("Whop iframe host", () => {
+  it("treats *.apps.whop.com as an Amplify main host, not a white-label domain", async () => {
+    const { isMainHost } = await import("./whiteLabel/store");
+    const { isMainClientHost } = await import("../client/src/whiteLabel/tenantEnv");
+    expect(isMainHost("twsgyyx3xastl633q4ur.apps.whop.com")).toBe(true);
+    expect(isMainClientHost("twsgyyx3xastl633q4ur.apps.whop.com")).toBe(true);
+    expect(isMainHost("evil-apps.whop.com.example.com")).toBe(false);
+  });
+});
