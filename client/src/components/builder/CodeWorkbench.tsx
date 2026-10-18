@@ -2,6 +2,7 @@ import { EDITABLE_CODE_PATH, ENTRY_CODE_FILE } from "@shared/codeHighlight";
 import { AlertTriangle, FileCode2, FilePlus2, Loader2, RotateCcw, Save, Trash2, Undo2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { CodeEditor } from "./CodeEditor";
+import { useT } from "@/lib/i18n";
 
 export type WorkbenchFile = { path: string; content: string };
 export type WorkbenchSaveResult = { ok: true; version: number } | { ok: false; errors: string[] };
@@ -32,6 +33,7 @@ function sortPaths(paths: string[]) {
 }
 
 export function CodeWorkbench({ files, version, canEdit, locked, saving, onSave, onDirtyChange }: CodeWorkbenchProps) {
+  const t = useT();
   const [base, setBase] = useState<{ version: number; files: WorkbenchFile[] }>({ version, files });
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [deleted, setDeleted] = useState<Set<string>>(() => new Set());
@@ -119,15 +121,15 @@ export function CodeWorkbench({ files, version, canEdit, locked, saving, onSave,
   const createFile = () => {
     const path = (newPath ?? "").trim();
     if (!EDITABLE_CODE_PATH.test(path)) {
-      setNewPathError("Slóðin þarf að byrja á src/ og enda á .tsx, .ts eða .css (t.d. src/components/Verdskra.tsx).");
+      setNewPathError(t("Slóðin þarf að byrja á src/ og enda á .tsx, .ts eða .css (t.d. src/components/Verdskra.tsx).", "The path must start with src/ and end in .tsx, .ts or .css (e.g. src/components/Pricing.tsx)."));
       return;
     }
     if (effectivePaths.includes(path)) {
-      setNewPathError("Skrá með þessari slóð er þegar til.");
+      setNewPathError(t("Skrá með þessari slóð er þegar til.", "A file with this path already exists."));
       return;
     }
     if (effectivePaths.length >= MAX_FILES) {
-      setNewPathError(`Hámarkið er ${MAX_FILES} skrár í verkefni.`);
+      setNewPathError(t(`Hámarkið er ${MAX_FILES} skrár í verkefni.`, `The limit is ${MAX_FILES} files per project.`));
       return;
     }
     setDeleted(current => {
@@ -158,21 +160,21 @@ export function CodeWorkbench({ files, version, canEdit, locked, saving, onSave,
 
   return (
     <div className="workbench">
-      <aside className="workbench-files" aria-label="Skrár verkefnisins">
+      <aside className="workbench-files" aria-label={t("Skrár verkefnisins", "The project's files")}>
         <div className="workbench-files-head">
-          <span>Skrár</span>
+          <span>{t("Skrár", "Files")}</span>
           {canEdit && (
-            <button type="button" className="icon-button small" onClick={() => { setNewPath("src/components/"); setNewPathError(""); }} disabled={readOnly} aria-label="Ný skrá" title="Ný skrá">
+            <button type="button" className="icon-button small" onClick={() => { setNewPath("src/components/"); setNewPathError(""); }} disabled={readOnly} aria-label={t("Ný skrá", "New file")} title={t("Ný skrá", "New file")}>
               <FilePlus2 size={15} />
             </button>
           )}
         </div>
         {newPath !== null && (
           <form className="workbench-new" onSubmit={event => { event.preventDefault(); createFile(); }}>
-            <input value={newPath} onChange={event => { setNewPath(event.target.value); setNewPathError(""); }} aria-label="Slóð nýrrar skráar" autoFocus spellCheck={false} />
+            <input value={newPath} onChange={event => { setNewPath(event.target.value); setNewPathError(""); }} aria-label={t("Slóð nýrrar skráar", "New file path")} autoFocus spellCheck={false} />
             <div className="workbench-new-actions">
-              <button type="submit" className="text-button">Búa til</button>
-              <button type="button" className="text-button muted" onClick={() => setNewPath(null)}>Hætta við</button>
+              <button type="submit" className="text-button">{t("Búa til", "Create")}</button>
+              <button type="button" className="text-button muted" onClick={() => setNewPath(null)}>{t("Hætta við", "Cancel")}</button>
             </div>
             {newPathError && <p className="workbench-error-inline" role="alert">{newPathError}</p>}
           </form>
@@ -185,14 +187,14 @@ export function CodeWorkbench({ files, version, canEdit, locked, saving, onSave,
                 <button type="button" className={path === selected ? "workbench-file active" : "workbench-file"} onClick={() => setSelected(path)} aria-current={path === selected ? "true" : undefined}>
                   <FileCode2 size={14} aria-hidden="true" />
                   <span className="workbench-file-path" title={path}>{path.replace(/^src\//, "")}</span>
-                  {state && <i className={`workbench-dot ${state}`} aria-label={state === "new" ? "Ný skrá" : "Breytt"} />}
+                  {state && <i className={`workbench-dot ${state}`} aria-label={state === "new" ? t("Ný skrá", "New file") : t("Breytt", "Changed")} />}
                 </button>
               </li>
             );
           })}
           {Array.from(deleted).filter(path => baseMap.has(path)).map(path => (
             <li key={`deleted-${path}`}>
-              <button type="button" className="workbench-file deleted" onClick={() => revertFile(path)} title="Endurheimta skrána">
+              <button type="button" className="workbench-file deleted" onClick={() => revertFile(path)} title={t("Endurheimta skrána", "Restore the file")}>
                 <Undo2 size={14} aria-hidden="true" />
                 <span className="workbench-file-path">{path.replace(/^src\//, "")}</span>
               </button>
@@ -201,45 +203,45 @@ export function CodeWorkbench({ files, version, canEdit, locked, saving, onSave,
         </ul>
       </aside>
 
-      <section className="workbench-main" aria-label={`Kóði: ${selected}`}>
+      <section className="workbench-main" aria-label={t(`Kóði: ${selected}`, `Code: ${selected}`)}>
         <div className="workbench-tab">
           <span className="workbench-tab-path">{selected}</span>
           <div className="workbench-tab-actions">
             {canEdit && changedPaths.has(selected) && (
-              <button type="button" className="text-button muted" onClick={() => revertFile(selected)} disabled={readOnly}><RotateCcw size={13} /> Afturkalla skrá</button>
+              <button type="button" className="text-button muted" onClick={() => revertFile(selected)} disabled={readOnly}><RotateCcw size={13} /> {t("Afturkalla skrá", "Revert file")}</button>
             )}
             {canEdit && selected !== ENTRY_CODE_FILE && (
-              <button type="button" className="text-button muted danger" onClick={() => deleteFile(selected)} disabled={readOnly}><Trash2 size={13} /> Eyða</button>
+              <button type="button" className="text-button muted danger" onClick={() => deleteFile(selected)} disabled={readOnly}><Trash2 size={13} /> {t("Eyða", "Delete")}</button>
             )}
           </div>
         </div>
         {stale && (
           <div className="workbench-notice warning" role="status">
             <AlertTriangle size={14} />
-            <span>Ný útgáfa ({version}) var vistuð á meðan þú breyttir útgáfu {base.version}. Vistaðu ekki ofan á hana — hentu breytingunum og opnaðu nýju útgáfuna.</span>
-            <button type="button" className="text-button" onClick={discardAll}>Opna útgáfu {version}</button>
+            <span>{t(`Ný útgáfa (${version}) var vistuð á meðan þú breyttir útgáfu ${base.version}. Vistaðu ekki ofan á hana — hentu breytingunum og opnaðu nýju útgáfuna.`, `A new version (${version}) was saved while you were editing version ${base.version}. Don't save over it — discard the changes and open the new version.`)}</span>
+            <button type="button" className="text-button" onClick={discardAll}>{t(`Opna útgáfu ${version}`, `Open version ${version}`)}</button>
           </div>
         )}
-        {locked && canEdit && <div className="workbench-notice" role="status"><Loader2 size={14} className="spin" /> Amplify er að skrifa nýja útgáfu — ritillinn opnast aftur þegar hún er tilbúin.</div>}
-        {!canEdit && <div className="workbench-notice" role="status">Þú hefur lesaðgang að þessu verkefni. Ritstjórar og eigandi geta breytt kóðanum.</div>}
+        {locked && canEdit && <div className="workbench-notice" role="status"><Loader2 size={14} className="spin" /> {t("Amplify er að skrifa nýja útgáfu — ritillinn opnast aftur þegar hún er tilbúin.", "Amplify is writing a new version — the editor reopens when it is ready.")}</div>}
+        {!canEdit && <div className="workbench-notice" role="status">{t("Þú hefur lesaðgang að þessu verkefni. Ritstjórar og eigandi geta breytt kóðanum.", "You have read access to this project. Editors and the owner can change the code.")}</div>}
         <CodeEditor key={selected} path={selected} value={content} readOnly={readOnly} onChange={updateContent} />
         {canEdit && (
           <footer className="workbench-save">
             {errors.length > 0 && (
               <div className="workbench-errors" role="alert">
-                <strong><AlertTriangle size={14} /> Kóðinn þýddist ekki — ekkert var vistað</strong>
+                <strong><AlertTriangle size={14} /> {t("Kóðinn þýddist ekki — ekkert var vistað", "The code did not compile — nothing was saved")}</strong>
                 <ul>{errors.map((error, index) => <li key={index}>{error}</li>)}</ul>
               </div>
             )}
             <div className="workbench-save-row">
-              <span className="workbench-count">{dirty ? `${changedPaths.size} ${changedPaths.size === 1 ? "breytt skrá" : "breyttar skrár"}` : "Engar óvistaðar breytingar"}</span>
-              <input className="workbench-summary" value={summary} onChange={event => setSummary(event.target.value)} maxLength={300} placeholder="Lýsing á breytingu (valfrjálst)" aria-label="Lýsing á breytingu" disabled={!dirty || readOnly} />
-              <button type="button" className="text-button muted" onClick={discardAll} disabled={!dirty || saving}>Henda</button>
+              <span className="workbench-count">{dirty ? t(`${changedPaths.size} ${changedPaths.size === 1 ? "breytt skrá" : "breyttar skrár"}`, `${changedPaths.size} ${changedPaths.size === 1 ? "changed file" : "changed files"}`) : t("Engar óvistaðar breytingar", "No unsaved changes")}</span>
+              <input className="workbench-summary" value={summary} onChange={event => setSummary(event.target.value)} maxLength={300} placeholder={t("Lýsing á breytingu (valfrjálst)", "Description of the change (optional)")} aria-label={t("Lýsing á breytingu", "Description of the change")} disabled={!dirty || readOnly} />
+              <button type="button" className="text-button muted" onClick={discardAll} disabled={!dirty || saving}>{t("Henda", "Discard")}</button>
               <button type="button" className="build-btn small" onClick={() => void save()} disabled={!dirty || readOnly || stale}>
-                {saving ? <><Loader2 size={14} className="spin" /> Þýði og vista…</> : <><Save size={14} /> Vista útgáfu</>}
+                {saving ? <><Loader2 size={14} className="spin" /> {t("Þýði og vista…", "Compiling and saving…")}</> : <><Save size={14} /> {t("Vista útgáfu", "Save version")}</>}
               </button>
             </div>
-            <p className="workbench-hint">Handvirkar breytingar eru þýddar á þjóninum og vistaðar sem ný útgáfa. Þær kosta engar inneignir.</p>
+            <p className="workbench-hint">{t("Handvirkar breytingar eru þýddar á þjóninum og vistaðar sem ný útgáfa. Þær kosta engar inneignir.", "Manual changes are compiled on the server and saved as a new version. They cost no build credits.")}</p>
           </footer>
         )}
       </section>

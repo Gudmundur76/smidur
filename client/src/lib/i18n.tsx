@@ -19,6 +19,17 @@ export function detectLang(search = typeof window !== "undefined" ? window.locat
 type Ctx = { lang: Lang; setLang: (l: Lang) => void };
 const LangContext = createContext<Ctx>({ lang: "en", setLang: () => {} });
 
+/** Last language rendered by LangProvider (module-level helpers outside React read it via getLang). */
+let activeLang: Lang | null = null;
+
+/** Current UI language for non-React code (module helpers that build user-facing strings). */
+export function getLang(): Lang {
+  if (activeLang) return activeLang;
+  let stored: string | null = null;
+  try { stored = localStorage.getItem(KEY); } catch { /* storage blocked in iframes */ }
+  return detectLang(window.location.search, stored);
+}
+
 export function LangProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<Lang>(() => {
     let stored: string | null = null;
@@ -29,7 +40,7 @@ export function LangProvider({ children }: { children: ReactNode }) {
     setLangState(l);
     try { localStorage.setItem(KEY, l); } catch { /* ignore */ }
   }, []);
-  useEffect(() => { document.documentElement.lang = lang; }, [lang]);
+  useEffect(() => { activeLang = lang; document.documentElement.lang = lang; }, [lang]);
   const value = useMemo(() => ({ lang, setLang }), [lang, setLang]);
   return <LangContext.Provider value={value}>{children}</LangContext.Provider>;
 }

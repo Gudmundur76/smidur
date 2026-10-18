@@ -20,6 +20,7 @@ import { ArrowLeft, BarChart3, Check, Download, Code2, Copy, ExternalLink, Eye, 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "wouter";
 import { usePostizReturnNotice } from "@/components/social/SocialShareDialog";
+import { LangSwitch, useT } from "@/lib/i18n";
 
 type View = "preview" | "code" | "design" | "export" | "github";
 type MobilePane = "chat" | "canvas";
@@ -29,6 +30,7 @@ function errorMessage(error: unknown, fallback: string) {
 }
 
 export default function Builder() {
+  const t = useT();
   const { id } = useParams<{ id: string }>();
   const [, setLocation] = useLocation();
   const auth = useAuth({ redirectOnUnauthenticated: true });
@@ -111,7 +113,7 @@ export default function Builder() {
     if (last.status === "succeeded") {
       setViewVersion(null);
       setRuntimeError(null);
-      setNotice(last.resultVersion ? `Útgáfa ${last.resultVersion} er tilbúin.` : "Útgáfan er tilbúin.");
+      setNotice(last.resultVersion ? t(`Útgáfa ${last.resultVersion} er tilbúin.`, `Version ${last.resultVersion} is ready.`) : t("Útgáfan er tilbúin.", "The version is ready."));
     }
     void refreshAll();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -141,7 +143,7 @@ export default function Builder() {
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
   const guardLeave = (event: { preventDefault: () => void }) => {
-    if (dirty && !window.confirm("Óvistaðar kóðabreytingar tapast ef þú ferð af síðunni. Halda áfram?")) event.preventDefault();
+    if (dirty && !window.confirm(t("Óvistaðar kóðabreytingar tapast ef þú ferð af síðunni. Halda áfram?", "Unsaved code changes will be lost if you leave the page. Continue?"))) event.preventDefault();
   };
 
   // Phase 49 self-check: track when the shown version's frame mounted and how many
@@ -200,7 +202,7 @@ export default function Builder() {
       void utils.credits.balance.invalidate();
       return true;
     } catch (error) {
-      setSendError(errorMessage(error, "Ekki tókst að senda beiðnina."));
+      setSendError(errorMessage(error, t("Ekki tókst að senda beiðnina.", "Could not send the request.")));
       return false;
     }
   };
@@ -228,7 +230,7 @@ export default function Builder() {
       }
       await historyQuery.refetch();
     } catch (error) {
-      setSendError(errorMessage(error, "Ekki tókst að hefja smíðina aftur."));
+      setSendError(errorMessage(error, t("Ekki tókst að hefja smíðina aftur.", "Could not restart the build.")));
     }
   };
 
@@ -274,14 +276,14 @@ export default function Builder() {
 
   // Phase 50: game projects auto-playtest every mounted version; errors feed the same
   // bounded auto-fix path as runtime errors, a clean run just confirms quietly.
-  // projects.byId skilar ekki spec — endurtökum sömu lykilorðagreiningu og hönnunaráætlunin.
+  // projects.byId does not return the spec — repeat the same keyword analysis as the design plan.
   const isGameProject = wantsGame(projectQuery.data?.prompt) || wantsGame(projectQuery.data?.name);
   const handlePlaytest = (report: CodeFramePlaytestReport) => {
     if (report.errors.length > 0) {
       handleRuntimeError({ message: `Leikprófun fann villu: ${report.errors[0]}`, stack: report.errors.join("\n").slice(0, 2000) });
       return;
     }
-    setNotice(`Leikprófun tókst — ${report.frames} rammar á 6 sekúndum, engar villur. Sjónræn endurskoðun í gangi…`);
+    setNotice(t(`Leikprófun tókst — ${report.frames} rammar á 6 sekúndum, engar villur. Sjónræn endurskoðun í gangi…`, `Playtest passed — ${report.frames} frames in 6 seconds, no errors. Visual review running…`));
   };
 
   // Phase 52+54: visual feedback loop with bounded iteration. After a clean playtest the frame
@@ -308,7 +310,7 @@ export default function Builder() {
     try {
       const candidate = await utils.projects.buildCandidate.fetch({ projectId, buildId });
       if (!candidate) return null;
-      setNotice("Ber saman tvær tillögur að lagfæringu…");
+      setNotice(t("Ber saman tvær tillögur að lagfæringu…", "Comparing two fix candidates…"));
       const shots = await new Promise<CandidateShots>(resolve => setCandidateProbe({ key: Date.now(), bundle: candidate.bundle, css: candidate.css, resolve }));
       setCandidateProbe(null);
       if (!shots.desktop) return null;
@@ -332,7 +334,7 @@ export default function Builder() {
       const review = result.review as SiteReviewResult | null;
       if (!review) return;
       const score = typeof review.score === "number" ? review.score : null;
-      const scoreLabel = score !== null ? ` · hönnunareinkunn ${score.toLocaleString("is-IS")}/10` : "";
+      const scoreLabel = score !== null ? t(` · hönnunareinkunn ${score.toLocaleString("is-IS")}/10`, ` · design score ${score.toLocaleString("en-US")}/10`) : "";
       // Phase 74: this version came from an automatic fix — keep it only if it is not clearly worse.
       let base: SiteFixBase | null = null;
       try { base = parseSiteFixBase(sessionStorage.getItem(baseKey)); } catch { /* private mode */ }
@@ -368,7 +370,7 @@ export default function Builder() {
         }
       }
       if (!siteReviewNeedsFix(review)) {
-        setNotice(`Gæðayfirferð${mobileImage ? " (tölva + farsími)" : ""}: engin augljós útlitsvandamál fundust${scoreLabel}.`);
+        setNotice(`${t("Gæðayfirferð", "Quality review")}${mobileImage ? t(" (tölva + farsími)", " (desktop + mobile)") : ""}${t(": engin augljós útlitsvandamál fundust", ": no obvious visual issues found")}${scoreLabel}.`);
         return;
       }
       // Phase 73: one free automatic fix (defects or weak art-direction score), then advisory again.
@@ -378,7 +380,7 @@ export default function Builder() {
       if (canEdit && !running && shouldAutoFixSite(review, lastAutoFix)) {
         try { sessionStorage.setItem(autoKey, String(Date.now())); } catch { /* private mode */ }
         const count = siteReviewItems(review).length;
-        setNotice(`Gæðayfirferð${scoreLabel} — lagar ${count} atriði sjálfkrafa (ókeypis)…`);
+        setNotice(t(`Gæðayfirferð${scoreLabel} — lagar ${count} atriði sjálfkrafa (ókeypis)…`, `Quality review${scoreLabel} — fixing ${count} items automatically (free)…`));
         void codeEdit.mutateAsync({ projectId: project.id, mode: "fix", fixKind: "visual", request: siteFixCritique(review), modelChoice: "auto" })
           .then(result => {
             try { sessionStorage.setItem(baseKey, JSON.stringify({ fromVersion: version, buildId: result.buildId, review, at: Date.now() } satisfies SiteFixBase)); } catch { /* private mode */ }
@@ -396,7 +398,7 @@ export default function Builder() {
     setSiteReview(null);
     void codeEdit.mutateAsync({ projectId: project.id, mode: "fix", fixKind: "visual", request: critique, modelChoice: "auto" })
       .then(() => historyQuery.refetch())
-      .catch(error => setSendError(errorMessage(error, "Gæðalagfæring mistókst.")));
+      .catch(error => setSendError(errorMessage(error, t("Gæðalagfæring mistókst.", "The quality fix failed."))));
   };
   const handleScreenshot = async (shot: CodeFrameScreenshot) => {
     if (!isGameProject) return handleSiteScreenshot(shot);
@@ -418,23 +420,23 @@ export default function Builder() {
     if (!review) return;
     if (review.ok || review.issues.length === 0) {
       visualChain.current.fixes = 0;
-      setNotice("Sjónræn endurskoðun: myndin samsvarar bréfinu — engin athugasemd.");
+      setNotice(t("Sjónræn endurskoðun: myndin samsvarar bréfinu — engin athugasemd.", "Visual review: the image matches the brief — no issues."));
       return;
     }
     const critique = review.issues.slice(0, 3).map(issue => `- ${issue}`).join("\n");
     if (visualChain.current.fixes >= MAX_VISUAL_CHAIN_FIXES || !canEdit || running || viewingOld) {
-      setNotice(`Sjónræn endurskoðun fann ${review.issues.length} atriði til úrbóta — endurbættu með prompti í spjallinu.`);
+      setNotice(t(`Sjónræn endurskoðun fann ${review.issues.length} atriði til úrbóta — endurbættu með prompti í spjallinu.`, `Visual review found ${review.issues.length} items to improve — refine with a prompt in the chat.`));
       return;
     }
     visualChain.current.fixes += 1;
-    setNotice(`Sjónræn endurskoðun fann ósamsvörun við bréfið — laga sjálfkrafa (ókeypis gæðalagfæring ${visualChain.current.fixes}/${MAX_VISUAL_CHAIN_FIXES})…`);
+    setNotice(t(`Sjónræn endurskoðun fann ósamsvörun við bréfið — laga sjálfkrafa (ókeypis gæðalagfæring ${visualChain.current.fixes}/${MAX_VISUAL_CHAIN_FIXES})…`, `Visual review found a mismatch with the brief — fixing automatically (free quality fix ${visualChain.current.fixes}/${MAX_VISUAL_CHAIN_FIXES})…`));
     void codeEdit.mutateAsync({
       projectId: project.id,
       mode: "fix",
       fixKind: "visual",
       request: critique,
       modelChoice: "auto",
-    }).then(() => historyQuery.refetch()).catch(error => setSendError(errorMessage(error, "Sjálfvirk gæðalagfæring mistókst.")));
+    }).then(() => historyQuery.refetch()).catch(error => setSendError(errorMessage(error, t("Sjálfvirk gæðalagfæring mistókst.", "The automatic quality fix failed."))));
   };
 
   const startCodeBuild = async () => {
@@ -445,22 +447,22 @@ export default function Builder() {
       await historyQuery.refetch();
       void utils.credits.balance.invalidate();
     } catch (error) {
-      setSendError(errorMessage(error, "Ekki tókst að hefja smíðina."));
+      setSendError(errorMessage(error, t("Ekki tókst að hefja smíðina.", "Could not start the build.")));
     }
   };
 
   const saveCode = async (input: { baseVersion: number; files: WorkbenchFile[]; summary?: string }): Promise<WorkbenchSaveResult> => {
-    if (!project) return { ok: false, errors: ["Verkefnið fannst ekki."] };
+    if (!project) return { ok: false, errors: [t("Verkefnið fannst ekki.", "Project not found.")] };
     try {
       const result = await codeSave.mutateAsync({ projectId: project.id, baseVersion: input.baseVersion, files: input.files, summary: input.summary });
       if (!result.ok) return { ok: false, errors: result.errors };
       setViewVersion(null);
       setRuntimeError(null);
-      setNotice(result.changed ? `Breytingin er vistuð sem útgáfa ${result.version}. Engin inneign var notuð.` : "Engar breytingar fundust.");
+      setNotice(result.changed ? t(`Breytingin er vistuð sem útgáfa ${result.version}. Engin inneign var notuð.`, `The change is saved as version ${result.version}. No build credits were used.`) : t("Engar breytingar fundust.", "No changes found."));
       await refreshAll();
       return { ok: true, version: result.version };
     } catch (error) {
-      return { ok: false, errors: [errorMessage(error, "Ekki tókst að vista kóðann.")] };
+      return { ok: false, errors: [errorMessage(error, t("Ekki tókst að vista kóðann.", "Could not save the code."))] };
     }
   };
 
@@ -471,25 +473,25 @@ export default function Builder() {
     try {
       await rollback.mutateAsync({ projectId: project.id, versionId: target.id });
       setViewVersion(null);
-      setNotice(`Útgáfa ${target.version} er nú virk. Engin inneign var notuð.`);
+      setNotice(t(`Útgáfa ${target.version} er nú virk. Engin inneign var notuð.`, `Version ${target.version} is now active. No build credits were used.`));
       await refreshAll();
     } catch (error) {
-      setNotice(errorMessage(error, "Ekki tókst að gera útgáfuna virka."));
+      setNotice(errorMessage(error, t("Ekki tókst að gera útgáfuna virka.", "Could not make the version active.")));
     }
   };
 
   const selectVersion = (value: number | null) => {
-    if (dirty && !window.confirm("Óvistaðar kóðabreytingar tapast ef þú skiptir um útgáfu. Halda áfram?")) return;
+    if (dirty && !window.confirm(t("Óvistaðar kóðabreytingar tapast ef þú skiptir um útgáfu. Halda áfram?", "Unsaved code changes will be lost if you switch versions. Continue?"))) return;
     setViewVersion(value === currentVersion ? null : value);
   };
 
   const submitFromFrame: CodeFrameSubmit = async (entityId, data) => {
-    if (!project) return { ok: false, error: "Verkefnið fannst ekki." };
+    if (!project) return { ok: false, error: t("Verkefnið fannst ekki.", "Project not found.") };
     try {
       await createRecord.mutateAsync({ projectId: project.id, entityId, data: toEntityData(data) });
       return { ok: true };
     } catch (error) {
-      return { ok: false, error: errorMessage(error, "Ekki tókst að vista formið.") };
+      return { ok: false, error: errorMessage(error, t("Ekki tókst að vista formið.", "Could not save the form.")) };
     }
   };
 
@@ -506,35 +508,35 @@ export default function Builder() {
   };
 
   if (auth.loading || (validId && projectQuery.isLoading)) {
-    return <div className="preview-loading"><div className="loading-orbit" /><span>Opna smiðjuna…</span></div>;
+    return <div className="preview-loading"><div className="loading-orbit" /><span>{t("Opna smiðjuna…", "Opening the builder…")}</span></div>;
   }
   if (!auth.user) return null;
   if (!validId || !project || projectQuery.isError) {
     return (
       <div className="preview-error">
-        <h1>Verkefnið fannst ekki.</h1>
-        <p>Það gæti hafa verið fjarlægt eða þú hefur ekki aðgang að því.</p>
-        <button type="button" className="build-btn" onClick={() => setLocation("/stofa")}>Til baka</button>
+        <h1>{t("Verkefnið fannst ekki.", "Project not found.")}</h1>
+        <p>{t("Það gæti hafa verið fjarlægt eða þú hefur ekki aðgang að því.", "It may have been removed, or you don't have access to it.")}</p>
+        <button type="button" className="build-btn" onClick={() => setLocation("/stofa")}>{t("Til baka", "Back")}</button>
       </div>
     );
   }
 
   const firstBuildLabel = runningBuild?.progress?.phase === "planning"
-    ? "Amplify skipuleggur verkefnið…"
+    ? t("Amplify skipuleggur verkefnið…", "Amplify is planning the project…")
     : runningBuild?.progress?.files.length
-      ? `Skrifar ${runningBuild.progress.files.length} ${runningBuild.progress.files.length === 1 ? "skrá" : "skrár"}…`
-      : "Amplify er að smíða fyrstu útgáfuna…";
-  const statusLabel = running ? "Í smíðum" : shownVersion ? `Útgáfa ${shownVersion}` : "Engin kóðaútgáfa";
+      ? t(`Skrifar ${runningBuild.progress.files.length} ${runningBuild.progress.files.length === 1 ? "skrá" : "skrár"}…`, `Writing ${runningBuild.progress.files.length} ${runningBuild.progress.files.length === 1 ? "file" : "files"}…`)
+      : t("Amplify er að smíða fyrstu útgáfuna…", "Amplify is building the first version…");
+  const statusLabel = running ? t("Í smíðum", "Building") : shownVersion ? t(`Útgáfa ${shownVersion}`, `Version ${shownVersion}`) : t("Engin kóðaútgáfa", "No code version");
   const pane = (
     <div className="builder-canvas">
       {viewingOld && view !== "design" && (
         <div className="builder-old-version" role="status">
-          <span>Þú ert að skoða útgáfu {viewVersion}. Virk útgáfa er {currentVersion}.</span>
+          <span>{t("Þú ert að skoða útgáfu", "You are viewing version")} {viewVersion}. {t("Virk útgáfa er", "The active version is")} {currentVersion}.</span>
           <div>
-            <button type="button" className="text-button" onClick={() => selectVersion(null)}>Fara í virka útgáfu</button>
+            <button type="button" className="text-button" onClick={() => selectVersion(null)}>{t("Fara í virka útgáfu", "Go to the active version")}</button>
             {canEdit && (
               <button type="button" className="build-btn small" onClick={() => void restoreVersion()} disabled={rollback.isPending || running}>
-                {rollback.isPending ? <Loader2 size={13} className="spin" /> : <RotateCcw size={13} />} Gera þessa virka
+                {rollback.isPending ? <Loader2 size={13} className="spin" /> : <RotateCcw size={13} />} {t("Gera þessa virka", "Make this active")}
               </button>
             )}
           </div>
@@ -565,13 +567,13 @@ export default function Builder() {
       {!hasCode && !running && !versionsQuery.isLoading && !historyQuery.isLoading ? (
         <div className="builder-placeholder builder-start" hidden={view === "design" || view === "export" || view === "github"}>
           <Code2 size={22} aria-hidden="true" />
-          <h2>Þetta verkefni á engan kóða ennþá</h2>
-          <p>Amplify skrifar React-kóða út frá lýsingunni, þýðir hann og opnar lifandi forskoðun hér. Þú fylgist með hverri skrá í samtalinu.</p>
+          <h2>{t("Þetta verkefni á engan kóða ennþá", "This project has no code yet")}</h2>
+          <p>{t("Amplify skrifar React-kóða út frá lýsingunni, þýðir hann og opnar lifandi forskoðun hér. Þú fylgist með hverri skrá í samtalinu.", "Amplify writes React code from the description, compiles it and opens a live preview here. You follow each file in the chat.")}</p>
           {canEdit ? (
             <button type="button" className="build-btn" onClick={() => void startCodeBuild()} disabled={codeBuild.isPending}>
-              {codeBuild.isPending ? <Loader2 size={14} className="spin" /> : <Rocket size={14} />} Smíða kóða · {modelCredits} inneignir
+              {codeBuild.isPending ? <Loader2 size={14} className="spin" /> : <Rocket size={14} />} {t(`Smíða kóða · ${modelCredits} inneignir`, `Build code · ${modelCredits} build credits`)}
             </button>
-          ) : <p>Eigandi eða ritstjóri getur hafið smíðina.</p>}
+          ) : <p>{t("Eigandi eða ritstjóri getur hafið smíðina.", "The owner or an editor can start the build.")}</p>}
           {sendError && <p className="builder-send-error" role="alert">{sendError}</p>}
         </div>
       ) : (
@@ -617,13 +619,13 @@ export default function Builder() {
           {codeOpened && (
             <div className="builder-pane-slot" hidden={view !== "code"}>
               {!canEdit ? (
-                <div className="builder-placeholder"><p>Kóðinn er aðeins sýnilegur eiganda og ritstjórum verkefnisins.</p></div>
+                <div className="builder-placeholder"><p>{t("Kóðinn er aðeins sýnilegur eiganda og ritstjórum verkefnisins.", "The code is only visible to the owner and editors of the project.")}</p></div>
               ) : !shownVersion ? (
                 <div className="builder-placeholder">
-                  <p>{running ? "Kóðinn birtist hér um leið og fyrsta útgáfan er vistuð. Fylgstu með skránum verða til í samtalinu." : "Engin kóðaútgáfa er til ennþá."}</p>
+                  <p>{running ? t("Kóðinn birtist hér um leið og fyrsta útgáfan er vistuð. Fylgstu með skránum verða til í samtalinu.", "The code appears here as soon as the first version is saved. Watch the files come to life in the chat.") : t("Engin kóðaútgáfa er til ennþá.", "No code version yet.")}</p>
                 </div>
               ) : sourceQuery.isLoading || !sourceQuery.data ? (
-                <div className="builder-placeholder"><p><Loader2 size={14} className="spin" /> Hleð kóða…</p></div>
+                <div className="builder-placeholder"><p><Loader2 size={14} className="spin" /> {t("Hleð kóða…", "Loading code…")}</p></div>
               ) : (
                 <CodeWorkbench
                   files={sourceQuery.data.files ?? []}
@@ -646,7 +648,7 @@ export default function Builder() {
     <div className="builder-page">
       <header className="builder-top">
         <div className="builder-top-left">
-          <Link href="/stofa" className="builder-back" aria-label="Til baka á forsíðu" onClick={guardLeave}><ArrowLeft size={16} /></Link>
+          <Link href="/stofa" className="builder-back" aria-label={t("Til baka á forsíðu", "Back to home")} onClick={guardLeave}><ArrowLeft size={16} /></Link>
           <div className="builder-title">
             <strong title={project.name}>{project.name}</strong>
             <span className={running ? "builder-status running" : "builder-status"}>
@@ -655,18 +657,18 @@ export default function Builder() {
           </div>
         </div>
 
-        <div className="builder-view-toggle" role="tablist" aria-label="Sýn">
+        <div className="builder-view-toggle" role="tablist" aria-label={t("Sýn", "View")}>
           <button type="button" role="tab" aria-selected={view === "preview"} className={view === "preview" ? "active" : ""} onClick={() => { setView("preview"); setMobilePane("canvas"); }}>
-            <Eye size={14} /> Forskoðun
+            <Eye size={14} /> {t("Forskoðun", "Preview")}
           </button>
           <button type="button" role="tab" aria-selected={view === "code"} className={view === "code" ? "active" : ""} onClick={() => { setView("code"); setMobilePane("canvas"); }}>
-            <Code2 size={14} /> Kóði
+            <Code2 size={14} /> {t("Kóði", "Code")}
           </button>
           <button type="button" role="tab" aria-selected={view === "design"} className={view === "design" ? "active" : ""} onClick={() => { setView("design"); setMobilePane("canvas"); }}>
-            <Palette size={14} /> Hönnun
+            <Palette size={14} /> {t("Hönnun", "Design")}
           </button>
           <button type="button" role="tab" aria-selected={view === "export"} className={view === "export" ? "active" : ""} onClick={() => { setView("export"); setMobilePane("canvas"); }}>
-            <Download size={14} /> Útflutningur
+            <Download size={14} /> {t("Útflutningur", "Export")}
           </button>
           <button type="button" role="tab" aria-selected={view === "github"} className={view === "github" ? "active" : ""} onClick={() => { setView("github"); setMobilePane("canvas"); }}>
             <Github size={14} /> GitHub
@@ -674,36 +676,37 @@ export default function Builder() {
         </div>
 
         <div className="builder-top-right">
+          <LangSwitch />
           {codeVersions.length > 0 && (
             <label className="builder-version-select">
-              <span className="sr-only">Útgáfa</span>
+              <span className="sr-only">{t("Útgáfa", "Version")}</span>
               <select value={shownVersion ?? ""} onChange={event => selectVersion(Number(event.target.value))}>
                 {codeVersions.map(version => (
                   <option key={version.id} value={version.version}>
-                    Útgáfa {version.version}{version.version === currentVersion ? " · virk" : ""}
+                    {t(`Útgáfa ${version.version}`, `Version ${version.version}`)}{version.version === currentVersion ? t(" · virk", " · active") : ""}
                   </option>
                 ))}
               </select>
             </label>
           )}
-          <nav className="builder-links" aria-label="Önnur verkfæri">
-            <Link href={`/projects/${project.id}`} title="Vinnusvæði" onClick={guardLeave}><LayoutGrid size={15} /><span className="sr-only">Vinnusvæði</span></Link>
-            <Link href={`/projects/${project.id}/markadsefni`} title="Markaðsefni" onClick={guardLeave}><Megaphone size={15} /><span className="sr-only">Markaðsefni</span></Link>
-            <Link href={`/projects/${project.id}/innsyn`} title="Innsýn" onClick={guardLeave}><BarChart3 size={15} /><span className="sr-only">Innsýn</span></Link>
+          <nav className="builder-links" aria-label={t("Önnur verkfæri", "Other tools")}>
+            <Link href={`/projects/${project.id}`} title={t("Vinnusvæði", "Workspace")} onClick={guardLeave}><LayoutGrid size={15} /><span className="sr-only">{t("Vinnusvæði", "Workspace")}</span></Link>
+            <Link href={`/projects/${project.id}/markadsefni`} title={t("Markaðsefni", "Marketing content")} onClick={guardLeave}><Megaphone size={15} /><span className="sr-only">{t("Markaðsefni", "Marketing content")}</span></Link>
+            <Link href={`/projects/${project.id}/innsyn`} title={t("Innsýn", "Insights")} onClick={guardLeave}><BarChart3 size={15} /><span className="sr-only">{t("Innsýn", "Insights")}</span></Link>
           </nav>
           {publicPath ? (
             <div className="builder-published">
-              <a href={publicPath} target="_blank" rel="noopener noreferrer" className="text-button"><ExternalLink size={13} /> Birt</a>
-              <button type="button" className="icon-button" onClick={() => void copyLink()} aria-label="Afrita tengil" title="Afrita tengil">
+              <a href={publicPath} target="_blank" rel="noopener noreferrer" className="text-button"><ExternalLink size={13} /> {t("Birt", "Published")}</a>
+              <button type="button" className="icon-button" onClick={() => void copyLink()} aria-label={t("Afrita tengil", "Copy link")} title={t("Afrita tengil", "Copy link")}>
                 {linkCopied ? <Check size={14} /> : <Copy size={14} />}
               </button>
               {project.accessRole === "owner" && (
-                <button type="button" className="text-button muted" onClick={() => unpublish.mutate({ projectId: project.id })} disabled={unpublish.isPending}>Taka úr birtingu</button>
+                <button type="button" className="text-button muted" onClick={() => unpublish.mutate({ projectId: project.id })} disabled={unpublish.isPending}>{t("Taka úr birtingu", "Unpublish")}</button>
               )}
             </div>
           ) : project.accessRole === "owner" ? (
             <button type="button" className="build-btn small" onClick={() => publish.mutate({ projectId: project.id })} disabled={!hasCode || publish.isPending || running}>
-              {publish.isPending ? <Loader2 size={13} className="spin" /> : <Rocket size={13} />} Birta
+              {publish.isPending ? <Loader2 size={13} className="spin" /> : <Rocket size={13} />} {t("Birta", "Publish")}
             </button>
           ) : null}
         </div>
@@ -713,17 +716,17 @@ export default function Builder() {
         <div className="builder-notice" role="status">{notice || publish.error?.message || unpublish.error?.message}</div>
       )}
 
-      <div className="builder-mobile-tabs" role="tablist" aria-label="Svæði">
-        <button type="button" role="tab" aria-selected={mobilePane === "chat"} className={mobilePane === "chat" ? "active" : ""} onClick={() => setMobilePane("chat")}><MessageSquare size={14} /> Samtal</button>
-        <button type="button" role="tab" aria-selected={mobilePane === "canvas" && view === "preview"} className={mobilePane === "canvas" && view === "preview" ? "active" : ""} onClick={() => { setMobilePane("canvas"); setView("preview"); }}><Eye size={14} /> Forskoðun</button>
-        <button type="button" role="tab" aria-selected={mobilePane === "canvas" && view === "code"} className={mobilePane === "canvas" && view === "code" ? "active" : ""} onClick={() => { setMobilePane("canvas"); setView("code"); }}><Code2 size={14} /> Kóði</button>
-        <button type="button" role="tab" aria-selected={mobilePane === "canvas" && view === "export"} className={mobilePane === "canvas" && view === "export" ? "active" : ""} onClick={() => { setView("export"); setMobilePane("canvas"); }}>
-          <Download size={14} /> <span>Útflutningur</span>
+      <div className="builder-mobile-tabs" role="tablist" aria-label={t("Svæði", "Panels")}>
+        <button type="button" role="tab" aria-selected={mobilePane === "chat"} className={mobilePane === "chat" ? "active" : ""} onClick={() => setMobilePane("chat")}><MessageSquare size={14} /> {t("Samtal", "Chat")}</button>
+        <button type="button" role="tab" aria-selected={mobilePane === "canvas" && view === "preview"} className={mobilePane === "canvas" && view === "preview" ? "active" : ""} onClick={() => { setMobilePane("canvas"); setView("preview"); }}><Eye size={14} /> {t("Forskoðun", "Preview")}</button>
+        <button type="button" role="tab" aria-selected={mobilePane === "canvas" && view === "code"} className={mobilePane === "canvas" && view === "code" ? "active" : ""} onClick={() => { setMobilePane("canvas"); setView("code"); }}><Code2 size={14} /> {t("Kóði", "Code")}</button>
+        <button type="button" role="tab" aria-selected={mobilePane === "canvas" && view === "export"} className={mobilePane === "canvas" && view === "export" ? "active" : ""} onClick={() => { setMobilePane("canvas"); setView("export"); }}>
+          <Download size={14} /> <span>{t("Útflutningur", "Export")}</span>
         </button>
         <button type="button" role="tab" aria-selected={mobilePane === "canvas" && view === "github"} className={mobilePane === "canvas" && view === "github" ? "active" : ""} onClick={() => { setMobilePane("canvas"); setView("github"); }}>
           <Github size={14} /> <span>GitHub</span>
         </button>
-        <button type="button" role="tab" aria-selected={mobilePane === "canvas" && view === "design"} className={mobilePane === "canvas" && view === "design" ? "active" : ""} onClick={() => { setMobilePane("canvas"); setView("design"); }}><Palette size={14} /> Hönnun</button>
+        <button type="button" role="tab" aria-selected={mobilePane === "canvas" && view === "design"} className={mobilePane === "canvas" && view === "design" ? "active" : ""} onClick={() => { setMobilePane("canvas"); setView("design"); }}><Palette size={14} /> {t("Hönnun", "Design")}</button>
       </div>
 
       <main className={`builder-body pane-${mobilePane}`}>

@@ -3,6 +3,7 @@ import { Copy, Loader2, Save } from "lucide-react";
 import { toast } from "sonner";
 import { COPY_FIELD_LABELS, COPY_LIMITS, copySheet, type CopyField, type MarketingCopy } from "@shared/marketing";
 import type { CampaignData } from "./types";
+import { useT } from "@/lib/i18n";
 
 type Props = {
   campaign: CampaignData;
@@ -16,6 +17,7 @@ const FIELDS = Object.keys(COPY_LIMITS) as CopyField[];
 const MULTILINE: CopyField[] = ["primaryText", "description", "subline", "preheader"];
 
 export function CopyPanel({ campaign, canEdit, saving, onSave }: Props) {
+  const t = useT();
   const [copy, setCopy] = useState<MarketingCopy>(campaign.copy ?? EMPTY);
   const [dirty, setDirty] = useState(false);
   useEffect(() => {
@@ -39,9 +41,9 @@ export function CopyPanel({ campaign, canEdit, saving, onSave }: Props) {
   const copyAll = async () => {
     try {
       await navigator.clipboard.writeText(copySheet(copy, campaign.name));
-      toast.success("Allur texti herferðarinnar var afritaður.");
+      toast.success(t("Allur texti herferðarinnar var afritaður.", "All campaign copy was copied."));
     } catch {
-      toast.error("Vafrinn leyfði ekki afritun. Textinn fylgir líka með í niðurhalinu.");
+      toast.error(t("Vafrinn leyfði ekki afritun. Textinn fylgir líka með í niðurhalinu.", "The browser did not allow copying. The copy is also included in the download."));
     }
   };
 
@@ -49,18 +51,18 @@ export function CopyPanel({ campaign, canEdit, saving, onSave }: Props) {
     <section className="mk-panel" aria-labelledby="mk-copy-title">
       <header className="mk-panel-head">
         <div>
-          <span className="eyebrow">Skref 2</span>
-          <h2 id="mk-copy-title">Textinn, miðil fyrir miðil.</h2>
-          <p>Talningin sýnir hvað hver miðill birtir án þess að klippa. Fyrirsögn, undirtexti og hnappur fara á myndirnar.</p>
+          <span className="eyebrow">{t("Skref 2", "Step 2")}</span>
+          <h2 id="mk-copy-title">{t("Textinn, miðil fyrir miðil.", "The copy, channel by channel.")}</h2>
+          <p>{t("Talningin sýnir hvað hver miðill birtir án þess að klippa. Fyrirsögn, undirtexti og hnappur fara á myndirnar.", "The counter shows what each channel displays without truncating. Headline, subline and button go on the images.")}</p>
         </div>
         <button type="button" className="mk-btn ghost" onClick={() => void copyAll()} disabled={missing}>
-          <Copy size={15} aria-hidden="true" /> Afrita allan texta
+          <Copy size={15} aria-hidden="true" /> {t("Afrita allan texta", "Copy all copy")}
         </button>
       </header>
-      {!campaign.copy && !dirty && <p className="mk-hint">Enginn texti enn. Láttu gervigreindina skrifa hann í skrefi 1 eða skrifaðu hann hér.</p>}
+      {!campaign.copy && !dirty && <p className="mk-hint">{t("Enginn texti enn. Láttu gervigreindina skrifa hann í skrefi 1 eða skrifaðu hann hér.", "No copy yet. Have the AI write it in step 1, or write it here.")}</p>}
       {copy.headlineOptions.length > 0 && (
-        <div className="mk-options" aria-label="Aðrar fyrirsagnir">
-          <span>Aðrar fyrirsagnir — smelltu til að nota:</span>
+        <div className="mk-options" aria-label={t("Aðrar fyrirsagnir", "Other headlines")}>
+          <span>{t("Aðrar fyrirsagnir — smelltu til að nota:", "Other headlines — click to use:")}</span>
           {copy.headlineOptions.map(option => (
             <button key={option} type="button" disabled={!canEdit} onClick={() => pickOption(option)}>{option}</button>
           ))}
@@ -91,9 +93,9 @@ export function CopyPanel({ campaign, canEdit, saving, onSave }: Props) {
       </div>
       {canEdit && (
         <footer className="mk-panel-actions">
-          {(over || missing) && <span className="mk-warn">{missing ? "Fyrirsögn og hnappur eru nauðsynleg." : "Styttu reiti sem fara yfir mörk."}</span>}
+          {(over || missing) && <span className="mk-warn">{missing ? t("Fyrirsögn og hnappur eru nauðsynleg.", "A headline and button are required.") : t("Styttu reiti sem fara yfir mörk.", "Shorten fields that exceed the limits.")}</span>}
           <button type="button" className="mk-btn primary" disabled={!dirty || saving || over || missing} onClick={() => void save()}>
-            {saving ? <Loader2 size={15} className="spin" aria-hidden="true" /> : <Save size={15} aria-hidden="true" />} Vista texta
+            {saving ? <Loader2 size={15} className="spin" aria-hidden="true" /> : <Save size={15} aria-hidden="true" />} {t("Vista texta", "Save copy")}
           </button>
         </footer>
       )}

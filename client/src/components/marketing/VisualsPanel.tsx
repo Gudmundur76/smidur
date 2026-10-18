@@ -17,6 +17,7 @@ import {
 } from "@shared/marketing";
 import { UPLOAD_ACCEPT } from "@/lib/marketingApi";
 import { formatRatio, storageSrc, type CampaignPatch, type CampaignView } from "./types";
+import { useLang, useT } from "@/lib/i18n";
 
 type Props = {
   view: CampaignView;
@@ -30,16 +31,21 @@ type Props = {
 };
 
 type BrandDraft = Omit<MarketingBrand, "logo">;
-const SOURCE_LABEL = { ai: "Gervigreind", upload: "Þín mynd", kit: "Visual Kit" } as const;
+const SOURCE_LABEL: Record<string, { is: string; en: string }> = {
+  ai: { is: "Gervigreind", en: "AI" },
+  upload: { is: "Þín mynd", en: "Your image" },
+  kit: { is: "Visual Kit", en: "Visual Kit" },
+};
 
 function FocusSlider({ value, disabled, onCommit }: { value: number; disabled: boolean; onCommit: (value: number) => void }) {
+  const t = useT();
   const [local, setLocal] = useState(value);
   useEffect(() => setLocal(value), [value]);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
   return (
     <label className="mk-focus">
-      <span>Fókus</span>
+      <span>{t("Fókus", "Focus")}</span>
       <input
         type="range"
         min={0}
@@ -47,7 +53,7 @@ function FocusSlider({ value, disabled, onCommit }: { value: number; disabled: b
         step={0.05}
         value={local}
         disabled={disabled}
-        aria-label="Lóðréttur fókus myndar"
+        aria-label={t("Lóðréttur fókus myndar", "Vertical focus of the image")}
         onChange={event => {
           const next = Number(event.target.value);
           setLocal(next);
@@ -55,12 +61,14 @@ function FocusSlider({ value, disabled, onCommit }: { value: number; disabled: b
           timer.current = setTimeout(() => onCommit(next), 450);
         }}
       />
-      <small>{local < 0.34 ? "Efst" : local > 0.66 ? "Neðst" : "Miðja"}</small>
+      <small>{local < 0.34 ? t("Efst", "Top") : local > 0.66 ? t("Neðst", "Bottom") : t("Miðja", "Middle")}</small>
     </label>
   );
 }
 
 export function VisualsPanel({ view, canEdit, generatingFamily, uploadingSlot, saving, onGenerate, onUpload, onPatch }: Props) {
+  const t = useT();
+  const { lang } = useLang();
   const { campaign, jobs } = view;
   const [quality, setQuality] = useState<ImageQuality>("standard");
   const [brand, setBrand] = useState<BrandDraft>(campaign.brand);
@@ -102,12 +110,12 @@ export function VisualsPanel({ view, canEdit, generatingFamily, uploadingSlot, s
     <section className="mk-panel" aria-labelledby="mk-visuals-title">
       <header className="mk-panel-head">
         <div>
-          <span className="eyebrow">Skref 3</span>
-          <h2 id="mk-visuals-title">Myndir og vörumerki.</h2>
-          <p>Ein grunnmynd á hvert hlutfall. Gervigreindin teiknar aldrei texta — hann er settur ofan á með réttu letri og nægu birtuhlutfalli.</p>
+          <span className="eyebrow">{t("Skref 3", "Step 3")}</span>
+          <h2 id="mk-visuals-title">{t("Myndir og vörumerki.", "Images and brand.")}</h2>
+          <p>{t("Ein grunnmynd á hvert hlutfall. Gervigreindin teiknar aldrei texta — hann er settur ofan á með réttu letri og nægu birtuhlutfalli.", "One master image per aspect ratio. The AI never draws text — it is layered on top with the right typeface and sufficient contrast.")}</p>
         </div>
         {canEdit && (
-          <div className="mk-segment" role="radiogroup" aria-label="Gæði myndagerðar">
+          <div className="mk-segment" role="radiogroup" aria-label={t("Gæði myndagerðar", "Image generation quality")}>
             {(Object.keys(IMAGE_QUALITY_LABELS) as ImageQuality[]).map(option => (
               <button key={option} type="button" role="radio" aria-checked={quality === option} className={quality === option ? "is-active" : ""} title={IMAGE_QUALITY_LABELS[option].hint} onClick={() => setQuality(option)}>
                 {IMAGE_QUALITY_LABELS[option].label}
@@ -130,21 +138,21 @@ export function VisualsPanel({ view, canEdit, generatingFamily, uploadingSlot, s
             <article key={family} className={`mk-master is-${family}`}>
               <div className="mk-master-frame">
                 {image ? (
-                  <img src={storageSrc(image.key)} alt={`Grunnmynd ${meta.ratio}`} style={{ objectPosition: `50% ${Math.round(image.focusY * 100)}%` }} loading="lazy" />
+                  <img src={storageSrc(image.key)} alt={`${t("Grunnmynd", "Master image")} ${meta.ratio}`} style={{ objectPosition: `50% ${Math.round(image.focusY * 100)}%` }} loading="lazy" />
                 ) : (
-                  <div className="mk-master-empty"><ImagePlus size={22} aria-hidden="true" /><span>{needed.has(family) ? "Valin snið nota þetta hlutfall" : "Valfrjálst"}</span></div>
+                  <div className="mk-master-empty"><ImagePlus size={22} aria-hidden="true" /><span>{needed.has(family) ? t("Valin snið nota þetta hlutfall", "Selected formats use this ratio") : t("Valfrjálst", "Optional")}</span></div>
                 )}
                 {(running || uploading) && (
                   <div className="mk-master-busy" role="status">
                     <Loader2 size={18} className="spin" aria-hidden="true" />
-                    {uploading ? "Hleð upp…" : `Býr til mynd · ${(IMAGE_QUALITY_LABELS[(job?.quality as ImageQuality) ?? quality] ?? IMAGE_QUALITY_LABELS[quality]).hint.split("·").pop()?.trim()}`}
+                    {uploading ? t("Hleð upp…", "Uploading…") : t(`Býr til mynd · ${(IMAGE_QUALITY_LABELS[(job?.quality as ImageQuality) ?? quality] ?? IMAGE_QUALITY_LABELS[quality]).hint.split("·").pop()?.trim()}`, `Generating image · ${(IMAGE_QUALITY_LABELS[(job?.quality as ImageQuality) ?? quality] ?? IMAGE_QUALITY_LABELS[quality]).hint.split("·").pop()?.trim()}`)}
                   </div>
                 )}
               </div>
               <div className="mk-master-body">
                 <div className="mk-master-title">
                   <strong>{meta.label} <span>{meta.ratio}</span></strong>
-                  {image && <em>{SOURCE_LABEL[image.source]}</em>}
+                  {image && <em>{SOURCE_LABEL[image.source]?.[lang] ?? image.source}</em>}
                 </div>
                 <p>{meta.hint}</p>
                 {failed && <p className="mk-error" role="alert"><AlertTriangle size={13} aria-hidden="true" /> {job?.error}</p>}
@@ -152,13 +160,13 @@ export function VisualsPanel({ view, canEdit, generatingFamily, uploadingSlot, s
                 {canEdit && (
                   <div className="mk-master-actions">
                     <button type="button" className="mk-btn primary small" disabled={running || uploading} onClick={() => void onGenerate(family, quality)}>
-                      <Sparkles size={14} aria-hidden="true" /> {image ? "Ný mynd" : "Búa til"} · {MARKETING_IMAGE_COST_CREDITS}
+                      <Sparkles size={14} aria-hidden="true" /> {image ? t("Ný mynd", "New image") : t("Búa til", "Generate")} · {MARKETING_IMAGE_COST_CREDITS}
                     </button>
                     <button type="button" className="mk-btn ghost small" disabled={running || uploading} onClick={() => pick(family)}>
-                      <Upload size={14} aria-hidden="true" /> Hlaða upp
+                      <Upload size={14} aria-hidden="true" /> {t("Hlaða upp", "Upload")}
                     </button>
                     {image && (
-                      <button type="button" className="mk-icon-btn" aria-label={`Fjarlægja ${meta.label.toLowerCase()} mynd`} disabled={running || saving} onClick={() => void onPatch({ removeVisual: family })}>
+                      <button type="button" className="mk-icon-btn" aria-label={t(`Fjarlægja ${meta.label.toLowerCase()} mynd`, `Remove ${meta.label.toLowerCase()} image`)} disabled={running || saving} onClick={() => void onPatch({ removeVisual: family })}>
                         <Trash2 size={14} aria-hidden="true" />
                       </button>
                     )}
@@ -173,8 +181,8 @@ export function VisualsPanel({ view, canEdit, generatingFamily, uploadingSlot, s
 
       <div className="mk-brand">
         <div className="mk-brand-col">
-          <h3>Uppsetning</h3>
-          <div className="mk-layouts" role="radiogroup" aria-label="Uppsetning auglýsinga">
+          <h3>{t("Uppsetning", "Layout")}</h3>
+          <div className="mk-layouts" role="radiogroup" aria-label={t("Uppsetning auglýsinga", "Ad layouts")}>
             {MARKETING_LAYOUTS.map(layout => (
               <button
                 key={layout.id}
@@ -193,23 +201,23 @@ export function VisualsPanel({ view, canEdit, generatingFamily, uploadingSlot, s
           </div>
         </div>
         <div className="mk-brand-col">
-          <h3>Vörumerki</h3>
+          <h3>{t("Vörumerki", "Brand")}</h3>
           <div className="mk-form-grid">
             <label className="mk-field">
-              <span>Letur</span>
+              <span>{t("Letur", "Fonts")}</span>
               <select value={brand.fontPairing} disabled={!canEdit} onChange={event => setBrandField("fontPairing", event.target.value as BrandDraft["fontPairing"])}>
                 {FONT_PAIRINGS.map(pairing => <option key={pairing.id} value={pairing.id}>{pairing.label}</option>)}
               </select>
             </label>
             <label className="mk-field">
-              <span>Nafn á mynd (ef ekkert merki)</span>
+              <span>{t("Nafn á mynd (ef ekkert merki)", "Name on image (if no logo)")}</span>
               <input maxLength={40} disabled={!canEdit} value={brand.wordmark} onChange={event => setBrandField("wordmark", event.target.value)} />
             </label>
             <div className="mk-colors mk-span-2">
               {([
-                ["background", "Grunnlitur"],
-                ["ink", "Texti"],
-                ["accent", "Hnappur"],
+                ["background", t("Grunnlitur", "Background")],
+                ["ink", t("Texti", "Text")],
+                ["accent", t("Hnappur", "Button")],
               ] as const).map(([key, label]) => (
                 <label key={key} className="mk-color">
                   <input type="color" value={brand[key]} disabled={!canEdit} onChange={event => setBrandField(key, event.target.value)} aria-label={label} />
@@ -217,33 +225,33 @@ export function VisualsPanel({ view, canEdit, generatingFamily, uploadingSlot, s
                 </label>
               ))}
               <p className={`mk-contrast${inkContrast < MIN_TEXT_CONTRAST ? " is-low" : ""}`}>
-                Birtuhlutfall texta {formatRatio(inkContrast)}
-                {inkContrast < MIN_TEXT_CONTRAST ? " — of lágt; textinn verður lagaður sjálfkrafa á litaflötum." : " — stenst WCAG AA."}
-                {accentContrast < 3 && " Hnappaliturinn sker sig lítið frá grunninum."}
+                {t("Birtuhlutfall texta", "Text contrast ratio")} {formatRatio(inkContrast)}
+                {inkContrast < MIN_TEXT_CONTRAST ? t(" — of lágt; textinn verður lagaður sjálfkrafa á litaflötum.", " — too low; the text is adjusted automatically on color fields.") : t(" — stenst WCAG AA.", " — meets WCAG AA.")}
+                {accentContrast < 3 && t(" Hnappaliturinn sker sig lítið frá grunninum.", " The button color barely stands out from the background.")}
               </p>
             </div>
           </div>
           <div className="mk-logo">
-            {campaign.brand.logo ? <img src={storageSrc(campaign.brand.logo.key)} alt="Merki herferðar" /> : <span className="mk-logo-empty">Ekkert merki</span>}
+            {campaign.brand.logo ? <img src={storageSrc(campaign.brand.logo.key)} alt={t("Merki herferðar", "Campaign logo")} /> : <span className="mk-logo-empty">{t("Ekkert merki", "No logo")}</span>}
             {canEdit && (
               <>
                 <button type="button" className="mk-btn ghost small" disabled={uploadingSlot === "logo"} onClick={() => pick("logo")}>
-                  {uploadingSlot === "logo" ? <Loader2 size={14} className="spin" aria-hidden="true" /> : <Upload size={14} aria-hidden="true" />} {campaign.brand.logo ? "Skipta um merki" : "Hlaða upp merki"}
+                  {uploadingSlot === "logo" ? <Loader2 size={14} className="spin" aria-hidden="true" /> : <Upload size={14} aria-hidden="true" />} {campaign.brand.logo ? t("Skipta um merki", "Replace logo") : t("Hlaða upp merki", "Upload logo")}
                 </button>
                 {campaign.brand.logo && (
-                  <button type="button" className="mk-icon-btn" aria-label="Fjarlægja merki" disabled={saving} onClick={() => void onPatch({ removeLogo: true })}>
+                  <button type="button" className="mk-icon-btn" aria-label={t("Fjarlægja merki", "Remove logo")} disabled={saving} onClick={() => void onPatch({ removeLogo: true })}>
                     <Trash2 size={14} aria-hidden="true" />
                   </button>
                 )}
                 {fileInput("logo")}
               </>
             )}
-            <small>PNG með gegnsæjum bakgrunni kemur best út.</small>
+            <small>{t("PNG með gegnsæjum bakgrunni kemur best út.", "A PNG with a transparent background works best.")}</small>
           </div>
           {canEdit && (
             <footer className="mk-panel-actions">
               <button type="button" className="mk-btn primary" disabled={!dirty || saving} onClick={() => void saveBrand()}>
-                {saving ? <Loader2 size={15} className="spin" aria-hidden="true" /> : <Save size={15} aria-hidden="true" />} Vista vörumerki
+                {saving ? <Loader2 size={15} className="spin" aria-hidden="true" /> : <Save size={15} aria-hidden="true" />} {t("Vista vörumerki", "Save brand")}
               </button>
             </footer>
           )}

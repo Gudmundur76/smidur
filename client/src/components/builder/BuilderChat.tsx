@@ -4,6 +4,7 @@ import { AlertTriangle, ArrowUp, Check, CircleDashed, Clapperboard, FileCode2, G
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import type { BuilderBuild, BuilderProgressFile } from "./types";
 import { decodeSelectionRequest, selectionLabel, type ElementSelection } from "@shared/elementSelection";
+import { useLang, useT } from "@/lib/i18n";
 
 type BuilderChatProps = {
   builds: BuilderBuild[];
@@ -23,18 +24,18 @@ type BuilderChatProps = {
   activeVersion?: number;
 };
 
-const QUICK_EDITS = [
-  "Bættu við kafla með algengum spurningum",
-  "Gerðu forsíðuna líflegri með sterkari fyrirsögn",
-  "Bættu við verðskrá með þremur pökkum",
-  "Bættu við fyrirspurnarformi neðst á síðunni",
+const QUICK_EDITS: Array<{ is: string; en: string }> = [
+  { is: "Bættu við kafla með algengum spurningum", en: "Add a section with frequently asked questions" },
+  { is: "Gerðu forsíðuna líflegri með sterkari fyrirsögn", en: "Make the homepage livelier with a stronger headline" },
+  { is: "Bættu við verðskrá með þremur pökkum", en: "Add a pricing table with three tiers" },
+  { is: "Bættu við fyrirspurnarformi neðst á síðunni", en: "Add a contact form at the bottom of the page" },
 ];
 
-const PHASES = [
-  { id: "planning", label: "Skipulag" },
-  { id: "writing", label: "Kóði" },
-  { id: "compiling", label: "Þýðing" },
-  { id: "done", label: "Tilbúið" },
+const PHASES: ReadonlyArray<{ id: string; labels: { is: string; en: string } }> = [
+  { id: "planning", labels: { is: "Skipulag", en: "Planning" } },
+  { id: "writing", labels: { is: "Kóði", en: "Code" } },
+  { id: "compiling", labels: { is: "Þýðing", en: "Compiling" } },
+  { id: "done", labels: { is: "Tilbúið", en: "Done" } },
 ] as const;
 
 function useNow(active: boolean) {
@@ -47,10 +48,10 @@ function useNow(active: boolean) {
   return now;
 }
 
-function formatDuration(ms: number) {
+function formatDuration(ms: number, t: (is: string, en: string) => string) {
   const seconds = Math.max(0, Math.round(ms / 1000));
-  if (seconds < 60) return `${seconds} sek.`;
-  return `${Math.floor(seconds / 60)} mín. ${seconds % 60} sek.`;
+  if (seconds < 60) return t(`${seconds} sek.`, `${seconds} sec`);
+  return t(`${Math.floor(seconds / 60)} mín. ${seconds % 60} sek.`, `${Math.floor(seconds / 60)} min ${seconds % 60} sec`);
 }
 
 function formatTime(value: string | Date) {
@@ -62,14 +63,14 @@ function formatBytes(bytes: number) {
   return `${(bytes / 1024).toFixed(bytes < 10_240 ? 1 : 0)} KB`;
 }
 
-function runningLabel(build: BuilderBuild) {
-  if (build.stage === "saving") return "Vistar útgáfuna";
+function runningLabel(build: BuilderBuild, t: (is: string, en: string) => string) {
+  if (build.stage === "saving") return t("Vistar útgáfuna", "Saving the version");
   switch (build.progress?.phase) {
-    case "planning": return "Skipuleggur verkefnið";
-    case "writing": return build.progress.files.length ? "Skrifar kóðann" : "Hugsar um lausnina";
-    case "fixing": return "Lagar þýðingarvillur";
-    case "compiling": return "Þýðir og prófar kóðann";
-    default: return "Í biðröð";
+    case "planning": return t("Skipuleggur verkefnið", "Planning the project");
+    case "writing": return build.progress.files.length ? t("Skrifar kóðann", "Writing the code") : t("Hugsar um lausnina", "Thinking through the solution");
+    case "fixing": return t("Lagar þýðingarvillur", "Fixing compile errors");
+    case "compiling": return t("Þýðir og prófar kóðann", "Compiling and testing the code");
+    default: return t("Í biðröð", "Queued");
   }
 }
 
@@ -82,6 +83,7 @@ function phaseIndex(build: BuilderBuild) {
 }
 
 function FileRows({ files, running }: { files: BuilderProgressFile[]; running: boolean }) {
+  const t = useT();
   return (
     <ul className="builder-files">
       {files.map(file => {
@@ -93,7 +95,7 @@ function FileRows({ files, running }: { files: BuilderProgressFile[]; running: b
             </span>
             <FileCode2 size={13} aria-hidden="true" />
             <span className="builder-file-path">{file.path.replace(/^src\//, "")}</span>
-            <span className="builder-file-meta">{file.state === "deleted" ? "eytt" : writing ? `skrifar… ${formatBytes(file.bytes)}` : formatBytes(file.bytes)}</span>
+            <span className="builder-file-meta">{file.state === "deleted" ? t("eytt", "deleted") : writing ? t(`skrifar… ${formatBytes(file.bytes)}`, `writing… ${formatBytes(file.bytes)}`) : formatBytes(file.bytes)}</span>
           </li>
         );
       })}
@@ -111,6 +113,8 @@ function BuildTurn({ build, latest, canEdit, retrying, onRetry, onOpenVersion, a
   activeVersion?: number;
   modelLabel: (choice: string | null) => string | null;
 }) {
+  const t = useT();
+  const { lang } = useLang();
   const running = build.status === "running";
   const now = useNow(running);
   const progress = build.progress;
@@ -123,11 +127,11 @@ function BuildTurn({ build, latest, canEdit, retrying, onRetry, onOpenVersion, a
       <div className="builder-system">
         <PencilLine size={13} aria-hidden="true" />
         <span>
-          Handvirk kóðabreyting{build.resultVersion ? ` · útgáfa ${build.resultVersion}` : ""}
+          {t("Handvirk kóðabreyting", "Manual code change")}{build.resultVersion ? t(` · útgáfa ${build.resultVersion}`, ` · version ${build.resultVersion}`) : ""}
           {build.summary ? ` — ${build.summary}` : ""}
         </span>
         {build.resultVersion && (
-          <button type="button" className="text-button" onClick={() => onOpenVersion(build.resultVersion as number)}>Skoða</button>
+          <button type="button" className="text-button" onClick={() => onOpenVersion(build.resultVersion as number)}>{t("Skoða", "View")}</button>
         )}
         <time dateTime={new Date(build.createdAt).toISOString()}>{formatTime(build.createdAt)}</time>
       </div>
@@ -138,7 +142,7 @@ function BuildTurn({ build, latest, canEdit, retrying, onRetry, onOpenVersion, a
   const fixFiles = progress?.fixFiles ?? [];
   const label = modelLabel(build.modelChoice);
   const decodedRequest = decodeSelectionRequest(build.request);
-  const requestText = build.kind === "fix" ? "Lagaðu villuna sem kom upp í forskoðuninni." : decodedRequest.text;
+  const requestText = build.kind === "fix" ? t("Lagaðu villuna sem kom upp í forskoðuninni.", "Fix the error that came up in the preview.") : decodedRequest.text;
   const requestTarget = build.kind === "fix" || !decodedRequest.selection ? null : selectionLabel(decodedRequest.selection);
   const text = build.status === "succeeded" ? (build.summary || progress?.plan || "") : (progress?.plan || "");
   const step = phaseIndex(build);
@@ -150,23 +154,23 @@ function BuildTurn({ build, latest, canEdit, retrying, onRetry, onOpenVersion, a
         {build.kind === "fix" && <Wrench size={13} aria-hidden="true" />}
         {requestTarget && <span className="builder-target-chip"><MousePointerClick size={11} aria-hidden="true" /> {requestTarget}</span>}
         <p>{requestText}</p>
-        <time dateTime={new Date(build.createdAt).toISOString()}>{build.mine ? "Þú" : "Samstarfsaðili"} · {formatTime(build.createdAt)}</time>
+        <time dateTime={new Date(build.createdAt).toISOString()}>{build.mine ? t("Þú", "You") : t("Samstarfsaðili", "Collaborator")} · {formatTime(build.createdAt)}</time>
       </div>
       <div className={`builder-reply ${build.status}`} aria-live={running ? "polite" : undefined}>
         <header className="builder-reply-head">
           <span className="builder-mark" aria-hidden="true"><Sparkles size={13} /></span>
           <strong>
-            {running ? runningLabel(build) : build.status === "succeeded" ? "Útgáfan er tilbúin" : "Smíðin tókst ekki"}
+            {running ? runningLabel(build, t) : build.status === "succeeded" ? t("Útgáfan er tilbúin", "The version is ready") : t("Smíðin tókst ekki", "The build failed")}
           </strong>
-          <span className="builder-reply-time">{formatDuration(elapsed)}</span>
+          <span className="builder-reply-time">{formatDuration(elapsed, t)}</span>
         </header>
 
         {(running || build.status === "succeeded") && (
-          <ol className="builder-steps" aria-label="Framvinda">
+          <ol className="builder-steps" aria-label={t("Framvinda", "Progress")}>
             {PHASES.map((phase, index) => (
               <li key={phase.id} className={index < step ? "done" : index === step ? (running ? "active" : "done") : ""}>
                 {index < step || (!running && index === step) ? <Check size={11} /> : index === step ? <Loader2 size={11} className="spin" /> : <CircleDashed size={11} />}
-                <span>{phase.label}</span>
+                <span>{phase.labels[lang]}</span>
               </li>
             ))}
           </ol>
@@ -176,8 +180,8 @@ function BuildTurn({ build, latest, canEdit, retrying, onRetry, onOpenVersion, a
         {progress?.brief && build.kind === "create" && <p className="builder-brief">{progress.brief}</p>}
         {progress?.design && build.kind === "create" && (
           <p className="builder-design-chip">
-            <Palette size={12} aria-hidden="true" /> Hönnunarskill: <strong>{progress.design.name}</strong>
-            <span>· {progress.design.chosenBy === "user" ? "þú valdir" : progress.design.chosenBy === "import" ? "DESIGN.md" : "valið út frá lýsingunni"}</span>
+            <Palette size={12} aria-hidden="true" /> {t("Hönnunarskill:", "Design skill:")} <strong>{progress.design.name}</strong>
+            <span>· {progress.design.chosenBy === "user" ? t("þú valdir", "you chose") : progress.design.chosenBy === "import" ? "DESIGN.md" : t("valið út frá lýsingunni", "chosen from the brief")}</span>
           </p>
         )}
         {progress?.visual && <VisualRow visual={progress.visual} />}
@@ -187,7 +191,7 @@ function BuildTurn({ build, latest, canEdit, retrying, onRetry, onOpenVersion, a
         {files.length > 0 && <FileRows files={files} running={running && progress?.phase === "writing"} />}
         {fixFiles.length > 0 && (
           <>
-            <p className="builder-subhead">Lagfæringar eftir þýðingu</p>
+            <p className="builder-subhead">{t("Lagfæringar eftir þýðingu", "Fixes after compilation")}</p>
             <FileRows files={fixFiles} running={running && progress?.phase === "fixing"} />
           </>
         )}
@@ -195,7 +199,7 @@ function BuildTurn({ build, latest, canEdit, retrying, onRetry, onOpenVersion, a
         {build.status === "failed" && (
           <div className="builder-failure" role="alert">
             <AlertTriangle size={14} aria-hidden="true" />
-            <span>{build.error || "Smíðin tókst ekki."}</span>
+            <span>{build.error || t("Smíðin tókst ekki.", "The build failed.")}</span>
           </div>
         )}
 
@@ -206,18 +210,18 @@ function BuildTurn({ build, latest, canEdit, retrying, onRetry, onOpenVersion, a
               className={activeVersion === build.resultVersion ? "builder-version-chip active" : "builder-version-chip"}
               onClick={() => onOpenVersion(build.resultVersion as number)}
             >
-              Útgáfa {build.resultVersion}
+              {t(`Útgáfa ${build.resultVersion}`, `Version ${build.resultVersion}`)}
             </button>
           )}
           {label && <span className="builder-meta">{label}</span>}
           {build.status !== "running" && (
             <span className="builder-meta">
-              {build.creditsCharged === 0 ? "Ókeypis" : build.status === "failed" ? `${build.creditsCharged} inneignir endurgreiddar` : `${build.creditsCharged} inneignir`}
+              {build.creditsCharged === 0 ? t("Ókeypis", "Free") : build.status === "failed" ? t(`${build.creditsCharged} inneignir endurgreiddar`, `${build.creditsCharged} build credits refunded`) : t(`${build.creditsCharged} inneignir`, `${build.creditsCharged} build credits`)}
             </span>
           )}
           {canRetry && (
             <button type="button" className="text-button builder-retry" onClick={() => onRetry(build)} disabled={retrying}>
-              {retrying ? <Loader2 size={13} className="spin" /> : <RotateCcw size={13} />} Reyna aftur
+              {retrying ? <Loader2 size={13} className="spin" /> : <RotateCcw size={13} />} {t("Reyna aftur", "Try again")}
             </button>
           )}
         </footer>
@@ -227,26 +231,31 @@ function BuildTurn({ build, latest, canEdit, retrying, onRetry, onOpenVersion, a
 }
 
 type BuildVisual = NonNullable<NonNullable<BuilderBuild["progress"]>["visual"]>;
-const SCENE_LABELS = ["Upphafssena", "Sena 2", "Nærmynd"];
+const SCENE_LABELS: ReadonlyArray<{ is: string; en: string }> = [
+  { is: "Upphafssena", en: "Opening scene" },
+  { is: "Sena 2", en: "Scene 2" },
+  { is: "Nærmynd", en: "Close-up" },
+];
 type BuildSource = NonNullable<NonNullable<BuilderBuild["progress"]>["source"]>;
 /** Phase 34: the website being recreated and the photos/logo copied from it into the Visual Kit. */
 function SourceRow({ source }: { source: BuildSource }) {
-  const pages = `${source.pages} ${source.pages === 1 ? "síða" : "síður"}`;
+  const t = useT();
+  const pages = source.pages === 1 ? t(`${source.pages} síða`, `${source.pages} page`) : t(`${source.pages} síður`, `${source.pages} pages`);
   const caption = source.status === "importing"
-    ? `Afrita myndir og merki af vefnum… ${source.imported}/${source.images || "…"}`
+    ? t(`Afrita myndir og merki af vefnum… ${source.imported}/${source.images || "…"}`, `Copying images and logo from the site… ${source.imported}/${source.images || "…"}`)
     : source.status === "waiting"
-      ? `${source.images} myndir af vefnum verða afritaðar í Visual Kit.`
+      ? t(`${source.images} myndir af vefnum verða afritaðar í Visual Kit.`, `${source.images} images from the site will be copied into the Visual Kit.`)
       : source.status === "done"
-        ? `${source.imported} ${source.imported === 1 ? "mynd afrituð" : "myndir afritaðar"} í Visual Kit — kóðinn notar þær.`
+        ? t(`${source.imported} ${source.imported === 1 ? "mynd afrituð" : "myndir afritaðar"} í Visual Kit — kóðinn notar þær.`, `${source.imported} ${source.imported === 1 ? "image copied" : "images copied"} into the Visual Kit — the code uses them.`)
         : source.status === "failed"
-          ? "Ekki tókst að afrita myndir af vefnum. Smíðin notar textann og áferð í staðinn."
-          : "Myndir af vefnum eru ekki notaðar.";
+          ? t("Ekki tókst að afrita myndir af vefnum. Smíðin notar textann og áferð í staðinn.", "Could not copy images from the site. The build uses text and textures instead.")
+          : t("Myndir af vefnum eru ekki notaðar.", "Images from the site are not used.");
   const srcs = source.srcs ?? [];
   return (
     <div className={`builder-source ${source.status}`}>
       <p className="builder-source-head">
         <Globe2 size={13} aria-hidden="true" />
-        <span>Endurgeri <strong>{source.name}</strong></span>
+        <span>{t("Endurgeri", "Recreating")} <strong>{source.name}</strong></span>
         <span className="builder-source-meta">{source.host} · {pages}</span>
       </p>
       {srcs.length > 0 && (
@@ -259,20 +268,22 @@ function SourceRow({ source }: { source: BuildSource }) {
   );
 }
 function VisualRow({ visual }: { visual: BuildVisual }) {
-  const label = visual.label || "Hetjumynd";
+  const t = useT();
+  const { lang } = useLang();
+  const label = visual.label || t("Hetjumynd", "Hero image");
   const count = Math.max(1, Math.min(3, visual.count ?? 1));
   const srcs = visual.srcs?.length ? visual.srcs : visual.src ? [visual.src] : [];
   if (count > 1) {
     const ready = srcs.length;
     const caption = visual.status === "waiting"
-      ? `${label}: ${count} samfelldar senur verða til eftir skipulagið.`
+      ? t(`${label}: ${count} samfelldar senur verða til eftir skipulagið.`, `${label}: ${count} continuous scenes will be created after the plan.`)
       : visual.status === "generating"
-        ? `Visual Kit tekur upp senurnar í einum stíl… ${ready}/${count}`
+        ? t(`Visual Kit tekur upp senurnar í einum stíl… ${ready}/${count}`, `The Visual Kit is capturing the scenes in one style… ${ready}/${count}`)
         : visual.status === "done"
-          ? `${label}: ${ready}/${count} senur tilbúnar — kóðinn byggir senurnar á þeim.${ready < count ? " Ónotaðar myndir voru endurgreiddar." : ""}`
+          ? `${t(`${label}: ${ready}/${count} senur tilbúnar — kóðinn byggir senurnar á þeim.`, `${label}: ${ready}/${count} scenes ready — the code builds the scenes on them.`)}${ready < count ? t(" Ónotaðar myndir voru endurgreiddar.", " Unused images were refunded.") : ""}`
           : visual.status === "skipped"
-            ? `${label} var sleppt — ekki næg inneign. Þú getur búið senurnar til í Hönnun.`
-            : `${label} tókst ekki (endurgreitt). Smíðin heldur áfram án mynda.`;
+            ? t(`${label} var sleppt — ekki næg inneign. Þú getur búið senurnar til í Hönnun.`, `${label} was skipped — not enough build credits. You can create the scenes in Design.`)
+            : t(`${label} tókst ekki (endurgreitt). Smíðin heldur áfram án mynda.`, `${label} failed (refunded). The build continues without images.`);
     return (
       <div className={`builder-visual scenes ${visual.status}`}>
         <div className="builder-scene-strip" aria-hidden={ready === 0}>
@@ -281,7 +292,7 @@ function VisualRow({ visual }: { visual: BuildVisual }) {
             return (
               <figure key={index} className={src ? "ready" : visual.status === "generating" ? "pending" : "empty"}>
                 {src ? <img src={src} alt="" loading="lazy" /> : visual.status === "generating" ? <Loader2 size={12} className="spin" aria-hidden="true" /> : null}
-                <figcaption>{String(index + 1).padStart(2, "0")} · {SCENE_LABELS[index]}</figcaption>
+                <figcaption>{String(index + 1).padStart(2, "0")} · {(SCENE_LABELS[index] ?? SCENE_LABELS[0])[lang]}</figcaption>
               </figure>
             );
           })}
@@ -294,17 +305,17 @@ function VisualRow({ visual }: { visual: BuildVisual }) {
     return (
       <div className="builder-visual done">
         <img src={visual.src} alt="" loading="lazy" />
-        <span><ImageIcon size={12} aria-hidden="true" /> {label} tilbúin í Visual Kit — kóðinn notar hana.</span>
+        <span><ImageIcon size={12} aria-hidden="true" /> {t(`${label} tilbúin í Visual Kit — kóðinn notar hana.`, `${label} ready in the Visual Kit — the code uses it.`)}</span>
       </div>
     );
   }
   const text = visual.status === "waiting"
-    ? `${label} verður til eftir skipulagið.`
+    ? t(`${label} verður til eftir skipulagið.`, `${label} will be created after the plan.`)
     : visual.status === "generating"
-      ? `Visual Kit býr til ${label.toLowerCase()} í stíl skillsins…`
+      ? t(`Visual Kit býr til ${label.toLowerCase()} í stíl skillsins…`, `The Visual Kit is creating the ${label.toLowerCase()} in the skill's style…`)
       : visual.status === "skipped"
-        ? `${label} var sleppt — ekki næg inneign. Þú getur búið hana til í Hönnun.`
-        : `${label} tókst ekki (endurgreitt). Smíðin heldur áfram án hennar.`;
+        ? t(`${label} var sleppt — ekki næg inneign. Þú getur búið hana til í Hönnun.`, `${label} was skipped — not enough build credits. You can create it in Design.`)
+        : t(`${label} tókst ekki (endurgreitt). Smíðin heldur áfram án hennar.`, `${label} failed (refunded). The build continues without it.`);
   return (
     <div className={`builder-visual ${visual.status}`}>
       {visual.status === "generating" ? <Loader2 size={12} className="spin" aria-hidden="true" /> : <ImageIcon size={12} aria-hidden="true" />}
@@ -313,6 +324,8 @@ function VisualRow({ visual }: { visual: BuildVisual }) {
   );
 }
 export function BuilderChat({ builds, canEdit, hasCode, running, sending, sendError, credits, onSend, selection, onClearSelection, onRetry, retrying, onOpenVersion, activeVersion }: BuilderChatProps) {
+  const t = useT();
+  const { lang } = useLang();
   const [draft, setDraft] = useState("");
   const threadRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
@@ -325,7 +338,7 @@ export function BuilderChat({ builds, canEdit, hasCode, running, sending, sendEr
   // Phase 71: project-specific next-step suggestions from the latest successful build.
   const lastSucceeded = [...builds].reverse().find(build => build.status === "succeeded");
   const nextSteps = (lastSucceeded?.progress?.next ?? []).filter(item => typeof item === "string" && item.length > 0).slice(0, 3);
-  const quickEdits = nextSteps.length > 0 ? nextSteps : QUICK_EDITS;
+  const quickEdits: Array<string | { is: string; en: string }> = nextSteps.length > 0 ? nextSteps : QUICK_EDITS;
   const qa = lastSucceeded?.progress?.qa;
   const qaTone = !qa || qa.score == null ? "" : qa.hard.length > 0 || qa.score < 5 ? "bad" : qa.score < 7 ? "mid" : "good";
   const progressKey = lastBuild ? `${lastBuild.id}:${lastBuild.status}:${lastBuild.progress?.files.length ?? 0}:${lastBuild.progress?.plan.length ?? 0}` : "";
@@ -351,17 +364,17 @@ export function BuilderChat({ builds, canEdit, hasCode, running, sending, sendEr
   };
 
   const placeholder = !canEdit
-    ? "Þú hefur lesaðgang — eigandi eða ritstjóri getur beðið um breytingar."
+    ? t("Þú hefur lesaðgang — eigandi eða ritstjóri getur beðið um breytingar.", "You have read access — the owner or an editor can request changes.")
     : !hasCode
-      ? "Fyrsta útgáfan þarf að vera tilbúin áður en þú biður um breytingar."
+      ? t("Fyrsta útgáfan þarf að vera tilbúin áður en þú biður um breytingar.", "The first version needs to be ready before you request changes.")
       : running
-        ? "Amplify er að vinna — þú getur skrifað næstu beiðni þegar þessi klárast."
+        ? t("Amplify er að vinna — þú getur skrifað næstu beiðni þegar þessi klárast.", "Amplify is working — you can write the next request when this one finishes.")
         : selection
-          ? "Hvað á að breyta í valda hlutanum? t.d. „gerðu þetta stærra og bættu við hnappi“"
-          : "Lýstu breytingu, t.d. „bættu við verðskrá með þremur pökkum“";
+          ? t("Hvað á að breyta í valda hlutanum? t.d. „gerðu þetta stærra og bættu við hnappi“", "What should change in the selected element? e.g. “make this bigger and add a button”")
+          : t("Lýstu breytingu, t.d. „bættu við verðskrá með þremur pökkum“", "Describe a change, e.g. “add a pricing table with three tiers”");
 
   return (
-    <section className="builder-chat" aria-label="Samtal við Amplify">
+    <section className="builder-chat" aria-label={t("Samtal við Amplify", "Chat with Amplify")}>
       <div
         className="builder-thread"
         ref={threadRef}
@@ -373,7 +386,7 @@ export function BuilderChat({ builds, canEdit, hasCode, running, sending, sendEr
         {builds.length === 0 && (
           <div className="builder-empty">
             <Sparkles size={18} aria-hidden="true" />
-            <p>Hér birtist hvert skref þegar Amplify skipuleggur, skrifar og þýðir kóðann.</p>
+            <p>{t("Hér birtist hvert skref þegar Amplify skipuleggur, skrifar og þýðir kóðann.", "Every step appears here as Amplify plans, writes and compiles the code.")}</p>
           </div>
         )}
         {builds.map((build, index) => (
@@ -395,32 +408,35 @@ export function BuilderChat({ builds, canEdit, hasCode, running, sending, sendEr
         {selection && (
           <div className="builder-selection" role="status">
             <MousePointerClick size={13} aria-hidden="true" />
-            <span>Breyting á við: <strong>{selectionLabel(selection)}</strong>{selection.route !== "/" ? ` · ${selection.route}` : ""}</span>
-            <button type="button" className="icon-button" onClick={onClearSelection} aria-label="Hætta við val" title="Hætta við val"><X size={13} /></button>
+            <span>{t("Breyting á við:", "Change applies to:")} <strong>{selectionLabel(selection)}</strong>{selection.route !== "/" ? ` · ${selection.route}` : ""}</span>
+            <button type="button" className="icon-button" onClick={onClearSelection} aria-label={t("Hætta við val", "Clear selection")} title={t("Hætta við val", "Clear selection")}><X size={13} /></button>
           </div>
         )}
         {qa?.ran && !running && (
-          <details className="builder-qa" aria-label="Niðurstaða leikjaprófunar">
+          <details className="builder-qa" aria-label={t("Niðurstaða leikjaprófunar", "Playtest results")}>
             <summary>
               <span className={`builder-qa-score ${qaTone}`}>{qa.score != null ? `${qa.score}/10` : "—"}</span>
-              <span>Leikjaprófun{qa.repaired ? " · lagað sjálfkrafa" : ""}{qa.fps.desktop != null ? ` · ${Math.round(qa.fps.desktop)} fps` : ""}{qa.fps.mobile != null ? ` · sími ${Math.round(qa.fps.mobile)} fps` : ""}</span>
+              <span>{t("Leikjaprófun", "Playtest")}{qa.repaired ? t(" · lagað sjálfkrafa", " · fixed automatically") : ""}{qa.fps.desktop != null ? ` · ${Math.round(qa.fps.desktop)} fps` : ""}{qa.fps.mobile != null ? t(` · sími ${Math.round(qa.fps.mobile)} fps`, ` · phone ${Math.round(qa.fps.mobile)} fps`) : ""}</span>
             </summary>
             {[...qa.hard, ...qa.issues].length > 0 ? (
               <ul>
                 {[...qa.hard, ...qa.issues].map(line => <li key={line}>{line}</li>)}
               </ul>
-            ) : <p>Engin atriði fundust.</p>}
+            ) : <p>{t("Engin atriði fundust.", "No issues found.")}</p>}
             {canEdit && [...qa.hard, ...qa.issues].length > 0 && (
-              <button type="button" onClick={() => setDraft(`Fix these playtest findings:\n${[...qa.hard, ...qa.issues].map(line => `- ${line}`).join("\n")}`)}>Setja í skipun</button>
+              <button type="button" onClick={() => setDraft(`Fix these playtest findings:\n${[...qa.hard, ...qa.issues].map(line => `- ${line}`).join("\n")}`)}>{t("Setja í skipun", "Add to prompt")}</button>
             )}
           </details>
         )}
         {canEdit && hasCode && !running && !draft && !selection && (
-          <div className="builder-quick" aria-label={nextSteps.length > 0 ? "Tillögur að næstu skrefum" : "Tillögur að breytingum"}>
-            {nextSteps.length > 0 && <span className="builder-quick-label">Næstu skref</span>}
-            {quickEdits.map(edit => (
-              <button key={edit} type="button" onClick={() => setDraft(edit)}>{edit}</button>
-            ))}
+          <div className="builder-quick" aria-label={nextSteps.length > 0 ? t("Tillögur að næstu skrefum", "Suggested next steps") : t("Tillögur að breytingum", "Suggested edits")}>
+            {nextSteps.length > 0 && <span className="builder-quick-label">{t("Næstu skref", "Next steps")}</span>}
+            {quickEdits.map(edit => {
+              const label = typeof edit === "string" ? edit : lang === "en" ? edit.en : edit.is;
+              // Quick edits are sent to the AI unchanged; only the chip label is translated.
+              const payload = typeof edit === "string" ? edit : edit.is;
+              return <button key={label} type="button" onClick={() => setDraft(payload)}>{label}</button>;
+            })}
           </div>
         )}
         {sendError && <p className="builder-send-error" role="alert">{sendError}</p>}
@@ -432,12 +448,12 @@ export function BuilderChat({ builds, canEdit, hasCode, running, sending, sendEr
             placeholder={placeholder}
             rows={3}
             disabled={!canEdit || !hasCode}
-            aria-label="Beiðni um breytingu"
+            aria-label={t("Beiðni um breytingu", "Change request")}
           />
           <div className="builder-input-bar">
             <ModelPicker align="start" disabled={disabled} />
-            <span className="builder-cost">{credits} inneignir · endurgreitt ef smíðin mistekst</span>
-            <button type="submit" className="builder-send" disabled={disabled || draft.trim().length < 3} aria-label="Senda beiðni">
+            <span className="builder-cost">{credits} {t("inneignir · endurgreitt ef smíðin mistekst", "build credits · refunded if the build fails")}</span>
+            <button type="submit" className="builder-send" disabled={disabled || draft.trim().length < 3} aria-label={t("Senda beiðni", "Send request")}>
               {sending || running ? <Loader2 size={16} className="spin" /> : <ArrowUp size={16} />}
             </button>
           </div>

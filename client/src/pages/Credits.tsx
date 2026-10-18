@@ -9,14 +9,15 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { startLogin } from "@/const";
 import { trpc } from "@/lib/trpc";
 import { StripeCheckout } from "@/components/billing/StripeCheckout";
+import { LangSwitch, useLang, useT } from "@/lib/i18n";
 
 type ConfirmState = "idle" | "checking" | "paid" | "pending" | "expired" | "failed" | "error";
 
-const STATUS_LABEL: Record<string, string> = {
-  paid: "Greitt",
-  pending: "Í vinnslu",
-  expired: "Ekki lokið",
-  failed: "Mistókst",
+const STATUS_LABEL: Record<string, { is: string; en: string }> = {
+  paid: { is: "Greitt", en: "Paid" },
+  pending: { is: "Í vinnslu", en: "Processing" },
+  expired: { is: "Ekki lokið", en: "Not completed" },
+  failed: { is: "Mistókst", en: "Failed" },
 };
 
 const CONFIRM_INTERVAL_MS = 2500;
@@ -24,6 +25,8 @@ const CONFIRM_MAX_ATTEMPTS = 12;
 
 export default function Credits() {
   const { isAuthenticated, loading: authLoading } = useAuth();
+  const t = useT();
+  const { lang } = useLang();
   const search = useSearch();
   const params = new URLSearchParams(search);
   // Stripe returns to /inneign?kaup=<checkout session id> (embedded and hosted checkout alike).
@@ -65,7 +68,7 @@ export default function Credits() {
     setJustPaid(credits);
     void utils.credits.balance.invalidate();
     void utils.billing.purchases.invalidate();
-    toast.success(`Greiðsla staðfest — ${credits} inneignir bættust við.`);
+    toast.success(t(`Greiðsla staðfest — ${credits} inneignir bættust við.`, `Payment confirmed — ${credits} build credits added.`));
   };
 
   useEffect(() => {
@@ -115,41 +118,41 @@ export default function Credits() {
       <header className="credits-top">
         <Link href="/stofa" className="credits-back">
           <ArrowLeft size={15} aria-hidden="true" />
-          Til baka
+          {t("Til baka", "Back")}
         </Link>
         <span className="credits-brand">Amplify</span>
+        <LangSwitch className="credits-lang" />
       </header>
 
       <main className="credits-main">
         <section className="credits-hero" aria-labelledby="credits-title">
           <div>
-            <span className="eyebrow">Inneign · greitt eftir notkun</span>
+            <span className="eyebrow">{t("Inneign · greitt eftir notkun", "Build credits · pay as you go")}</span>
             <h1 id="credits-title">
-              Byggðu meira.
+              {t("Byggðu meira.", "Build more.")}
               <br />
-              <em>Borgaðu fyrir það sem þú notar.</em>
+              <em>{t("Borgaðu fyrir það sem þú notar.", "Pay for what you use.")}</em>
             </h1>
             <p>
-              Hver bygging kostar {BUILD_COST_CREDITS} inneignir og hver mynd í Visual Kit {VISUAL_ASSET_COST_CREDITS}. Engin binding — keyptu
-              meira þegar þú þarft.
+              {t(`Hver bygging kostar ${BUILD_COST_CREDITS} inneignir og hver mynd í Visual Kit ${VISUAL_ASSET_COST_CREDITS}. Engin binding — keyptu meira þegar þú þarft.`, `Each build costs ${BUILD_COST_CREDITS} credits and each Visual Kit image ${VISUAL_ASSET_COST_CREDITS}. No lock-in — buy more when you need it.`)}
             </p>
           </div>
           <div className="credits-balance" aria-live="polite">
-            <span>Staðan þín</span>
+            <span>{t("Staðan þín", "Your balance")}</span>
             <strong>{isAuthenticated ? balance.data ?? "—" : "—"}</strong>
-            <small>inneignir</small>
+            <small>{t("inneignir", "credits")}</small>
           </div>
         </section>
 
         {returnedSession && !isAuthenticated && !authLoading && (
           <div className="credits-notice" role="status">
-            Skráðu þig inn til að sjá stöðu greiðslunnar.
+            {t("Skráðu þig inn til að sjá stöðu greiðslunnar.", "Sign in to see the payment status.")}
             <button
               type="button"
               className="credits-inline-login"
               onClick={() => startLogin(`/inneign?kaup=${encodeURIComponent(returnedSession)}`)}
             >
-              Skrá inn
+              {t("Skrá inn", "Sign in")}
             </button>
           </div>
         )}
@@ -158,85 +161,85 @@ export default function Credits() {
             {confirmState === "paid" && (
               <>
                 <Check size={16} aria-hidden="true" />
-                Greiðsla staðfest — {confirmedCredits ?? ""} inneignir bættust við aðganginn þinn.
+                {t(`Greiðsla staðfest — ${confirmedCredits ?? ""} inneignir bættust við aðganginn þinn.`, `Payment confirmed — ${confirmedCredits ?? ""} build credits added to your account.`)}
               </>
             )}
             {(confirmState === "checking" || confirmState === "idle") && (
               <>
                 <Loader2 size={16} className="spin" aria-hidden="true" />
-                Staðfesti greiðsluna hjá Stripe…
+                {t("Staðfesti greiðsluna hjá Stripe…", "Confirming the payment with Stripe…")}
               </>
             )}
-            {confirmState === "pending" && <>Greiðslan er enn í vinnslu. Inneignin bætist sjálfkrafa við þegar Stripe staðfestir hana.</>}
-            {confirmState === "expired" && <>Greiðslusíðan rann út áður en greitt var. Engin upphæð var gjaldfærð.</>}
-            {confirmState === "failed" && <>Ekki tókst að staðfesta greiðsluna. Hafðu samband ef upphæð var gjaldfærð.</>}
-            {confirmState === "error" && <>Ekki tókst að sækja stöðu greiðslunnar. Endurhlaðið síðuna eftir smástund.</>}
+            {confirmState === "pending" && <>{t("Greiðslan er enn í vinnslu. Inneignin bætist sjálfkrafa við þegar Stripe staðfestir hana.", "The payment is still processing. Credits are added automatically once Stripe confirms it.")}</>}
+            {confirmState === "expired" && <>{t("Greiðslusíðan rann út áður en greitt var. Engin upphæð var gjaldfærð.", "The checkout session expired before payment. No amount was charged.")}</>}
+            {confirmState === "failed" && <>{t("Ekki tókst að staðfesta greiðsluna. Hafðu samband ef upphæð var gjaldfærð.", "Could not confirm the payment. Contact us if you were charged.")}</>}
+            {confirmState === "error" && <>{t("Ekki tókst að sækja stöðu greiðslunnar. Endurhlaðið síðuna eftir smástund.", "Could not fetch the payment status. Reload the page in a moment.")}</>}
           </div>
         )}
         {cancelled && !returnedSession && (
           <div className="credits-notice" role="status">
-            Hætt var við greiðsluna. Engin upphæð var gjaldfærð.
+            {t("Hætt var við greiðsluna. Engin upphæð var gjaldfærð.", "The payment was cancelled. No amount was charged.")}
           </div>
         )}
         {stripeTest && (
           <div className="credits-notice is-test" role="note">
             <CreditCard size={16} aria-hidden="true" />
-            Prófunarhamur: engar raunverulegar greiðslur. Notaðu kortið <code>4242 4242 4242 4242</code>, hvaða framtíðardagsetningu sem er og hvaða CVC sem er.
+            {t("Prófunarhamur: engar raunverulegar greiðslur. Notaðu kortið", "Test mode: no real payments. Use the card")} <code>4242 4242 4242 4242</code>{t(", hvaða framtíðardagsetningu sem er og hvaða CVC sem er.", ", any future expiry date and any CVC.")}
           </div>
         )}
         {justPaid !== null && (
           <div className="credits-notice is-success" role="status">
             <Check size={16} aria-hidden="true" />
-            Greiðsla staðfest — {justPaid} inneignir bættust við aðganginn þinn.
+            {t(`Greiðsla staðfest — ${justPaid} inneignir bættust við aðganginn þinn.`, `Payment confirmed — ${justPaid} build credits added to your account.`)}
           </div>
         )}
         {!billingReady && (
           <div className="credits-notice is-error" role="status">
-            Greiðslur eru ekki virkar enn. Reyndu aftur síðar.
+            {t("Greiðslur eru ekki virkar enn. Reyndu aftur síðar.", "Payments are not available yet. Try again later.")}
           </div>
         )}
 
         {selected && isAuthenticated && publishableKey ? (
           <section ref={checkoutRef} className="credits-checkout" aria-labelledby="credits-checkout-title">
-            <ol className="credits-steps" aria-label="Skref">
+            <ol className="credits-steps" aria-label={t("Skref", "Steps")}>
               <li className="is-done">
-                <span>01</span>Pakki
+                <span>01</span>{t("Pakki", "Pack")}
               </li>
               <li className="is-current" aria-current="step">
-                <span>02</span>Greiðsla
+                <span>02</span>{t("Greiðsla", "Payment")}
               </li>
               <li>
-                <span>03</span>Inneign
+                <span>03</span>{t("Inneign", "Credits")}
               </li>
             </ol>
             <div className="credits-checkout-grid">
               <div className="credits-checkout-summary">
-                <span className="eyebrow">Pöntunin þín</span>
-                <h2 id="credits-checkout-title">{selected.name}</h2>
+                <span className="eyebrow">{t("Pöntunin þín", "Your order")}</span>
+                <h2 id="credits-checkout-title">{t(selected.name, selected.nameEn)}</h2>
                 <dl className="credits-checkout-lines">
                   <div>
-                    <dt>Inneignir</dt>
-                    <dd>{formatCount(selected.credits)}</dd>
+                    <dt>{t("Inneignir", "Credits")}</dt>
+                    <dd>{formatCount(selected.credits, lang)}</dd>
                   </div>
                   <div>
-                    <dt>Dugar í</dt>
-                    <dd>≈ {buildsForCredits(selected.credits)} byggingar</dd>
+                    <dt>{t("Dugar í", "Covers")}</dt>
+                    <dd>≈ {buildsForCredits(selected.credits)} {t("byggingar", "builds")}</dd>
                   </div>
                   <div className="is-total">
-                    <dt>Samtals</dt>
-                    <dd>{formatIsk(selected.priceIsk)}</dd>
+                    <dt>{t("Samtals", "Total")}</dt>
+                    <dd>{lang === "en" ? formatEur(selected.priceEurCents, lang) : formatIsk(selected.priceIsk)}</dd>
                   </div>
                 </dl>
-                <p className="credits-checkout-note">Verð í íslenskum krónum, virðisaukaskattur innifalinn. Engin áskrift, engin binding.</p>
+                <p className="credits-checkout-note">{t("Verð í íslenskum krónum, virðisaukaskattur innifalinn. Engin áskrift, engin binding.", "Prices include VAT. No subscription, no lock-in.")}</p>
                 <button type="button" className="credits-checkout-close" onClick={() => setSelectedPack(null)}>
-                  <ArrowLeft size={14} aria-hidden="true" /> Breyta pakka
+                  <ArrowLeft size={14} aria-hidden="true" /> {t("Breyta pakka", "Change pack")}
                 </button>
               </div>
               <div className="credits-checkout-pay">
                 <div className="credits-checkout-pay-head">
-                  <strong>Greiðsluupplýsingar</strong>
+                  <strong>{t("Greiðsluupplýsingar", "Payment details")}</strong>
                   <span>
-                    <ShieldCheck size={13} aria-hidden="true" /> Dulkóðað
+                    <ShieldCheck size={13} aria-hidden="true" /> {t("Dulkóðað", "Encrypted")}
                   </span>
                 </div>
                 <StripeCheckout publishableKey={publishableKey} packId={selected.id} />
@@ -244,18 +247,18 @@ export default function Credits() {
             </div>
           </section>
         ) : (
-          <section className="credits-packs" aria-label="Inneignapakkar">
+          <section className="credits-packs" aria-label={t("Inneignapakkar", "Credit packs")}>
             {CREDIT_PACKS.map(pack => {
                         return (
                 <article key={pack.id} className={`credits-pack${pack.highlight ? " is-highlight" : ""}`}>
-                  {pack.highlight && <span className="credits-pack-flag">Vinsælast</span>}
-                  <h2>{pack.name}</h2>
+                  {pack.highlight && <span className="credits-pack-flag">{t("Vinsælast", "Most popular")}</span>}
+                  <h2>{t(pack.name, pack.nameEn)}</h2>
                   <p className="credits-pack-amount">
-                    <strong>{formatCount(pack.credits)}</strong> inneignir
+                    <strong>{formatCount(pack.credits, lang)}</strong> {t("inneignir", "credits")}
                   </p>
-                  <p className="credits-pack-builds">≈ {buildsForCredits(pack.credits)} byggingar</p>
-                  <p className="credits-pack-desc">{pack.description}</p>
-                  <p className="credits-pack-price">{formatIsk(pack.priceIsk)}</p>
+                  <p className="credits-pack-builds">≈ {buildsForCredits(pack.credits)} {t("byggingar", "builds")}</p>
+                  <p className="credits-pack-desc">{t(pack.description, pack.descriptionEn)}</p>
+                  <p className="credits-pack-price">{lang === "en" ? formatEur(pack.priceEurCents, lang) : formatIsk(pack.priceIsk)}</p>
                   <button
                     type="button"
                     className={`credits-buy${selectedPack === pack.id ? " is-selected" : ""}`}
@@ -264,13 +267,13 @@ export default function Credits() {
                         aria-pressed={selectedPack === pack.id}
                   >
                     {!isAuthenticated ? (
-                      "Skráðu þig inn til að kaupa"
+                      t("Skráðu þig inn til að kaupa", "Sign in to buy")
                     ) : selectedPack === pack.id ? (
                       <>
-                        <Check size={15} aria-hidden="true" /> Valið
+                        <Check size={15} aria-hidden="true" /> {t("Valið", "Selected")}
                       </>
                     ) : (
-                      `Kaupa ${pack.name}`
+                      t(`Kaupa ${pack.name}`, `Buy ${pack.nameEn}`)
                     )}
                   </button>
                 </article>
@@ -281,32 +284,32 @@ export default function Credits() {
 
         {isAuthenticated && (
           <section className="credits-history" aria-labelledby="credits-history-title">
-            <h2 id="credits-history-title">Kaupsaga</h2>
+            <h2 id="credits-history-title">{t("Kaupsaga", "Purchase history")}</h2>
             {purchases.isLoading ? (
-              <p className="credits-empty">Sæki kaupsögu…</p>
+              <p className="credits-empty">{t("Sæki kaupsögu…", "Loading purchases…")}</p>
             ) : rows.length === 0 ? (
-              <p className="credits-empty">Engin kaup enn. Fyrstu inneignirnar fylgdu nýskráningu.</p>
+              <p className="credits-empty">{t("Engin kaup enn. Fyrstu inneignirnar fylgdu nýskráningu.", "No purchases yet. Your first build credits came with sign-up.")}</p>
             ) : (
               <div className="credits-table-wrap">
                 <table className="credits-table">
                   <thead>
                     <tr>
-                      <th scope="col">Dagsetning</th>
-                      <th scope="col">Pakki</th>
-                      <th scope="col">Inneignir</th>
-                      <th scope="col">Upphæð</th>
-                      <th scope="col">Staða</th>
+                      <th scope="col">{t("Dagsetning", "Date")}</th>
+                      <th scope="col">{t("Pakki", "Pack")}</th>
+                      <th scope="col">{t("Inneignir", "Credits")}</th>
+                      <th scope="col">{t("Upphæð", "Amount")}</th>
+                      <th scope="col">{t("Staða", "Status")}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {rows.map(row => (
                       <tr key={row.id}>
-                        <td>{formatIsDateTime(row.paidAt ?? row.createdAt)}</td>
-                        <td>{row.packName}</td>
-                        <td>{formatCount(row.credits)}</td>
-                        <td>{row.currency === "eur" && row.amountMinor ? formatEur(row.amountMinor) : formatIsk(row.amountIsk)}</td>
+                        <td>{formatIsDateTime(row.paidAt ?? row.createdAt, lang)}</td>
+                        <td>{t(row.packName, CREDIT_PACKS.find(pack => pack.name === row.packName)?.nameEn ?? row.packName)}</td>
+                        <td>{formatCount(row.credits, lang)}</td>
+                        <td>{row.currency === "eur" && row.amountMinor ? formatEur(row.amountMinor, lang) : formatIsk(row.amountIsk, lang)}</td>
                         <td>
-                          <span className={`credits-status is-${row.status}`}>{STATUS_LABEL[row.status] ?? row.status}</span>
+                          <span className={`credits-status is-${row.status}`}>{STATUS_LABEL[row.status] ? STATUS_LABEL[row.status][lang] : row.status}</span>
                         </td>
                       </tr>
                     ))}
@@ -319,7 +322,7 @@ export default function Credits() {
 
         <p className="credits-fineprint">
           <ShieldCheck size={14} aria-hidden="true" />
-          Greiðslur fara fram hjá Stripe og eru gjaldfærðar í íslenskum krónum. Amplify sér hvorki né geymir kortaupplýsingar.
+          {t("Greiðslur fara fram hjá Stripe og eru gjaldfærðar í íslenskum krónum. Amplify sér hvorki né geymir kortaupplýsingar.", "Payments are handled by Stripe and charged in ISK. Amplify never sees or stores card details.")}
         </p>
       </main>
     </div>

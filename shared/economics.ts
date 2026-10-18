@@ -476,32 +476,38 @@ export function summarizeMarketingImages(rows: MarketingImageEconomicsRow[], rat
 
 /* Deterministic Icelandic formatting (no Intl dependence between server and browser). */
 
-function withDecimalComma(value: number, digits: number) {
+function withDecimalComma(value: number, digits: number, lang: "is" | "en" = "is") {
   const fixed = Math.abs(value).toFixed(digits);
   const [whole, fraction] = fixed.split(".");
   const sign = value < 0 && Number(fixed) !== 0 ? "−" : "";
-  return `${sign}${formatCount(Number(whole))}${fraction ? `,${fraction}` : ""}`;
+  return `${sign}${formatCount(Number(whole), lang)}${fraction ? `${lang === "en" ? "." : ","}${fraction}` : ""}`;
 }
 
-export function formatIskAmount(value: number) {
-  return `${withDecimalComma(value, Math.abs(value) < 100 ? 1 : 0)} kr.`;
+export function formatIskAmount(value: number, lang: "is" | "en" = "is") {
+  return lang === "en"
+    ? `ISK ${withDecimalComma(value, Math.abs(value) < 100 ? 1 : 0, "en")}`
+    : `${withDecimalComma(value, Math.abs(value) < 100 ? 1 : 0)} kr.`;
 }
 
-export function formatUsd(value: number) {
-  return `$${withDecimalComma(value, Math.abs(value) < 1 ? 3 : 2)}`;
+export function formatUsd(value: number, lang: "is" | "en" = "is") {
+  return `$${withDecimalComma(value, Math.abs(value) < 1 ? 3 : 2, lang)}`;
 }
 
-export function formatPercent(ratio: number | null) {
-  return ratio === null ? "—" : `${withDecimalComma(ratio * 100, 0)}%`;
+export function formatPercent(ratio: number | null, lang: "is" | "en" = "is") {
+  return ratio === null ? "—" : `${withDecimalComma(ratio * 100, 0, lang)}%`;
 }
 
-export function formatSeconds(seconds: number | null) {
+export function formatSeconds(seconds: number | null, lang: "is" | "en" = "is") {
   if (seconds === null) return "—";
   const rounded = Math.round(seconds);
   if (rounded < 90) return `${rounded} s`;
-  return `${Math.floor(rounded / 60)} mín ${rounded % 60} s`;
+  return lang === "en"
+    ? `${Math.floor(rounded / 60)} min ${rounded % 60} s`
+    : `${Math.floor(rounded / 60)} mín ${rounded % 60} s`;
 }
 
-export function formatTokens(value: number) {
-  return value >= 1000 ? `${withDecimalComma(value / 1000, 1)} þ.` : formatCount(value);
+export function formatTokens(value: number, lang: "is" | "en" = "is") {
+  return value >= 1000
+    ? lang === "en" ? `${withDecimalComma(value / 1000, 1, "en")}k` : `${withDecimalComma(value / 1000, 1)} þ.`
+    : formatCount(value, lang);
 }

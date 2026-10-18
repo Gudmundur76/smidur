@@ -16,6 +16,7 @@ Amplify (English summary): an Icelandic, code-first AI website, app and game bui
 ## Síður
 
 - [Forsíða](https://amplify.is/): þjónusta, ferli, leikjavél, verkefni, verð og algengar spurningar
+- [English homepage](https://amplify.is/en): English version for international gamers and builders — an AI studio from Iceland that builds 2D browser games, websites and web apps from a text prompt; build credit packs Single 6 credits $4.99 / Creator 18 credits $9.99 / Studio 60 credits $29.99 (Telegram Stars: 250 / 600 / 1750), credits are stored credit on the account
 - [Algengar spurningar](https://amplify.is/#spurningar)
 - [Leikjavél](https://amplify.is/#leikjavel)
 - [Gallerí birtra verkefna](https://amplify.is/#verkefni)

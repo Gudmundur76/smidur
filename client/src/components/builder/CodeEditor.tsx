@@ -1,5 +1,6 @@
 import { highlightCode } from "@shared/codeHighlight";
 import { useMemo, useRef, type KeyboardEvent } from "react";
+import { useT } from "@/lib/i18n";
 
 type CodeEditorProps = {
   path: string;
@@ -14,6 +15,7 @@ type CodeEditorProps = {
  * is rendered as React text nodes (no innerHTML).
  */
 export function CodeEditor({ path, value, readOnly, onChange }: CodeEditorProps) {
+  const t = useT();
   const lines = useMemo(() => highlightCode(value, path), [value, path]);
   const preRef = useRef<HTMLPreElement>(null);
   const gutterRef = useRef<HTMLDivElement>(null);
@@ -64,7 +66,7 @@ export function CodeEditor({ path, value, readOnly, onChange }: CodeEditorProps)
           autoComplete="off"
           autoCorrect="off"
           wrap="off"
-          aria-label={`Kóði í ${path}`}
+          aria-label={`${t("Kóði í", "Code in")} ${path}`}
           onChange={event => onChange(event.target.value)}
           onScroll={event => syncScroll(event.currentTarget)}
           onKeyDown={onKeyDown}

@@ -2,6 +2,7 @@ import { CodeFrame, type CodeFramePlaytestReport, type CodeFrameRuntimeError, ty
 import { AlertTriangle, Eye, Loader2, Monitor, MousePointerClick, RefreshCw, Smartphone, Tablet, Wrench, X } from "lucide-react";
 import type { ElementSelection } from "@shared/elementSelection";
 import { useState } from "react";
+import { useLang, useT } from "@/lib/i18n";
 
 type Device = "desktop" | "tablet" | "mobile";
 
@@ -48,35 +49,37 @@ type BuilderPreviewProps = {
   onDismissReview?: () => void;
 };
 
-const DEVICES: Array<{ id: Device; label: string; icon: typeof Monitor }> = [
-  { id: "desktop", label: "Tölva", icon: Monitor },
-  { id: "tablet", label: "Spjaldtölva", icon: Tablet },
-  { id: "mobile", label: "Sími", icon: Smartphone },
+const DEVICES: Array<{ id: Device; labels: { is: string; en: string }; icon: typeof Monitor }> = [
+  { id: "desktop", labels: { is: "Tölva", en: "Desktop" }, icon: Monitor },
+  { id: "tablet", labels: { is: "Spjaldtölva", en: "Tablet" }, icon: Tablet },
+  { id: "mobile", labels: { is: "Sími", en: "Phone" }, icon: Smartphone },
 ];
 
 export function BuilderPreview({ mobileProbe, onMobileScreenshot, title, bundle, loading, firstBuild, firstBuildLabel, viewingOld, version, runtimeError, onRuntimeError, autoPlaytest, onPlaytest, autoReview, onScreenshot, onFix, fixing, fixError, canFix, onSubmit, appKey, canInspect, inspecting, onToggleInspect, onSelect, onSelectCancel, reviewOnReady, siteReview, siteReviewScore, onFixReview, onDismissReview }: BuilderPreviewProps) {
+  const t = useT();
+  const { lang } = useLang();
   const [device, setDevice] = useState<Device>("desktop");
   const [reloadKey, setReloadKey] = useState(0);
   const [route, setRoute] = useState("/");
 
   return (
-    <section className="builder-preview" aria-label="Forskoðun">
+    <section className="builder-preview" aria-label={t("Forskoðun", "Preview")}>
       <div className="builder-preview-bar">
-        <div className="builder-devices" role="group" aria-label="Skjástærð">
+        <div className="builder-devices" role="group" aria-label={t("Skjástærð", "Screen size")}>
           {DEVICES.map(item => {
             const Icon = item.icon;
             return (
-              <button key={item.id} type="button" className={device === item.id ? "active" : ""} onClick={() => setDevice(item.id)} aria-pressed={device === item.id} title={item.label}>
+              <button key={item.id} type="button" className={device === item.id ? "active" : ""} onClick={() => setDevice(item.id)} aria-pressed={device === item.id} title={item.labels[lang]}>
                 <Icon size={14} aria-hidden="true" />
-                <span className="sr-only">{item.label}</span>
+                <span className="sr-only">{item.labels[lang]}</span>
               </button>
             );
           })}
         </div>
-        <div className="builder-address" aria-label="Slóð í appinu">
+        <div className="builder-address" aria-label={t("Slóð í appinu", "App address")}>
           <span className="builder-address-dot" aria-hidden="true" />
           <span>{route}</span>
-          {version && <em>útgáfa {version}{viewingOld ? " · eldri" : ""}</em>}
+          {version && <em>{t(`útgáfa ${version}`, `version ${version}`)}{viewingOld ? t(" · eldri", " · older") : ""}</em>}
         </div>
         {canInspect && (
           <button
@@ -85,13 +88,13 @@ export function BuilderPreview({ mobileProbe, onMobileScreenshot, title, bundle,
             onClick={onToggleInspect}
             disabled={!bundle}
             aria-pressed={inspecting === true}
-            title="Smelltu á hluta í forskoðuninni til að breyta honum (Esc hættir við)"
+            title={t("Smelltu á hluta í forskoðuninni til að breyta honum (Esc hættir við)", "Click an element in the preview to edit it (Esc cancels)")}
           >
             <MousePointerClick size={14} aria-hidden="true" />
-            <span>{inspecting ? "Smelltu á hluta…" : "Velja hluta"}</span>
+            <span>{inspecting ? t("Smelltu á hluta…", "Click an element…") : t("Velja hluta", "Select element")}</span>
           </button>
         )}
-        <button type="button" className="icon-button builder-reload" onClick={() => { setReloadKey(key => key + 1); setRoute("/"); }} disabled={!bundle} aria-label="Endurhlaða forskoðun" title="Endurhlaða">
+        <button type="button" className="icon-button builder-reload" onClick={() => { setReloadKey(key => key + 1); setRoute("/"); }} disabled={!bundle} aria-label={t("Endurhlaða forskoðun", "Reload preview")} title={t("Endurhlaða", "Reload")}>
           <RefreshCw size={14} />
         </button>
       </div>
@@ -100,13 +103,13 @@ export function BuilderPreview({ mobileProbe, onMobileScreenshot, title, bundle,
         <div className="builder-runtime" role="alert">
           <AlertTriangle size={15} aria-hidden="true" />
           <div>
-            <strong>Appið rakst á villu í keyrslu</strong>
+            <strong>{t("Appið rakst á villu í keyrslu", "The app hit a runtime error")}</strong>
             <p>{runtimeError.message}</p>
             {fixError && <p className="builder-runtime-error">{fixError}</p>}
           </div>
           {canFix && (
             <button type="button" className="build-btn small" onClick={onFix} disabled={fixing}>
-              {fixing ? <><Loader2 size={13} className="spin" /> Ræsi…</> : <><Wrench size={13} /> Laga villu · ókeypis</>}
+              {fixing ? <><Loader2 size={13} className="spin" /> {t("Ræsi…", "Starting…")}</> : <><Wrench size={13} /> {t("Laga villu · ókeypis", "Fix error · free")}</>}
             </button>
           )}
         </div>
@@ -116,17 +119,17 @@ export function BuilderPreview({ mobileProbe, onMobileScreenshot, title, bundle,
         <div className="builder-review" role="status">
           <Eye size={15} aria-hidden="true" />
           <div>
-            <strong>Gæðayfirferð fann {siteReview.length} atriði til úrbóta{typeof siteReviewScore === "number" ? ` · hönnunareinkunn ${siteReviewScore.toLocaleString("is-IS")}/10` : ""}</strong>
+            <strong>{t(`Gæðayfirferð fann ${siteReview.length} atriði til úrbóta`, `Quality review found ${siteReview.length} items to improve`)}{typeof siteReviewScore === "number" ? t(` · hönnunareinkunn ${siteReviewScore.toLocaleString("is-IS")}/10`, ` · design score ${siteReviewScore.toLocaleString("en-US")}/10`) : ""}</strong>
             <ul>{siteReview.map(issue => <li key={issue}>{issue}</li>)}</ul>
             {fixError && <p className="builder-runtime-error">{fixError}</p>}
           </div>
           <div className="builder-review-actions">
             {canFix && (
               <button type="button" className="build-btn small" onClick={onFixReview} disabled={fixing}>
-                {fixing ? <><Loader2 size={13} className="spin" /> Ræsi…</> : <><Wrench size={13} /> Laga atriðin · ókeypis</>}
+                {fixing ? <><Loader2 size={13} className="spin" /> {t("Ræsi…", "Starting…")}</> : <><Wrench size={13} /> {t("Laga atriðin · ókeypis", "Fix the issues · free")}</>}
               </button>
             )}
-            <button type="button" className="icon-button" onClick={onDismissReview} aria-label="Loka gæðayfirferð" title="Loka"><X size={14} /></button>
+            <button type="button" className="icon-button" onClick={onDismissReview} aria-label={t("Loka gæðayfirferð", "Close quality review")} title={t("Loka", "Close")}><X size={14} /></button>
           </div>
         </div>
       )}
@@ -158,7 +161,7 @@ export function BuilderPreview({ mobileProbe, onMobileScreenshot, title, bundle,
                   key={`m-${version ?? 0}-${reloadKey}`}
                   bundle={bundle.bundle}
                   css={bundle.css}
-                  title={`${title} (farsími)`}
+                  title={`${title} ${t("(farsími)", "(mobile)")}`}
                   onSubmit={onSubmit}
                   reviewOnReady
                   onScreenshot={onMobileScreenshot}
@@ -177,7 +180,7 @@ export function BuilderPreview({ mobileProbe, onMobileScreenshot, title, bundle,
           </div>
         ) : (
           <div className="builder-placeholder">
-            {loading ? <p><Loader2 size={14} className="spin" /> Hleð forskoðun…</p> : <p>Engin kóðaútgáfa er til ennþá.</p>}
+            {loading ? <p><Loader2 size={14} className="spin" /> {t("Hleð forskoðun…", "Loading preview…")}</p> : <p>{t("Engin kóðaútgáfa er til ennþá.", "No code version yet.")}</p>}
           </div>
         )}
       </div>

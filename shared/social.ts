@@ -107,7 +107,7 @@ export type CaptionProblem = { identifier: SupportedSocialChannel; message: stri
  * Problems with the caption for the chosen channels. `limits` may carry tighter maxima
  * reported by Postiz for a specific connected channel (keyed by identifier).
  */
-export function captionProblems(text: string, identifiers: SupportedSocialChannel[], instagramType: InstagramPostType, limits: Partial<Record<string, number>> = {}): CaptionProblem[] {
+export function captionProblems(text: string, identifiers: SupportedSocialChannel[], instagramType: InstagramPostType, limits: Partial<Record<string, number>> = {}, lang: "is" | "en" = "is"): CaptionProblem[] {
   const problems: CaptionProblem[] = [];
   const length = socialTextLength(text);
   const seen = new Set<string>();
@@ -116,10 +116,11 @@ export function captionProblems(text: string, identifiers: SupportedSocialChanne
     seen.add(identifier);
     if (!captionApplies(identifier, instagramType)) continue;
     const spec = SOCIAL_CHANNEL_SPECS[identifier];
+    const label = lang === "en" ? SOCIAL_CHANNEL_LABELS_EN[identifier] : spec.label;
     const reported = limits[identifier];
     const max = reported && reported > 0 ? Math.min(spec.maxLength, reported) : spec.maxLength;
-    if (length > max) problems.push({ identifier, message: `${spec.label} leyfir ${max} stafi — textinn er ${length}.` });
-    if (spec.maxHashtags && countHashtags(text) > spec.maxHashtags) problems.push({ identifier, message: `${spec.label} leyfir í mesta lagi ${spec.maxHashtags} myllumerki.` });
+    if (length > max) problems.push({ identifier, message: lang === "en" ? `${label} allows ${max} characters — the text is ${length}.` : `${spec.label} leyfir ${max} stafi — textinn er ${length}.` });
+    if (spec.maxHashtags && countHashtags(text) > spec.maxHashtags) problems.push({ identifier, message: lang === "en" ? `${label} allows at most ${spec.maxHashtags} hashtags.` : `${spec.label} leyfir í mesta lagi ${spec.maxHashtags} myllumerki.` });
   }
   return problems;
 }
@@ -151,6 +152,26 @@ export const SHARE_MODE_LABELS: Record<ShareMode, string> = {
   draft: "Vista sem drög í Postiz",
 };
 
+export const SHARE_MODE_LABELS_EN: Record<ShareMode, string> = {
+  now: "Post now",
+  schedule: "Schedule",
+  draft: "Save as draft in Postiz",
+};
+
+/** English channel labels ("LinkedIn Page" for "LinkedIn síða"); the Icelandic labels stay in SOCIAL_CHANNEL_SPECS. */
+export const SOCIAL_CHANNEL_LABELS_EN: Record<SupportedSocialChannel, string> = {
+  instagram: "Instagram",
+  "instagram-standalone": "Instagram",
+  facebook: "Facebook",
+  linkedin: "LinkedIn",
+  "linkedin-page": "LinkedIn Page",
+  x: "X",
+  threads: "Threads",
+  bluesky: "Bluesky",
+  mastodon: "Mastodon",
+  telegram: "Telegram",
+};
+
 /** Scheduling window: at least five minutes ahead, at most a year. */
 export const SCHEDULE_MIN_LEAD_MS = 5 * 60 * 1000;
 export const SCHEDULE_MAX_LEAD_MS = 365 * 24 * 60 * 60 * 1000;
@@ -168,6 +189,15 @@ export const SHARE_CHANNEL_STATE_LABELS: Record<ShareChannelState, string> = {
   draft: "Drög",
   cancelled: "Hætt við",
   failed: "Ekki sent",
+};
+
+export const SHARE_CHANNEL_STATE_LABELS_EN: Record<ShareChannelState, string> = {
+  queued: "Queued",
+  published: "Published",
+  error: "Channel error",
+  draft: "Draft",
+  cancelled: "Cancelled",
+  failed: "Not sent",
 };
 
 /** Return paths after connecting Postiz: same-site, absolute path, no protocol-relative tricks. */

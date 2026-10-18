@@ -44,11 +44,11 @@ export function toMajorUnits(minor: number, currency: AppCurrency): number {
   return currency === "isk" ? Math.round(minor / 100) : minor / 100;
 }
 
-export function validateAmount(minor: number, currency: AppCurrency): string | null {
-  if (!Number.isInteger(minor)) return "Verð verður að vera heil tala.";
-  if (currency === "isk" && minor % 100 !== 0) return "Verð í krónum má ekki hafa aura.";
-  if (minor < MIN_AMOUNT[currency]) return `Lægsta verð er ${formatMoney(MIN_AMOUNT[currency], currency)}.`;
-  if (minor > MAX_AMOUNT) return "Verðið er of hátt.";
+export function validateAmount(minor: number, currency: AppCurrency, lang: "is" | "en" = "is"): string | null {
+  if (!Number.isInteger(minor)) return lang === "en" ? "The price must be a whole number." : "Verð verður að vera heil tala.";
+  if (currency === "isk" && minor % 100 !== 0) return lang === "en" ? "Prices in krónur cannot include aurar." : "Verð í krónum má ekki hafa aura.";
+  if (minor < MIN_AMOUNT[currency]) return lang === "en" ? `The minimum price is ${formatMoney(MIN_AMOUNT[currency], currency)}.` : `Lægsta verð er ${formatMoney(MIN_AMOUNT[currency], currency)}.`;
+  if (minor > MAX_AMOUNT) return lang === "en" ? "The price is too high." : "Verðið er of hátt.";
   return null;
 }
 

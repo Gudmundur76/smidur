@@ -3,9 +3,15 @@ import { Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { formatCount } from "@shared/creditPacks";
 import { trpc } from "@/lib/trpc";
+import { useLang, useT } from "@/lib/i18n";
 
 const PRESETS = [100, 500, 1000] as const;
 const MAX_GRANT = 10_000;
+
+const ROLE_LABELS: Record<string, { is: string; en: string }> = {
+  admin: { is: "Stjórnandi", en: "Admin" },
+  user: { is: "Notandi", en: "User" },
+};
 
 function newRequestId() {
   return typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -16,6 +22,8 @@ function newRequestId() {
 /** Admin-only: shows every account's Amplify credit balance and lets an admin top one up. */
 export function AdminCredits({ currentOpenId, layoutReady }: { currentOpenId: string; layoutReady: boolean }) {
   const utils = trpc.useUtils();
+  const t = useT();
+  const { lang } = useLang();
   const accounts = trpc.admin.creditAccounts.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
   const [target, setTarget] = useState(currentOpenId);
   const [amount, setAmount] = useState(500);
@@ -26,7 +34,9 @@ export function AdminCredits({ currentOpenId, layoutReady }: { currentOpenId: st
   const grant = trpc.admin.grantCredits.useMutation({
     onSuccess: result => {
       requestId.current = newRequestId();
-      toast.success(result.granted ? `Inneign bætt við. Ný staða: ${formatCount(result.balance)} inneignir.` : `Þegar skráð. Staða: ${formatCount(result.balance)} inneignir.`);
+      toast.success(result.granted
+        ? t(`Inneign bætt við. Ný staða: ${formatCount(result.balance)} inneignir.`, `Build credits added. New balance: ${formatCount(result.balance, lang)} credits.`)
+        : t(`Þegar skráð. Staða: ${formatCount(result.balance)} inneignir.`, `Already recorded. Balance: ${formatCount(result.balance, lang)} credits.`));
       void utils.invalidate();
     },
     onError: error => toast.error(error.message),
@@ -53,14 +63,13 @@ export function AdminCredits({ currentOpenId, layoutReady }: { currentOpenId: st
 
   return (
     <section id="inneignir" ref={sectionRef} className="credits-history econ-section admin-credits" aria-labelledby="admin-credits-title">
-      <h2 id="admin-credits-title">Inneignir notenda</h2>
+      <h2 id="admin-credits-title">{t("Inneignir notenda", "User build credits")}</h2>
       <p className="admin-credits-lead">
-        Amplify-inneign er staða á aðgangi notanda og er óháð inneign hjá gervigreindarþjónustunni (OpenRouter). Áfylling hér er skráð í bókhaldið
-        en er ekki greiðsla og birtist ekki í kaupum.
+        {t("Amplify-inneign er staða á aðgangi notanda og er óháð inneign hjá gervigreindarþjónustunni (OpenRouter). Áfylling hér er skráð í bókhaldið en er ekki greiðsla og birtist ekki í kaupum.", "Amplify build credits are a balance stored on the user's account, independent of any credit at the AI provider (OpenRouter). A top-up here is recorded in the ledger but is not a payment and never shows up in purchases.")}
       </p>
       {accounts.isLoading ? (
         <p className="credits-empty" role="status">
-          <Loader2 size={16} className="spin" aria-hidden="true" /> Sæki aðganga…
+          <Loader2 size={16} className="spin" aria-hidden="true" /> {t("Sæki aðganga…", "Loading accounts…")}
         </p>
       ) : accounts.error ? (
         <p className="credits-empty" role="alert">{accounts.error.message}</p>
@@ -68,17 +77,17 @@ export function AdminCredits({ currentOpenId, layoutReady }: { currentOpenId: st
         <>
           <form className="admin-grant" onSubmit={submit}>
             <label className="admin-grant-field">
-              <span>Notandi</span>
+              <span>{t("Notandi", "User")}</span>
               <select value={target} onChange={event => changeIntent(() => setTarget(event.target.value))}>
                 {rows.map(row => (
                   <option key={row.openId} value={row.openId}>
-                    {(row.name || row.email || row.openId) + (row.openId === currentOpenId ? " (þú)" : "")} — {formatCount(row.balance)}
+                    {(row.name || row.email || row.openId) + (row.openId === currentOpenId ? t(" (þú)", " (you)") : "")} — {formatCount(row.balance, lang)}
                   </option>
                 ))}
               </select>
             </label>
             <label className="admin-grant-field admin-grant-amount">
-              <span>Inneignir</span>
+              <span>{t("Inneignir", "Credits")}</span>
               <input
                 type="number"
                 inputMode="numeric"
@@ -90,29 +99,34 @@ export function AdminCredits({ currentOpenId, layoutReady }: { currentOpenId: st
                 aria-describedby="admin-grant-hint"
               />
             </label>
-            <div className="econ-period admin-grant-presets" role="group" aria-label="Fljótval">
+            <div className="econ-period admin-grant-presets" role="group" aria-label={t("Fljótval", "Quick pick")}>
               {PRESETS.map(preset => (
                 <button key={preset} type="button" className={amount === preset ? "is-active" : ""} aria-pressed={amount === preset} onClick={() => changeIntent(() => setAmount(preset))}>
-                  {formatCount(preset)}
+                  {formatCount(preset, lang)}
                 </button>
               ))}
             </div>
             <button type="submit" className="credits-buy admin-grant-submit" disabled={!valid || grant.isPending}>
               {grant.isPending ? <Loader2 size={16} className="spin" aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}
-              Bæta við {valid ? `${formatCount(amount)} ${amount % 10 === 1 && amount % 100 !== 11 ? "inneign" : "inneignum"}` : "inneign"}
+              {valid
+                ? t(`Bæta við ${formatCount(amount)} ${amount % 10 === 1 && amount % 100 !== 11 ? "inneign" : "inneignum"}`, `Add ${formatCount(amount, lang)} ${amount % 10 === 1 && amount % 100 !== 11 ? "credit" : "credits"}`)
+                : t("Bæta við inneign", "Add credits")}
             </button>
           </form>
           <p id="admin-grant-hint" className="econ-footnote">
-            1–{formatCount(MAX_GRANT)} inneignir í hvert skipti.{selected ? ` Núverandi staða: ${formatCount(selected.balance)}.` : ""}
+            {t(
+              `1–${formatCount(MAX_GRANT)} inneignir í hvert skipti.${selected ? ` Núverandi staða: ${formatCount(selected.balance)}.` : ""}`,
+              `1–${formatCount(MAX_GRANT, lang)} credits per grant.${selected ? ` Current balance: ${formatCount(selected.balance, lang)}.` : ""}`,
+            )}
           </p>
           <div className="credits-table-wrap">
             <table className="credits-table econ-table">
               <thead>
                 <tr>
-                  <th scope="col">Notandi</th>
-                  <th scope="col">Netfang</th>
-                  <th scope="col">Hlutverk</th>
-                  <th scope="col">Staða</th>
+                  <th scope="col">{t("Notandi", "User")}</th>
+                  <th scope="col">{t("Netfang", "Email")}</th>
+                  <th scope="col">{t("Hlutverk", "Role")}</th>
+                  <th scope="col">{t("Staða", "Balance")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -120,8 +134,8 @@ export function AdminCredits({ currentOpenId, layoutReady }: { currentOpenId: st
                   <tr key={row.openId}>
                     <td>{row.name || "—"}</td>
                     <td>{row.email || "—"}</td>
-                    <td>{row.role === "admin" ? "Stjórnandi" : "Notandi"}</td>
-                    <td>{formatCount(row.balance)}</td>
+                    <td>{ROLE_LABELS[row.role === "admin" ? "admin" : "user"][lang]}</td>
+                    <td>{formatCount(row.balance, lang)}</td>
                   </tr>
                 ))}
               </tbody>

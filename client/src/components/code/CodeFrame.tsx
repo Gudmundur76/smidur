@@ -3,6 +3,7 @@ import { appApiRequest, currentAppUser } from "@/lib/appSession";
 import { buildCodeFrameDocument, CODE_FRAME_PROTOCOL, CODE_FRAME_SANDBOX } from "@shared/codeFrame";
 import { useEffect, useMemo, useRef } from "react";
 import { CHECKOUT_SESSION_ID, isStripeCheckoutUrl, PAYMENT_CANCEL_PARAM, PAYMENT_RETURN_PARAM } from "@shared/appPayments";
+import { useT } from "@/lib/i18n";
 
 export type CodeFrameSubmit = (entityId: string, data: Record<string, unknown>) => Promise<{ ok: boolean; error?: string }>;
 export type CodeFrameListEntry = { data: Record<string, unknown>; createdAt: string };
@@ -92,6 +93,10 @@ const ENTITY_ID = /^[a-z][a-z0-9-]{1,48}$/;
  * The only bridge is postMessage: form submissions are validated here and on the server before anything is stored.
  */
 export function CodeFrame({ bundle, css, title, onSubmit, onList, onRuntimeError, onPlaytest, autoPlaytest, onScreenshot, autoReview, reviewOnReady, onReady, onRoute, appKey, inspecting, onSelect, onSelectCancel, telegram, className }: Props) {
+  const t = useT();
+  // The message bridge is wired once; keep the translator fresh for language switches.
+  const tRef = useRef(t);
+  tRef.current = t;
   const frameRef = useRef<HTMLIFrameElement>(null);
   const handlers = useRef({ onSubmit, onList, onRuntimeError, onPlaytest, autoPlaytest, onScreenshot, autoReview, reviewOnReady, onReady, onRoute, appKey, inspecting, onSelect, onSelectCancel, telegram });
   handlers.current = { onSubmit, onList, onRuntimeError, onPlaytest, autoPlaytest, onScreenshot, autoReview, reviewOnReady, onReady, onRoute, appKey, inspecting, onSelect, onSelectCancel, telegram };
@@ -154,19 +159,19 @@ export function CodeFrame({ bundle, css, title, onSubmit, onList, onRuntimeError
         const data = message.data && typeof message.data === "object" && !Array.isArray(message.data) ? (message.data as Record<string, unknown>) : null;
         if (!id) return;
         if (!ENTITY_ID.test(entityId) || !data) {
-          reply({ type: "amplify:submit-result", id, ok: false, error: "Formið er ekki rétt tengt." });
+          reply({ type: "amplify:submit-result", id, ok: false, error: tRef.current("Formið er ekki rétt tengt.", "The form is not connected correctly.") });
           return;
         }
         handlers.current
           .onSubmit(entityId, data)
           .then(result => reply({ type: "amplify:submit-result", id, ok: result.ok, error: result.error }))
-          .catch(() => reply({ type: "amplify:submit-result", id, ok: false, error: "Ekki tókst að senda formið. Reyndu aftur." }));
+          .catch(() => reply({ type: "amplify:submit-result", id, ok: false, error: tRef.current("Ekki tókst að senda formið. Reyndu aftur.", "Could not submit the form. Try again.") }));
       } else if (message.type === "amplify:list") {
         const id = typeof message.id === "string" ? message.id.slice(0, 64) : "";
         const entityId = typeof message.entityId === "string" ? message.entityId : "";
         if (!id) return;
         if (!ENTITY_ID.test(entityId) || !handlers.current.onList) {
-          reply({ type: "amplify:list-result", id, ok: false, error: "Stigataflan er ekki tengd." });
+          reply({ type: "amplify:list-result", id, ok: false, error: tRef.current("Stigataflan er ekki tengd.", "The leaderboard is not connected.") });
           return;
         }
         handlers.current
@@ -180,7 +185,7 @@ export function CodeFrame({ bundle, css, title, onSubmit, onList, onRuntimeError
               : undefined;
             reply({ type: "amplify:list-result", id, ok: result.ok, entries, error: result.error });
           })
-          .catch(() => reply({ type: "amplify:list-result", id, ok: false, error: "Ekki tókst að sækja listann." }));
+          .catch(() => reply({ type: "amplify:list-result", id, ok: false, error: tRef.current("Ekki tókst að sækja listann.", "Could not fetch the list.") }));
       } else if (message.type === "amplify:telegram") {
         const id = typeof message.id === "string" ? message.id.slice(0, 64) : "";
         if (!id) return;
@@ -205,7 +210,7 @@ export function CodeFrame({ bundle, css, title, onSubmit, onList, onRuntimeError
         if (!id) return;
         const key = handlers.current.appKey;
         if (!key) {
-          reply({ type: "amplify:api-result", id, status: 503, body: { ok: false, error: "Gagnagrunnur appsins er ekki tengdur í þessari sýn." } });
+          reply({ type: "amplify:api-result", id, status: 503, body: { ok: false, error: tRef.current("Gagnagrunnur appsins er ekki tengdur í þessari sýn.", "The app's database is not connected in this view.") } });
           return;
         }
         appApiRequest(key, message.method, message.path, message.body)
@@ -218,10 +223,10 @@ export function CodeFrame({ bundle, css, title, onSubmit, onList, onRuntimeError
             }
             if (result.authChanged) pushUser();
           })
-          .catch(() => reply({ type: "amplify:api-result", id, status: 0, body: { ok: false, error: "Ekki tókst að ná í gögnin." } }));
+          .catch(() => reply({ type: "amplify:api-result", id, status: 0, body: { ok: false, error: tRef.current("Ekki tókst að ná í gögnin.", "Could not fetch the data.") } }));
       } else if (message.type === "amplify:error") {
         handlers.current.onRuntimeError?.({
-          message: typeof message.message === "string" ? message.message.slice(0, 500) : "Óþekkt villa",
+          message: typeof message.message === "string" ? message.message.slice(0, 500) : tRef.current("Óþekkt villa", "Unknown error"),
           stack: typeof message.stack === "string" ? message.stack.slice(0, 2000) : undefined,
         });
       } else if (message.type === "amplify:playtest-report") {

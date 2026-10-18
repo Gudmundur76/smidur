@@ -1,10 +1,22 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>https://amplify.is/</loc>
     <lastmod>2026-10-09</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
+    <xhtml:link rel="alternate" hreflang="is" href="https://amplify.is/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://amplify.is/en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://amplify.is/en"/>
+  </url>
+  <url>
+    <loc>https://amplify.is/en</loc>
+    <lastmod>2026-10-18</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+    <xhtml:link rel="alternate" hreflang="is" href="https://amplify.is/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://amplify.is/en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://amplify.is/en"/>
   </url>
   <url>
     <loc>https://amplify.is/samstarf</loc>

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { CodeFrame, type CodeFrameScreenshot } from "@/components/code/CodeFrame";
+import { useT } from "@/lib/i18n";
 
 export type CandidateShots = { desktop?: string; mobile?: string };
 
@@ -16,6 +17,7 @@ export function CandidateProbe({ bundle, css, title, timeoutMs = 15000, onDone }
   timeoutMs?: number;
   onDone: (shots: CandidateShots) => void;
 }) {
+  const t = useT();
   const shots = useRef<CandidateShots>({});
   const seen = useRef({ desktop: false, mobile: false });
   const finished = useRef(false);
@@ -36,14 +38,14 @@ export function CandidateProbe({ bundle, css, title, timeoutMs = 15000, onDone }
     if (shot.ok && shot.image) shots.current[device] = shot.image;
     if (seen.current.desktop && seen.current.mobile) finish();
   };
-  const noSubmit = async () => ({ ok: false as const, error: "Tillaga í yfirferð." });
+  const noSubmit = async () => ({ ok: false as const, error: t("Tillaga í yfirferð.", "Candidate under review.") });
   return (
     <>
       <div className="builder-candidate-probe" aria-hidden="true">
-        <CodeFrame bundle={bundle} css={css} title={`${title} (tillaga B)`} onSubmit={noSubmit} reviewOnReady onScreenshot={record("desktop")} className="builder-candidate-probe-frame" />
+        <CodeFrame bundle={bundle} css={css} title={`${title} ${t("(tillaga B)", "(candidate B)")}`} onSubmit={noSubmit} reviewOnReady onScreenshot={record("desktop")} className="builder-candidate-probe-frame" />
       </div>
       <div className="builder-mobile-probe" aria-hidden="true">
-        <CodeFrame bundle={bundle} css={css} title={`${title} (tillaga B, farsími)`} onSubmit={noSubmit} reviewOnReady onScreenshot={record("mobile")} className="builder-mobile-probe-frame" />
+        <CodeFrame bundle={bundle} css={css} title={`${title} ${t("(tillaga B, farsími)", "(candidate B, mobile)")}`} onSubmit={noSubmit} reviewOnReady onScreenshot={record("mobile")} className="builder-mobile-probe-frame" />
       </div>
     </>
   );

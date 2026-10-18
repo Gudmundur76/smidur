@@ -7,12 +7,17 @@ import { formatIsDateTime } from "@shared/icelandicDate";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { startLogin } from "@/const";
 import { trpc } from "@/lib/trpc";
+import { useLang, useT } from "@/lib/i18n";
 
-const COUNTRY_LABELS: Record<string, string> = {
-  IS: "Ísland", DK: "Danmörk", NO: "Noregur", SE: "Svíþjóð", FI: "Finnland", DE: "Þýskaland", GB: "Bretland", IE: "Írland",
-  NL: "Holland", FR: "Frakkland", ES: "Spánn", IT: "Ítalía", PL: "Pólland", US: "Bandaríkin", CA: "Kanada", CH: "Sviss",
+const COUNTRY_LABELS: Record<string, { is: string; en: string }> = {
+  IS: { is: "Ísland", en: "Iceland" }, DK: { is: "Danmörk", en: "Denmark" }, NO: { is: "Noregur", en: "Norway" }, SE: { is: "Svíþjóð", en: "Sweden" },
+  FI: { is: "Finnland", en: "Finland" }, DE: { is: "Þýskaland", en: "Germany" }, GB: { is: "Bretland", en: "United Kingdom" }, IE: { is: "Írland", en: "Ireland" },
+  NL: { is: "Holland", en: "Netherlands" }, FR: { is: "Frakkland", en: "France" }, ES: { is: "Spánn", en: "Spain" }, IT: { is: "Ítalía", en: "Italy" },
+  PL: { is: "Pólland", en: "Poland" }, US: { is: "Bandaríkin", en: "United States" }, CA: { is: "Kanada", en: "Canada" }, CH: { is: "Sviss", en: "Switzerland" },
 };
-const STATUS_LABELS: Record<string, string> = { pending: "Í bið", paid: "Greitt", expired: "Rann út", refunded: "Endurgreitt" };
+const STATUS_LABELS: Record<string, { is: string; en: string }> = {
+  pending: { is: "Í bið", en: "Pending" }, paid: { is: "Greitt", en: "Paid" }, expired: { is: "Rann út", en: "Expired" }, refunded: { is: "Endurgreitt", en: "Refunded" },
+};
 
 function messageOf(error: unknown, fallback: string) {
   return error && typeof error === "object" && "message" in error && typeof (error as { message: unknown }).message === "string"
@@ -28,56 +33,58 @@ export function parsePrice(text: string, currency: AppCurrency): number {
 }
 
 function PayoutCard() {
+  const t = useT();
+  const { lang } = useLang();
   const status = trpc.payments.status.useQuery({ refresh: new URLSearchParams(window.location.search).get("stripe") === "return" }, { retry: false });
   const [country, setCountry] = useState("IS");
   const onboard = trpc.payments.onboard.useMutation({
     onSuccess: result => window.location.assign(result.url),
-    onError: error => toast.error(messageOf(error, "Ekki tókst að opna Stripe.")),
+    onError: error => toast.error(messageOf(error, t("Ekki tókst að opna Stripe.", "Could not open Stripe."))),
   });
   const dashboard = trpc.payments.dashboard.useMutation({
     onSuccess: result => window.open(result.url, "_blank", "noopener"),
-    onError: error => toast.error(messageOf(error, "Ekki tókst að opna Stripe-stjórnborðið.")),
+    onError: error => toast.error(messageOf(error, t("Ekki tókst að opna Stripe-stjórnborðið.", "Could not open the Stripe dashboard."))),
   });
   useEffect(() => {
     if (status.data?.country) setCountry(status.data.country);
   }, [status.data?.country]);
-  if (status.isLoading) return <section className="pay-card"><Loader2 className="spin" size={18} aria-hidden="true" /> Sæki stöðu…</section>;
-  if (status.error) return <section className="pay-card"><p role="alert">{messageOf(status.error, "Ekki tókst að sækja stöðu.")}</p></section>;
+  if (status.isLoading) return <section className="pay-card"><Loader2 className="spin" size={18} aria-hidden="true" /> {t("Sæki stöðu…", "Loading status…")}</section>;
+  if (status.error) return <section className="pay-card"><p role="alert">{messageOf(status.error, t("Ekki tókst að sækja stöðu.", "Could not load the status."))}</p></section>;
   const s = status.data!;
   const ready = s.connected && s.chargesEnabled && s.payoutsEnabled;
   return (
     <section className="pay-card" aria-labelledby="payout-title">
       <div className="pay-card-head">
-        <h2 id="payout-title">Útborgunarreikningur</h2>
+        <h2 id="payout-title">{t("Útborgunarreikningur", "Payout account")}</h2>
         <span className={`pay-badge ${ready ? "is-ok" : s.connected ? "is-wait" : ""}`}>
-          {ready ? "Tilbúið" : s.connected ? "Vantar upplýsingar" : "Ekki tengt"}
+          {ready ? t("Tilbúið", "Ready") : s.connected ? t("Vantar upplýsingar", "Information missing") : t("Ekki tengt", "Not connected")}
         </span>
       </div>
       {!s.configured ? (
-        <p>Greiðslur eru ekki virkar á þessum þjóni enn.</p>
+        <p>{t("Greiðslur eru ekki virkar á þessum þjóni enn.", "Payments are not enabled on this server yet.")}</p>
       ) : (
         <>
           <p>
-            Kaupendur greiða í gegnum Stripe Checkout og peningurinn fer beint inn á þinn Stripe-reikning. Amplify tekur {s.feePercent}% þóknun af hverri sölu; Stripe-gjöld bætast við samkvæmt verðskrá Stripe.
+            {t(`Kaupendur greiða í gegnum Stripe Checkout og peningurinn fer beint inn á þinn Stripe-reikning. Amplify tekur ${s.feePercent}% þóknun af hverri sölu; Stripe-gjöld bætast við samkvæmt verðskrá Stripe.`, `Buyers pay through Stripe Checkout and the money goes straight to your Stripe account. Amplify takes a ${s.feePercent}% fee on each sale; Stripe fees are added on top per Stripe's pricing.`)}
           </p>
           <div className="pay-row">
             {!s.connected && (
               <label className="pay-field">
-                <span>Land fyrirtækis</span>
+                <span>{t("Land fyrirtækis", "Business country")}</span>
                 <select value={country} onChange={event => setCountry(event.target.value)}>
-                  {s.countries.map(code => <option key={code} value={code}>{COUNTRY_LABELS[code] ?? code}</option>)}
+                  {s.countries.map(code => <option key={code} value={code}>{COUNTRY_LABELS[code] ? COUNTRY_LABELS[code][lang] : code}</option>)}
                 </select>
               </label>
             )}
             {!ready && (
               <button type="button" className="btn-primary" disabled={onboard.isPending} onClick={() => onboard.mutate({ country: country as never, returnPath: "/greidslur" })}>
                 {onboard.isPending ? <Loader2 className="spin" size={15} aria-hidden="true" /> : <CreditCard size={15} aria-hidden="true" />}
-                {s.connected ? "Klára skráningu hjá Stripe" : "Tengja Stripe"}
+                {s.connected ? t("Klára skráningu hjá Stripe", "Finish setup with Stripe") : t("Tengja Stripe", "Connect Stripe")}
               </button>
             )}
             {s.connected && (
               <button type="button" className="btn-ghost" disabled={dashboard.isPending} onClick={() => dashboard.mutate()}>
-                <ExternalLink size={15} aria-hidden="true" /> Stripe-stjórnborð
+                <ExternalLink size={15} aria-hidden="true" /> {t("Stripe-stjórnborð", "Stripe dashboard")}
               </button>
             )}
           </div>
@@ -88,21 +95,23 @@ function PayoutCard() {
 }
 
 function ProductForm({ projectId, onSaved }: { projectId: number; onSaved: () => void }) {
+  const t = useT();
+  const { lang } = useLang();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [price, setPrice] = useState("");
   const [currency, setCurrency] = useState<AppCurrency>("isk");
   const save = trpc.payments.saveProduct.useMutation({
     onSuccess: () => {
-      toast.success("Vara vistuð.");
+      toast.success(t("Vara vistuð.", "Product saved."));
       setName(""); setDescription(""); setPrice("");
       onSaved();
     },
-    onError: error => toast.error(messageOf(error, "Ekki tókst að vista vöruna.")),
+    onError: error => toast.error(messageOf(error, t("Ekki tókst að vista vöruna.", "Could not save the product."))),
   });
   const major = parsePrice(price, currency);
   const amount = Number.isFinite(major) && price.trim() ? toMinorUnits(major, currency) : NaN;
-  const problem = Number.isFinite(amount) ? validateAmount(amount, currency) : null;
+  const problem = Number.isFinite(amount) ? validateAmount(amount, currency, lang) : null;
   return (
     <form
       className="pay-form"
@@ -112,17 +121,17 @@ function ProductForm({ projectId, onSaved }: { projectId: number; onSaved: () =>
         save.mutate({ projectId, product: { slug: productSlugFrom(name), name: name.trim(), description: description.trim(), amount, currency, active: true } });
       }}
     >
-      <label className="pay-field"><span>Heiti vöru</span><input value={name} onChange={e => setName(e.target.value)} maxLength={120} required /></label>
-      <label className="pay-field pay-wide"><span>Lýsing</span><input value={description} onChange={e => setDescription(e.target.value)} maxLength={500} /></label>
-      <label className="pay-field"><span>Verð</span><input value={price} onChange={e => setPrice(e.target.value)} inputMode="decimal" placeholder="4900" required /></label>
+      <label className="pay-field"><span>{t("Heiti vöru", "Product name")}</span><input value={name} onChange={e => setName(e.target.value)} maxLength={120} required /></label>
+      <label className="pay-field pay-wide"><span>{t("Lýsing", "Description")}</span><input value={description} onChange={e => setDescription(e.target.value)} maxLength={500} /></label>
+      <label className="pay-field"><span>{t("Verð", "Price")}</span><input value={price} onChange={e => setPrice(e.target.value)} inputMode="decimal" placeholder="4900" required /></label>
       <label className="pay-field">
-        <span>Gjaldmiðill</span>
+        <span>{t("Gjaldmiðill", "Currency")}</span>
         <select value={currency} onChange={e => setCurrency(e.target.value as AppCurrency)}>
           {APP_CURRENCIES.map(code => <option key={code} value={code}>{code.toUpperCase()}</option>)}
         </select>
       </label>
       <button type="submit" className="btn-primary" disabled={save.isPending || !name.trim() || !Number.isFinite(amount) || Boolean(problem)}>
-        {save.isPending ? <Loader2 className="spin" size={15} aria-hidden="true" /> : <Plus size={15} aria-hidden="true" />} Bæta við
+        {save.isPending ? <Loader2 className="spin" size={15} aria-hidden="true" /> : <Plus size={15} aria-hidden="true" />} {t("Bæta við", "Add")}
       </button>
       {problem && <p className="pay-hint" role="alert">{problem}</p>}
     </form>
@@ -130,53 +139,55 @@ function ProductForm({ projectId, onSaved }: { projectId: number; onSaved: () =>
 }
 
 function ProjectPayments({ projectId }: { projectId: number }) {
+  const t = useT();
+  const { lang } = useLang();
   const utils = trpc.useUtils();
   const products = trpc.payments.products.useQuery({ projectId }, { retry: false });
   const orders = trpc.payments.orders.useQuery({ projectId }, { retry: false });
   const remove = trpc.payments.deleteProduct.useMutation({
     onSuccess: () => utils.payments.products.invalidate({ projectId }),
-    onError: error => toast.error(messageOf(error, "Ekki tókst að eyða vörunni.")),
+    onError: error => toast.error(messageOf(error, t("Ekki tókst að eyða vörunni.", "Could not delete the product."))),
   });
   return (
     <>
       <section className="pay-card" aria-labelledby="products-title">
-        <h2 id="products-title">Vörur</h2>
-        <p className="pay-hint">Appið sækir vörurnar sjálft með <code>payments.products()</code> — verð eru aldrei harðkóðuð í kóðanum.</p>
+        <h2 id="products-title">{t("Vörur", "Products")}</h2>
+        <p className="pay-hint">{t("Appið sækir vörurnar sjálft með", "The app fetches its own products with")} <code>payments.products()</code> {t("— verð eru aldrei harðkóðuð í kóðanum.", "— prices are never hard-coded.")}</p>
         <ProductForm projectId={projectId} onSaved={() => utils.payments.products.invalidate({ projectId })} />
-        {products.isLoading ? <p>Sæki vörur…</p> : products.data && products.data.length > 0 ? (
+        {products.isLoading ? <p>{t("Sæki vörur…", "Loading products…")}</p> : products.data && products.data.length > 0 ? (
           <ul className="pay-list">
             {products.data.map(product => (
               <li key={product.slug}>
                 <div><strong>{product.name}</strong><span className="pay-mono">{product.slug}</span>{product.description && <small>{product.description}</small>}</div>
                 <span className="pay-price">{product.price}</span>
-                <button type="button" className="btn-icon" aria-label={`Eyða ${product.name}`} onClick={() => remove.mutate({ projectId, slug: product.slug })}>
+                <button type="button" className="btn-icon" aria-label={t(`Eyða ${product.name}`, `Delete ${product.name}`)} onClick={() => remove.mutate({ projectId, slug: product.slug })}>
                   <Trash2 size={15} aria-hidden="true" />
                 </button>
               </li>
             ))}
           </ul>
-        ) : <p className="pay-empty">Engar vörur enn.</p>}
+        ) : <p className="pay-empty">{t("Engar vörur enn.", "No products yet.")}</p>}
       </section>
       <section className="pay-card" aria-labelledby="orders-title">
-        <h2 id="orders-title">Pantanir</h2>
+        <h2 id="orders-title">{t("Pantanir", "Orders")}</h2>
         {orders.data && orders.data.totals.length > 0 && (
           <div className="pay-totals">
             {orders.data.totals.map(total => (
-              <div key={total.currency}><span>Selt ({total.currency.toUpperCase()})</span><strong>{total.paidLabel}</strong><small>Þóknun {total.feesLabel} · Nettó {total.netLabel}</small></div>
+              <div key={total.currency}><span>{t(`Selt (${total.currency.toUpperCase()})`, `Sold (${total.currency.toUpperCase()})`)}</span><strong>{total.paidLabel}</strong><small>{t("Þóknun", "Fees")} {total.feesLabel} · {t("Nettó", "Net")} {total.netLabel}</small></div>
             ))}
           </div>
         )}
-        {orders.isLoading ? <p>Sæki pantanir…</p> : orders.data && orders.data.orders.length > 0 ? (
+        {orders.isLoading ? <p>{t("Sæki pantanir…", "Loading orders…")}</p> : orders.data && orders.data.orders.length > 0 ? (
           <ul className="pay-list">
             {orders.data.orders.map(order => (
               <li key={order.id}>
-                <div><strong>{order.productName} × {order.quantity}</strong><small>{order.customerEmail ?? "Óþekkt netfang"} · {formatIsDateTime(new Date(order.createdAt))}{order.livemode ? "" : " · prufa"}</small></div>
+                <div><strong>{order.productName} × {order.quantity}</strong><small>{order.customerEmail ?? t("Óþekkt netfang", "Unknown email")} · {formatIsDateTime(new Date(order.createdAt), lang)}{order.livemode ? "" : t(" · prufa", " · test")}</small></div>
                 <span className="pay-price">{order.total}</span>
-                <span className={`pay-badge ${order.status === "paid" ? "is-ok" : order.status === "pending" ? "is-wait" : ""}`}>{STATUS_LABELS[order.status] ?? order.status}</span>
+                <span className={`pay-badge ${order.status === "paid" ? "is-ok" : order.status === "pending" ? "is-wait" : ""}`}>{STATUS_LABELS[order.status] ? STATUS_LABELS[order.status][lang] : order.status}</span>
               </li>
             ))}
           </ul>
-        ) : <p className="pay-empty">Engar pantanir enn.</p>}
+        ) : <p className="pay-empty">{t("Engar pantanir enn.", "No orders yet.")}</p>}
       </section>
     </>
   );
@@ -184,6 +195,7 @@ function ProjectPayments({ projectId }: { projectId: number }) {
 
 export default function Payments() {
   const { user, loading, isAuthenticated } = useAuth();
+  const t = useT();
   const projects = trpc.projects.list.useQuery(undefined, { retry: false, enabled: isAuthenticated });
   const owned = useMemo(() => (projects.data ?? []).filter(project => project.ownerOpenId === user?.openId), [projects.data, user?.openId]);
   const [projectId, setProjectId] = useState<number | null>(null);
@@ -193,27 +205,27 @@ export default function Payments() {
   return (
     <div className="credits-page payments-page">
       <header className="credits-top">
-        <Link href="/stofa" className="credits-back"><ArrowLeft size={15} aria-hidden="true" />Til baka</Link>
+        <Link href="/stofa" className="credits-back"><ArrowLeft size={15} aria-hidden="true" />{t("Til baka", "Back")}</Link>
         <span className="credits-brand">Amplify</span>
       </header>
       <main className="credits-main">
         <section className="credits-hero" aria-labelledby="payments-title">
           <div>
-            <span className="eyebrow">Greiðslur · Stripe</span>
-            <h1 id="payments-title">Seldu í gegnum öppin þín</h1>
-            <p>Tengdu Stripe einu sinni, settu inn vörur fyrir hvert app og fylgstu með pöntunum. Öppin sýna greiðslusíðu Stripe — þú meðhöndlar aldrei kortanúmer.</p>
+            <span className="eyebrow">{t("Greiðslur · Stripe", "Payments · Stripe")}</span>
+            <h1 id="payments-title">{t("Seldu í gegnum öppin þín", "Sell through your apps")}</h1>
+            <p>{t("Tengdu Stripe einu sinni, settu inn vörur fyrir hvert app og fylgstu með pöntunum. Öppin sýna greiðslusíðu Stripe — þú meðhöndlar aldrei kortanúmer.", "Connect Stripe once, add products for each app and keep an eye on orders. Apps show Stripe's checkout — you never handle card numbers.")}</p>
           </div>
         </section>
-        {loading ? <p>Hleð…</p> : !isAuthenticated ? (
-          <section className="pay-card"><p>Skráðu þig inn til að stilla greiðslur.</p><button type="button" className="btn-primary" onClick={() => startLogin("/greidslur")}>Skrá inn</button></section>
+        {loading ? <p>{t("Hleð…", "Loading…")}</p> : !isAuthenticated ? (
+          <section className="pay-card"><p>{t("Skráðu þig inn til að stilla greiðslur.", "Sign in to set up payments.")}</p><button type="button" className="btn-primary" onClick={() => startLogin("/greidslur")}>{t("Skrá inn", "Sign in")}</button></section>
         ) : (
           <>
             <PayoutCard />
             <section className="pay-card" aria-labelledby="project-title">
-              <h2 id="project-title">App</h2>
-              {owned.length === 0 ? <p className="pay-empty">Þú átt engin verkefni enn.</p> : (
+              <h2 id="project-title">{t("App", "App")}</h2>
+              {owned.length === 0 ? <p className="pay-empty">{t("Þú átt engin verkefni enn.", "You have no projects yet.")}</p> : (
                 <label className="pay-field">
-                  <span>Veldu app</span>
+                  <span>{t("Veldu app", "Choose an app")}</span>
                   <select value={projectId ?? ""} onChange={event => setProjectId(Number(event.target.value))}>
                     {owned.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
                   </select>
@@ -227,4 +239,3 @@ export default function Payments() {
     </div>
   );
 }
-

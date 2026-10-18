@@ -10,8 +10,9 @@ import { PromptComposer, type ComposerDesignChoice, type ComposerEngine, type Co
 import { RebuildComposer, type SiteImportSummary } from "@/components/home/RebuildComposer";
 import { defaultRebuildInstruction, displayHost, extractUrlFromText, normalizeSiteUrl } from "@shared/siteImport";
 import { TemplatesSection } from "@/components/home/TemplatesSection";
-import { DRAFT_PROMPT_STORAGE_KEY, formatToday, type Template } from "@/components/home/homeData";
+import { DRAFT_PROMPT_STORAGE_KEY, formatToday, pick, type Template } from "@/components/home/homeData";
 import { startLogin } from "@/const";
+import { useLang, useT } from "@/lib/i18n";
 import { trpc } from "@/lib/trpc";
 import { useModelChoice } from "@/lib/modelChoice";
 import { DEFAULT_LOCALE, DEFAULT_MARKET, type SupportedLocale, type SupportedMarket } from "@shared/locales";
@@ -74,6 +75,8 @@ function StatusPill({ children }: { children: React.ReactNode }) {
 
 export default function Home() {
   const [, setLocation] = useLocation();
+  const t = useT();
+  const { lang } = useLang();
   const [prompt, setPrompt] = useState(readStoredPrompt);
   const [mobileOpen, setMobileOpen] = useState(false);
   const utils = trpc.useUtils();
@@ -128,11 +131,11 @@ export default function Home() {
     },
     onError: error => {
       if (error.data?.code === "UNAUTHORIZED") {
-        setNotice({ text: "Skráðu þig inn til að endurgera vef.", tone: "warning" });
+        setNotice({ text: t("Skráðu þig inn til að endurgera vef.", "Sign in to rebuild a site."), tone: "warning" });
         return;
       }
       const known = ["TOO_MANY_REQUESTS", "BAD_REQUEST"];
-      setNotice({ text: known.includes(error.data?.code ?? "") ? error.message : "Ekki tókst að lesa vefinn. Prófaðu aftur.", tone: "warning" });
+      setNotice({ text: known.includes(error.data?.code ?? "") ? error.message : t("Ekki tókst að lesa vefinn. Prófaðu aftur.", "Couldn't read the site. Try again."), tone: "warning" });
     },
   });
   const startProject = trpc.projects.start.useMutation({
@@ -145,11 +148,11 @@ export default function Home() {
     },
     onError: error => {
       if (error.data?.code === "UNAUTHORIZED") {
-        setNotice({ text: "Skráðu þig inn til að nota AI-byggjarann.", tone: "warning" });
+        setNotice({ text: t("Skráðu þig inn til að nota AI-byggjarann.", "Sign in to use the AI builder."), tone: "warning" });
         return;
       }
       const known = ["TOO_MANY_REQUESTS", "PRECONDITION_FAILED", "BAD_REQUEST", "PAYMENT_REQUIRED", "FORBIDDEN"];
-      setNotice({ text: known.includes(error.data?.code ?? "") ? error.message : "Ekki tókst að ræsa smíðina. Prófaðu aftur.", tone: "warning" });
+      setNotice({ text: known.includes(error.data?.code ?? "") ? error.message : t("Ekki tókst að ræsa smíðina. Prófaðu aftur.", "Couldn't start the build. Try again."), tone: "warning" });
     },
   });
 
@@ -165,10 +168,10 @@ export default function Home() {
     restoredPromptHandled.current = true;
     if (readStoredRebuildUrl()) {
       writeStoredRebuildUrl(null);
-      setNotice({ text: "Slóðin bíður — hakaðu við heimildina og ýttu á Skoða vef.", tone: "info" });
+      setNotice({ text: t("Slóðin bíður — hakaðu við heimildina og ýttu á Skoða vef.", "Your web address is waiting — check the box and press Inspect site."), tone: "info" });
     } else if (readStoredPrompt()) {
       writeStoredPrompt(null);
-      setNotice({ text: "Hugmyndin þín bíður — ýttu á Byggja til að halda áfram.", tone: "info" });
+      setNotice({ text: t("Hugmyndin þín bíður — ýttu á Byggja til að halda áfram.", "Your idea is waiting — press Build to continue."), tone: "info" });
     }
   }, [isAuthenticated]);
 
@@ -192,19 +195,19 @@ export default function Home() {
   const runInspect = () => {
     const normalized = normalizeSiteUrl(siteUrl);
     if (!normalized) {
-      setNotice({ text: "Sláðu inn gilda vefslóð, t.d. haf-afl.is.", tone: "warning" });
+      setNotice({ text: t("Sláðu inn gilda vefslóð, t.d. haf-afl.is.", "Enter a valid web address, e.g. haf-afl.is."), tone: "warning" });
       return;
     }
     if (!attested) {
-      setNotice({ text: "Staðfestu fyrst að þú eigir vefinn eða hafir heimild til að nota efni hans.", tone: "warning" });
+      setNotice({ text: t("Staðfestu fyrst að þú eigir vefinn eða hafir heimild til að nota efni hans.", "First confirm that you own this site or have permission to use its content."), tone: "warning" });
       return;
     }
     if (currentUser.isLoading) {
-      setNotice({ text: "Augnablik — athuga innskráningu…", tone: "info" });
+      setNotice({ text: t("Augnablik — athuga innskráningu…", "One moment — checking your session…"), tone: "info" });
       return;
     }
     if (!isAuthenticated) {
-      setNotice({ text: "Sendi þig á innskráningu — slóðin bíður hér þegar þú kemur til baka.", tone: "info" });
+      setNotice({ text: t("Sendi þig á innskráningu — slóðin bíður hér þegar þú kemur til baka.", "Taking you to sign in — your web address will be waiting when you return."), tone: "info" });
       login();
       return;
     }
@@ -216,9 +219,13 @@ export default function Home() {
   const runRebuild = () => {
     if (!summary || startProject.isPending) return;
     const wish = instruction.trim();
-    setNotice({ text: "Ræsi smiðjuna…", tone: "info" });
+    setNotice({ text: t("Ræsi smiðjuna…", "Starting the builder…"), tone: "info" });
+    // The instruction sent to the AI builder follows the interface language (game/project prompts are English for English users).
+    const rebuildBase = lang === "en"
+      ? `Rebuild the ${summary.host} website as a modern, fast and accessible site. Keep all real content, pages and contact details, but give it a fresh, polished look.`
+      : defaultRebuildInstruction(summary.host);
     startProject.mutate({
-      prompt: wish.length >= MIN_PROMPT_LENGTH ? `${defaultRebuildInstruction(summary.host)}\n\nÓskir: ${wish}` : defaultRebuildInstruction(summary.host),
+      prompt: wish.length >= MIN_PROMPT_LENGTH ? `${rebuildBase}\n\n${t("Óskir:", "Wishes:")} ${wish}` : rebuildBase,
       idempotencyKey: requestId,
       modelChoice,
       locale: targetLocale,
@@ -233,27 +240,27 @@ export default function Home() {
   const runBuild = () => {
     const trimmed = prompt.trim();
     if (!trimmed) {
-      setNotice({ text: "Byrjaðu á að lýsa hugmyndinni þinni.", tone: "warning" });
+      setNotice({ text: t("Byrjaðu á að lýsa hugmyndinni þinni.", "Start by describing your idea."), tone: "warning" });
       focusComposer();
       return;
     }
     if (trimmed.length < MIN_PROMPT_LENGTH) {
-      setNotice({ text: "Lýstu hugmyndinni aðeins nánar — minnst 10 stafir.", tone: "warning" });
+      setNotice({ text: t("Lýstu hugmyndinni aðeins nánar — minnst 10 stafir.", "Describe your idea in a little more detail — at least 10 characters."), tone: "warning" });
       return;
     }
     if (currentUser.isLoading) {
       // Run automatically as soon as the session check finishes instead of dropping the click.
       setQueuedStart(true);
-      setNotice({ text: "Augnablik — athuga innskráningu…", tone: "info" });
+      setNotice({ text: t("Augnablik — athuga innskráningu…", "One moment — checking your session…"), tone: "info" });
       return;
     }
     if (!isAuthenticated) {
-      setNotice({ text: "Sendi þig á innskráningu — hugmyndin bíður hér þegar þú kemur til baka.", tone: "info" });
+      setNotice({ text: t("Sendi þig á innskráningu — hugmyndin bíður hér þegar þú kemur til baka.", "Taking you to sign in — your idea will be waiting when you return."), tone: "info" });
       login();
       return;
     }
     if (startProject.isPending) return;
-    setNotice({ text: "Ræsi smiðjuna…", tone: "info" });
+    setNotice({ text: t("Ræsi smiðjuna…", "Starting the builder…"), tone: "info" });
     startProject.mutate({
       prompt: trimmed,
       idempotencyKey: requestId,
@@ -276,7 +283,7 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queuedStart, currentUser.isLoading]);
 
-  // A bare address such as "haf-afl.is" (or "endurgerðu haf-afl.is") in the idea box suggests the rebuild mode.
+  // A bare address such as "haf-afl.is" (optionally phrased as a request to rebuild it) in the idea box suggests the rebuild mode.
   const detectedUrl = mode === "idea" && prompt.trim().length <= 160 ? extractUrlFromText(prompt) : null;
 
   const handlePromptChange = (value: string) => {
@@ -292,8 +299,9 @@ export default function Home() {
   };
 
   const useTemplate = (template: Template) => {
-    setPrompt(`${template.name}: ${template.description}`);
-    setNotice({ text: `${template.name} grunnurinn er kominn í reitinn — bættu við smáatriðum og ýttu á Byggja.`, tone: "info" });
+    const templateName = pick(template.name, lang);
+    setPrompt(`${templateName}: ${pick(template.description, lang)}`);
+    setNotice({ text: t(`${templateName} grunnurinn er kominn í reitinn — bættu við smáatriðum og ýttu á Byggja.`, `${templateName} template is in the box — add a few details and press Build.`), tone: "info" });
     setRequestId(crypto.randomUUID());
     focusComposer();
   };
@@ -303,7 +311,7 @@ export default function Home() {
       <main className="studio-gate" aria-live="polite">
         <div className="studio-gate-card">
           <span>Amplify Studio</span>
-          <h1>Sæki aðgang…</h1>
+          <h1>{t("Sæki aðgang…", "Loading your studio…")}</h1>
         </div>
       </main>
     );
@@ -314,11 +322,11 @@ export default function Home() {
       <main className="studio-gate">
         <div className="studio-gate-card">
           <span>Amplify Studio</span>
-          <h1>Stofan er lokuð á meðan beta er í undirbúningi.</h1>
-          <p>Skráðu þig inn til að halda áfram í vinnusvæðið þitt. Opinber sölusíðan er á forsíðunni.</p>
+          <h1>{t("Stofan er lokuð á meðan beta er í undirbúningi.", "The studio is closed while we prepare the beta.")}</h1>
+          <p>{t("Skráðu þig inn til að halda áfram í vinnusvæðið þitt. Opinber sölusíðan er á forsíðunni.", "Sign in to continue to your workspace. The public product page is on the home page.")}</p>
           <div className="studio-gate-actions">
-            <button type="button" className="build-btn" onClick={login}>Skrá inn</button>
-            <a className="preview-btn" href="/">Til baka á forsíðu</a>
+            <button type="button" className="build-btn" onClick={login}>{t("Skrá inn", "Sign in")}</button>
+            <a className="preview-btn" href="/">{t("Til baka á forsíðu", "Back to the home page")}</a>
           </div>
         </div>
       </main>
@@ -329,8 +337,8 @@ export default function Home() {
       <main className="studio-gate">
         <div className="studio-gate-card">
           <span>Amplify Studio</span>
-          <h1>Beta-inngangskóða þarf til að komast inn.</h1>
-          <p>Kerfið er í lokuðu beta. Ertu með kóða? Settu hann hér inn — honum er eytt við notkun.</p>
+          <h1>{t("Beta-inngangskóða þarf til að komast inn.", "A beta access code is required to get in.")}</h1>
+          <p>{t("Kerfið er í lokuðu beta. Ertu með kóða? Settu hann hér inn — honum er eytt við notkun.", "The system is in closed beta. Have a code? Enter it here — it is consumed on first use.")}</p>
           <form
             className="beta-code-form"
             onSubmit={event => {
@@ -341,10 +349,10 @@ export default function Home() {
                     setCodeError("");
                     utils.beta.checkAccess.invalidate();
                   } else {
-                    setCodeError(result.error ?? "Kóðinn er ógildur.");
+                    setCodeError(result.error ?? t("Kóðinn er ógildur.", "That code is invalid."));
                   }
                 },
-                onError: () => setCodeError("Kóða-innsendingin tókst ekki. Reyndu aftur."),
+                onError: () => setCodeError(t("Kóða-innsendingin tókst ekki. Reyndu aftur.", "Couldn't submit the code. Try again.")),
               });
             }}
           >
@@ -354,15 +362,15 @@ export default function Home() {
               onChange={event => setCodeInput(event.target.value.toUpperCase())}
               placeholder="AMP-XXXX-XXXX"
               autoComplete="off"
-              aria-label="Inngangskóði"
+              aria-label={t("Inngangskóði", "Access code")}
             />
             <button type="submit" className="build-btn" disabled={redeem.isPending || codeInput.trim().length < 6}>
-              {redeem.isPending ? "Athuga..." : "Opna stofuna"}
+              {redeem.isPending ? t("Athuga...", "Checking...") : t("Opna stofuna", "Open the studio")}
             </button>
           </form>
           {codeError && <p className="beta-code-error">{codeError}</p>}
           <div className="studio-gate-actions">
-            <a className="preview-btn" href="/">Til baka á forsíðu</a>
+            <a className="preview-btn" href="/">{t("Til baka á forsíðu", "Back to the home page")}</a>
           </div>
         </div>
       </main>
@@ -384,34 +392,34 @@ export default function Home() {
         onLogin={login}
         onFeedback={() => setFeedbackOpen(true)}
       />
-      {mobileOpen && <button type="button" className="scrim" aria-label="Loka valmynd" onClick={() => setMobileOpen(false)} />}
+      {mobileOpen && <button type="button" className="scrim" aria-label={t("Loka valmynd", "Close menu")} onClick={() => setMobileOpen(false)} />}
 
       <main className="main-content" id="heim">
         <header className="topbar">
-          <button type="button" className="mobile-menu icon-button" onClick={() => setMobileOpen(true)} aria-label="Opna valmynd" aria-expanded={mobileOpen}><Menu size={21} /></button>
-          <div className="breadcrumb"><span>Yfirlit</span><span className="slash">/</span><strong>Nýtt verkefni</strong></div>
+          <button type="button" className="mobile-menu icon-button" onClick={() => setMobileOpen(true)} aria-label={t("Opna valmynd", "Open menu")} aria-expanded={mobileOpen}><Menu size={21} /></button>
+          <div className="breadcrumb"><span>{t("Yfirlit", "Overview")}</span><span className="slash">/</span><strong>{t("Nýtt verkefni", "New project")}</strong></div>
           <div className="top-actions">
-            <button type="button" className="top-action" onClick={() => setFeedbackOpen(true)} aria-label="Senda ábendingu"><MessageCircle size={17} /></button>
+            <button type="button" className="top-action" onClick={() => setFeedbackOpen(true)} aria-label={t("Senda ábendingu", "Send feedback")}><MessageCircle size={17} /></button>
             {isAuthenticated ? (
-              <div className="credits-mini" aria-label={`${credits.data ?? "—"} inneignir`}><Zap size={14} />{credits.data ?? "—"} <span>inneignir</span></div>
+              <div className="credits-mini" aria-label={t(`${credits.data ?? "—"} inneignir`, `${credits.data ?? "—"} build credits`)}><Zap size={14} />{credits.data ?? "—"} <span>{t("inneignir", "build credits")}</span></div>
             ) : (
-              <button type="button" className="build-btn" onClick={login} disabled={currentUser.isLoading}>Skrá inn</button>
+              <button type="button" className="build-btn" onClick={login} disabled={currentUser.isLoading}>{t("Skrá inn", "Sign in")}</button>
             )}
           </div>
         </header>
 
         <section className="hero" aria-labelledby="hero-title">
           <div className="hero-kicker">
-            <StatusPill>Beta · byggjarinn er tilbúinn</StatusPill>
+            <StatusPill>{t("Beta · byggjarinn er tilbúinn", "Beta · the builder is ready")}</StatusPill>
             <span className="kicker-line" />
-            <span>{formatToday()}</span>
+            <span>{formatToday(lang)}</span>
           </div>
-          <h1 id="hero-title">Byggðu eitthvað<br /><em>sem skiptir máli.</em></h1>
-          <p className="hero-lede">Lýstu hugmyndinni á íslensku. Amplify skrifar alvöru React-kóða fyrir framan þig — þú fylgist með hverri skrá, sérð appið lifna við og getur breytt kóðanum sjálf/ur. Áttu vef nú þegar? Sláðu inn slóðina og Amplify endurgerir hann.</p>
+          <h1 id="hero-title">{t("Byggðu eitthvað", "Build something")}<br /><em>{t("sem skiptir máli.", "that matters.")}</em></h1>
+          <p className="hero-lede">{t("Lýstu hugmyndinni á íslensku. Amplify skrifar alvöru React-kóða fyrir framan þig — þú fylgist með hverri skrá, sérð appið lifna við og getur breytt kóðanum sjálf/ur. Áttu vef nú þegar? Sláðu inn slóðina og Amplify endurgerir hann.", "Describe your idea in your own words. Amplify writes real React code in front of you — you follow every file, watch the app come alive and can edit the code yourself. Already have a website? Paste its address and Amplify rebuilds it.")}</p>
           <div
             className="composer-modes"
             role="tablist"
-            aria-label="Hvernig viltu byrja?"
+            aria-label={t("Hvernig viltu byrja?", "How do you want to start?")}
             onKeyDown={event => {
               if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
               event.preventDefault();
@@ -421,10 +429,10 @@ export default function Home() {
             }}
           >
             <button type="button" role="tab" id="mode-idea" tabIndex={mode === "idea" ? 0 : -1} aria-selected={mode === "idea"} aria-controls="composer-panel" className={mode === "idea" ? "active" : undefined} onClick={() => mode !== "idea" && switchMode("idea")}>
-              <WandSparkles size={14} aria-hidden="true" /> Ný hugmynd
+              <WandSparkles size={14} aria-hidden="true" /> {t("Ný hugmynd", "New idea")}
             </button>
             <button type="button" role="tab" id="mode-rebuild" tabIndex={mode === "rebuild" ? 0 : -1} aria-selected={mode === "rebuild"} aria-controls="composer-panel" className={mode === "rebuild" ? "active" : undefined} onClick={() => mode !== "rebuild" && switchMode("rebuild")}>
-              <Globe2 size={14} aria-hidden="true" /> Endurgera vef
+              <Globe2 size={14} aria-hidden="true" /> {t("Endurgera vef", "Rebuild a site")}
             </button>
           </div>
           <div id="composer-panel" role="tabpanel" aria-labelledby={mode === "idea" ? "mode-idea" : "mode-rebuild"}>
@@ -498,8 +506,8 @@ export default function Home() {
 
         <footer className="footer">
           <span>AMPLIFY / BETA</span>
-          <span>Byggt fyrir íslenskar hugmyndir</span>
-          <button type="button" className="footer-link" onClick={() => setFeedbackOpen(true)}><MessageCircle size={14} /> Senda ábendingu</button>
+          <span>{t("Byggt fyrir íslenskar hugmyndir", "Built for ideas from Iceland")}</span>
+          <button type="button" className="footer-link" onClick={() => setFeedbackOpen(true)}><MessageCircle size={14} /> {t("Senda ábendingu", "Send feedback")}</button>
         </footer>
       </main>
 

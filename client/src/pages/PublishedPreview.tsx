@@ -8,16 +8,20 @@ import { appSpecSchema } from "@shared/appSpec";
 import { toEntityData } from "@shared/entityData";
 import { isGameSpec } from "@shared/gameListing";
 import { GameAbout } from "@/components/published/GameAbout";
+import { getLang, useT } from "@/lib/i18n";
 
 const SLUG_PATTERN = /^[a-z0-9-]{3,80}$/;
 
+const RUNTIME_ERROR_PREFIX = { is: "[Amplify] Villa í birtu appi:", en: "[Amplify] Runtime error in a published app:" };
+
 /** Phase 66: surface post-mount runtime errors of published apps (previously dropped silently). */
 function reportPublishedRuntimeError(error: { message: string }) {
-  console.warn("[Amplify] Villa í birtu appi:", error.message);
+  console.warn(RUNTIME_ERROR_PREFIX[getLang()], error.message);
 }
 
 export default function PublishedPreview() {
   const { slug = "" } = useParams<{ slug: string }>();
+  const t = useT();
   const [activePageId, setActivePageId] = useState<string>();
   const query = trpc.projects.shared.useQuery({ slug }, { enabled: SLUG_PATTERN.test(slug), retry: false });
   const submit = trpc.projects.sharedSubmit.useMutation();
@@ -63,7 +67,7 @@ export default function PublishedPreview() {
       await submit.mutateAsync({ slug, entityId, data: toEntityData(data) });
       return { ok: true };
     } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : "Ekki tókst að senda formið." };
+      return { ok: false, error: error instanceof Error ? error.message : t("Ekki tókst að senda formið.", "Could not submit the form.") };
     }
   };
 
@@ -72,19 +76,19 @@ export default function PublishedPreview() {
       const result = await utils.entities.publicList.fetch({ slug, entityId });
       return { ok: true, entries: result.entries };
     } catch {
-      return { ok: false, error: "Stigataflan er ekki aðgengileg." };
+      return { ok: false, error: t("Stigataflan er ekki aðgengileg.", "The list is not available.") };
     }
   };
 
   if (query.isLoading) {
-    return <div className="preview-loading"><div className="loading-orbit" /><span>Hleð appinu…</span></div>;
+    return <div className="preview-loading"><div className="loading-orbit" /><span>{t("Hleð appinu…", "Loading the app…")}</span></div>;
   }
   if (query.isError || !query.data || (!isCode && !spec)) {
     return (
       <div className="preview-error">
         <CircleHelp size={24} />
-        <h1>Þetta app fannst ekki.</h1>
-        <p>Slóðin gæti verið útrunnin eða verkefnið ekki lengur birt.</p>
+        <h1>{t("Þetta app fannst ekki.", "This app was not found.")}</h1>
+        <p>{t("Slóðin gæti verið útrunnin eða verkefnið ekki lengur birt.", "The link may have expired or the project is no longer published.")}</p>
       </div>
     );
   }
@@ -96,7 +100,7 @@ export default function PublishedPreview() {
     <div className={`published-shell${isCode ? " published-code" : ""}`}>
       <header className="published-header">
         <div><span className="generated-brand-mark">A</span><strong>{projectName}</strong></div>
-        <span className="published-badge"><Sparkles size={13} /> {isGame ? "Built with Amplify" : "Byggt með Amplify"}</span>
+        <span className="published-badge"><Sparkles size={13} /> {isGame ? "Built with Amplify" : t("Byggt með Amplify", "Built with Amplify")}</span>
       </header>
       <main className="published-main">
         {isCode && version?.bundle
@@ -104,7 +108,7 @@ export default function PublishedPreview() {
           : spec && <GeneratedAppRenderer spec={spec} projectId={0} projectName={projectName} activePageId={activePageId} onPageChange={setActivePageId} readOnly />}
       </main>
       {listing && <GameAbout name={projectName} listing={listing} />}
-      <footer className="published-footer">{isGame ? <>Built with <a href="/">Amplify</a> · Free browser game</> : "Byggt með Amplify · Opinber útgáfa"}</footer>
+      <footer className="published-footer">{isGame ? <>Built with <a href="/">Amplify</a> · Free browser game</> : t("Byggt með Amplify · Opinber útgáfa", "Built with Amplify · Public release")}</footer>
     </div>
   );
 }

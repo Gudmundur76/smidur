@@ -6,8 +6,9 @@ import { ArtDirectionPicker } from "@/components/design/ArtDirectionPicker";
 import { VISUAL_ASSET_COST_CREDITS } from "@shared/const";
 import { SUPPORTED_LOCALES, SUPPORTED_MARKETS, inferMarketFromLocale, localeLabel, marketLabel, type SupportedLocale, type SupportedMarket } from "@shared/locales";
 import { TargetSelect } from "./TargetSelect";
-import { GAME_PROMPT_IDEAS, PROMPT_IDEAS } from "./homeData";
+import { GAME_PROMPT_IDEAS, PROMPT_IDEAS, pick, type Bi } from "./homeData";
 import { GAME_LOOKS, GAME_LOOK_LABELS, type GameLook } from "@shared/gameArt";
+import { useLang, useT } from "@/lib/i18n";
 
 export type ComposerDesignChoice = DesignSkillId | "auto";
 /** Phase 51 — separate command frames: websites/apps vs the game engine. */
@@ -15,13 +16,57 @@ export type ComposerEngine = "web" | "game";
 /** Visual Kit images generated before the first build (none, one hero, or the three-shot cinematic pack). */
 export type ComposerVisualPack = "none" | "hero" | "scenes";
 
+/** English labels for the shared locale/market helpers (whose product copy is Icelandic). */
+const LOCALE_LABELS_EN: Record<SupportedLocale, string> = {
+  "is-IS": "Icelandic",
+  "en-US": "English (US)",
+  "da-DK": "Danish",
+  "nb-NO": "Norwegian",
+  "sv-SE": "Swedish",
+  "de-DE": "German",
+};
+const MARKET_LABELS_EN: Record<SupportedMarket, string> = {
+  iceland: "Iceland",
+  nordics: "Nordics",
+  europe: "Europe",
+  "north-america": "North America",
+  global: "Global market",
+};
+/** English names for the shared design-skill catalog (whose product copy is Icelandic). */
+const SKILL_NAMES_EN: Partial<Record<DesignSkillId, string>> = {
+  "nordic-editorial": "Nordic Editorial",
+  "lava-cinematic": "Lava & Light",
+  "cinema-story": "Storyboard",
+  "warm-craft": "Warm Craft",
+  "swiss-grid": "Swiss Grid",
+  "soft-calm": "Soft Calm",
+  "poster-bold": "Poster Bold",
+  "clear-glass": "Clear Glass",
+  "product-clarity": "Product Clarity",
+};
+const SKILL_TAGLINES_EN: Partial<Record<DesignSkillId, string>> = {
+  "nordic-editorial": "Calm, bright and refined — like a good design magazine.",
+  "lava-cinematic": "Dark, cinematic and bold — for tech and experiences.",
+  "cinema-story": "Scenes, light and motion — a site that tells a story like a short film.",
+  "warm-craft": "Cozy and personal — for food, crafts and hospitality.",
+  "swiss-grid": "Precise, trustworthy and informative — for professional services.",
+  "soft-calm": "Quiet and reassuring — for health and wellbeing.",
+  "poster-bold": "Loud, graphic and energetic — for events and culture.",
+  "clear-glass": "Quiet, precise and fluid — in the spirit of Apple's design principles.",
+  "product-clarity": "Clean, fast and practical — for apps and tools.",
+};
+
 export function TargetMarketControls({ locale, market, onLocaleChange, onMarketChange, disabled }: { locale: SupportedLocale; market: SupportedMarket; onLocaleChange: (value: SupportedLocale) => void; onMarketChange: (value: SupportedMarket) => void; disabled?: boolean }) {
+  const t = useT();
+  const { lang } = useLang();
+  const localeOptions = SUPPORTED_LOCALES.map(option => ({ value: option, label: lang === "en" ? LOCALE_LABELS_EN[option] : localeLabel(option), hint: option }));
+  const marketOptions = SUPPORTED_MARKETS.map(option => ({ value: option, label: lang === "en" ? MARKET_LABELS_EN[option] : marketLabel(option), hint: option }));
   return (
-    <div className="composer-target" role="group" aria-label="Tungumál og markaður">
-      <span className="composer-target-label"><Globe2 size={13} aria-hidden="true" /> Markhópur</span>
+    <div className="composer-target" role="group" aria-label={t("Tungumál og markaður", "Language and market")}>
+      <span className="composer-target-label"><Globe2 size={13} aria-hidden="true" /> {t("Markhópur", "Audience")}</span>
       <TargetSelect
-        label="Tungumál"
-        options={LOCALE_OPTIONS}
+        label={t("Tungumál", "Language")}
+        options={localeOptions}
         value={locale}
         disabled={disabled}
         onChange={next => {
@@ -31,18 +76,15 @@ export function TargetMarketControls({ locale, market, onLocaleChange, onMarketC
           if (market === previousMarket) onMarketChange(inferMarketFromLocale(next));
         }}
       />
-      <TargetSelect label="Markaður" options={MARKET_OPTIONS} value={market} disabled={disabled} onChange={onMarketChange} />
+      <TargetSelect label={t("Markaður", "Market")} options={marketOptions} value={market} disabled={disabled} onChange={onMarketChange} />
     </div>
   );
 }
 
-const LOCALE_OPTIONS = SUPPORTED_LOCALES.map(option => ({ value: option, label: localeLabel(option), hint: option }));
-const MARKET_OPTIONS = SUPPORTED_MARKETS.map(option => ({ value: option, label: marketLabel(option), hint: option }));
-
-const VISUAL_PACKS: ReadonlyArray<{ id: ComposerVisualPack; label: string; hint: string; images: number }> = [
-  { id: "none", label: "Engar myndir", hint: "Kóðinn notar áferð og liti", images: 0 },
-  { id: "hero", label: "Hetjumynd", hint: "Ein mynd í sama stíl", images: 1 },
-  { id: "scenes", label: "Kvikmyndapakki", hint: "3 samfelldar senur", images: 3 },
+const VISUAL_PACKS: ReadonlyArray<{ id: ComposerVisualPack; label: Bi; hint: Bi; images: number }> = [
+  { id: "none", label: { is: "Engar myndir", en: "No images" }, hint: { is: "Kóðinn notar áferð og liti", en: "The code uses textures and colors" }, images: 0 },
+  { id: "hero", label: { is: "Hetjumynd", en: "Hero image" }, hint: { is: "Ein mynd í sama stíl", en: "One image in the same style" }, images: 1 },
+  { id: "scenes", label: { is: "Kvikmyndapakki", en: "Cinematic pack" }, hint: { is: "3 samfelldar senur", en: "3 connected scenes" }, images: 3 },
 ];
 export function visualPackImages(pack: ComposerVisualPack) {
   return VISUAL_PACKS.find(item => item.id === pack)?.images ?? 0;
@@ -84,10 +126,12 @@ type PromptComposerProps = {
 
 /** Design skill chips shared by the idea composer and the "Endurgera vef" composer. */
 export function DesignSkillChips({ value, onChange, disabled }: { value: ComposerDesignChoice; onChange: (value: ComposerDesignChoice) => void; disabled?: boolean }) {
+  const t = useT();
+  const { lang } = useLang();
   return (
-    <div className="composer-skills" role="group" aria-label="Hönnunarskill">
+    <div className="composer-skills" role="group" aria-label={t("Hönnunarskill", "Design skill")}>
       <button type="button" aria-pressed={value === "auto"} className={value === "auto" ? "active" : ""} onClick={() => onChange("auto")} disabled={disabled}>
-        Sjálfvirkt
+        {t("Sjálfvirkt", "Auto")}
       </button>
       {DESIGN_SKILLS.map(skill => (
         <button
@@ -97,14 +141,14 @@ export function DesignSkillChips({ value, onChange, disabled }: { value: Compose
           className={value === skill.id ? "active" : ""}
           onClick={() => onChange(skill.id)}
           disabled={disabled}
-          title={skill.tagline}
+          title={lang === "en" ? SKILL_TAGLINES_EN[skill.id] ?? skill.tagline : skill.tagline}
         >
           <span className="composer-skill-swatch" aria-hidden="true">
             <i style={{ background: skill.tokens.background }} />
             <i style={{ background: skill.tokens.accent }} />
             <i style={{ background: skill.tokens.text }} />
           </span>
-          {skill.name}
+          {lang === "en" ? SKILL_NAMES_EN[skill.id] ?? skill.name : skill.name}
         </button>
       ))}
     </div>
@@ -112,6 +156,8 @@ export function DesignSkillChips({ value, onChange, disabled }: { value: Compose
 }
 
 export function PromptComposer({ prompt, onPromptChange, onPickIdea, onBuild, isStarting, isAuthenticated, notice, designChoice, onDesignChoiceChange, visualPack, onVisualPackChange, targetLocale, targetMarket, onTargetLocaleChange, onTargetMarketChange, composerMode, onComposerModeChange, rebuildHint, direction = null, onDirectionChange, gameLook = "auto", onGameLookChange, animatedCharacters = true, onAnimatedCharactersChange }: PromptComposerProps) {
+  const t = useT();
+  const { lang } = useLang();
   const { credits } = useModelChoice();
   const total = credits + visualPackImages(visualPack) * VISUAL_ASSET_COST_CREDITS;
   const isGame = composerMode === "game";
@@ -119,7 +165,7 @@ export function PromptComposer({ prompt, onPromptChange, onPickIdea, onBuild, is
   return (
     <div className="composer-wrap">
       <div className={isStarting ? "composer building" : "composer"} aria-busy={isStarting}>
-        <div className="composer-mode-tabs" role="tablist" aria-label="Skipunarrammi">
+        <div className="composer-mode-tabs" role="tablist" aria-label={t("Skipunarrammi", "Build mode")}>
           <button
             type="button"
             role="tab"
@@ -128,7 +174,7 @@ export function PromptComposer({ prompt, onPromptChange, onPickIdea, onBuild, is
             onClick={() => onComposerModeChange("web")}
             disabled={isStarting}
           >
-            <Globe2 size={14} aria-hidden="true" /> Vefsíður & öpp
+            <Globe2 size={14} aria-hidden="true" /> {t("Vefsíður & öpp", "Websites & apps")}
           </button>
           <button
             type="button"
@@ -138,11 +184,11 @@ export function PromptComposer({ prompt, onPromptChange, onPickIdea, onBuild, is
             onClick={() => onComposerModeChange("game")}
             disabled={isStarting}
           >
-            <Gamepad2 size={14} aria-hidden="true" /> Leikjavél
+            <Gamepad2 size={14} aria-hidden="true" /> {t("Leikjavél", "Game builder")}
           </button>
         </div>
         <div className="composer-top">
-          <span className="composer-label"><WandSparkles size={15} />{isGame ? "Lýstu leiknum — Amplify byggir hann spilæanlegan" : "Segðu Amplify hvað þú vilt byggja"}</span>
+          <span className="composer-label"><WandSparkles size={15} />{isGame ? t("Lýstu leiknum — Amplify byggir hann spilæanlegan", "Describe your game — Amplify builds it playable") : t("Segðu Amplify hvað þú vilt byggja", "Tell Amplify what you want to build")}</span>
           <ModelPicker disabled={isStarting} />
         </div>
         <textarea
@@ -157,23 +203,23 @@ export function PromptComposer({ prompt, onPromptChange, onPickIdea, onBuild, is
             }
           }}
           placeholder={isGame
-            ? "Til dæmis: 3D FPS í gámahöfn í sólsetri — 8 bylgjur, boss á enda, stigatafla…"
-            : "Til dæmis: Vefsíða fyrir arkitektastofu með verkefnasafni, teymi og fyrirspurnarformi…"}
+            ? t("Til dæmis: 3D FPS í gámahöfn í sólsetri — 8 bylgjur, boss á enda, stigatafla…", "For example: wave shooter in a sunset container port — 8 waves, a boss at the end, a leaderboard…")
+            : t("Til dæmis: Vefsíða fyrir arkitektastofu með verkefnasafni, teymi og fyrirspurnarformi…", "For example: a website for an architecture studio with a project portfolio, a team section and an enquiry form…")}
           rows={3}
-          aria-label="Lýstu appinu þínu"
+          aria-label={t("Lýstu appinu þínu", "Describe your app")}
         />
         {rebuildHint && (
           <div className="composer-rebuild-hint" role="status">
             <Globe2 size={14} aria-hidden="true" />
-            <span>Þetta lítur út eins og vefslóð. Viltu að Amplify lesi <strong>{rebuildHint.host}</strong> og endurgeri vefinn?</span>
-            <button type="button" onClick={rebuildHint.onUse} disabled={isStarting}>Endurgera vef</button>
+            <span>{t("Þetta lítur út eins og vefslóð. Viltu að Amplify lesi", "This looks like a web address. Want Amplify to read")} <strong>{rebuildHint.host}</strong> {t("og endurgeri vefinn?", "and rebuild the site?")}</span>
+            <button type="button" onClick={rebuildHint.onUse} disabled={isStarting}>{t("Endurgera vef", "Rebuild site")}</button>
           </div>
         )}
         <div className="composer-modes">
           {isGame ? (
             <div className="composer-game-note" role="note">
               <Gamepad2 size={13} aria-hidden="true" />
-              Leikjaviðmót er á ensku (leikmenn búast við því) · stigatafla og sjálfvirk leikprófun fylgja
+              {t("Leikjaviðmót er á ensku (leikmenn búast við því) · stigatafla og sjálfvirk leikprófun fylgja", "Game UI is in English (players expect it) · a leaderboard and automatic playtesting are included")}
             </div>
           ) : null}
           {isGame && onGameLookChange ? (
@@ -214,7 +260,7 @@ export function PromptComposer({ prompt, onPromptChange, onPickIdea, onBuild, is
           ) : null}
         </div>
         <div className="composer-design">
-          <span className="composer-design-label"><Palette size={13} /> Hönnunarskill</span>
+          <span className="composer-design-label"><Palette size={13} /> {t("Hönnunarskill", "Design skill")}</span>
           <DesignSkillChips value={designChoice} onChange={onDesignChoiceChange} disabled={isStarting} />
           {!isGame && onDirectionChange && (
             <ArtDirectionPicker
@@ -225,14 +271,14 @@ export function PromptComposer({ prompt, onPromptChange, onPickIdea, onBuild, is
               selected={direction}
               onSelect={onDirectionChange}
               disabled={isStarting}
-              signedOutHint={isAuthenticated ? null : "Skráðu þig inn til að fá hönnunarstefnur frá listræna stjórnandanum."}
+              signedOutHint={isAuthenticated ? null : t("Skráðu þig inn til að fá hönnunarstefnur frá listræna stjórnandanum.", "Sign in to get art directions from the art director.")}
               compact
             />
           )}
           <div
             className="composer-visual-pack"
             role="radiogroup"
-            aria-label="Myndefni úr Visual Kit fyrir fyrstu smíð"
+            aria-label={t("Myndefni úr Visual Kit fyrir fyrstu smíð", "Visual Kit assets for the first build")}
             onKeyDown={event => {
               // APG radio group: arrows move and select, Home/End jump; Tab leaves the group.
               const keys = ["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp", "Home", "End"];
@@ -262,24 +308,24 @@ export function PromptComposer({ prompt, onPromptChange, onPickIdea, onBuild, is
                   className={active ? "active" : undefined}
                   onClick={() => onVisualPackChange(pack.id)}
                   disabled={isStarting}
-                  title={pack.hint}
+                  title={pick(pack.hint, lang)}
                 >
                   <Icon size={13} aria-hidden="true" />
-                  <span>{pack.label}</span>
-                  <small>{pack.images > 0 ? `+${pack.images * VISUAL_ASSET_COST_CREDITS}` : pack.hint}</small>
+                  <span>{pick(pack.label, lang)}</span>
+                  <small>{pack.images > 0 ? `+${pack.images * VISUAL_ASSET_COST_CREDITS}` : pick(pack.hint, lang)}</small>
                 </button>
               );
             })}
           </div>
         </div>
         <div className="composer-bottom">
-          <div className="prompt-chips" aria-label="Hugmyndir að byrjun">
-            {ideas.map(item => <button type="button" key={item} onClick={() => onPickIdea(item)}>{item}</button>)}
+          <div className="prompt-chips" aria-label={t("Hugmyndir að byrjun", "Starter ideas")}>
+            {ideas.map(item => <button type="button" key={item.is} onClick={() => onPickIdea(pick(item, lang))}>{pick(item, lang)}</button>)}
           </div>
           <div className="composer-actions">
-            <span className="credit-estimate"><Zap size={13} />{total} inneignir · endurgreitt ef smíðin mistekst</span>
+            <span className="credit-estimate"><Zap size={13} />{t(`${total} inneignir · endurgreitt ef smíðin mistekst`, `${total} build credits · refunded if the build fails`)}</span>
             <button type="button" className="build-btn" onClick={onBuild} disabled={isStarting}>
-              {isStarting ? <><Loader2 size={15} className="spin" /> Ræsi smíði…</> : isAuthenticated ? <>Byggja <ArrowUpRight size={16} /></> : <>Skrá inn og byggja <ArrowUpRight size={16} /></>}
+              {isStarting ? <><Loader2 size={15} className="spin" /> {t("Ræsi smíði…", "Starting build…")}</> : isAuthenticated ? <>{t("Byggja", "Build")} <ArrowUpRight size={16} /></> : <>{t("Skrá inn og byggja", "Sign in and build")} <ArrowUpRight size={16} /></>}
             </button>
           </div>
         </div>
@@ -287,8 +333,8 @@ export function PromptComposer({ prompt, onPromptChange, onPickIdea, onBuild, is
 
       <p className="composer-flow" aria-hidden="true">
         <Code2 size={13} /> {isGame
-          ? "Leikurinn byggst sem kóði með three.js/@amplify/game — Amplify leikprófar hann sjálfkrafa og lagar boot-villur áður en þú spilar."
-          : "Smiðjan opnast strax: þú sérð skipulagið, hverja skrá verða til og lifandi forskoðun — og getur breytt kóðanum sjálf/ur."}
+          ? t("Leikurinn byggst sem kóði með three.js/@amplify/game — Amplify leikprófar hann sjálfkrafa og lagar boot-villur áður en þú spilar.", "The game is built as real code with three.js/@amplify/game — Amplify playtests it automatically and fixes boot errors before you play.")
+          : t("Smiðjan opnast strax: þú sérð skipulagið, hverja skrá verða til og lifandi forskoðun — og getur breytt kóðanum sjálf/ur.", "The builder opens right away: you see the structure, every file being created and a live preview — and you can edit the code yourself.")}
       </p>
 
       {notice && (

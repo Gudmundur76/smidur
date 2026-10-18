@@ -11,7 +11,8 @@ export type CampaignPatch = Inputs["marketing"]["update"]["patch"];
 /** Stored images are served by the platform storage route. */
 export const storageSrc = (key: string) => `/manus-storage/${key.split("/").map(encodeURIComponent).join("/")}`;
 
-export function errorText(error: unknown, fallback = "Eitthvað fór úrskeiðis. Reyndu aftur.") {
+/** `fallback` is translated by the caller with t(is, en) — this helper stays language-agnostic. */
+export function errorText(error: unknown, fallback: string) {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 

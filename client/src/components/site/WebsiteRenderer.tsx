@@ -3,6 +3,7 @@ import { ArrowRight, ArrowUpRight, Check, Mail, Menu, X } from "lucide-react";
 import type { AppEntity, AppField, AppPage, AppSection, AppSpec } from "@shared/appSpec";
 import { safeStorageSrc } from "@shared/visualKit";
 import { trpc } from "@/lib/trpc";
+import { useT } from "@/lib/i18n";
 
 type Props = {
   spec: AppSpec;
@@ -30,6 +31,7 @@ function artStyle(index: number, image?: string): CSSProperties {
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]?.toLocaleUpperCase("is") ?? "").join("") || "A";
 
 export default function WebsiteRenderer({ spec, page, projectId, readOnly, onPageChange }: Props) {
+  const t = useT();
   const [menuOpen, setMenuOpen] = useState(false);
   const images = spec.visualKit.assets.filter(asset => !asset.archived).map(asset => safeStorageSrc(asset.src)).filter((src): src is string => Boolean(src));
   const contactPage = spec.pages.find(item => item.sections?.some(section => section.type === "contact"));
@@ -52,20 +54,20 @@ export default function WebsiteRenderer({ spec, page, projectId, readOnly, onPag
           <span className="site-brand-mark">{initials(spec.name)}</span>
           <span>{spec.name}</span>
         </button>
-        <nav className={menuOpen ? "site-nav open" : "site-nav"} aria-label="Valmynd vefsíðu">
+        <nav className={menuOpen ? "site-nav open" : "site-nav"} aria-label={t("Valmynd vefsíðu", "Website menu")}>
           {spec.navigation.map(item => <button type="button" key={item.pageId} className={item.pageId === page.id ? "active" : ""} aria-current={item.pageId === page.id ? "page" : undefined} onClick={() => go(item.pageId)}>{item.label}</button>)}
         </nav>
-        {contactPage && contactPage.id !== page.id && <button type="button" className="site-header-cta" onClick={() => go(contactPage.id)}>Hafa samband <ArrowUpRight size={14} /></button>}
-        <button type="button" className="site-menu-toggle" onClick={() => setMenuOpen(open => !open)} aria-label={menuOpen ? "Loka valmynd" : "Opna valmynd"} aria-expanded={menuOpen}>{menuOpen ? <X size={18} /> : <Menu size={18} />}</button>
+        {contactPage && contactPage.id !== page.id && <button type="button" className="site-header-cta" onClick={() => go(contactPage.id)}>{t("Hafa samband", "Contact us")} <ArrowUpRight size={14} /></button>}
+        <button type="button" className="site-menu-toggle" onClick={() => setMenuOpen(open => !open)} aria-label={menuOpen ? t("Loka valmynd", "Close menu") : t("Opna valmynd", "Open menu")} aria-expanded={menuOpen}>{menuOpen ? <X size={18} /> : <Menu size={18} />}</button>
       </header>
       <main className="site-main">
-        {sections.length === 0 && <section className="site-section site-text"><div><span className="site-kicker">{page.title}</span><h2>{page.title}</h2></div><p>Þessi síða hefur ekkert efni enn. Lýstu því sem á að koma hér og Amplify bætir því við.</p></section>}
+        {sections.length === 0 && <section className="site-section site-text"><div><span className="site-kicker">{page.title}</span><h2>{page.title}</h2></div><p>{t("Þessi síða hefur ekkert efni enn. Lýstu því sem á að koma hér og Amplify bætir því við.", "This page has no content yet. Describe what should go here and Amplify adds it.")}</p></section>}
         <SiteSections sections={sections} keyPrefix={page.id} spec={spec} projectId={projectId} readOnly={readOnly} go={go} images={images} />
       </main>
       <footer className="site-footer">
-        <div><strong>{spec.name}</strong><span>© {new Date().getFullYear()} · Öll réttindi áskilin</span></div>
-        <nav aria-label="Fótur">{spec.navigation.map(item => <button type="button" key={item.pageId} onClick={() => go(item.pageId)}>{item.label}</button>)}</nav>
-        <span className="site-made-with">Byggt með Amplify</span>
+        <div><strong>{spec.name}</strong><span>© {new Date().getFullYear()} · {t("Öll réttindi áskilin", "All rights reserved")}</span></div>
+        <nav aria-label={t("Fótur", "Footer")}>{spec.navigation.map(item => <button type="button" key={item.pageId} onClick={() => go(item.pageId)}>{item.label}</button>)}</nav>
+        <span className="site-made-with">{t("Byggt með Amplify", "Built with Amplify")}</span>
       </footer>
     </div>
   </div>;
@@ -186,6 +188,7 @@ function CtaSection({ section, go }: SectionProps<"cta">) {
 type Draft = Record<string, string | boolean>;
 
 function ContactSection({ section, entity, projectId, readOnly }: SectionProps<"contact"> & { entity: AppEntity; projectId: number; readOnly: boolean }) {
+  const t = useT();
   const [draft, setDraft] = useState<Draft>({});
   const [sent, setSent] = useState(false);
   const create = trpc.entities.create.useMutation({ onSuccess: () => { setSent(true); setDraft({}); } });
@@ -199,28 +202,29 @@ function ContactSection({ section, entity, projectId, readOnly }: SectionProps<"
   };
   return <section className="site-section site-contact">
     <div className="site-contact-copy">
-      <span className="site-kicker"><Mail size={13} /> Samband</span>
+      <span className="site-kicker"><Mail size={13} /> {t("Samband", "Contact")}</span>
       <h2>{section.heading}</h2>
       <p>{section.body}</p>
       {section.details && section.details.length > 0 && <dl>{section.details.map(detail => <div key={detail.label}><dt>{detail.label}</dt><dd>{detail.value}</dd></div>)}</dl>}
     </div>
     {sent
-      ? <div className="site-contact-sent" role="status"><Check size={22} /><h3>Takk fyrir!</h3><p>Fyrirspurnin er vistuð og birtist undir „{entity.pluralLabel}“ í vinnusvæðinu.</p><button type="button" className="site-button ghost" onClick={() => setSent(false)}>Senda aðra</button></div>
+      ? <div className="site-contact-sent" role="status"><Check size={22} /><h3>{t("Takk fyrir!", "Thank you!")}</h3><p>{t(`Fyrirspurnin er vistuð og birtist undir „${entity.pluralLabel}“ í vinnusvæðinu.`, `Your request is saved and appears under “${entity.pluralLabel}” in the workspace.`)}</p><button type="button" className="site-button ghost" onClick={() => setSent(false)}>{t("Senda aðra", "Send another")}</button></div>
       : <form className="site-form" onSubmit={submit}>
         {entity.fields.map(field => <ContactField key={field.id} field={field} value={draft[field.id]} disabled={readOnly} onChange={value => setDraft(current => ({ ...current, [field.id]: value }))} />)}
-        <button type="submit" className="site-button" disabled={readOnly || create.isPending}>{create.isPending ? "Sendi…" : section.submitLabel ?? "Senda"} <ArrowRight size={15} /></button>
-        {readOnly && <p className="site-form-note">Þetta er opin forskoðun. Formið tekur við fyrirspurnum þegar opin innsending verður virkjuð.</p>}
+        <button type="submit" className="site-button" disabled={readOnly || create.isPending}>{create.isPending ? t("Sendi…", "Sending…") : section.submitLabel ?? t("Senda", "Send")} <ArrowRight size={15} /></button>
+        {readOnly && <p className="site-form-note">{t("Þetta er opin forskoðun. Formið tekur við fyrirspurnum þegar opin innsending verður virkjuð.", "This is a public preview. The form accepts requests once public submissions are enabled.")}</p>}
         {create.error && <p className="site-form-error" role="alert">{create.error.message}</p>}
       </form>}
   </section>;
 }
 
 function ContactField({ field, value, disabled, onChange }: { field: AppField; value: string | boolean | undefined; disabled: boolean; onChange: (value: string | boolean) => void }) {
+  const t = useT();
   const label = `${field.label}${field.required ? " *" : ""}`;
   const stringValue = typeof value === "string" ? value : "";
   if (field.type === "textarea") return <label className="site-field wide"><span>{label}</span><textarea rows={4} value={stringValue} required={field.required} disabled={disabled} onChange={event => onChange(event.target.value)} /></label>;
   if (field.type === "boolean") return <label className="site-field site-check"><input type="checkbox" checked={value === true} disabled={disabled} onChange={event => onChange(event.target.checked)} /><span>{field.label}</span></label>;
-  if (field.type === "select") return <label className="site-field"><span>{label}</span><select value={stringValue} required={field.required} disabled={disabled} onChange={event => onChange(event.target.value)}><option value="">Veldu…</option>{field.options?.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>;
+  if (field.type === "select") return <label className="site-field"><span>{label}</span><select value={stringValue} required={field.required} disabled={disabled} onChange={event => onChange(event.target.value)}><option value="">{t("Veldu…", "Choose…")}</option>{field.options?.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>;
   const type = field.type === "email" ? "email" : field.type === "phone" ? "tel" : field.type === "number" || field.type === "currency" ? "number" : field.type === "date" ? "date" : field.type === "datetime" ? "datetime-local" : "text";
   return <label className="site-field"><span>{label}</span><input type={type} value={stringValue} required={field.required} disabled={disabled} onChange={event => onChange(event.target.value)} /></label>;
 }
