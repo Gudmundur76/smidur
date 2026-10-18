@@ -91,7 +91,7 @@ Build credits have no cash value, cannot be transferred and can only be used for
 What you spend to create something on Amplify. A standard build or edit costs 6 credits, a premium-model build costs 12, and a generated image costs 8. Credits have no cash value and can only be used on Amplify.
 
 **Do credits expire?**
-No. Build credits never expire.
+Credits are stored credit on your Amplify account. They stay on your balance until you spend them and are not a subscription or lifetime access.
 
 **What happens if a build fails?**
 The credits for that build are refunded to your account so you can try again.

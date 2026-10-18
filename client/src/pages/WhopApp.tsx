@@ -60,7 +60,7 @@ export default function WhopApp() {
               </button>
             ))}
             {buyError && <p role="alert">{buyError}</p>}
-            <small style={{ opacity: 0.7 }}>Credits never expire. Unused credits can be refunded within 14 days.</small>
+            <small style={{ opacity: 0.7 }}>Credits are stored credit that stays on your balance until spent. Unused credits can be refunded within 14 days.</small>
           </div>
         )}
         {state.status === "error" && <p role="alert">{state.message}</p>}

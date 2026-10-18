@@ -23,7 +23,7 @@ What each action costs:
 
 Prices may include or exclude taxes depending on where you live. Whop shows the final price at checkout. [REVIEW] Check VAT and sales-tax handling through Whop.
 
-- **Credits never expire.**
+- **Credits are stored credit.** They stay on your balance until spent; they are not a subscription or an access pass.
 - **Credits have no cash value.** You can't exchange them for money, sell them or transfer them, except for the refunds described in section 7.
 - We may change pack prices or credit costs in the future. Credits you have already bought keep their value under the prices that applied when you bought them. [REVIEW]
 
