@@ -11,9 +11,11 @@ import { BetaRateLimitError, betaRateLimitHit, galleryItems, insertSignup, signu
  */
 import type { Express, Request, Response } from "express";
 import { z } from "zod";
-import { requireProjectAccess, createPublicEntityRecord, listPublicEntityRecordsBySlug, getProjectCodeVersion, getProjectSpecForVersion, getDb } from "./db";
+import { requireProjectAccess, createPublicEntityRecord, listPublicEntityRecordsBySlug, getProjectCodeVersion, getProjectCodeFiles, getProjectSpecForVersion, getDb } from "./db";
 import { amplifySubmitBase, buildStaticExport } from "./exportStatic";
 import { buildNativeExport } from "./nativeExport";
+import { buildDeveloperExport } from "./devExport";
+import type { CodeFile } from "./codegen/files";
 import { isGameSpec } from "../shared/gameListing";
 import { PublicSubmitRateLimitError, PublicReadRateLimitError, enforcePublicSubmitRateLimit, enforcePublicReadRateLimit, publicSubmitInputSchema, visitorKey } from "./publicSubmit";
 import { createContext } from "./_core/context";
@@ -107,7 +109,7 @@ export function registerExportRoutes(app: Express) {
   });
 
   const orientationSchema = z.enum(["any", "portrait", "landscape"]).optional();
-  const exportHandler = (native: boolean) => async (req: Request, res: Response) => {
+  const exportHandler = (native: boolean, source = false) => async (req: Request, res: Response) => {
     res.setHeader("Cache-Control", "no-store");
     try {
       const openId = await sessionOpenId(req, res);
@@ -140,7 +142,18 @@ export function registerExportRoutes(app: Express) {
         lang: isGame ? "en" : undefined,
       };
       const orientation = orientationSchema.safeParse(req.query.orientation);
-      const result = native
+      let sourceFiles: CodeFile[] = [];
+      if (source) {
+        const stored = await getProjectCodeFiles(openId, projectId.data, version.version);
+        sourceFiles = Array.isArray(stored?.files) ? (stored.files as CodeFile[]).filter(file => typeof file?.path === "string" && typeof file?.content === "string") : [];
+        if (!sourceFiles.length) {
+          res.status(400).json({ ok: false, error: "Þessi útgáfa á enga frumkóðaskrá." });
+          return;
+        }
+      }
+      const result = source
+        ? await buildDeveloperExport({ ...common, files: sourceFiles })
+        : native
         ? await buildNativeExport({ ...common, projectId: projectId.data, isGame, orientation: orientation.success ? orientation.data : undefined })
         : await buildStaticExport(common);
       res.setHeader("Content-Type", "application/zip");
@@ -160,6 +173,8 @@ export function registerExportRoutes(app: Express) {
     }
   };
   app.get("/api/export/:projectId", exportHandler(false));
+  // Phase 122: developer export — source files + build script + the deployable build.
+  app.get("/api/export/:projectId/source", exportHandler(false, true));
   // Phase 89: Capacitor project (Android + iOS) wrapping the same standalone build.
   app.get("/api/export/:projectId/native", exportHandler(true));
 }

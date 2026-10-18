@@ -50,6 +50,15 @@ export function ExportPanel({ projectId, canEdit, hasCode }: Props) {
       </section>
 
       <section className="export-card">
+        <div className="export-card-head"><Download size={16} aria-hidden="true" /><h3>{t("Verkefni fyrir forritara", "Developer project")}</h3></div>
+        <p>{t("Frumkóðinn (src/), build-skrifta, README og tilbúin útgáfa. Haltu áfram að vinna í leiknum í eigin ritli: npm install, npm run build.", "The source (src/), a build script, a README and the ready-to-deploy build. Keep working on the game in your own editor: npm install, npm run build.")}</p>
+        {canEdit ? (
+          <a className="build-btn small" href={`/api/export/${projectId}/source`} onClick={() => setNotice(t("Verkefnið er að sækjast sem ZIP.", "The project is downloading as a ZIP."))}>
+            <Download size={13} /> {t("Sækja frumkóða (ZIP)", "Download source (ZIP)")}
+          </a>
+        ) : <p className="export-muted">{t("Aðeins eigandi og ritstjóri flytja út.", "Only the owner and editors can export.")}</p>}
+      </section>
+      <section className="export-card">
         <div className="export-card-head"><Smartphone size={16} aria-hidden="true" /><h3>{t("App fyrir Android og iOS", "App project for Android and iOS")}</h3></div>
         <p>{t("Capacitor-verkefni utan um sama útflutning: táknmynd, upphafsskjár og GitHub Actions sem smíða APK fyrir Android (og iOS á Mac). Innskráning, gögn og greiðslur virka eins og á vefnum.", "A Capacitor wrapper around the same export: app icon, splash screen and GitHub Actions that build an APK for Android (and iOS on a Mac). Sign-in, data and payments work the same as on the web. It is your web app wrapped for mobile — not a separate native app.")}</p>
         {canEdit ? (

@@ -164,3 +164,13 @@ describe("site naming", () => {
     expect(deploySiteNameFor(8, "Verkefnið Mitt")).not.toBe(a);
   });
 });
+
+describe("localizeForExport absolute origins", () => {
+  it("turns hard-coded https://host/manus-storage/visual-kit/ urls into local assets/", async () => {
+    const { localizeForExport } = await import("./exportStatic");
+    const out = localizeForExport('a="https://amplify.is/manus-storage/visual-kit/x_1a2b3c4d.webp";b="/manus-storage/visual-kit/y.png"', {
+      images: new Map([["/manus-storage/visual-kit/y.png", "assets/y.png"]]), prefixLocal: true, submitBase: "https://amplify.is",
+    });
+    expect(out).toBe('a="assets/x_1a2b3c4d.webp";b="assets/y.png"');
+  });
+});

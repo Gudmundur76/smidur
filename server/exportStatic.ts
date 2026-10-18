@@ -116,6 +116,19 @@ function replaceAll(source: string, rewrites: Map<string, string>) {
   return out;
 }
 
+/**
+ * Same asset-path rewriting for any text that ships in an export (css, bundle, and — in the developer export —
+ * the TypeScript sources), so a rebuilt project resolves its images exactly like the prebuilt one.
+ */
+export function localizeForExport(source: string, opts: { images: Map<string, string>; prefixLocal?: boolean; submitBase: string | null }) {
+  // Games may hard-code the absolute origin (https://amplify.is/manus-storage/...): normalise it first, otherwise the
+  // local rewrite would leave "https://amplify.is" glued in front of "assets/".
+  source = source.replace(/https?:\/\/[A-Za-z0-9.-]+(?::\d+)?(?=\/manus-storage\/)/g, "");
+  const withLocal = opts.prefixLocal ? replaceAll(source, opts.images).split(VISUAL_KIT_PREFIX).join("assets/") : replaceAll(source, opts.images);
+  let out = sandboxMediaPaths(withLocal);
+  if (opts.submitBase) out = out.split("/api/media/visual-kit/").join(`${opts.submitBase}/api/media/visual-kit/`);
+  return out;
+}
 export type StaticExportInput = {
   title: string;
   bundle: string;
@@ -128,14 +141,9 @@ export type StaticExportInput = {
 
 /** Builds the standalone index.html for a compiled code version. */
 export function buildExportDocument(input: StaticExportInput & { submitBase: string | null; images: Map<string, string>; prefixLocal?: boolean }) {
-  const localPrefix = (source: string) => input.prefixLocal ? source.split(VISUAL_KIT_PREFIX).join("assets/") : source;
-  let css = sandboxMediaPaths(localPrefix(replaceAll(input.css, input.images)));
-  let bundle = sandboxMediaPaths(localPrefix(replaceAll(input.bundle, input.images)));
-  if (input.submitBase) {
-    // Sandbox builds rewrite to the same-origin proxy; an exported site must reach Amplify instead.
-    css = css.split("/api/media/visual-kit/").join(`${input.submitBase}/api/media/visual-kit/`);
-    bundle = bundle.split("/api/media/visual-kit/").join(`${input.submitBase}/api/media/visual-kit/`);
-  }
+  const localOpts = { images: input.images, prefixLocal: input.prefixLocal, submitBase: input.submitBase };
+  const css = localizeForExport(input.css, localOpts);
+  let bundle = localizeForExport(input.bundle, localOpts);
   // Phase 77: CC0 library assets stay hosted by Amplify (immutable, CORS *).
   const usesLibrary = Boolean(input.submitBase) && bundle.includes("/api/game-assets/");
   if (usesLibrary) bundle = bundle.split("/api/game-assets/").join(`${input.submitBase}/api/game-assets/`);
@@ -223,7 +231,7 @@ export async function readRuntimeFiles(options: { draco?: boolean } = {}): Promi
   return files;
 }
 
-function safeTitle(title: string) {
+export function safeTitle(title: string) {
   return (title.replace(/[^a-z0-9-]+/gi, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "vefur");
 }
 
