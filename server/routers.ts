@@ -31,7 +31,7 @@ import { DeployNotConnectedError, DeployRateLimitError, NoExportError, attachCus
 import { ManualSaveRateLimitError, enforceManualSaveRateLimit, manualSaveInputSchema, saveManualCode } from "./codegen/manualSave";
 import { emptyProgress, sanitizeProgress, startImageCount, startVisualLabel } from "./codegen/progress";
 import { PublicSubmitRateLimitError, enforcePublicSubmitRateLimit, publicSubmitInputSchema, visitorKey } from "./publicSubmit";
-import { BillingUnavailableError, CheckoutRateLimitError, InvalidReturnOriginError, PurchaseNotFoundError, UnknownPackError, confirmCheckoutForUser, createCreditCheckout, enforceCheckoutRateLimit, isBillingConfigured, listCreditPurchases, stripePublishableKey } from "./billing";
+import { BillingUnavailableError, CheckoutRateLimitError, InvalidReturnOriginError, PurchaseNotFoundError, UnknownPackError, confirmCheckoutForUser, createCreditCheckout, enforceCheckoutRateLimit, isBillingConfigured, listCreditPurchases, stripeMode, stripePublishableKey } from "./billing";
 import { PAYPAL_ORDER_ID_PATTERN, confirmPaypalForUser, createPaypalCreditOrder, isPaypalUsable, paypalEnvironment, paypalPublicClientId } from "./paypal";
 import { CREDIT_PACKS, CREDIT_PACK_IDS } from "../shared/creditPacks";
 import { MODEL_CHOICE_IDS, PREMIUM_SURCHARGE_CREDITS, creditsForChoice, isPremiumChoice, type ModelChoiceId } from "../shared/aiModels";
@@ -228,7 +228,7 @@ export const appRouter = router({
       return {
         configured: isBillingConfigured(),
         stripe: isBillingConfigured(),
-        stripeTest: (process.env.STRIPE_SECRET_KEY ?? "").startsWith("sk_test_"),
+        stripeTest: stripeMode() === "test",
         stripePublishableKey: stripePublishableKey(),
         // Phase 121: PayPal is retired for new purchases; only historic orders are still reconciled.
         paypal: false,
