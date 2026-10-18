@@ -12,6 +12,7 @@ import sharp from "sharp";
 import { buildCodeFrameDocument } from "../../shared/codeFrame";
 import { findChrome, launchBrowser, openPage, type Page } from "./chrome";
 import { randomBytes } from "node:crypto";
+import { analyzeLayout, LAYOUT_PROBE, type LayoutFindings, type LayoutSnapshot } from "./layout";
 import { analyzeGameplay, type GameplayReport, type MoveProbe, type QaSample } from "./gameplay";
 
 export type PlaytestShot = { label: "title" | "play" | "mobile"; jpeg: Buffer };
@@ -37,6 +38,8 @@ export type PlaytestReport = {
   shots: PlaytestShot[];
   /** Phase 113: what the gameplay bot saw (telemetry from qaReport + movement probes). */
   gameplay?: GameplayReport;
+  /** Phase 121: overlapping / covered / clipped controls found on desktop, landscape phone and portrait phone. */
+  layout?: LayoutFindings;
 };
 
 export type PlaytestInput = { bundle: string; css: string; title?: string };
@@ -47,6 +50,8 @@ export type PlaytestOptions = {
   desktopPlayMs?: number;
   mobilePlayMs?: number;
   mobile?: boolean;
+  /** Phase 121: extra portrait-phone (390×844) layout pass; default on. */
+  portrait?: boolean;
 };
 
 /** Thresholds (headless software rendering is slower than real devices; calibrated on FÚÞARK). */
@@ -378,6 +383,12 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
   const url = `${options.origin}/__amplify_qa__/${randomBytes(12).toString("hex")}`;
   const report: PlaytestReport = { ...skipped(""), ran: true, skipped: undefined };
   const failed: string[] = [];
+  const layout: LayoutFindings = { hard: [], warnings: [] };
+  const addLayout = (snap: LayoutSnapshot | null, where: string) => {
+    const found = analyzeLayout(snap, where);
+    for (const line of found.hard) if (!layout.hard.includes(line)) layout.hard.push(line);
+    for (const line of found.warnings) if (!layout.warnings.includes(line)) layout.warnings.push(line);
+  };
   let browser: Awaited<ReturnType<typeof launchBrowser>> | null = null;
   try {
     browser = await launchBrowser(chrome);
@@ -398,12 +409,13 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
     const playTo = await evaluate<number>(page, "performance.now()");
     const play = await screenshot(page);
     if (play) report.shots.push({ label: "play", jpeg: play });
+    addLayout(await evaluate<LayoutSnapshot>(page, LAYOUT_PROBE), "desktop (1280×720)");
     const after = await evaluate<{ text: string; canvas: string | null }>(page, PAGE_STATE);
     const qa = await evaluate<{ errors: string[]; consoleErrors: string[]; apiMisses: string[]; frames: number[] }>(page, "window.__qa ? { errors: (window.__AMPLIFY_CRASH__ ? ['React crash: ' + window.__AMPLIFY_CRASH__] : []).concat(__qa.errors.slice(0, 12)), consoleErrors: __qa.consoleErrors.slice(0, 12), apiMisses: __qa.apiMisses.slice(0, 6), frames: __qa.frames.slice(-4000) } : null");
     report.canvas.desktop = after?.canvas ?? before?.canvas ?? null;
     report.fps.desktop = qa && playFrom != null && playTo != null ? fpsBetween(qa.frames, playFrom + 1_500, playTo) : null;
     report.errors = [...new Set(qa?.errors ?? [])].slice(0, 8);
-    const consoleErrors = [...new Set(qa?.consoleErrors ?? [])].filter(line => !/favicon|DevTools/i.test(line)).slice(0, 4);
+    const consoleErrors: string[] = [...new Set(qa?.consoleErrors ?? [])].filter(line => !/favicon|DevTools/i.test(line)).slice(0, 4);
     if (title && play) report.changed = await imageDiff(title, play);
     const textChanged = (before?.text ?? "") !== (after?.text ?? "");
     report.started = textChanged || report.changed > QA_LIMITS.frozenDiff;
@@ -442,14 +454,29 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
       await mobile.send("Emulation.setCPUThrottlingRate", { rate: 1 }).catch(() => undefined);
       const shot = await screenshot(mobile);
       if (shot) report.shots.push({ label: "mobile", jpeg: shot });
+      addLayout(await evaluate<LayoutSnapshot>(mobile, LAYOUT_PROBE), "a landscape phone (844×390)");
       const mTextAfter = await evaluate<string>(mobile, "document.body ? document.body.innerText.slice(0, 400) : ''");
       report.mobileStarted = (mTextBefore ?? "") !== (mTextAfter ?? "") || (mTitle && shot ? (await imageDiff(mTitle, shot)) > QA_LIMITS.frozenDiff : false);
-      const mqa = await evaluate<{ errors: string[]; frames: number[] }>(mobile, "window.__qa ? { errors: __qa.errors.slice(0, 8), frames: __qa.frames.slice(-3000) } : null");
+      const mqa = await evaluate<{ errors: string[]; consoleErrors?: string[]; frames: number[] }>(mobile, "window.__qa ? { errors: __qa.errors.slice(0, 8), consoleErrors: __qa.consoleErrors.slice(0, 12), frames: __qa.frames.slice(-3000) } : null");
+      for (const line of mqa?.consoleErrors ?? []) if (!/favicon|DevTools/i.test(line) && !consoleErrors.includes(line) && consoleErrors.length < 6) consoleErrors.push(line);
       const mstate = await evaluate<{ canvas: string | null }>(mobile, PAGE_STATE);
       report.canvas.mobile = mstate?.canvas ?? null;
       report.fps.mobile = mqa && from != null && to != null ? fpsBetween(mqa.frames, from + 1_000, to) : null;
       for (const error of mqa?.errors ?? []) if (!report.errors.includes(error) && report.errors.length < 8) report.errors.push(error);
       await mobile.close();
+      // Phase 121: portrait phone — only the layout matters here (start, settle, measure).
+      if (options.portrait !== false) {
+        const portrait = await openPage(browser.cdp);
+        await portrait.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+        await portrait.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+        await portrait.send("Emulation.setUserAgentOverride", { userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0 Mobile Safari/537.36" });
+        await loadGame(portrait, url, html, failed);
+        await sleep(3_000);
+        await pressStart(portrait, "touch", 390, 844);
+        await sleep(2_000);
+        addLayout(await evaluate<LayoutSnapshot>(portrait, LAYOUT_PROBE), "a portrait phone (390×844)");
+        await portrait.close();
+      }
     }
     report.missingAssets = [...new Set(failed.filter(line => !/favicon/i.test(line)))].slice(0, 6);
     // ---------- verdict ----------
@@ -470,7 +497,16 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
     if (report.mobileStartOffscreen) report.hard.push("On a landscape phone (844×390) the title screen overflows and the Start/Play button is outside the visible area. Make the menu fit 100dvh without scrolling: clamp() font sizes, a compact layout under @media (max-height: 500px), and keep the Start button visible.");
     else if (report.started && report.mobileStarted === false) report.hard.push("On a phone (touch only, 844×390 landscape) a tap on the title did not start the game; make the Play/Start button a real <button data-start> reachable by touch, and do not require a keyboard to begin.");
     for (const asset of report.missingAssets.slice(0, 3)) report.warnings.push(`An asset failed to load: ${asset}`);
-    for (const line of consoleErrors.slice(0, 2)) report.warnings.push(`Console error: ${line}`);
+    // Phase 121: a real exception printed to the console is a bug even when the game limps on; other noise stays a warning.
+    const REAL_ERROR = /\b(TypeError|ReferenceError|RangeError|SyntaxError)\b|is not a function|is not defined|Cannot read (properties|property)|undefined is not/i;
+    for (const line of consoleErrors.filter(l => REAL_ERROR.test(l)).slice(0, 2)) report.hard.push(`Fix this console error: ${line}`);
+    for (const line of consoleErrors.filter(l => !REAL_ERROR.test(l)).slice(0, 2)) report.warnings.push(`Console error: ${line}`);
+    // Phase 121: overlapping / covered / clipped controls (only once the game visibly started, so a loading screen cannot trip it).
+    report.layout = layout;
+    if (report.started) {
+      for (const line of layout.hard.slice(0, 2)) report.hard.push(line);
+      for (const line of layout.warnings.slice(0, 1)) report.warnings.push(line);
+    }
     report.ok = report.hard.length === 0;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
