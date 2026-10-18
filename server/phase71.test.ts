@@ -91,3 +91,10 @@ describe("Phase 71 — birt verkefni sem PWA", () => {
     expect(preview).toContain("import.meta.env.PROD");
   });
 });
+
+describe("games are always English", () => {
+  it("manifest lang is en for games and follows the project locale otherwise", () => {
+    expect(projectManifest({ name: "G", slug: "g", locale: "is-IS", isGame: true }).lang).toBe("en");
+    expect(projectManifest({ name: "S", slug: "s", locale: "is-IS" }).lang).toBe("is-IS");
+  });
+});

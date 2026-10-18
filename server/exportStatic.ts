@@ -104,7 +104,7 @@ export async function fetchExportAssets(
       rewrites.set(`/manus-storage/${key}`, `assets/${finalName}`);
     } catch {
       prefixLocal = false;
-      notes.push(`Myndin „${key}“ komst ekki með (skippuð).`);
+      notes.push(`Asset "${key}" could not be included (skipped).`);
     }
   }));
   return { files, rewrites, notes, prefixLocal };
@@ -245,7 +245,14 @@ export async function buildStaticExport(input: StaticExportInput & { submitBase:
     "index.html": strToU8(html),
     ...runtime,
     ...assets.files,
-    "README.txt": strToU8([
+    "README.txt": strToU8(input.lang === "en" ? [
+      "Built with Amplify (amplify.is) — standalone static export.",
+      "",
+      "Upload every file to your web server, or drag the folder onto Netlify / Cloudflare Pages.",
+      input.submitBase ? `Scores and forms: submissions go to Amplify at ${input.submitBase}.` : "Scores and forms: no submissions are active in this export.",
+      "",
+      "Custom domain: point a CNAME record at your host and set the domain as primary there.",
+    ].join("\n") : [
       "Vefur byggður í Amplify (amplify.is) — sjálfstæður statískur útflutningur.",
       "",
       "Settu allar skrár á netþjóninn eða ýttu möppunni á Netlify/Cloudflare Pages.",

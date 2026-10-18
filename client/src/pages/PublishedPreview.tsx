@@ -67,7 +67,7 @@ export default function PublishedPreview() {
       await submit.mutateAsync({ slug, entityId, data: toEntityData(data) });
       return { ok: true };
     } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : t("Ekki tókst að senda formið.", "Could not submit the form.") };
+      return { ok: false, error: error instanceof Error ? error.message : tg("Ekki tókst að senda formið.", "Could not submit the form.") };
     }
   };
 
@@ -76,12 +76,12 @@ export default function PublishedPreview() {
       const result = await utils.entities.publicList.fetch({ slug, entityId });
       return { ok: true, entries: result.entries };
     } catch {
-      return { ok: false, error: t("Stigataflan er ekki aðgengileg.", "The list is not available.") };
+      return { ok: false, error: tg("Stigataflan er ekki aðgengileg.", "The list is not available.") };
     }
   };
 
   if (query.isLoading) {
-    return <div className="preview-loading"><div className="loading-orbit" /><span>{t("Hleð appinu…", "Loading the app…")}</span></div>;
+    return <div className="preview-loading"><div className="loading-orbit" /><span className="sr-only" role="status">Loading…</span></div>;
   }
   if (query.isError || !query.data || (!isCode && !spec)) {
     return (
@@ -96,6 +96,8 @@ export default function PublishedPreview() {
   const projectName = query.data.project.name;
   const listing = query.data.project.listing;
   const isGame = Boolean(listing) || isGameSpec(version?.spec);
+  // Games are always English, whatever the visitor's site language.
+  function tg(is: string, en: string) { return isGame ? en : t(is, en); }
   return (
     <div className={`published-shell${isCode ? " published-code" : ""}`}>
       <header className="published-header">

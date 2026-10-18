@@ -1,7 +1,8 @@
 import type express from "express";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { projects } from "../drizzle/schema";
-import { getDb } from "./db";
+import { getDb, getProjectSpecForVersion } from "./db";
+import { isGameSpec } from "../shared/gameListing";
 import { metaDescription } from "./publishedPages";
 
 /**
@@ -49,7 +50,7 @@ export function projectIconSvg(slug: string, maskable = false): string {
 </svg>`;
 }
 
-export type PwaProject = { name: string; slug: string; locale?: string | null; description?: string };
+export type PwaProject = { name: string; slug: string; locale?: string | null; description?: string; isGame?: boolean };
 
 export function projectManifest(project: PwaProject) {
   const base = `/share/${project.slug}`;
@@ -58,7 +59,7 @@ export function projectManifest(project: PwaProject) {
     name: project.name.slice(0, 80) || "Amplify app",
     short_name: shortAppName(project.name),
     description: (project.description ?? "").slice(0, 300) || undefined,
-    lang: project.locale || "is-IS",
+    lang: project.isGame ? "en" : project.locale || "is-IS", // games are always English
     start_url: base,
     scope: base,
     display: "standalone",
@@ -160,11 +161,14 @@ async function findPublished(slug: string): Promise<PwaProject | null> {
     const db = await getDb();
     if (db) {
       const [row] = await db
-        .select({ name: projects.name, locale: projects.locale, suggestion: projects.suggestion })
+        .select({ id: projects.id, name: projects.name, locale: projects.locale, suggestion: projects.suggestion, publishedVersion: projects.publishedVersion })
         .from(projects)
         .where(and(eq(projects.publicSlug, slug), isNotNull(projects.publishedAt)))
         .limit(1);
-      if (row) project = { name: row.name, slug, locale: row.locale, description: row.suggestion ? metaDescription(row.suggestion, 280) : undefined };
+      if (row) {
+        const spec = row.publishedVersion != null ? await getProjectSpecForVersion(row.id, row.publishedVersion).catch(() => null) : null;
+        project = { name: row.name, slug, locale: row.locale, description: row.suggestion ? metaDescription(row.suggestion, 280) : undefined, isGame: isGameSpec(spec) };
+      }
     }
   } catch (error) {
     console.warn("[PWA] lookup failed", error instanceof Error ? error.message : "unknown");
