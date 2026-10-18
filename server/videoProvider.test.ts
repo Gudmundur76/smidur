@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { generateVideo, VideoGenerationError } from "./videoProvider";
-const models = { data: [{ id: "x-ai/grok-imagine-video-1.5-lite", pricing_skus: { "per-video-second": "0.05" } }] };
+const models = { data: [{ id: "x-ai/grok-imagine-video-1.5-lite", pricing_skus: { cents_per_video_output_second_720p: "3", cents_per_image_input: "1" } }] };
 function fakeFetch(steps: string[] = ["in_progress", "completed"]) {
   const calls: string[] = [];
   const impl = (async (url: string, init?: RequestInit) => {
@@ -23,9 +23,14 @@ describe("videoProvider", () => {
   });
   it("refuses when the estimate exceeds the cap or the key is missing", async () => {
     const f = fakeFetch();
-    await expect(generateVideo({ prompt: "x", durationSec: 15, maxCostUsd: 0.1 }, { ...base, fetchImpl: f.impl })).rejects.toMatchObject({ kind: "too_expensive" });
+    await expect(generateVideo({ prompt: "x", durationSec: 15, maxCostUsd: 0.4 }, { ...base, fetchImpl: f.impl })).rejects.toMatchObject({ kind: "too_expensive" });
     expect(f.calls.some(c => c.startsWith("POST"))).toBe(false);
     await expect(generateVideo({ prompt: "x", maxCostUsd: 1 }, { env: {} as NodeJS.ProcessEnv, fetchImpl: f.impl })).rejects.toBeInstanceOf(VideoGenerationError);
+  });
+  it("prices 8s 720p lite with an image at $0.25", async () => {
+    const { estimateVideoCostUsd } = await import("./videoProvider");
+    expect(await estimateVideoCostUsd("x-ai/grok-imagine-video-1.5-lite", 8, "720p", { fetchImpl: fakeFetch().impl }, 1)).toBeCloseTo(0.25, 5);
+    expect(await estimateVideoCostUsd("x-ai/grok-imagine-video-1.5-lite", 8, "4k", { fetchImpl: fakeFetch().impl })).toBeNull();
   });
   it("surfaces provider failures", async () => {
     const f = fakeFetch(["failed"]);

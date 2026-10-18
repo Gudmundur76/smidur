@@ -36,15 +36,17 @@ function statusKind(status: number): VideoFailureKind {
   return "provider";
 }
 /** Cost ceiling check from the live price list; unknown price means refuse (never spend blind). */
-export async function estimateVideoCostUsd(model: string, durationSec: number, resolution: string, deps: VideoDeps = {}) {
+export async function estimateVideoCostUsd(model: string, durationSec: number, resolution: string, deps: VideoDeps = {}, imageInputs = 0) {
   const f = deps.fetchImpl ?? fetch;
   const res = await f(`${BASE}/videos/models`);
   if (!res.ok) return null;
   const list = (await res.json()) as { data?: Array<{ id: string; pricing_skus?: Record<string, string> }> };
   const skus = list.data?.find(m => m.id === model)?.pricing_skus;
-  if (!skus) return null;
-  const perSec = Number(skus[`per-video-second-${resolution}`] ?? skus["per-video-second"]);
-  return Number.isFinite(perSec) ? perSec * durationSec : null;
+  // OpenRouter lists prices in cents: cents_per_video_output_second_<res> and cents_per_image_input.
+  const perSecCents = Number(skus?.[`cents_per_video_output_second_${resolution}`]);
+  if (!Number.isFinite(perSecCents)) return null;
+  const imageCents = Number(skus?.cents_per_image_input ?? 0) || 0;
+  return (perSecCents * durationSec + imageCents * imageInputs) / 100;
 }
 export async function generateVideo(req: VideoRequest, deps: VideoDeps = {}): Promise<GeneratedVideo> {
   const env = deps.env ?? process.env;
@@ -56,7 +58,7 @@ export async function generateVideo(req: VideoRequest, deps: VideoDeps = {}): Pr
   const durationSec = Math.min(15, Math.max(1, Math.round(req.durationSec ?? 5)));
   const resolution = req.resolution ?? "720p";
   if (!req.prompt.trim()) throw new VideoGenerationError("invalid", "empty prompt");
-  const estimate = await estimateVideoCostUsd(model, durationSec, resolution, { fetchImpl: f });
+  const estimate = await estimateVideoCostUsd(model, durationSec, resolution, { fetchImpl: f }, (req.firstFrameUrl ? 1 : 0) + (!req.firstFrameUrl ? Math.min(3, req.referenceUrls?.length ?? 0) : 0));
   if (estimate === null || estimate > req.maxCostUsd) throw new VideoGenerationError("too_expensive", estimate === null ? "unknown price" : `$${estimate.toFixed(2)} > $${req.maxCostUsd.toFixed(2)}`);
   const headers = { authorization: `Bearer ${key}`, "content-type": "application/json", "x-title": "Amplify", "http-referer": "https://amplify.is" };
   const started = Date.now();
