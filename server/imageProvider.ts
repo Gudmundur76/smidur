@@ -34,11 +34,13 @@ type ModelProfile = { aspects: ImageAspect[]; fallbackAspect: Partial<Record<Ima
 const PROFILES: Record<string, ModelProfile> = {
   "openai/gpt-image-2": { aspects: ["1:1", "9:16", "16:9"], fallbackAspect: { "4:5": "3:4" }, extra: { quality: "medium" }, timeoutMs: 150_000 },
   "bytedance-seed/seedream-4.5": { aspects: ["1:1", "4:5", "9:16", "16:9"], fallbackAspect: {}, extra: { resolution: "2K" }, timeoutMs: 100_000 },
+  "x-ai/grok-imagine-image-quality": { aspects: ["1:1", "9:16", "16:9"], fallbackAspect: { "4:5": "3:4" }, extra: { resolution: "1K" }, timeoutMs: 100_000 },
+  "x-ai/grok-imagine-image-2.0": { aspects: ["1:1", "9:16", "16:9"], fallbackAspect: { "4:5": "3:4" }, extra: { resolution: "1K", quality: "medium" }, timeoutMs: 100_000 },
   "black-forest-labs/flux.2-pro": { aspects: ["1:1", "9:16", "16:9"], fallbackAspect: { "4:5": "3:4" }, extra: {}, timeoutMs: 100_000 },
 };
 const CHAINS: Record<ImageQuality, string[]> = {
-  standard: ["openrouter:openai/gpt-image-2", "openrouter:bytedance-seed/seedream-4.5", "openrouter:black-forest-labs/flux.2-pro", "manus:gpt-image-2"],
-  fast: ["openrouter:bytedance-seed/seedream-4.5", "openrouter:black-forest-labs/flux.2-pro", "openrouter:openai/gpt-image-2", "manus:gpt-image-2"],
+  standard: ["openrouter:openai/gpt-image-2", "openrouter:bytedance-seed/seedream-4.5", "openrouter:black-forest-labs/flux.2-pro", "openrouter:x-ai/grok-imagine-image-quality", "manus:gpt-image-2"],
+  fast: ["openrouter:bytedance-seed/seedream-4.5", "openrouter:black-forest-labs/flux.2-pro", "openrouter:openai/gpt-image-2", "openrouter:x-ai/grok-imagine-image-2.0", "manus:gpt-image-2"],
 };
 
 export function resolveImageChain(quality: ImageQuality, env: NodeJS.ProcessEnv = process.env) {
