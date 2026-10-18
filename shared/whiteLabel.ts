@@ -142,7 +142,7 @@ export function defaultWlSettings(name: string): WlSettings {
     engines: ["web", "app", "game"],
     locale: "en",
     languageName: "English",
-    currency: "eur",
+    currency: "usd",
     packs: [
       { id: "starter", name: "Starter", credits: 100, price: 39, highlight: false },
       { id: "growth", name: "Growth", credits: 500, price: 149, highlight: true },

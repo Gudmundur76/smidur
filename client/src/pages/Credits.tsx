@@ -3,7 +3,7 @@ import { Link, useSearch } from "wouter";
 import { ArrowLeft, Check, CreditCard, Loader2, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { BUILD_COST_CREDITS, VISUAL_ASSET_COST_CREDITS } from "@shared/const";
-import { CREDIT_PACKS, buildsForCredits, formatCount, formatEur, formatIsk, type CreditPackId } from "@shared/creditPacks";
+import { CREDIT_PACKS, buildsForCredits, formatCount, formatEur, formatUsd, formatIsk, type CreditPackId } from "@shared/creditPacks";
 import { formatIsDateTime } from "@shared/icelandicDate";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { startLogin } from "@/const";
@@ -227,7 +227,7 @@ export default function Credits() {
                   </div>
                   <div className="is-total">
                     <dt>{t("Samtals", "Total")}</dt>
-                    <dd>{lang === "en" ? formatEur(selected.priceEurCents, lang) : formatIsk(selected.priceIsk)}</dd>
+                    <dd>{lang === "en" ? formatUsd(selected.priceUsdCents) : formatIsk(selected.priceIsk)}</dd>
                   </div>
                 </dl>
                 <p className="credits-checkout-note">{t("Verð í íslenskum krónum, virðisaukaskattur innifalinn. Engin áskrift, engin binding.", "Prices include VAT. No subscription, no lock-in.")}</p>
@@ -242,7 +242,7 @@ export default function Credits() {
                     <ShieldCheck size={13} aria-hidden="true" /> {t("Dulkóðað", "Encrypted")}
                   </span>
                 </div>
-                <StripeCheckout publishableKey={publishableKey} packId={selected.id} />
+                <StripeCheckout publishableKey={publishableKey} packId={selected.id} currency={lang === "en" ? "usd" : "isk"} />
               </div>
             </div>
           </section>
@@ -258,7 +258,7 @@ export default function Credits() {
                   </p>
                   <p className="credits-pack-builds">≈ {buildsForCredits(pack.credits)} {t("byggingar", "builds")}</p>
                   <p className="credits-pack-desc">{t(pack.description, pack.descriptionEn)}</p>
-                  <p className="credits-pack-price">{lang === "en" ? formatEur(pack.priceEurCents, lang) : formatIsk(pack.priceIsk)}</p>
+                  <p className="credits-pack-price">{lang === "en" ? formatUsd(pack.priceUsdCents) : formatIsk(pack.priceIsk)}</p>
                   <button
                     type="button"
                     className={`credits-buy${selectedPack === pack.id ? " is-selected" : ""}`}
@@ -307,7 +307,7 @@ export default function Credits() {
                         <td>{formatIsDateTime(row.paidAt ?? row.createdAt, lang)}</td>
                         <td>{t(row.packName, CREDIT_PACKS.find(pack => pack.name === row.packName)?.nameEn ?? row.packName)}</td>
                         <td>{formatCount(row.credits, lang)}</td>
-                        <td>{row.currency === "eur" && row.amountMinor ? formatEur(row.amountMinor, lang) : formatIsk(row.amountIsk, lang)}</td>
+                        <td>{row.currency === "usd" && row.amountMinor ? formatUsd(row.amountMinor) : row.currency === "eur" && row.amountMinor ? formatEur(row.amountMinor, lang) : formatIsk(row.amountIsk, lang)}</td>
                         <td>
                           <span className={`credits-status is-${row.status}`}>{STATUS_LABEL[row.status] ? STATUS_LABEL[row.status][lang] : row.status}</span>
                         </td>

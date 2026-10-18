@@ -8,10 +8,31 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 export type Lang = "is" | "en";
 const KEY = "amplify.lang";
 
+const COOKIE = "amplify_lang";
+function readCookieLang(): string | null {
+  try {
+    const m = document.cookie.match(new RegExp(`(?:^|; )${COOKIE}=([^;]+)`));
+    return m ? decodeURIComponent(m[1]) : null;
+  } catch { return null; }
+}
+function writeCookieLang(l: Lang) {
+  try { document.cookie = `${COOKIE}=${l}; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`; } catch { /* ignore */ }
+}
+/** True when the visitor (or the URL) made an explicit language choice that geography must not override. */
+function hasExplicitChoice(search = window.location.search): boolean {
+  const q = new URLSearchParams(search).get("lang");
+  if (q === "en" || q === "is") return true;
+  let stored: string | null = null;
+  try { stored = localStorage.getItem(KEY); } catch { /* blocked */ }
+  const c = readCookieLang();
+  return stored === "en" || stored === "is" || c === "en" || c === "is";
+}
 export function detectLang(search = typeof window !== "undefined" ? window.location.search : "", stored?: string | null, nav?: string): Lang {
   const q = new URLSearchParams(search).get("lang");
   if (q === "en" || q === "is") return q;
   if (stored === "en" || stored === "is") return stored;
+  const c = typeof document !== "undefined" ? readCookieLang() : null;
+  if (c === "en" || c === "is") return c;
   const n = (nav ?? (typeof navigator !== "undefined" ? navigator.language : "") ?? "").toLowerCase();
   return n.startsWith("is") ? "is" : "en";
 }
@@ -39,8 +60,21 @@ export function LangProvider({ children }: { children: ReactNode }) {
   const setLang = useCallback((l: Lang) => {
     setLangState(l);
     try { localStorage.setItem(KEY, l); } catch { /* ignore */ }
+    writeCookieLang(l);
   }, []);
   useEffect(() => { activeLang = lang; document.documentElement.lang = lang; }, [lang]);
+  // No explicit choice yet: Iceland -> Icelandic, every other country -> English (server reads proxy country headers).
+  useEffect(() => {
+    if (hasExplicitChoice()) return;
+    const ctl = new AbortController();
+    fetch("/api/geo", { signal: ctl.signal, credentials: "same-origin" })
+      .then(r => (r.ok ? r.json() : null))
+      .then((g: { lang?: string } | null) => {
+        if ((g?.lang === "en" || g?.lang === "is") && !hasExplicitChoice()) setLangState(g.lang);
+      })
+      .catch(() => { /* keep the browser-language guess */ });
+    return () => ctl.abort();
+  }, []);
   const value = useMemo(() => ({ lang, setLang }), [lang, setLang]);
   return <LangContext.Provider value={value}>{children}</LangContext.Provider>;
 }

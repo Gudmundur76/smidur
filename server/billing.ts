@@ -291,7 +291,7 @@ export function resolveReturnOrigin(candidate: string, context: ReturnOriginCont
 // ---------------------------------------------------------------------------
 export type CheckoutUser = { openId: string; email?: string | null; name?: string | null };
 
-export async function createCreditCheckout(input: { user: CheckoutUser; packId: string; returnOrigin: string; originContext?: ReturnOriginContext; now?: number; embedded?: boolean }) {
+export async function createCreditCheckout(input: { user: CheckoutUser; packId: string; returnOrigin: string; originContext?: ReturnOriginContext; now?: number; embedded?: boolean; currency?: "isk" | "usd" }) {
   const pack = getCreditPack(input.packId);
   if (!pack) throw new UnknownPackError();
   const origin = resolveReturnOrigin(input.returnOrigin, input.originContext);
@@ -299,18 +299,18 @@ export async function createCreditCheckout(input: { user: CheckoutUser; packId: 
   const email = input.user.email?.trim() || undefined;
   const nowSeconds = Math.floor((input.now ?? Date.now()) / 1000);
   const embedded = input.embedded === true;
+  const usd = input.currency === "usd";
   const session = await stripe().checkout.sessions.create({
     mode: "payment",
     line_items: [
       {
         quantity: 1,
         price_data: {
-          currency: "isk",
-          unit_amount: toStripeIskAmount(pack.priceIsk),
-          product_data: {
-            name: `Amplify inneign — ${pack.name}`,
-            description: `${pack.credits} inneignir fyrir Amplify`,
-          },
+          currency: usd ? "usd" : "isk",
+          unit_amount: usd ? pack.priceUsdCents : toStripeIskAmount(pack.priceIsk),
+          product_data: usd
+            ? { name: `Amplify credits — ${pack.nameEn}`, description: `${pack.credits} build credits for Amplify` }
+            : { name: `Amplify inneign — ${pack.name}`, description: `${pack.credits} inneignir fyrir Amplify` },
         },
       },
     ],
@@ -340,6 +340,7 @@ export async function createCreditCheckout(input: { user: CheckoutUser; packId: 
       credits: pack.credits,
       amountIsk: pack.priceIsk,
       checkoutSessionId: session.id,
+      ...(usd ? { currency: "usd", amountMinor: pack.priceUsdCents } : {}),
     });
   } catch (error) {
     // Phase 66: never leave a payable session without a purchase row (it could never be fulfilled).
@@ -373,7 +374,15 @@ export function checkSessionMatchesPurchase(
     if (session.client_reference_id && session.client_reference_id !== purchase.userOpenId) return false;
     return true;
   }
-  if (!getCreditPack(purchase.packId)) return false;
+  const ownPack = getCreditPack(purchase.packId);
+  if (!ownPack) return false;
+  if ((purchase.currency ?? "isk").toLowerCase() === "usd") {
+    // International checkout: Stripe must agree with the pack's USD price and the stored amount.
+    if ((session.currency ?? "").toLowerCase() !== "usd") return false;
+    if (session.amount_subtotal !== ownPack.priceUsdCents || purchase.amountMinor !== ownPack.priceUsdCents) return false;
+    if (session.client_reference_id && session.client_reference_id !== purchase.userOpenId) return false;
+    return true;
+  }
   if ((session.currency ?? "").toLowerCase() !== "isk") return false;
   // Subtotal is before promotion codes, so discounts do not break the match.
   if (session.amount_subtotal !== toStripeIskAmount(purchase.amountIsk)) return false;

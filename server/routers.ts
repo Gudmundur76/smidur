@@ -256,12 +256,12 @@ export const appRouter = router({
         }
       }),
     checkout: protectedProcedure
-      .input(z.object({ packId: z.enum(CREDIT_PACK_IDS), returnOrigin: z.string().trim().url().max(300), embedded: z.boolean().optional() }))
+      .input(z.object({ packId: z.enum(CREDIT_PACK_IDS), returnOrigin: z.string().trim().url().max(300), embedded: z.boolean().optional(), currency: z.enum(["isk", "usd"]).optional() }))
       .mutation(async ({ ctx, input }) => {
         if (ctx.tenant) throw new TRPCError({ code: "FORBIDDEN", message: "Use this builder's own credit packs." });
         try {
           enforceCheckoutRateLimit(ctx.user.openId);
-          return await createCreditCheckout({ user: { openId: ctx.user.openId, email: ctx.user.email, name: ctx.user.name }, packId: input.packId, returnOrigin: input.returnOrigin, embedded: input.embedded, originContext: { requestOrigin: ctx.req.headers.origin ?? null } });
+          return await createCreditCheckout({ user: { openId: ctx.user.openId, email: ctx.user.email, name: ctx.user.name }, packId: input.packId, returnOrigin: input.returnOrigin, embedded: input.embedded, currency: input.currency, originContext: { requestOrigin: ctx.req.headers.origin ?? null } });
         } catch (error) {
           throw toBillingError(error);
         }

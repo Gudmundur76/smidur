@@ -15,6 +15,8 @@ export const CREDIT_PACKS = [
     priceIsk: 4900,
     /** Phase 105: PayPal does not settle ISK, so PayPal charges this EUR price (in cents). */
     priceEurCents: 3490,
+    /** International checkout (English UI) charges USD; Icelandic UI charges ISK. */
+    priceUsdCents: 3900,
     description: "Fyrir fyrstu vefsíðuna og nokkrar breytingar.",
     descriptionEn: "For your first website and a handful of revisions.",
     highlight: false,
@@ -27,6 +29,8 @@ export const CREDIT_PACKS = [
     priceIsk: 14900,
     /** Phase 105: PayPal does not settle ISK, so PayPal charges this EUR price (in cents). */
     priceEurCents: 9900,
+    /** International checkout (English UI) charges USD; Icelandic UI charges ISK. */
+    priceUsdCents: 10900,
     description: "Fyrir lítil fyrirtæki sem byggja og bæta reglulega.",
     descriptionEn: "For small businesses that build and improve regularly.",
     highlight: true,
@@ -39,6 +43,8 @@ export const CREDIT_PACKS = [
     priceIsk: 34900,
     /** Phase 105: PayPal does not settle ISK, so PayPal charges this EUR price (in cents). */
     priceEurCents: 23900,
+    /** International checkout (English UI) charges USD; Icelandic UI charges ISK. */
+    priceUsdCents: 25900,
     description: "Fyrir stofur og teymi með mörg verkefni í gangi.",
     descriptionEn: "For studios and teams with several projects in flight.",
     highlight: false,
@@ -89,6 +95,12 @@ export function formatEur(cents: number, lang: "is" | "en" = "is"): string {
   return lang === "en"
     ? `${cents < 0 ? "-" : ""}€${formatCount(whole, "en")}.${frac}`
     : `${cents < 0 ? "-" : ""}${formatCount(whole)},${frac} €`;
+}
+/** "$39" / "$39.50" from US-dollar cents (English storefront, Stripe USD checkout). */
+export function formatUsd(cents: number): string {
+  const whole = Math.floor(Math.abs(cents) / 100);
+  const frac = Math.abs(cents) % 100;
+  return `${cents < 0 ? "-" : ""}$${formatCount(whole, "en")}${frac ? `.${String(frac).padStart(2, "0")}` : ""}`;
 }
 /** PayPal amount string ("34.90") from euro cents. */
 export function toPaypalValue(cents: number): string {
