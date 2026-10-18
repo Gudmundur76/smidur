@@ -6,18 +6,39 @@ import { formatIsk, getCreditPack, toStripeIskAmount } from "../shared/creditPac
 import { getDb } from "./db";
 import { notifyOwner } from "./_core/notification";
 
-/** Owner-set names (STRIPE_SECRET / STRIPE_WEBHOOK) win over the sandbox-managed *_KEY / *_SECRET names. */
-export function stripeSecretKey(): string | undefined {
-  const c = [process.env.STRIPE_SECRET, process.env.STRIPE_SECRET_KEY];
-  return c.find((k) => typeof k === "string" && /^(sk|rk)_(live|test)_/.test(k)) ?? undefined;
+/**
+ * Stripe key selection. A live secret key with a test publishable key breaks embedded checkout,
+ * so every key is chosen to match one mode (live/test), derived from the publishable key.
+ * Owner-set names (STRIPE_SECRET / STRIPE_PUBLIC / STRIPE_WEBHOOK) are tried before the
+ * sandbox-managed names (STRIPE_SECRET_KEY / VITE_STRIPE_PUBLISHABLE_KEY / STRIPE_WEBHOOK_SECRET).
+ */
+type StripeMode = "live" | "test";
+const pickKey = (names: string[], re: RegExp): string | undefined =>
+  names.map((n) => process.env[n]).find((k): k is string => typeof k === "string" && re.test(k));
+function publishableCandidates() {
+  return pickAll(["STRIPE_PUBLIC", "STRIPE_PUBLISHABLE_KEY", "VITE_STRIPE_PUBLISHABLE_KEY"], /^pk_(live|test)_/);
 }
-export function stripeWebhookSecret(): string | undefined {
-  return process.env.STRIPE_WEBHOOK || process.env.STRIPE_WEBHOOK_SECRET || undefined;
+function pickAll(names: string[], re: RegExp): string[] {
+  return names.map((n) => process.env[n]).filter((k): k is string => typeof k === "string" && re.test(k));
+}
+export function stripeMode(): StripeMode | null {
+  const pk = publishableCandidates()[0];
+  if (pk) return pk.startsWith("pk_live_") ? "live" : "test";
+  const sk = pickKey(["STRIPE_SECRET", "STRIPE_SECRET_KEY"], /^(sk|rk)_(live|test)_/);
+  return sk ? (sk.includes("_live_") ? "live" : "test") : null;
 }
 export function stripePublishableKey(): string | null {
-  // Browser-bound: only ever return a real publishable key (pk_...), never a secret/restricted key.
-  const c = [process.env.STRIPE_PUBLIC, process.env.STRIPE_PUBLISHABLE_KEY, process.env.VITE_STRIPE_PUBLISHABLE_KEY];
-  return c.find((k) => typeof k === "string" && /^pk_(live|test)_/.test(k)) ?? null;
+  const m = stripeMode();
+  return publishableCandidates().find((k) => k.includes(`_${m}_`)) ?? null;
+}
+export function stripeSecretKey(): string | undefined {
+  const m = stripeMode();
+  return m ? pickKey(["STRIPE_SECRET", "STRIPE_SECRET_KEY"], new RegExp(`^(sk|rk)_${m}_`)) : undefined;
+}
+export function stripeWebhookSecret(): string | undefined {
+  // Live webhook secret is owner-set (STRIPE_WEBHOOK); the managed one belongs to the sandbox account.
+  const names = stripeMode() === "live" ? ["STRIPE_WEBHOOK", "STRIPE_WEBHOOK_SECRET"] : ["STRIPE_WEBHOOK_SECRET", "STRIPE_WEBHOOK"];
+  return pickKey(names, /^whsec_/);
 }
 
 // ---------------------------------------------------------------------------
