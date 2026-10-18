@@ -9,7 +9,7 @@
  */
 import { and, eq } from "drizzle-orm";
 import { creditsLedger, whopCreditPurchases } from "../drizzle/schema";
-import { findWhopPack, type WhopPack } from "@shared/whop";
+import { findWhopPack, whopPlanIdFor, type WhopPack } from "@shared/whop";
 import { getCreditBalance, getDb } from "./db";
 
 export type WhopPurchaseRow = typeof whopCreditPurchases.$inferSelect;
@@ -95,8 +95,10 @@ export const createWhopCheckoutConfig: CreateCheckoutFn = async ({ pack, purchas
   const { WhopClient, WhopEnvironment } = await import("@whop/sdk");
   // WHOP_ENV=sandbox points every request at sandbox.whop.com (test cards, no real money). Anything else is live.
   const client = new WhopClient({ token: apiKey, ...(process.env.WHOP_ENV === "sandbox" ? { environment: WhopEnvironment.Sandbox } : {}) });
+  const planId = whopPlanIdFor(pack.id, process.env);
   const created = await client.checkoutConfigurations.create({
-    plan: { title: `${pack.title} (${pack.credits} credits)`, plan_type: "one_time", initial_price: pack.priceCents / 100, currency: "usd" },
+    ...(planId ? { plan_id: planId } : {}),
+    ...(planId ? {} : { plan: { title: `${pack.title} (${pack.credits} credits)`, plan_type: "one_time", initial_price: pack.priceCents / 100, currency: "usd" } }),
     metadata: { purchase_id: String(purchaseId), owner: ownerOpenId, pack: pack.id },
     redirect_url: redirectUrl,
   } as never) as { id?: string; purchase_url?: string | null };

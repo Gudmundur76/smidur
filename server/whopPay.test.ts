@@ -98,3 +98,15 @@ describe("webhook signature (real Standard Webhooks helper)", () => {
     expect(() => unwrapWebhook(body.replace("pay_9", "pay_8"), { headers, key })).toThrow();
   });
 });
+
+describe("Whop plan mapping", () => {
+  it("maps packs to sandbox plans only in sandbox, live plans via env", async () => {
+    const { whopPlanIdFor, packForWhopPlan } = await import("../shared/whop");
+    expect(whopPlanIdFor("single", { WHOP_ENV: "sandbox" })).toBe("plan_E8S67odXkbNfI");
+    expect(whopPlanIdFor("studio", { WHOP_ENV: "sandbox" })).toBe("plan_yXGOlK50JcVKs");
+    expect(whopPlanIdFor("single", {})).toBeNull();
+    expect(whopPlanIdFor("creator", { WHOP_PLAN_CREATOR: "plan_live" })).toBe("plan_live");
+    expect(packForWhopPlan("plan_XiOGpCg0PDw99", { WHOP_ENV: "sandbox" })?.credits).toBe(18);
+    expect(packForWhopPlan("plan_unknown", { WHOP_ENV: "sandbox" })).toBeNull();
+  });
+});

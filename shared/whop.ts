@@ -45,6 +45,22 @@ export const WHOP_PACKS: readonly WhopPack[] = [
   { id: "creator", title: "Creator Pack", credits: 18, priceCents: 999 },
   { id: "studio", title: "Studio Pack", credits: 60, priceCents: 2999 },
 ] as const;
+/** Whop plan ids per pack. Sandbox and live have different ids, so live ones come from WHOP_PLAN_SINGLE / _CREATOR / _STUDIO. */
+export const WHOP_SANDBOX_PLANS: Record<WhopPack["id"], string> = {
+  single: "plan_E8S67odXkbNfI",
+  creator: "plan_XiOGpCg0PDw99",
+  studio: "plan_yXGOlK50JcVKs",
+};
+export function whopPlanIdFor(packId: WhopPack["id"], env: Record<string, string | undefined>): string | null {
+  const fromEnv = env[`WHOP_PLAN_${packId.toUpperCase()}`]?.trim();
+  if (fromEnv) return fromEnv;
+  return env.WHOP_ENV === "sandbox" ? WHOP_SANDBOX_PLANS[packId] : null;
+}
+/** Reverse lookup (webhook fallback when metadata is missing). */
+export function packForWhopPlan(planId: unknown, env: Record<string, string | undefined>): WhopPack | null {
+  if (typeof planId !== "string") return null;
+  return WHOP_PACKS.find(p => whopPlanIdFor(p.id, env) === planId) ?? null;
+}
 export function findWhopPack(id: unknown): WhopPack | null {
   return typeof id === "string" ? WHOP_PACKS.find(p => p.id === id) ?? null : null;
 }
