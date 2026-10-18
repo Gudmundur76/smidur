@@ -48,3 +48,10 @@ describe("Phase 86: white-label + MCP marketing pages", () => {
     expect(typeof buildPublishedSitemap).toBe("function");
   });
 });
+
+import { publishedSitemapXml } from "./publishedPages";
+describe("dynamic sitemap lists the English homepage", () => {
+  it("includes /en", () => {
+    expect(publishedSitemapXml("https://amplify.is", [])).toContain("<loc>https://amplify.is/en</loc>");
+  });
+});
