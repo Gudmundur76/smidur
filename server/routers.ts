@@ -30,7 +30,7 @@ import { enqueueCodeBuild } from "./codegen/worker";
 import { DeployNotConnectedError, DeployRateLimitError, NoExportError, attachCustomDomain, connectDeployToken, deployProjectToNetlify, disconnectDeploy, refreshDeployState } from "./deploy/service";
 import { ManualSaveRateLimitError, enforceManualSaveRateLimit, manualSaveInputSchema, saveManualCode } from "./codegen/manualSave";
 import { emptyProgress, sanitizeProgress, startImageCount, startVisualLabel } from "./codegen/progress";
-import { PublicSubmitRateLimitError, enforcePublicSubmitRateLimit, publicSubmitInputSchema, visitorKey } from "./publicSubmit";
+import { PublicReadRateLimitError, enforcePublicReadRateLimit, PublicSubmitRateLimitError, enforcePublicSubmitRateLimit, publicSubmitInputSchema, visitorKey } from "./publicSubmit";
 import { BillingUnavailableError, CheckoutRateLimitError, InvalidReturnOriginError, PurchaseNotFoundError, UnknownPackError, confirmCheckoutForUser, createCreditCheckout, enforceCheckoutRateLimit, isBillingConfigured, listCreditPurchases, stripeMode, stripePublishableKey } from "./billing";
 import { PAYPAL_ORDER_ID_PATTERN, confirmPaypalForUser, createPaypalCreditOrder, isPaypalUsable, paypalEnvironment, paypalPublicClientId } from "./paypal";
 import { CREDIT_PACKS, CREDIT_PACK_IDS } from "../shared/creditPacks";
@@ -498,12 +498,14 @@ export const appRouter = router({
         slug: z.string().regex(/^[a-z0-9-]{3,80}$/).optional(),
         entityId: z.string().regex(/^[a-z][a-z0-9-]{1,48}$/),
       }).refine(value => value.projectId !== undefined || value.slug !== undefined, { message: "Vantar verkefni eða slóð." }))
-      .query(async ({ input }) => {
+      .query(async ({ ctx, input }) => {
         try {
+          enforcePublicReadRateLimit(visitorKey(ctx.req), input.slug ?? `p${input.projectId}`);
           return input.slug
             ? await listPublicEntityRecordsBySlug(input.slug, input.entityId)
-            : await listPublicEntityRecordsByProject(input.projectId as number, input.entityId);
+            : await listPublicEntityRecordsByProject(input.projectId as number, input.entityId, ctx.user?.openId);
         } catch (error) {
+          if (error instanceof PublicReadRateLimitError) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: error.message });
           throw new TRPCError({ code: "NOT_FOUND", message: error instanceof Error ? error.message : "Listi fannst ekki.", cause: error });
         }
       }),

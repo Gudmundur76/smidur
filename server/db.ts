@@ -1381,13 +1381,20 @@ export async function createPublicEntityRecord(input: { publicSlug: string; enti
  * columns — and never more than 25 rows. No owner check: the builder frame and published pages
  * both call this for any project id; the entity must exist in the project's current spec.
  */
-export async function listPublicEntityRecordsByProject(projectId: number, entityId: string) {
+export async function listPublicEntityRecordsByProject(projectId: number, entityId: string, viewerOpenId?: string | null) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   const [project] = await db.select().from(projects).where(eq(projects.id, projectId)).limit(1);
   if (!project) throw new Error("Verkefnið fannst ekki.");
+  // Security: unpublished projects are only readable by their owner/members (no enumeration by integer id).
+  let specVersion = project.publishedVersion ?? project.currentVersion;
+  if (!project.publishedAt) {
+    if (!viewerOpenId) throw new Error("Verkefnið fannst ekki.");
+    try { await requireProjectAccess(db, viewerOpenId, projectId, "viewer"); } catch { throw new Error("Verkefnið fannst ekki."); }
+    specVersion = project.currentVersion;
+  }
   const [version] = await db.select({ spec: projectVersions.spec }).from(projectVersions)
-    .where(and(eq(projectVersions.projectId, projectId), eq(projectVersions.version, project.currentVersion))).limit(1);
+    .where(and(eq(projectVersions.projectId, projectId), eq(projectVersions.version, specVersion))).limit(1);
   if (!version?.spec) throw new Error("Verkefnið er ekki tilbúið.");
   const spec = appSpecSchema.parse(version.spec);
   const entity = spec.entities.find(item => item.id === entityId);
