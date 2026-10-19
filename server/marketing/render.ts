@@ -1,5 +1,6 @@
 import { renderAsync } from "@resvg/resvg-js";
 import sharp from "sharp";
+import type { Sharp as SharpSharp, OverlayOptions as SharpOverlayOptions } from "sharp";
 import {
   MIN_TEXT_CONTRAST,
   NEAR_BLACK,
@@ -189,7 +190,7 @@ async function rasterize(svg: string, width: number) {
   return rendered.asPng();
 }
 
-async function encode(base: sharp.Sharp, maxBytes: number | undefined, preview: boolean) {
+async function encode(base: SharpSharp, maxBytes: number | undefined, preview: boolean) {
   const raw = await base.png().toBuffer();
   let quality = preview ? 78 : 90;
   let buffer = await sharp(raw).jpeg({ quality, mozjpeg: true, chromaSubsampling: "4:4:4" }).toBuffer();
@@ -206,7 +207,7 @@ export async function renderCreative(input: RenderInput): Promise<RenderResult> 
     { format: input.format, layout: input.layout, copy: input.copy, brand: input.brand, hasImage: Boolean(input.image), logo: logoMeta?.width && logoMeta.height ? { width: logoMeta.width, height: logoMeta.height } : null },
     measureText,
   );
-  const composites: sharp.OverlayOptions[] = [];
+  const composites: SharpOverlayOptions[] = [];
   let onImage = { color: WHITE, alpha: 0 };
   let mark = { color: WHITE, alpha: 0, scrim: input.brand.background };
   let contrast: number | null = null;

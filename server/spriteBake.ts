@@ -12,6 +12,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import sharp from "sharp";
+import type { OverlayOptions as SharpOverlayOptions } from "sharp";
 
 export type BakeManifest = {
   cell: number;
@@ -145,7 +146,7 @@ export async function bakeSpriteAtlas(dir: string, options: { grade?: SpriteGrad
   const frameWidth = Math.round(cropW * scale), frameHeight = Math.round(cropH * scale);
   const columns = Math.min(options.maxColumns ?? 10, order.length);
   const rows = Math.ceil(order.length / columns);
-  const composites: sharp.OverlayOptions[] = [];
+  const composites: SharpOverlayOptions[] = [];
   for (let index = 0; index < raws.length; index++) {
     const raw = raws[index];
     const crop = Buffer.alloc(cropW * cropH * 4);

@@ -1,5 +1,6 @@
 import { strToU8, zipSync, type Zippable } from "fflate";
 import sharp from "sharp";
+import type { Metadata as SharpMetadata } from "sharp";
 import { MASTER_FAMILY_LABELS,
   CHANNEL_GROUP_LABELS,
   MARKETING_FORMATS,
@@ -250,7 +251,7 @@ export class UploadRejectedError extends Error {
 export async function prepareUpload(bytes: Buffer, kind: "photo" | "logo") {
   if (bytes.length === 0) throw new UploadRejectedError("Skráin er tóm.");
   if (bytes.length > UPLOAD_MAX_BYTES) throw new UploadRejectedError("Myndin má vera að hámarki 12 MB.");
-  let meta: sharp.Metadata;
+  let meta: SharpMetadata;
   try {
     meta = await sharp(bytes, { limitInputPixels: 60_000_000 }).metadata();
   } catch {

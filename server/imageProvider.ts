@@ -1,4 +1,5 @@
 import sharp from "sharp";
+import type { Metadata as SharpMetadata } from "sharp";
 import { ENV } from "./_core/env";
 import { generateImage } from "./_core/imageGeneration";
 import { storageGetSignedUrl } from "./storage";
@@ -66,7 +67,7 @@ function classifyStatus(status: number, detail = ""): ImageFailureKind {
 export async function normalizeImage(bytes: Buffer, options: { minEdge?: number; maxEdge?: number; quality?: number } = {}) {
   const minEdge = options.minEdge ?? MIN_EDGE;
   const maxEdge = options.maxEdge ?? 4096;
-  let meta: sharp.Metadata;
+  let meta: SharpMetadata;
   try {
     meta = await sharp(bytes, { limitInputPixels: 40_000_000 }).metadata();
   } catch {
