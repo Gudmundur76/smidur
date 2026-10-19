@@ -1,3 +1,4 @@
+import { renderNotFound, notFoundLang, wantsHtml404 } from "../notFoundPage";
 import express, { type Express } from "express";
 import fs from "node:fs";
 import path from "node:path";
@@ -60,7 +61,6 @@ export function isKnownSpaRoute(requestPath: string, host = "amplify.is"): boole
   const pathname = (requestPath.split("?", 1)[0] || "/").replace(/\/+$/, "") || "/";
   return KNOWN_SPA_ROUTES.some(pattern => pattern.test(pathname));
 }
-let notFoundShell: string | null = null;
 export function serveStatic(app: Express) {
   const distPath = path.resolve(import.meta.dirname, "public");
   if (!fs.existsSync(distPath)) {
@@ -101,14 +101,12 @@ export function serveStatic(app: Express) {
         res.sendFile(path.resolve(distPath, "index.html"));
         return;
       }
-      // Unknown page: the SPA still renders its "Fannst ekki" view, but crawlers get a real 404.
-      try {
-        notFoundShell ??= fs.readFileSync(path.resolve(distPath, "index.html"), "utf8")
-          .replace("<head>", `<head>\n    <meta name="robots" content="noindex" />`);
-        res.status(404).type("html").send(notFoundShell);
-      } catch {
-        res.status(404).type("text/plain; charset=utf-8").send("Fannst ekki");
-      }
+      // Unknown page: server-rendered 404 (real status, noindex, no JS needed).
+      res.status(404).type("html").send(renderNotFound(notFoundLang(req.headers as any, req.path)));
+      return;
+    }
+    if ((req.method === "GET" || req.method === "HEAD") && wantsHtml404(req.path) && !req.path.startsWith("/api/")) {
+      res.status(404).type("html").send(renderNotFound(notFoundLang(req.headers as any, req.path)));
       return;
     }
     res.status(404).type("text/plain; charset=utf-8").send("Fannst ekki");
