@@ -38,6 +38,15 @@ function memoryStore() {
       if (state.ledger.some(l => l.ownerOpenId === e.ownerOpenId && l.idempotencyKey === e.idempotencyKey)) return;
       state.ledger.push(e);
     },
+    async findPurchaseByPaymentIntent(pi) {
+      return state.purchases.find(p => p.paymentIntentId === pi);
+    },
+    async balanceOf(o) {
+      return state.ledger.filter(l => l.ownerOpenId === o).reduce((a, l) => a + l.amount, 0);
+    },
+    async revokedForPurchase() {
+      return 0;
+    },
   };
   const store: BillingStore = {
     async insertPurchase(row: NewCreditPurchase) {

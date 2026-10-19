@@ -66,6 +66,15 @@ function createMemoryStore() {
       if (state.ledger.some(l => l.ownerOpenId === entry.ownerOpenId && l.idempotencyKey === entry.idempotencyKey)) return;
       state.ledger.push(entry);
     },
+    async findPurchaseByPaymentIntent(pi) {
+      return state.purchases.find(p => p.paymentIntentId === pi);
+    },
+    async balanceOf(owner) {
+      return state.ledger.filter(l => l.ownerOpenId === owner).reduce((a, l) => a + l.amount, 0);
+    },
+    async revokedForPurchase(owner, purchaseId) {
+      return -state.ledger.filter(l => l.ownerOpenId === owner && l.idempotencyKey.startsWith(`stripe-refund:${purchaseId}:`)).reduce((a, l) => a + l.amount, 0);
+    },
   };
   const store: BillingStore = {
     async insertPurchase(row: NewCreditPurchase) {
@@ -95,7 +104,7 @@ function createMemoryStore() {
     },
   };
   const balance = (openId: string) => state.ledger.filter(l => l.ownerOpenId === openId).reduce((sum, l) => sum + l.amount, 0);
-  return { store, state, balance };
+  return { store, state, balance, tx };
 }
 
 // --- Stripe double: real webhook crypto, fake network calls ---------------
@@ -406,5 +415,38 @@ describe("buyer confirmation and history", () => {
     const later = await listCreditPurchases(BUYER, Date.now() + 40 * 60_000);
     expect(later[0]).toMatchObject({ status: "expired", packName: "Grunnur", amountIsk: 4900 });
     expect(memory.balance(BUYER)).toBe(0);
+  });
+});
+
+describe("applyChargeRefund", () => {
+  async function paidState(spent: number) {
+    const { applyChargeRefund } = await import("./billing");
+    const mem = createMemoryStore();
+    const now = new Date();
+    mem.state.purchases.push({ id: 1, userOpenId: BUYER, packId: "grunnur", credits: 100, amountIsk: 4900, checkoutSessionId: "cs_1", status: "paid", paymentIntentId: "pi_1", paidAt: now, createdAt: now, updatedAt: now, tenantId: null, currency: "isk", amountMinor: null } as CreditPurchase);
+    mem.state.ledger.push({ ownerOpenId: BUYER, amount: 100, idempotencyKey: "stripe:cs_1", reason: "buy" });
+    if (spent) mem.state.ledger.push({ ownerOpenId: BUYER, amount: -spent, idempotencyKey: "spend", reason: "build" });
+    return { mem, refund: (amount_refunded: number) => applyChargeRefund(mem.tx, { payment_intent: "pi_1", amount: 4900, amount_refunded } as never) };
+  }
+  const bal = (m: { state: { ledger: { amount: number }[] } }) => m.state.ledger.reduce((a, l) => a + l.amount, 0);
+  it("takes back all credits on a full refund, once", async () => {
+    const { mem, refund } = await paidState(0);
+    expect(await refund(4900)).toBe("revoked");
+    expect(await refund(4900)).toBe("nothing");
+    expect(bal(mem)).toBe(0);
+  });
+  it("never goes negative when credits were already spent", async () => {
+    const { mem, refund } = await paidState(70);
+    await refund(4900);
+    expect(bal(mem)).toBe(0);
+  });
+  it("revokes proportionally for partial refunds and ignores unknown payments", async () => {
+    const { mem, refund } = await paidState(0);
+    await refund(2450);
+    expect(bal(mem)).toBe(50);
+    await refund(4900);
+    expect(bal(mem)).toBe(0);
+    const { applyChargeRefund } = await import("./billing");
+    expect(await applyChargeRefund(mem.tx, { payment_intent: "pi_other", amount: 100, amount_refunded: 100 } as never)).toBe("unknown");
   });
 });

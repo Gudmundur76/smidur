@@ -1,6 +1,6 @@
 import Stripe from "stripe";
 import { PREVIEW_HOST, configuredOrigins } from "./_core/origin";
-import { and, desc, eq, ne } from "drizzle-orm";
+import { and, desc, eq, like, ne, sql } from "drizzle-orm";
 import { creditPurchases, creditsLedger, stripeEvents, type CreditPurchase } from "../drizzle/schema";
 import { formatIsk, getCreditPack, toStripeIskAmount } from "../shared/creditPacks";
 import { getDb } from "./db";
@@ -97,6 +97,11 @@ export interface BillingTx {
   markPaid(purchaseId: number, paymentIntentId: string | null, paidAt: Date): Promise<CreditPurchase | undefined>;
   /** Idempotent ledger credit keyed by (owner, idempotencyKey). */
   grantCredits(entry: { ownerOpenId: string; amount: number; idempotencyKey: string; reason: string }): Promise<void>;
+  findPurchaseByPaymentIntent(paymentIntentId: string): Promise<CreditPurchase | undefined>;
+  /** Current ledger balance of the owner (sum of all entries). */
+  balanceOf(ownerOpenId: string): Promise<number>;
+  /** Credits already taken back for this purchase by earlier refund events (positive number). */
+  revokedForPurchase(ownerOpenId: string, purchaseId: number): Promise<number>;
 }
 
 export interface BillingStore {
@@ -147,6 +152,21 @@ function drizzleTx(tx: DrizzleTx): BillingTx {
     },
     async grantCredits(entry) {
       await tx.insert(creditsLedger).values(entry).onConflictDoNothing();
+    },
+    async findPurchaseByPaymentIntent(paymentIntentId) {
+      const [row] = await tx.select().from(creditPurchases).where(eq(creditPurchases.paymentIntentId, paymentIntentId)).limit(1);
+      return row;
+    },
+    async balanceOf(ownerOpenId) {
+      const [row] = await tx.select({ total: sql<number>`coalesce(sum(${creditsLedger.amount}), 0)::int` }).from(creditsLedger).where(eq(creditsLedger.ownerOpenId, ownerOpenId));
+      return Number(row?.total ?? 0);
+    },
+    async revokedForPurchase(ownerOpenId, purchaseId) {
+      const [row] = await tx
+        .select({ total: sql<number>`coalesce(sum(${creditsLedger.amount}), 0)::int` })
+        .from(creditsLedger)
+        .where(and(eq(creditsLedger.ownerOpenId, ownerOpenId), like(creditsLedger.idempotencyKey, `stripe-refund:${purchaseId}:%`)));
+      return -Number(row?.total ?? 0);
     },
   };
 }
@@ -475,8 +495,40 @@ async function resolveSessionForEvent(event: Pick<Stripe.Event, "type" | "data">
   return null;
 }
 
+/**
+ * charge.refunded: takes back the UNUSED part of the credits (policy: 14-day refund on unused credits).
+ * Never drives the balance negative; partial refunds revoke proportionally; repeats are idempotent per amount.
+ * Purchase status stays "paid" (no enum change); the ledger row stripe-refund:<purchaseId>:<amountRefunded> is the record.
+ */
+export async function applyChargeRefund(tx: BillingTx, charge: Pick<Stripe.Charge, "payment_intent" | "amount" | "amount_refunded">): Promise<"revoked" | "nothing" | "unknown"> {
+  const intentId = typeof charge.payment_intent === "string" ? charge.payment_intent : charge.payment_intent?.id;
+  if (!intentId || !charge.amount) return "unknown";
+  const purchase = await tx.findPurchaseByPaymentIntent(intentId);
+  if (!purchase || purchase.status !== "paid") return "unknown";
+  const share = Math.min(1, Math.max(0, charge.amount_refunded / charge.amount));
+  const shouldRevoke = Math.floor(purchase.credits * share);
+  const already = await tx.revokedForPurchase(purchase.userOpenId, purchase.id);
+  const wanted = Math.max(0, shouldRevoke - already);
+  const balance = await tx.balanceOf(purchase.userOpenId);
+  const take = Math.min(wanted, Math.max(0, balance));
+  if (take <= 0) return "nothing";
+  await tx.grantCredits({
+    ownerOpenId: purchase.userOpenId, amount: -take,
+    idempotencyKey: `stripe-refund:${purchase.id}:${charge.amount_refunded}`.slice(0, 128),
+    reason: "Stripe refund (unused credits)",
+  });
+  return "revoked";
+}
 export async function processStripeEvent(event: Pick<Stripe.Event, "id" | "type" | "data">, now = new Date()) {
   const billing = store();
+  if (event.type === "charge.refunded") {
+    if (await billing.hasEvent(event.id)) return { duplicate: true, outcome: null as FulfilOutcome | null };
+    await billing.transaction(async tx => {
+      if (!(await tx.recordEvent(event.id, event.type))) return;
+      await applyChargeRefund(tx, event.data.object as Stripe.Charge);
+    });
+    return { duplicate: false, outcome: null as FulfilOutcome | null };
+  }
   // Phase 88: purchases inside generated apps and Connect account updates.
   const appEvent = await routeAppPaymentEvent(event);
   if (appEvent) return { duplicate: false, outcome: null as FulfilOutcome | null };
