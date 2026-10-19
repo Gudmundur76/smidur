@@ -124,7 +124,7 @@ describe("Phase 77 — leikjaeignir hlaðast í Chrome", () => {
   it("rammi leyfir blob:/data: í connect-src (GLTFLoader sækir innfelldar áferðir með fetch)", async () => {
     const { buildCodeFrameDocument } = await import("../shared/codeFrame");
     const html = buildCodeFrameDocument({ bundle: "", css: "", origin: "https://amplify.is" } as never);
-    expect(html).toMatch(/connect-src 'self' https:\/\/amplify\.is blob: data:/);
+    expect(html).toMatch(/connect-src 'self' https:\/\/amplify\.is wss:\/\/amplify\.is blob: data:/);
   });
   it("IIFE-bundle skilgreinir import.meta.url svo DRACOLoader hrynji ekki við hleðslu", async () => {
     const src = (await import("node:fs")).readFileSync(new URL("./codegen/compile.ts", import.meta.url), "utf8");

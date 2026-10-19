@@ -88,7 +88,7 @@ describe("public landing storefront (Phase 65 static redesign)", () => {
     expect(sitemap).not.toContain("/stofa");
     expect(robots).toContain("Disallow: /api/");
     expect(robots).toContain("Disallow: /stofa");
-    expect(robots).toContain("Sitemap: https://amplify.is/sitemap-index.xml");
+    expect(robots).toContain("Sitemap: https://amplify.is/sitemap.xml");
     expect(llms.startsWith("# Amplify")).toBe(true);
     expect(llms).toContain("https://amplify.is/");
   });
