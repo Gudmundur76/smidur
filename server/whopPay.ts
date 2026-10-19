@@ -157,7 +157,11 @@ export async function applyWhopEvent(event: WhopEvent, store: WhopPayStore = who
     if (currency !== "usd" || (total !== null && total > row.priceCents / 100 + 0.01)) return "mismatch";
     return (await store.markPaidAndGrant(purchaseId, paymentId)) ? "granted" : "duplicate";
   }
-  if (event.type === "refund.created" || event.type === "payment.refunded") {
+  if (event.type === "refund.created" || event.type === "refund.updated" || event.type === "payment.refunded") {
+    // refund.updated also fires for pending/failed/canceled states: only a completed refund revokes credits.
+    const refundStatus = typeof data.status === "string" ? data.status.toLowerCase() : "";
+    if (event.type === "refund.updated" && !["succeeded", "refunded", "completed", "processed"].includes(refundStatus)) return "ignored";
+    if (event.type === "refund.created" && ["failed", "canceled", "cancelled"].includes(refundStatus)) return "ignored";
     const paymentId = typeof data.payment_id === "string" ? data.payment_id : typeof (data.payment as { id?: unknown } | undefined)?.id === "string" ? (data.payment as { id: string }).id : typeof data.id === "string" && event.type === "payment.refunded" ? data.id : "";
     if (!paymentId) return "ignored";
     return (await store.markRefundedAndRevoke(paymentId)) ? "refunded" : "ignored";

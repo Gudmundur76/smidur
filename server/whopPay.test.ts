@@ -77,6 +77,16 @@ describe("applyWhopEvent", () => {
     expect(ledger).toHaveLength(0);
     expect(await applyWhopEvent(paid("1", { total: 7.5 }), store)).toBe("granted");
   });
+  it("revokes only on a completed refund, once", async () => {
+    const { store, ledger } = await seeded();
+    await applyWhopEvent(paid("1"), store);
+    expect(await applyWhopEvent({ type: "refund.updated", data: { payment_id: "pay_1", status: "pending" } }, store)).toBe("ignored");
+    expect(await applyWhopEvent({ type: "refund.updated", data: { payment_id: "pay_1", status: "failed" } }, store)).toBe("ignored");
+    expect(ledger.reduce((x: number, l: { amount: number }) => x + l.amount, 0)).toBeGreaterThan(0);
+    expect(await applyWhopEvent({ type: "refund.updated", data: { payment_id: "pay_1", status: "succeeded" } }, store)).toBe("refunded");
+    expect(await applyWhopEvent({ type: "refund.created", data: { payment_id: "pay_1" } }, store)).toBe("ignored");
+    expect(ledger.reduce((x: number, l: { amount: number }) => x + l.amount, 0)).toBe(0);
+  });
   it("revokes credits on a refund once", async () => {
     const { store, ledger } = await seeded();
     await applyWhopEvent(paid("1"), store);
