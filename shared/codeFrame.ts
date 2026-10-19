@@ -50,7 +50,7 @@ export function buildCodeFrameDocument(input: { bundle: string; css: string; ori
     // Phase 44: same-origin fetch for GLB models via /api/media (opaque origin, no credentials).
     // 'self' covers standalone/preview pages; ${origin} covers the srcdoc frame whose base URL is
     // the host page while its own origin stays opaque.
-    `connect-src 'self' ${origin} blob: data:`,
+    `connect-src 'self' ${origin} ${origin.replace(/^http/, "ws")} blob: data:`,
     "form-action 'none'",
     "base-uri 'none'",
     "frame-src 'none'",

@@ -13,6 +13,7 @@ import { isCodeSaveRequest, isVisualReviewRequest } from "./bodyLimits";
 import "dotenv/config";
 import express from "express";
 import { createServer } from "http";
+import { registerGameRooms } from "../gameRooms";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./oauth";
 import { publicPlatformScript } from "./publicConfig";
@@ -39,6 +40,7 @@ async function startServer() {
   assertSafeDevDatabase();
   const app = express();
   const server = createServer(app);
+  registerGameRooms(server);
   app.disable("x-powered-by");
   // Stripe signs the exact bytes it sends, so this route must receive the raw
   // body and be registered before the JSON parser. It is server-to-server and
