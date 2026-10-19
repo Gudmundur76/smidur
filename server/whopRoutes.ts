@@ -39,14 +39,29 @@ export async function whopSession(req: Request, res: Response) {
 /** Phase 122: signed webhook. MUST be registered before the global JSON parser (needs the raw body). */
 export function registerWhopWebhook(app: Express) {
   app.post("/api/whop/webhook", express.raw({ type: "*/*", limit: "1mb" }), async (req, res) => {
-    const secret = process.env.WHOP_WEBHOOK_SECRET;
-    if (!whopPaymentsEnabled() || !secret) return res.status(404).json({ error: "Not available." });
-    let event: WhopEvent;
-    try {
-      const { unwrapWebhook } = await import("@whop/sdk/helpers");
-      const raw = Buffer.isBuffer(req.body) ? req.body.toString("utf8") : "";
-      event = unwrapWebhook(raw, { headers: req.headers as Record<string, string>, key: secret }) as WhopEvent;
-    } catch {
+    // The live endpoint secret first; an optional sandbox endpoint secret lets the Whop sandbox webhook be tested
+    // against production code. Remove WHOP_SANDBOX_WEBHOOK_SECRET once the sandbox test is done.
+    const secrets = [process.env.WHOP_WEBHOOK_SECRET, process.env.WHOP_SANDBOX_WEBHOOK_SECRET].filter((v): v is string => !!v);
+    if (!whopPaymentsEnabled() || !secrets.length) return res.status(404).json({ error: "Not available." });
+    let event: WhopEvent | null = null;
+    let reason = "unknown";
+    const raw = Buffer.isBuffer(req.body) ? req.body.toString("utf8") : "";
+    const { unwrapWebhook } = await import("@whop/sdk/helpers");
+    for (const key of secrets) {
+      try {
+        event = unwrapWebhook(raw, { headers: req.headers as Record<string, string>, key }) as WhopEvent;
+        break;
+      } catch (error) {
+        reason = error instanceof Error ? error.message.slice(0, 120) : "unknown";
+      }
+    }
+    if (!event) {
+      const h = req.headers;
+      // Never log the secret or the signature value: only which headers exist and why verification failed.
+      console.warn("[whop] webhook rejected", {
+        reason, bytes: raw.length, secretsTried: secrets.length,
+        hasId: !!h["webhook-id"], hasTimestamp: !!h["webhook-timestamp"], hasSignature: !!h["webhook-signature"],
+      });
       return res.status(400).json({ error: "Invalid signature" });
     }
     try {
