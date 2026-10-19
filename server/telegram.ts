@@ -37,6 +37,7 @@ export type PublishedGame = { projectId: number; slug: string; title: string; fi
 export type PurchaseRow = {
   id: number; projectId: number; itemId: string; title: string; stars: number; consumable: boolean;
   telegramUserId: string; status: "pending" | "paid" | "failed" | "refunded"; chargeId: string | null;
+  consumedAt?: Date | null;
 };
 export interface TelegramStore {
   findPublishedGame(slug: string): Promise<PublishedGame | null>;
@@ -47,6 +48,8 @@ export interface TelegramStore {
   markPaid(id: number, chargeId: string): Promise<boolean>;
   markRefunded(chargeId: string): Promise<boolean>;
   listPaid(projectId: number, telegramUserId: string): Promise<PurchaseRow[]>;
+  /** Atomically marks the oldest unused paid row of a consumable item as used. Returns false when none is left. */
+  consumeOne(projectId: number, telegramUserId: string, itemId: string): Promise<boolean>;
 }
 export type TelegramApi = (method: string, body: Record<string, unknown>) => Promise<{ ok: boolean; result?: unknown; description?: string }>;
 export type TelegramDeps = { store: TelegramStore; token: () => string | null; api: TelegramApi; origin: string; now: () => number };
@@ -145,6 +148,20 @@ export const drizzleTelegramStore: TelegramStore = {
       eq(tgPurchases.telegramUserId, telegramUserId),
       eq(tgPurchases.status, "paid"),
     )).orderBy(desc(tgPurchases.paidAt)).limit(500);
+  },
+  async consumeOne(projectId, telegramUserId, itemId) {
+    const db = await getDb();
+    if (!db) return false;
+    const rows = await db.execute(sql`
+      update telegram_purchases set "consumedAt" = now()
+      where id = (
+        select id from telegram_purchases
+        where "projectId" = ${projectId} and "telegramUserId" = ${telegramUserId} and "itemId" = ${itemId}
+          and status = 'paid' and consumable = true and "consumedAt" is null
+        order by "paidAt" asc nulls last, id asc limit 1 for update skip locked
+      ) returning id`);
+    const list = (rows as unknown as { rows?: unknown[] }).rows ?? (rows as unknown as unknown[]);
+    return Array.isArray(list) && list.length > 0;
   },
 };
 
@@ -358,6 +375,20 @@ export async function telegramPurchaseStatus(body: Record<string, unknown>): Pro
   return { status: 200, body: { ok: true, status: row.status, item: row.itemId } };
 }
 
+/** A consumable item was used in the game: takes one unused paid purchase out of the player's stock. */
+export async function telegramConsume(body: Record<string, unknown>): Promise<TelegramReply> {
+  const auth = authenticate(body);
+  if ("status" in auth) return auth;
+  const itemId = String(body.item ?? "");
+  if (!ITEM_ID_PATTERN.test(itemId)) return fail(400, "Unknown item.");
+  const shop = await loadShop(String(body.slug ?? ""));
+  if ("status" in shop) return shop;
+  const item = shop.items.find(entry => entry.id === itemId);
+  if (!item || !item.consumable) return fail(404, "Unknown item.");
+  const used = await deps().store.consumeOne(shop.game.projectId, auth.user.id, itemId);
+  if (!used) return fail(409, "You do not have this item.");
+  return { status: 200, body: { ok: true, item: itemId } };
+}
 export async function telegramPurchases(body: Record<string, unknown>): Promise<TelegramReply> {
   const auth = authenticate(body);
   if ("status" in auth) return auth;
@@ -367,7 +398,7 @@ export async function telegramPurchases(body: Record<string, unknown>): Promise<
   if (!game) return fail(404, "Game not found.");
   const rows = await deps().store.listPaid(game.projectId, auth.user.id);
   const counts: Record<string, number> = {};
-  for (const row of rows) counts[row.itemId] = (counts[row.itemId] ?? 0) + 1;
+  for (const row of rows) { if (row.consumable && row.consumedAt) continue; counts[row.itemId] = (counts[row.itemId] ?? 0) + 1; }
   return { status: 200, body: { ok: true, items: Object.keys(counts), counts } };
 }
 

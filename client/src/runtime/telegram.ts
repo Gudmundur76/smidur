@@ -126,6 +126,12 @@ export const telegram = {
     const result = await request<{ counts?: unknown }>("purchases", {}, 15000, {});
     return result.counts && typeof result.counts === "object" ? (result.counts as Record<string, number>) : {};
   },
+  /** Uses up one owned consumable (e.g. "second-wind"). Resolves true only when the server removed one from the player's stock. */
+  async consume(item: string): Promise<boolean> {
+    if (!(await telegram.ready()).available) return false;
+    const result = await request<{ ok?: unknown }>("consume", { item }, 15000, {});
+    return result.ok === true;
+  },
   /**
    * Shares this game to any Telegram chat as a rich card (key art + "Play"/"Beat this score" button).
    * Pass the score on game over: friends who open the link see it as a challenge, and the sharer

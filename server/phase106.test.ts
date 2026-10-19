@@ -49,6 +49,7 @@ function memoryStore(): TelegramStore & { rows: PurchaseRow[] } {
     async markPaid(id, chargeId) { const row = rows.find(r => r.id === id); if (!row || row.status !== "pending") return false; row.status = "paid"; row.chargeId = chargeId; return true; },
     async markRefunded(chargeId) { const row = rows.find(r => r.chargeId === chargeId); if (!row) return false; row.status = "refunded"; return true; },
     async listPaid(projectId, userId) { return rows.filter(r => r.projectId === projectId && r.telegramUserId === userId && r.status === "paid"); },
+    async consumeOne() { return false; },
   };
 }
 

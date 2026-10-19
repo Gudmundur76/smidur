@@ -87,6 +87,7 @@ const gameStore: TelegramStore = {
   async markPaid() { return false; },
   async markRefunded() { return false; },
   async listPaid() { return []; },
+  async consumeOne() { return false; },
 };
 
 let users: Set<string>;

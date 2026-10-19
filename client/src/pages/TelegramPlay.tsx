@@ -117,6 +117,8 @@ export default function TelegramPlay() {
         return postJson("/api/telegram/shop", { slug });
       case "purchases":
         return postJson("/api/telegram/purchases", { slug, initData });
+      case "consume":
+        return postJson("/api/telegram/consume", { slug, initData, item: String(payload.item ?? "") });
       case "buy": {
         const item = String(payload.item ?? "");
         const invoice = await postJson("/api/telegram/invoice", { slug, item, initData });

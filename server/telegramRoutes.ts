@@ -5,7 +5,7 @@ import {
   createTelegramInvoice,
   handleTelegramWebhook,
   telegramConfig,
-  telegramPurchases,
+  telegramPurchases, telegramConsume,
   telegramPurchaseStatus,
   telegramShop,
   type TelegramReply,
@@ -69,6 +69,7 @@ export function registerTelegramRoutes(app: Express) {
   app.post("/api/telegram/invoice", wrap(req => createTelegramInvoice(bodyOf(req))));
   app.post("/api/telegram/purchase", wrap(req => telegramPurchaseStatus(bodyOf(req))));
   app.post("/api/telegram/purchases", wrap(req => telegramPurchases(bodyOf(req))));
+  app.post("/api/telegram/consume", wrap(req => telegramConsume(bodyOf(req))));
   // Phase 108: Amplify Game Studio (sign in with Telegram, buy credits with Stars).
   app.post("/api/telegram/studio/session", async (req, res) => {
     try {

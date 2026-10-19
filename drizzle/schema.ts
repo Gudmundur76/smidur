@@ -764,6 +764,8 @@ export const telegramPurchases = pgTable("telegram_purchases", {
   chargeId: varchar("chargeId", { length: 255 }),
   createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
   paidAt: timestamp("paidAt", { withTimezone: true }),
+  /** Set when a consumable item (Second Wind, Surge) has been used in the game; unused paid rows are the player's stock. */
+  consumedAt: timestamp("consumedAt", { withTimezone: true }),
 }, table => ({
   chargeUnique: uniqueIndex("telegram_purchases_charge_unique").on(table.chargeId),
   userIndex: index("telegram_purchases_user_idx").on(table.projectId, table.telegramUserId),

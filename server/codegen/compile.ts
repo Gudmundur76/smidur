@@ -117,7 +117,7 @@ function virtualFiles(files: CodeFile[]): Plugin {
     name: "amplify-virtual-files",
     setup(pluginBuild) {
       pluginBuild.onResolve({ filter: /.*/ }, args => {
-        if (args.kind === "entry-point") return { path: args.path, namespace: "virtual" };
+        if (args.kind === "entry-point") return { path: path.posix.normalize(args.path), namespace: "virtual" };
         if (Object.hasOwn(EXTERNAL_GLOBALS, args.path)) return { path: args.path, namespace: "amplify-dep" };
         if (args.path === "lucide-react") return { path: resolveLucideEntry(), namespace: "file" };
         if (args.path === "three") return { path: resolveThreeEntry(), namespace: "file" };
