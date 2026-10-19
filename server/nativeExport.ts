@@ -2,6 +2,7 @@ import sharp from "sharp";
 import { GRADLE_RELEASE_SIGNING_LINE, GRADLE_SIGNING_BLOCK, IOS_RELEASE_SCRIPT, KEYSTORE_SCRIPT, SIGNING_GITIGNORE, SIGNING_MARKER, patchIosPlist } from "./nativeSigning";
 import { strToU8, zipSync } from "fflate";
 import { buildStaticExport, type StaticExportInput } from "./exportStatic";
+import { gameIconBackground } from "./gameIcons";
 import { PWA_THEME_COLOR, projectIconSvg, shortAppName, slugHue } from "./publishedPwa";
 
 /**
@@ -60,11 +61,14 @@ function foregroundSvg(slug: string) {
   // Adaptive-icon foreground: mark only, inside the 66% safe zone, transparent background.
   const inner = projectIconSvg(slug, true)
     .replace(/<rect[^>]*\/>/, "")
-    .replace(/<defs>[\s\S]*?<\/defs>/, "");
+    .replace(/<defs>[\s\S]*?<\/defs>/, "")
+    .replace(/ clip-path="url\(#c\)"/, "");
   return inner.replace('scale(0.72)', "scale(0.6)").replace(/translate\([^)]*\) scale\([^)]*\)/, "translate(102.4 102.4) scale(0.6)");
 }
 
 function backgroundSvg(slug: string) {
+  const custom = gameIconBackground(slug);
+  if (custom) return custom;
   const hue = slugHue(slug);
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${hue} 70% 46%)"/><stop offset="1" stop-color="hsl(${(hue + 40) % 360} 75% 22%)"/></linearGradient></defs><rect width="512" height="512" fill="url(#g)"/></svg>`;
 }

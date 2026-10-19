@@ -1,3 +1,4 @@
+import { gameIconSvg } from "./gameIcons";
 import type express from "express";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { projects } from "../drizzle/schema";
@@ -34,6 +35,8 @@ export function slugHue(slug: string): number {
 
 /** Nordic peak + sun mark on a per-project gradient. Pure geometry, so sharp needs no fonts. */
 export function projectIconSvg(slug: string, maskable = false): string {
+  const custom = gameIconSvg(slug, maskable);
+  if (custom) return custom;
   const hue = slugHue(slug);
   const radius = maskable ? 0 : 112;
   const inset = maskable ? 0.14 : 0; // keep the mark inside the maskable safe zone
