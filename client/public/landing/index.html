@@ -1,6 +1,10 @@
 <!doctype html>
 <html lang="is">
 <head>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="icon" href="/icon-48.png" sizes="48x48" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Amplify — Vefur og markaðsefni á dögum</title>
@@ -526,6 +530,7 @@ footer a:hover{color:var(--ink)}
     lines.forEach(function (l) { l.style.opacity = "0"; });
     lines.forEach(function (l, i) { setTimeout(function () { l.style.transition = "opacity .4s"; l.style.opacity = "1"; }, 350 + i * 420); });
   }
+  var SHARE = "/" + "share/";
   var grid = document.getElementById("amplify-gallery-grid");
   function clean(s) { return String(s || "").replace(/[&<>"']/g, ""); }
   if (grid && window.fetch) {
@@ -533,10 +538,10 @@ footer a:hover{color:var(--ink)}
       var items = ((data && data.items) || []).filter(function (it) { return /^[a-z0-9-]{1,80}$/.test(it.slug || ""); });
       if (!items.length) return;
       grid.innerHTML = "";
-      items.forEach(function (item) {
-        var desc = clean(item.description).replace(/^HUGMYND\s*/, "");
+      items.forEach(function (g) {
+        var desc = clean(g.description).replace(/^HUGMYND\s*/, "");
         var li = document.createElement("li");
-        li.innerHTML = '<a href="/share/' + item.slug + '"><b>' + clean(item.name) + '</b><span>' + desc + '</span><em>Sjá verkefnið →</em></a>';
+        li.innerHTML = '<a href="' + SHARE + g.slug + '"><b>' + clean(g.name) + '</b><span>' + desc + '</span><em>Sjá verkefnið →</em></a>';
         grid.appendChild(li);
       });
     }).catch(function () {});

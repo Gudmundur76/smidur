@@ -1,6 +1,10 @@
 <!doctype html>
 <html lang="en">
 <head>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="icon" href="/icon-48.png" sizes="48x48" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Amplify — Websites, web apps and 2D games in days</title>
@@ -487,6 +491,7 @@ footer a:hover{color:var(--ink)}
   </section>
 </main>
 
+<section class="s" id="games" aria-labelledby="games-title"><div class="wrap"><h2 id="games-title">Games made with Amplify.is</h2><p>Free to play in your browser and on Telegram.</p><ul class="games-list"><li><a href="/share/rune-cascade"><b>Rune Cascade</b> <span>Norse match-3 puzzle. Swap rune stones on an 8x8 board and chain cascades across 10 levels.</span></a></li><li><a href="/share/futhark-2d"><b>FÚÞARK 2D</b> <span>Norse myth action arena. Survive nine nights on Yggdrasil with nine Elder Futhark runes and three bosses.</span></a></li><li><a href="/share/moss-warden"><b>Moss Warden</b> <span>Top-down twin-stick shooter. Survive waves of forest spirits, with a boss every fifth wave.</span></a></li><li><a href="/share/ember-hollow"><b>Ember Hollow</b> <span>2D action platformer. Double jump, dash and sword combos in a burning cave.</span></a></li><li><a href="/share/aurora-strike"><b>Aurora Strike</b> <span>Vertical shoot-'em-up over a frozen sea. Three stages, a mid-boss and a final boss.</span></a></li><li><a href="/share/fjord-rally"><b>Fjord Rally</b> <span>Retro kart racer. Three laps around a coastal fjord against five AI drivers.</span></a></li></ul></div></section>
 <footer>
   <div class="wrap">
     <div>
@@ -498,6 +503,7 @@ footer a:hover{color:var(--ink)}
     <nav aria-label="Projects"><h2>Projects</h2><ul><li><a href="https://opnum.xyz/" rel="noopener">opnum.xyz</a></li><li><a href="https://novus.is/" rel="noopener">novus.is</a></li><li><a href="https://vidskiptastofan.is/" rel="noopener">vidskiptastofan.is</a></li></ul></nav>
     <div class="legal"><span>© 2026 Amplify · amplify.is</span><span>Early access · Reykjavik, Iceland</span><span><a href="/?lang=is" hreflang="is" lang="is" rel="nofollow">IS</a> · <a href="/en" aria-current="page">EN</a></span></div>
   </div>
+<p class="foot-links"><a href="https://t.me/Amplifygamebot">Telegram bot</a> · <a href="https://t.me/amplifygames">Telegram channel</a> · <a href="/whop-store.html">Store</a> · <a href="https://amplifygames.itch.io">itch.io</a> · <a href="/whop-terms.html">Terms</a></p>
 </footer>
 
 <script>
@@ -527,6 +533,7 @@ footer a:hover{color:var(--ink)}
     lines.forEach(function (l) { l.style.opacity = "0"; });
     lines.forEach(function (l, i) { setTimeout(function () { l.style.transition = "opacity .4s"; l.style.opacity = "1"; }, 350 + i * 420); });
   }
+  var SHARE = "/" + "share/";
   var grid = document.getElementById("amplify-gallery-grid");
   function clean(s) { return String(s || "").replace(/[&<>"']/g, ""); }
   if (grid && window.fetch) {
@@ -534,10 +541,10 @@ footer a:hover{color:var(--ink)}
       var items = ((data && data.items) || []).filter(function (it) { return /^[a-z0-9-]{1,80}$/.test(it.slug || ""); });
       if (!items.length) return;
       grid.innerHTML = "";
-      items.forEach(function (item) {
-        var desc = clean(item.description).replace(/^HUGMYND\s*/, "");
+      items.forEach(function (g) {
+        var desc = clean(g.description).replace(/^HUGMYND\s*/, "");
         var li = document.createElement("li");
-        li.innerHTML = '<a href="/share/' + item.slug + '"><b>' + clean(item.name) + '</b><span>' + desc + '</span><em>See the project →</em></a>';
+        li.innerHTML = '<a href="' + SHARE + g.slug + '"><b>' + clean(g.name) + '</b><span>' + desc + '</span><em>See the project →</em></a>';
         grid.appendChild(li);
       });
     }).catch(function () {});

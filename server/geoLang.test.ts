@@ -45,9 +45,9 @@ describe("language routing", () => {
     expect(isBot("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) AppleWebKit/605.1.15 Safari/604.1")).toBe(false);
   });
   const human = "Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/120 Safari/537.36";
-  it("redirects humans to the right page but never crawlers", () => {
+  it("redirects humans from IS to EN only, never from /en but never crawlers", () => {
     expect(landingRedirect(fakeReq({ "cf-ipcountry": "US", "user-agent": human }), fakeRes() as never, "is")).toBe("/en");
-    expect(landingRedirect(fakeReq({ "cf-ipcountry": "IS", "user-agent": human }), fakeRes() as never, "en")).toBe("/");
+    expect(landingRedirect(fakeReq({ "cf-ipcountry": "IS", "user-agent": human }), fakeRes() as never, "en")).toBeNull();
     expect(landingRedirect(fakeReq({ "cf-ipcountry": "IS", "user-agent": human }), fakeRes() as never, "is")).toBeNull();
     expect(landingRedirect(fakeReq({ "cf-ipcountry": "US", "user-agent": "Googlebot/2.1" }), fakeRes() as never, "is")).toBeNull();
   });

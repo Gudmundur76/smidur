@@ -107,6 +107,11 @@ export function setLangCookie(req: Request, res: Response, lang: SiteLang) {
 export function landingRedirect(req: Request, res: Response, page: "is" | "en"): string | null {
   const decision = decideForRequest(req);
   res.setHeader("Vary", "Cookie, Accept-Language");
+  // /en must be 200 for every client (SEO/GEO audit 19 Oct): never bounce an English URL.
+  if (page === "en") {
+    if (decision.source === "query") setLangCookie(req, res, decision.lang);
+    return null;
+  }
   if (decision.source === "query") setLangCookie(req, res, decision.lang);
   const explicit = decision.source === "query" || decision.source === "cookie";
   if (!explicit && isBot(req.headers["user-agent"])) return null;
