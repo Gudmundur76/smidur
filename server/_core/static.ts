@@ -25,7 +25,7 @@ export function isSpaRoute(requestPath: string): boolean {
  * redirected to /stofa without losing the query string.
  */
 /** Phase 86: public static marketing sub-pages (real HTML for crawlers), keyed by path. */
-export const LANDING_SUBPAGES: Record<string, string> = { "/samstarf": "samstarf.html", "/mcp": "mcp.html", "/en": "en.html" };
+export const LANDING_SUBPAGES: Record<string, string> = { "/samstarf": "samstarf.html", "/mcp": "mcp.html", "/en": "en.html", "/privacy": "privacy.html", "/personuvernd": "personuvernd.html" };
 export function landingSubpageFile(requestPath: string): string | null {
   const pathname = (requestPath.split("?", 2)[0] || "/").replace(/\/+$/, "") || "/";
   return LANDING_SUBPAGES[pathname] ?? null;

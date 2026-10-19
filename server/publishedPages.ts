@@ -57,6 +57,8 @@ export function publishedSitemapXml(origin: string, published: PublishedLite[]):
   const urls: string[] = [
     `<url><loc>${origin}/en</loc>${alt}</url>`,
     `<url><loc>${origin}/</loc>${alt}</url>`,
+    `<url><loc>${origin}/privacy</loc></url>`,
+    `<url><loc>${origin}/personuvernd</loc></url>`,
     `<url><loc>${origin}/whop-store.html</loc></url>`,
     `<url><loc>${origin}/whop-terms.html</loc></url>`,
     `<url><loc>${origin}/mcp</loc></url>`,

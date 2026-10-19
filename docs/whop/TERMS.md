@@ -2,7 +2,7 @@
 
 *Last updated: 17 October 2026*
 
-These terms cover your use of **Amplify: AI Studio for Games, Websites and Web Apps** ("Amplify", "we", "us") through our Whop storefront. Amplify is run by Guðmundur Eyberg Kristjánsson (kennitala 100976-3669), an individual based in Iceland. By buying credits or using Amplify, you agree to these terms. Whop's own terms also apply to your Whop account and to payments.
+These terms cover your use of **Amplify: AI Studio for Games, Websites and Web Apps** ("Amplify", "we", "us") through our Whop storefront. Amplify is run by Guðmundur Eyberg Kristjánsson, an individual based in Iceland. By buying credits or using Amplify, you agree to these terms. Whop's own terms also apply to your Whop account and to payments.
 
 ## 1. What Amplify does
 Amplify uses AI to build games, websites and web apps from your descriptions. You pay for builds with **credits**.
@@ -72,4 +72,4 @@ We may update these terms. If we make important changes, we will let you know th
 These terms are governed by **Icelandic law**. Disputes go to the courts of Reykjavík, Iceland, unless your local consumer-protection law gives you the right to bring a claim in your home country. [REVIEW]
 
 ## 12. Contact
-Guðmundur Eyberg Kristjánsson (kt. 100976-3669) · Reykjavík, Iceland · hello@grow.contact
+Guðmundur Eyberg Kristjánsson · Reykjavík, Iceland · hello@grow.contact
