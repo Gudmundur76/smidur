@@ -16,12 +16,18 @@
 <p>Við <b>seljum ekki</b> persónuupplýsingar. Við notum ekki auglýsingaspora á amplify.is.</p>
 <p>Kortanúmer fara um Stripe, Whop eða Telegram. Við geymum ekki full kortanúmer á Amplify-þjónum.</p>
 <h2>4. Gervigreindarþjónustuaðilar</h2>
-<p>Til að búa til kóða, texta og myndir sendum við fyrirmæli þín og lágmarkssamhengi verkefnis til þriðju aðila sem reka gervigreindarlíkön. Settu ekki leyndarmál, persónuupplýsingar annarra eða annað sem þú vilt ekki að fari til þeirra inn í fyrirmæli.</p>
+<p>Til að búa til kóða, texta og myndir sendum við fyrirmæli þín og lágmarkssamhengi verkefnis til þriðju aðila sem reka gervigreindarlíkön, nú OpenRouter (miðlunarþjónusta) og líkanaframleiðenda sem hún miðlar til, svo sem Anthropic, OpenAI, Google, xAI og Moonshot AI, auk Tripo fyrir 3D-eignir. Settu ekki leyndarmál, persónuupplýsingar annarra eða annað sem þú vilt ekki að fari til þeirra inn í fyrirmæli.</p>
 <h2>5. Hvar gögn eru geymd og hverjir vinna með þau</h2>
-<div class="tw"><table><tr><th>Vinnsluaðili / þjónusta</th><th>Hlutverk</th></tr><tr><td>Neon (Postgres)</td><td>Gagnagrunnur fyrir aðganga, verkefni og inneign</td></tr><tr><td>Stripe</td><td>Vefgreiðslur á amplify.is</td></tr><tr><td>Whop</td><td>Greiðslur og verslun á amplify.whop.site</td></tr><tr><td>Telegram</td><td>Bottavettvangur og Telegram Stars</td></tr><tr><td>Hýsingar- og CDN-aðili</td><td>Hýsing, dreifing, TLS</td></tr><tr><td>Þriðju aðilar með gervigreindarlíkön</td><td>Smíða verkefni út frá fyrirmælum</td></tr></table></div>
-<p>Sumir þessara aðila geta unnið með gögn utan EES. Þá styðjumst við við staðlaða samningsákvæði framkvæmdastjórnar ESB eða ákvörðun um fullnægjandi vernd, eftir því sem á við.</p>
+<div class="tw"><table><tr><th>Vinnsluaðili / þjónusta</th><th>Hlutverk</th></tr><tr><td>Hýstur PostgreSQL-gagnagrunnur (AWS eu-central-1, Frankfurt, Þýskalandi)</td><td>Gagnagrunnur fyrir aðganga, verkefni og inneign</td></tr><tr><td>Stripe</td><td>Vefgreiðslur á amplify.is</td></tr><tr><td>Whop</td><td>Greiðslur og verslun á amplify.whop.site</td></tr><tr><td>Telegram</td><td>Bottavettvangur og Telegram Stars</td></tr><tr><td>Manus (hýsing og dreifing forrits)</td><td>Hýsing, dreifing, TLS. Forritaþjónar og CDN-staðir geta verið utan EES.</td></tr><tr><td>OpenRouter, Anthropic, OpenAI, Google, xAI, Moonshot AI og aðrir líkanaaðilar í gegnum OpenRouter</td><td>Búa til kóða, texta og myndir út frá fyrirmælum</td></tr><tr><td>Tripo</td><td>Býr til 3D-líkön og sprites fyrir leiki</td></tr></table></div>
+<p>Gagnagrunnurinn okkar er geymdur í ESB (Frankfurt, Þýskalandi). Aðrir aðilar, þar á meðal gervigreindar-, hýsingar- og CDN-aðilar, geta unnið með gögn utan EES, til dæmis í Bandaríkjunum. Þá styðjumst við við staðlaða samningsákvæði framkvæmdastjórnar ESB eða ákvörðun um fullnægjandi vernd, eftir því sem á við.</p>
 <h2>6. Hversu lengi við geymum gögn</h2>
-<ul><li>Aðgangs- og verkefnisgögn: á meðan aðgangur er virkur, eytt að beiðni nema lög krefjist lengri geymslu.</li><li>Greiðslu- og reikningsskrár: eins lengi og bókhalds- og skattalög á Íslandi krefjast.</li><li>Skilaboð til okkar: aðeins á meðan þörf er til að svara og leysa úr tengdum ágreiningi.</li><li>Öryggis- og þjónustuskrár: geymdar í takmarkaðan tíma, lengur aðeins við rannsókn atviks.</li><li>Telegram-gögn: á meðan þörf er fyrir bottaþjónustuna.</li></ul>
+<div class="tw"><table><tr><th>Gögn</th><th>Geymslutími</th></tr>
+<tr><td>Aðgangs- og verkefnisgögn</td><td>Á meðan aðgangur er virkur; eytt innan 30 daga frá eyðingu aðgangs eða beiðni þar um, og eftir 24 mánaða óvirkni, nema lög krefjist lengri tíma. Afrit renna út innan 30 daga til viðbótar.</td></tr>
+<tr><td>Greiðslu- og reikningsskrár</td><td>7 ár, samkvæmt bókhalds- og skattareglum á Íslandi</td></tr>
+<tr><td>Skilaboð til okkar</td><td>Allt að 12 mánuði eftir síðasta svar, lengur aðeins vegna opins ágreinings</td></tr>
+<tr><td>Öryggis- og þjónustuskrár</td><td>Allt að 90 dagar, lengur aðeins við rannsókn atviks</td></tr>
+<tr><td>Telegram-gögn</td><td>Á meðan þú notar bottann; eytt innan 30 daga frá beiðni</td></tr>
+<tr><td>Fyrirmæli send til gervigreindaraðila</td><td>Geymd hjá okkur sem hluti af verkefninu; aðilarnir geyma þau aðeins samkvæmt eigin skilmálum og geymslureglum</td></tr></table></div>
 <h2>7. Smíðarnar þínar og eignarhald</h2>
 <p>Þú átt smíðarnar sem þú býrð til með Amplify, með þeim takmörkunum sem [skilmálar](/whop-terms.html) setja. Við höfum takmarkað leyfi til að hýsa og keyra þær svo þjónustan virki. Þú getur flutt verkefni út. Við eyðingu aðgangs eru verkefnisgögn fjarlægð úr virkum kerfum; afrit geta tekið stuttan aukatíma að útrýmast.</p>
 <h2>8. Inneign, greiðslur og endurgreiðslur</h2>
@@ -29,7 +35,7 @@
 <h2>9. Vafrakökur og sambærileg tækni</h2>
 <ul><li>Við notum nauðsynlegar vafrakökur eða staðbundna geymslu vegna innskráningar, tungumálsvals og öryggis.</li><li>Við notum ekki auglýsinga- eða rakningarkökur þriðju aðila.</li><li>Ef það breytist biðjum við um samþykki fyrst.</li><li>Þú getur stjórnað vafrakökum í stillingum vafrans.</li></ul>
 <h2>10. Börn</h2>
-<p>Amplify er ekki ætlað börnum. Við söfnum ekki vísvitandi persónuupplýsingum frá börnum. Ef þú telur að barn hafi sent okkur gögn, hafðu samband við <a href="mailto:hello@grow.contact">hello@grow.contact</a> og við eyðum þeim.</p>
+<p>Amplify er ekki ætlað börnum yngri en 13 ára. Við söfnum ekki vísvitandi persónuupplýsingum frá börnum undir 13 ára aldri. Ef þú telur að barn hafi sent okkur gögn, hafðu samband við <a href="mailto:hello@grow.contact">hello@grow.contact</a> og við eyðum þeim.</p>
 <h2>11. Réttindi þín (GDPR)</h2>
 <p>Þú getur óskað eftir aðgangi að gögnum þínum, leiðréttingu, eyðingu, takmörkun eða andmælum gegn vinnslu, og afriti á færanlegu formi. Þú getur afturkallað samþykki þar sem vinnsla byggir á því.</p>
 <p>Sendu póst á <b><a href="mailto:hello@grow.contact">hello@grow.contact</a></b> til að nýta réttindin. Við gætum þurft að staðfesta auðkenni þitt.</p>
