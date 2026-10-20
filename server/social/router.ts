@@ -1,7 +1,8 @@
 /** Phase 35 — tRPC API for sharing Visual Kit and campaign images via the user's own Postiz. */
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { protectedProcedure, router } from "../_core/trpc";
+import { protectedProcedure as signedIn, router } from "../_core/trpc";
+import { ENV } from "../_core/env";
 import {
   SocialError,
   cancelShare,
@@ -37,8 +38,17 @@ async function run<T>(work: () => Promise<T>): Promise<T> {
 }
 
 const projectId = z.number().int().positive();
+/** Sharing to social is limited to the studio owner (OWNER_OPEN_ID) and admins for now. */
+export function isSocialOwner(user: { openId: string; role?: string | null }) {
+  return user.role === "admin" || (ENV.ownerOpenId !== "" && user.openId === ENV.ownerOpenId);
+}
+const protectedProcedure = signedIn.use(({ ctx, next }) => {
+  if (!isSocialOwner(ctx.user)) throw new TRPCError({ code: "FORBIDDEN", message: "Social sharing is not available for this account yet." });
+  return next();
+});
 
 export const socialRouter = router({
+  access: signedIn.query(({ ctx }) => ({ allowed: isSocialOwner(ctx.user) })),
   status: protectedProcedure.input(z.object({ projectId: projectId.optional() }).optional()).query(({ ctx, input }) => run(() => socialStatus(ctx.user.openId, input?.projectId))),
   connectKey: protectedProcedure.input(z.object({ apiKey: z.string().min(1).max(400) })).mutation(({ ctx, input }) => run(() => connectWithApiKey(ctx.user.openId, input.apiKey))),
   disconnect: protectedProcedure.mutation(({ ctx }) => run(() => disconnect(ctx.user.openId))),

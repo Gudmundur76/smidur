@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { CHANNEL_GROUP_LABELS, MARKETING_FORMATS, MIN_TEXT_CONTRAST, type ChannelGroup, type MarketingFormat } from "@shared/marketing";
 import { trpc } from "@/lib/trpc";
 import { campaignFormatUrl, campaignZipUrl, downloadAuthorized } from "@/lib/marketingApi";
-import { SocialShareDialog } from "@/components/social/SocialShareDialog";
+import { SocialShareDialog, useSocialAccess } from "@/components/social/SocialShareDialog";
 import { errorText, formatKb, formatRatio, type CampaignData, type CampaignPatch } from "./types";
 import { useT } from "@/lib/i18n";
 
@@ -78,6 +78,7 @@ export function FormatsPanel({ campaign, canEdit, saving, onPatch }: Props) {
   const t = useT();
   const [zipping, setZipping] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const socialAccess = useSocialAccess();
   const selected = new Set(campaign.formats);
   const toggle = (id: string) => {
     const next = selected.has(id) ? campaign.formats.filter(item => item !== id) : MARKETING_FORMATS.map(format => format.id).filter(item => selected.has(item) || item === id);
@@ -122,14 +123,14 @@ export function FormatsPanel({ campaign, canEdit, saving, onPatch }: Props) {
           {zipping ? <Loader2 size={15} className="spin" aria-hidden="true" /> : <PackageOpen size={15} aria-hidden="true" />}
           {zipping ? t("Pakka herferð…", "Packaging the campaign…") : t(`Sækja allt (${visibleFormats.length} snið, .zip)`, `Download all (${visibleFormats.length} formats, .zip)`)}
         </button>
-        {canEdit && (
+        {canEdit && socialAccess && (
           <button type="button" className="mk-btn" disabled={!campaign.copy} onClick={() => setSharing(true)} title={campaign.copy ? undefined : t("Skrifaðu eða búðu til texta fyrst", "Write or generate the copy first")}>
             <Share2 size={15} aria-hidden="true" /> {t("Deila á miðla", "Share to social")}
           </button>
         )}
         </div>
       </header>
-      {sharing && (
+      {sharing && socialAccess && (
         <SocialShareDialog
           open={sharing}
           onOpenChange={setSharing}

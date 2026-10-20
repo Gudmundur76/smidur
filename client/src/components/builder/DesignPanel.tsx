@@ -18,7 +18,7 @@ import { runtimeFontFaceCss } from "@shared/runtimeFonts";
 import { Check, Clapperboard, Copy, Download, FileUp, ImagePlus, Loader2, Megaphone, Palette, Share2, Sparkles, Wand2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Link } from "wouter";
-import { SocialShareDialog, type ShareSourceInput } from "@/components/social/SocialShareDialog";
+import { SocialShareDialog, useSocialAccess, type ShareSourceInput } from "@/components/social/SocialShareDialog";
 import { ArtDirectionPicker } from "@/components/design/ArtDirectionPicker";
 import { useLang, useT } from "@/lib/i18n";
 
@@ -81,6 +81,7 @@ export function DesignPanel({ projectId, canEdit, running, hasCode, editCredits,
   useRuntimeFonts();
   const t = useT();
   const { lang } = useLang();
+  const socialAccess = useSocialAccess();
   const utils = trpc.useUtils();
   const designQuery = trpc.projects.design.useQuery({ projectId }, { retry: false });
   const designSet = trpc.projects.designSet.useMutation();
@@ -425,7 +426,7 @@ export function DesignPanel({ projectId, canEdit, running, hasCode, editCredits,
                       <Sparkles size={12} /> {t("Setja inn í appið", "Insert into the app")}
                     </button>
                   )}
-                  {canEdit && asset.src && (
+                  {canEdit && socialAccess && asset.src && (
                     <button type="button" className="text-button" onClick={() => setSharing({ kind: "visual", assetId: asset.id, label: asset.label, previewSrc: asset.src ?? null })}>
                       <Share2 size={12} /> {t("Deila á miðla", "Share to social")}
                     </button>
@@ -438,7 +439,7 @@ export function DesignPanel({ projectId, canEdit, running, hasCode, editCredits,
           <p className="design-empty">{t("Engar myndir ennþá. Byrjaðu á hetjumynd — Amplify setur hana inn í forsíðuna fyrir þig.", "No images yet. Start with a hero image — Amplify places it in the homepage for you.")}</p>
         )}
         <Link href={`/projects/${projectId}/markadsefni`} className="design-link"><Megaphone size={13} /> {t("Nota Visual Kit í markaðsefni", "Use the Visual Kit in marketing content")}</Link>
-        {sharing && (
+        {sharing && socialAccess && (
           <SocialShareDialog open={Boolean(sharing)} onOpenChange={open => { if (!open) setSharing(null); }} projectId={projectId} source={sharing} />
         )}
       </section>

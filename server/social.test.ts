@@ -542,3 +542,12 @@ describe("Postiz OAuth hardening", () => {
     }
   });
 });
+
+describe("social sharing is owner-only", () => {
+  it("allows admins and the configured owner, nobody else", async () => {
+    const { isSocialOwner } = await import("./social/router");
+    expect(isSocialOwner({ openId: "x", role: "admin" })).toBe(true);
+    expect(isSocialOwner({ openId: "x", role: "user" })).toBe(false);
+    expect(isSocialOwner({ openId: "", role: "user" })).toBe(false);
+  });
+});

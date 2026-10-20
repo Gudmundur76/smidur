@@ -17,6 +17,7 @@ import { safeReturnPath } from "../../shared/social";
 import { createContext } from "../_core/context";
 import { getSessionCookieOptions } from "../_core/cookies";
 import { PREVIEW_HOST, configuredOrigins, parseOrigin } from "../_core/origin";
+import { ENV } from "../_core/env";
 import { postizConfig, type PostizConfig } from "./postiz";
 import { SocialError, beginOauth, completeOauth, type OauthOutcome } from "./service";
 
@@ -80,7 +81,7 @@ export function registerSocialRoutes(app: Express) {
     if (!isSameOriginStart(req, origin)) return res.redirect(302, withOutcome(returnPath, "villa"));
     try {
       const user = await sessionUser(req, res);
-      if (!user) return res.redirect(302, withOutcome(returnPath, "villa"));
+      if (!user || !(user.role === "admin" || (ENV.ownerOpenId !== "" && user.openId === ENV.ownerOpenId))) return res.redirect(302, withOutcome(returnPath, "villa"));
       const config = postizConfig();
       const redirectUri = config ? callbackUriFor(config, origin) : null;
       if (config && !redirectUri) {

@@ -450,3 +450,9 @@ export function SocialShareDialog({ open, onOpenChange, projectId, source, defau
     </Dialog>
   );
 }
+
+/** True only for the studio owner/admin; other users never see sharing controls. */
+export function useSocialAccess() {
+  const query = trpc.social.access.useQuery(undefined, { staleTime: 300_000, retry: false });
+  return query.data?.allowed === true;
+}
