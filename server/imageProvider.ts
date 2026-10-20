@@ -1,4 +1,4 @@
-import { recordProvenance } from "./assetPipeline";
+import { addSpend, assertWithinCostCap, currentProvenance, recordProvenance, styleBrief } from "./assetPipeline";
 import sharp from "sharp";
 import type { Metadata as SharpMetadata } from "sharp";
 import { ENV } from "./_core/env";
@@ -38,6 +38,8 @@ const PROFILES: Record<string, ModelProfile> = {
   "bytedance-seed/seedream-4.5": { aspects: ["1:1", "4:5", "9:16", "16:9"], fallbackAspect: {}, extra: { resolution: "2K" }, timeoutMs: 100_000 },
   "x-ai/grok-imagine-image-quality": { aspects: ["1:1", "9:16", "16:9"], fallbackAspect: { "4:5": "3:4" }, extra: { resolution: "1K" }, timeoutMs: 100_000 },
   "x-ai/grok-imagine-image-2.0": { aspects: ["1:1", "9:16", "16:9"], fallbackAspect: { "4:5": "3:4" }, extra: { resolution: "1K", quality: "medium" }, timeoutMs: 100_000 },
+  "black-forest-labs/flux-3-image-klein": { aspects: ["1:1", "9:16", "16:9"], fallbackAspect: { "4:5": "3:4" }, extra: {}, timeoutMs: 100_000 },
+  "openai/gpt-image-1": { aspects: ["1:1"], fallbackAspect: {}, extra: { quality: "low", background: "transparent", output_format: "png" }, timeoutMs: 120_000 },
   "black-forest-labs/flux.2-pro": { aspects: ["1:1", "9:16", "16:9"], fallbackAspect: { "4:5": "3:4" }, extra: {}, timeoutMs: 100_000 },
 };
 const CHAINS: Record<ImageQuality, string[]> = {
@@ -45,8 +47,11 @@ const CHAINS: Record<ImageQuality, string[]> = {
   fast: ["openrouter:bytedance-seed/seedream-4.5", "openrouter:black-forest-labs/flux.2-pro", "openrouter:openai/gpt-image-2", "openrouter:x-ai/grok-imagine-image-2.0", "manus:gpt-image-2"],
 };
 
-export function resolveImageChain(quality: ImageQuality, env: NodeJS.ProcessEnv = process.env) {
-  return CHAINS[quality].filter(model => (model.startsWith("openrouter:") ? Boolean(env.OPENROUTER_API_KEY) : Boolean(env.BUILT_IN_FORGE_API_KEY || env.MANUS_API_KEY || ENV.forgeApiKey)));
+/** Backgrounds and scenes: FLUX 3 Klein (~$0.009) first, then GPT Image 2 (~$0.03), Seedream, Manus. Checked 2026-10-20 on the OpenRouter key. */
+const SCENE_CHAIN = ["openrouter:black-forest-labs/flux-3-image-klein", "openrouter:openai/gpt-image-2", "openrouter:bytedance-seed/seedream-4.5", "manus:gpt-image-2"];
+export type ImagePurpose = "default" | "scene";
+export function resolveImageChain(quality: ImageQuality, env: NodeJS.ProcessEnv = process.env, purpose: ImagePurpose = "default") {
+  return (purpose === "scene" ? SCENE_CHAIN : CHAINS[quality]).filter(model => (model.startsWith("openrouter:") ? Boolean(env.OPENROUTER_API_KEY) : Boolean(env.BUILT_IN_FORGE_API_KEY || env.MANUS_API_KEY || ENV.forgeApiKey)));
 }
 
 export function openRouterAspect(model: string, aspect: ImageAspect) {
@@ -175,10 +180,14 @@ function manusFailureKind(error: unknown): ImageFailureKind {
   return "provider";
 }
 
-export async function generateTextFreeImage(input: { prompt: string; aspect: ImageAspect; quality: ImageQuality; signal?: AbortSignal }, deps: ImageDeps = {}): Promise<GeneratedImage> {
+export async function generateTextFreeImage(rawInput: { prompt: string; aspect: ImageAspect; quality: ImageQuality; purpose?: ImagePurpose; signal?: AbortSignal }, deps: ImageDeps = {}): Promise<GeneratedImage> {
   const env = deps.env ?? process.env;
   const fetchImpl = deps.fetchImpl ?? fetch;
-  const chain = resolveImageChain(input.quality, env);
+  // Phase 131: per-job cost cap and the project's style memory (image-relevant parts only).
+  assertWithinCostCap();
+  const brief = styleBrief(currentProvenance()?.style, "image");
+  const input = brief ? { ...rawInput, prompt: `${rawInput.prompt}\n${brief}` } : rawInput;
+  const chain = resolveImageChain(input.quality, env, input.purpose);
   if (chain.length === 0) throw new ImageGenerationError("not_configured", []);
   const attempts: ImageAttempt[] = [];
   for (const entry of chain) {
@@ -210,6 +219,7 @@ export async function generateTextFreeImage(input: { prompt: string; aspect: Ima
     try {
       const normalized = await normalizeImage(bytes);
       const ms = Date.now() - started;
+      addSpend(costUsd);
       void recordProvenance({ prompt: input.prompt, model: entry, aspect: input.aspect, costUsd, durationMs: ms });
       return { ...normalized, model: entry, costUsd, ms };
     } catch {
@@ -232,4 +242,24 @@ export function imageFailureMessage(error: unknown) {
     if (error.kind === "timeout") return "Myndagerðin tók of langan tíma. Inneignin var endurgreidd — prófaðu aftur eða veldu „Hraðvirk“.";
   }
   return "Ekki tókst að búa til myndina. Inneignin var endurgreidd — prófaðu aftur.";
+}
+
+/**
+ * Native-alpha sprite (PNG with real transparency) via GPT Image 1 on OpenRouter (~$0.011).
+ * Not wired into the game-art pipeline yet: that pipeline still chroma-keys flat backgrounds (sprites2d.keySprite).
+ */
+export async function generateTransparentSprite(input: { prompt: string; signal?: AbortSignal }, deps: ImageDeps = {}): Promise<{ png: Buffer; model: string; costUsd: number | null }> {
+  const env = deps.env ?? process.env;
+  if (!env.OPENROUTER_API_KEY) throw new ImageGenerationError("not_configured", []);
+  assertWithinCostCap();
+  const brief = styleBrief(currentProvenance()?.style, "image");
+  const prompt = brief ? `${input.prompt}\n${brief}` : input.prompt;
+  const started = Date.now();
+  const result = await callOpenRouter("openai/gpt-image-1", prompt, "1:1", { fetchImpl: deps.fetchImpl ?? fetch, env }, input.signal);
+  if (!result.ok) throw new ImageGenerationError(result.kind, [{ model: "openrouter:openai/gpt-image-1", kind: result.kind }]);
+  const meta = await sharp(result.bytes, { limitInputPixels: 40_000_000 }).metadata().catch(() => null);
+  if (meta?.format !== "png" || !meta.hasAlpha) throw new ImageGenerationError("invalid", [{ model: "openrouter:openai/gpt-image-1", kind: "invalid" }]);
+  addSpend(result.costUsd);
+  void recordProvenance({ prompt, model: "openai/gpt-image-1", aspect: "1:1", costUsd: result.costUsd, durationMs: Date.now() - started });
+  return { png: result.bytes, model: "openai/gpt-image-1", costUsd: result.costUsd };
 }

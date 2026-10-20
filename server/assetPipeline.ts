@@ -48,7 +48,21 @@ export async function setProjectStyle(projectId: number, input: unknown): Promis
   return style;
 }
 
-export type ProvenanceContext = { projectId: number | null; kind: string; label?: string };
+export type ProvenanceContext = {
+  projectId: number | null; kind: string; label?: string;
+  /** Style memory prepended to image prompts (loaded once per job). */
+  style?: StyleMemory | null;
+  /** Per-job cost cap in USD; generation stops once exceeded. spentUsd accumulates from provider-reported cost. */
+  maxCostUsd?: number; spentUsd?: number;
+};
+export class CostCapError extends Error { constructor(public spent: number, public cap: number) { super(`Asset cost cap reached ($${spent.toFixed(3)} of $${cap.toFixed(2)})`); } }
+/** Throws before a billable call when the job already spent its cap. */
+export function assertWithinCostCap(ctx = currentProvenance()) {
+  if (ctx?.maxCostUsd !== undefined && (ctx.spentUsd ?? 0) >= ctx.maxCostUsd) throw new CostCapError(ctx.spentUsd ?? 0, ctx.maxCostUsd);
+}
+export function addSpend(costUsd: number | null, ctx = currentProvenance()) {
+  if (ctx && costUsd) ctx.spentUsd = (ctx.spentUsd ?? 0) + costUsd;
+}
 const als = new AsyncLocalStorage<ProvenanceContext>();
 /** Everything generated inside `fn` is recorded against this project/kind. */
 export function withProvenance<T>(ctx: ProvenanceContext, fn: () => Promise<T>): Promise<T> {

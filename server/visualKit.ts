@@ -231,7 +231,7 @@ export async function generateGameSprite(input: { sprite: GameSprite; style: Gam
   // and is drawn once more rather than shipped with a magenta sky.
   let processed: Awaited<ReturnType<typeof keySprite>> | null = null;
   for (let attempt = 0; attempt < 2 && !processed; attempt += 1) {
-    const generated = await generateTextFreeImage({ prompt, aspect: cutout ? "1:1" : "16:9", quality: "standard", ...(input.signal ? { signal: input.signal } : {}) });
+    const generated = await generateTextFreeImage({ prompt, aspect: cutout ? "1:1" : "16:9", quality: "standard", ...(input.sprite.kind === "far" ? { purpose: "scene" as const } : {}), ...(input.signal ? { signal: input.signal } : {}) });
     if (input.signal?.aborted) throw new Error(VISUAL_TIMEOUT_MESSAGE);
     try {
       processed = cutout

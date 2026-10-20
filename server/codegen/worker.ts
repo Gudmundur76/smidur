@@ -1,4 +1,4 @@
-import { withProvenance, type ProvenanceContext } from "../assetPipeline";
+import { getProjectStyle, withProvenance, type ProvenanceContext } from "../assetPipeline";
 import { appSpecSchema, type AppSpec } from "../../shared/appSpec";
 import { generateBuildSuggestion } from "../ai";
 import { architectAppSpec } from "../architect";
@@ -531,6 +531,8 @@ async function runCodeBuildInner(buildId: number, provenance: ProvenanceContext)
     buildMeters.set(buildId, meter);
     usageContext = { ownerOpenId: work.build.requestedBy, projectId: work.project.id, projectBuildId: buildId };
     provenance.projectId = work.project.id;
+    provenance.style = await getProjectStyle(work.project.id).catch(() => null);
+    provenance.maxCostUsd = Number(process.env.ASSET_COST_CAP_USD ?? 3);
     const needsPlan = work.build.kind === "create" && !(work.base.suggestion ?? "").trim();
     // Keep what the start request recorded (e.g. a requested hero image) in the live progress.
     const recorded = sanitizeProgress(work.build.progress);
