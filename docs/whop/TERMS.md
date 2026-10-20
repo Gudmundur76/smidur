@@ -4,6 +4,10 @@
 
 These terms cover your use of **Amplify: AI Studio for Games, Websites and Web Apps** ("Amplify", "we", "us") through our Whop storefront. Amplify is run by Guðmundur Eyberg Kristjánsson, an individual based in Iceland. By buying credits or using Amplify, you agree to these terms. Whop's own terms also apply to your Whop account and to payments.
 
+## 0. Who can use Amplify
+
+You must be 18 or older to use Amplify or buy credits.
+
 ## 1. What Amplify does
 Amplify uses AI to build games, websites and web apps from your descriptions. You pay for builds with **credits**.
 
