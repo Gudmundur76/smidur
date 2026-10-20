@@ -184,7 +184,25 @@ export function keyRaw(raw: Raw, options: { soft?: number; hard?: number; key?: 
       data[i + 2] = Math.round((data[i + 2] + l) / 2);
     }
   }
+  // Phase 131 step 6: backdrop magenta also bleeds through dense foliage and into rock/tree interiors, far from any
+  // transparent pixel. The art palette has no magenta, so purple/pink tints are pulled out of every visible pixel.
+  if (keyIsMagenta || isMagentaHue(key[0], key[1], key[2])) despillMagenta(data, total);
   return { key, coverage: opaque / total };
+}
+/** Removes magenta/purple tint (red and blue both above green) from all visible pixels; orange, teal and neutral tones are untouched. */
+export function despillMagenta(data: Buffer | Uint8Array, pixels: number, threshold = 18, amount = 0.92) {
+  let changed = 0;
+  for (let p = 0; p < pixels; p += 1) {
+    const i = p * 4;
+    if (data[i + 3] === 0) continue;
+    const spill = Math.min(data[i], data[i + 2]) - data[i + 1];
+    if (spill <= threshold) continue;
+    const cut = spill * amount;
+    data[i] = Math.max(0, data[i] - cut);
+    data[i + 2] = Math.max(0, data[i + 2] - cut);
+    changed += 1;
+  }
+  return changed;
 }
 
 /** Bounding box of pixels with alpha above the threshold (null when empty). */
