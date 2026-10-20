@@ -38,6 +38,7 @@ import { MODEL_CHOICE_IDS, PREMIUM_SURCHARGE_CREDITS, creditsForChoice, isPremiu
 import { ModelChoiceUnavailableError, assertModelChoiceAvailable, listModelChoices } from "./codegen/modelChoice";
 import { marketingRouter } from "./marketing/router";
 import { socialRouter } from "./social/router";
+import { assetPipelineRouter } from "./assetPipelineRouter";
 import { githubRouter } from "./github/router";
 import { whiteLabelRouter, assertTenantEngine } from "./whiteLabel/router";
 import { toPublicTenant } from "./whiteLabel/store";
@@ -176,6 +177,7 @@ export const appRouter = router({
 
   marketing: marketingRouter,
   social: socialRouter,
+  assets: assetPipelineRouter,
   github: githubRouter,
   apiTokens: apiTokensRouter,
   whiteLabel: whiteLabelRouter,

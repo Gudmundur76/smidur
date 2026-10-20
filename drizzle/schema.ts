@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, date, index, integer, jsonb, pgEnum, pgTable, primaryKey, serial, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/pg-core";
+import { boolean, check, date, doublePrecision, index, integer, jsonb, pgEnum, pgTable, primaryKey, serial, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/pg-core";
 
 export const userRoleEnum = pgEnum("user_role", ["user", "admin"]);
 export const authProviderEnum = pgEnum("auth_provider", ["manus", "neon", "telegram"]);
@@ -842,3 +842,29 @@ export const telegramChatScores = pgTable("telegram_chat_scores", {
   boardIdx: index("telegram_chat_scores_board_idx").on(table.slug, table.chatInstance, table.bestScore),
 }));
 export type TelegramChatScore = typeof telegramChatScores.$inferSelect;
+
+// ---- Phase 131: asset pipeline (style memory + provenance) -------------------------
+/** One style memory per project: palette, fonts, art style, tone, banned elements. Sent with generations (only the needed parts). */
+export const projectStyles = pgTable("project_styles", {
+  projectId: integer("projectId").primaryKey().references(() => projects.id, { onDelete: "cascade" }),
+  style: jsonb("style").notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
+});
+/** Every AI-generated asset: what was asked, which model answered, what it cost, whether a human reviewed it. */
+export const assetProvenance = pgTable("asset_provenance", {
+  id: serial("id").primaryKey(),
+  projectId: integer("projectId").references(() => projects.id, { onDelete: "cascade" }),
+  kind: varchar("kind", { length: 32 }).notNull(),
+  label: varchar("label", { length: 160 }),
+  prompt: text("prompt").notNull(),
+  model: varchar("model", { length: 120 }).notNull(),
+  seed: varchar("seed", { length: 64 }),
+  aspect: varchar("aspect", { length: 16 }),
+  costUsd: doublePrecision("costUsd"),
+  durationMs: integer("durationMs"),
+  assetRef: varchar("assetRef", { length: 300 }),
+  reviewStatus: varchar("reviewStatus", { length: 16 }).default("unreviewed").notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+}, table => ({
+  projectIndex: index("asset_provenance_project_idx").on(table.projectId, table.createdAt),
+}));

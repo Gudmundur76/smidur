@@ -1,3 +1,4 @@
+import { withProvenance, type ProvenanceContext } from "../assetPipeline";
 import { appSpecSchema, type AppSpec } from "../../shared/appSpec";
 import { generateBuildSuggestion } from "../ai";
 import { architectAppSpec } from "../architect";
@@ -503,6 +504,11 @@ function startCharacterAnimation(ctx: Game2dArtContext, plan: GameArtPlan, style
 }
 /** Runs one build to completion. Never throws: failures are recorded on the build row (and refunded). */
 export async function runCodeBuild(buildId: number) {
+  // Phase 131: every image generated during this build is recorded (provenance) against its project.
+  const ctx: ProvenanceContext = { projectId: null, kind: "build" };
+  return withProvenance(ctx, () => runCodeBuildInner(buildId, ctx));
+}
+async function runCodeBuildInner(buildId: number, provenance: ProvenanceContext) {
   // Phase 66: keep queued builds alive while they wait for a slot (otherwise a long queue
   // exceeds BUILD_STALE_MS and the build is falsely "timed out").
   const queueHeartbeat = activeBuilds >= MAX_CONCURRENT_BUILDS
@@ -524,6 +530,7 @@ export async function runCodeBuild(buildId: number) {
     meter.limitUsd = buildBudgetUsd(work.build.requestedBy, work.build.kind);
     buildMeters.set(buildId, meter);
     usageContext = { ownerOpenId: work.build.requestedBy, projectId: work.project.id, projectBuildId: buildId };
+    provenance.projectId = work.project.id;
     const needsPlan = work.build.kind === "create" && !(work.base.suggestion ?? "").trim();
     // Keep what the start request recorded (e.g. a requested hero image) in the live progress.
     const recorded = sanitizeProgress(work.build.progress);

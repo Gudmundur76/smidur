@@ -1,3 +1,4 @@
+import { recordProvenance } from "./assetPipeline";
 import sharp from "sharp";
 import type { Metadata as SharpMetadata } from "sharp";
 import { ENV } from "./_core/env";
@@ -208,7 +209,9 @@ export async function generateTextFreeImage(input: { prompt: string; aspect: Ima
     }
     try {
       const normalized = await normalizeImage(bytes);
-      return { ...normalized, model: entry, costUsd, ms: Date.now() - started };
+      const ms = Date.now() - started;
+      void recordProvenance({ prompt: input.prompt, model: entry, aspect: input.aspect, costUsd, durationMs: ms });
+      return { ...normalized, model: entry, costUsd, ms };
     } catch {
       attempts.push({ model: entry, kind: "invalid" });
     }
