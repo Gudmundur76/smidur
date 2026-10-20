@@ -20,6 +20,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { Link } from "wouter";
 import { SocialShareDialog, useSocialAccess, type ShareSourceInput } from "@/components/social/SocialShareDialog";
 import { ArtDirectionPicker } from "@/components/design/ArtDirectionPicker";
+import { AssetPipelinePanel } from "@/components/design/AssetPipelinePanel";
 import { useLang, useT } from "@/lib/i18n";
 
 const FONT_STYLE_ID = "amplify-runtime-fonts";
@@ -444,6 +445,7 @@ export function DesignPanel({ projectId, canEdit, running, hasCode, editCredits,
         )}
       </section>
 
+      <AssetPipelinePanel projectId={projectId} canEdit={canEdit} />
       <section className="design-section" aria-labelledby="design-md-title">
         <header>
           <h3 id="design-md-title">DESIGN.md</h3>
