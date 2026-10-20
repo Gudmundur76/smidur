@@ -1,12 +1,13 @@
 /* Amplify cookie/consent banner. No third-party code. Choice is stored in localStorage ("amp_consent").
  * Today Amplify sets only strictly necessary storage (sign-in, language, security) and no analytics or ads.
  * If optional analytics are ever added, they MUST wait for window.ampConsent.allowed("analytics") or the
- * "amp-consent" event. Not shown inside iframes, Telegram Mini Apps or /tg/ pages (Telegram rules: no cookies/banners). */
+ * "amp-consent" event. Not shown inside iframes, Telegram Mini Apps, /tg/ or /share/ pages (Telegram rules: no cookies/banners). */
 (function () {
   try {
     if (window.top !== window.self) return;
     if (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData) return;
     if (location.pathname.indexOf("/tg/") === 0) return;
+    if (location.pathname.indexOf("/share/") === 0) return; // full-screen games/apps: banner covered the lobby; only necessary storage is used there
   } catch (e) { return; }
   var KEY = "amp_consent", VERSION = 1;
   function read() { try { var v = JSON.parse(localStorage.getItem(KEY) || "null"); return v && v.v === VERSION ? v : null; } catch (e) { return null; } }
