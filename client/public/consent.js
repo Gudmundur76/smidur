@@ -21,7 +21,8 @@
     allowed: function (cat) { var c = read(); return cat === "necessary" ? true : !!(c && c[cat]); },
     open: function () { show(true); },
   };
-  var is = (document.documentElement.lang || "").toLowerCase().indexOf("is") === 0;
+  var saved = ""; try { saved = localStorage.getItem("amplify.lang") || ""; } catch (e) {}
+  var is = (saved || document.documentElement.lang || "").toLowerCase().indexOf("is") === 0;
   var T = is
     ? { t: "Vafrakökur og geymsla", b: "Amplify notar aðeins nauðsynlega geymslu (innskráning, tungumál, öryggi). Við notum engar auglýsinga- eða rakningarkökur. Ef við bætum við valkvæðri greiningu í framtíðinni notum við hana aðeins með þínu samþykki.", a: "Samþykkja allt", r: "Aðeins nauðsynlegt", m: "Persónuvernd", l: "/personuvernd" }
     : { t: "Cookies & storage", b: "Amplify only uses strictly necessary storage (sign-in, language, security). We use no advertising or tracking cookies. If we add optional analytics in the future, it will only run with your consent.", a: "Accept all", r: "Necessary only", m: "Privacy policy", l: "/privacy" };
