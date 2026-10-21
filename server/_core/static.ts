@@ -45,6 +45,7 @@ const KNOWN_SPA_ROUTES: RegExp[] = [
   /^\/tg\/[a-z0-9-]{3,80}\/?$/,
   /^\/$/,
   /^\/stofa$/,
+  /^\/ads$/,
   /^\/projects\/[^/]+(\/(smidja|preview|markadsefni|innsyn))?$/,
   /^\/share\/[^/]+$/,
   /^\/(inneign|tengingar|white-label|kostnadur|greidslur)$/,
