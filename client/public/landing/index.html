@@ -66,7 +66,7 @@
       "inLanguage": "is-IS",
       "url": "https://amplify.is/",
       "description": "Kóðamiðaður AI-byggjari á íslensku: lýstu vef, appi eða leik í texta og fáðu React/TypeScript-kóða, myndefni (Visual Kit), hýsingu á eigin léni, GitHub-sync og útflutning.",
-      "featureList": ["Vefsíður og vefforrit með React-kóða", "Visual Kit: AI-myndefni fyrir vef og samfélagsmiðla", "Markaðsefni og samfélagsmiðlafærslur", "Hýsing á eigin léni, Netlify og GitHub-sync", "Leikjavél: 3D-leikir með Three.js og cannon-es", "Stigatöflur og gagnagrunnur", "Fjöltyngdir vefir: íslenska, enska, danska, norska, sænska, þýska"],
+      "featureList": ["Vefsíður og vefforrit með React-kóða", "Visual Kit: AI-myndefni fyrir vef og samfélagsmiðla", "Markaðsefni og samfélagsmiðlafærslur", "Hýsing á eigin léni, Netlify og GitHub-sync", "Leikjavél: 2D-vafraleikir með valfrjálsum 3D-bakgrunni", "Stigatöflur og gagnagrunnur", "Fjöltyngdir vefir: íslenska, enska, danska, norska, sænska, þýska"],
       "offers": {"@type": "Offer", "availability": "https://schema.org/InStock", "priceCurrency": "ISK", "description": "Opið viðskiptavinum — greitt með inneign, engin áskrift"},
       "publisher": {"@id": "https://amplify.is/#org"}
     },
@@ -103,7 +103,7 @@
         {"@type": "Question", "name": "Hvað tekur langan tíma að fá vef?", "acceptedAnswer": {"@type": "Answer", "text": "Fyrsta útkast er yfirleitt tilbúið innan 7 daga frá því verkefnið hefst. Einfaldar markaðssíður geta verið tilbúnar sama dag."}},
         {"@type": "Question", "name": "Á ég kóðann og lénið?", "acceptedAnswer": {"@type": "Answer", "text": "Já. Kóðinn, lénið og myndefnið eru að fullu í þinni eigu. Þú getur flutt kóðann út sem ZIP, samstillt við GitHub eða birt á Netlify hvenær sem er."}},
         {"@type": "Question", "name": "Er Amplify á íslensku?", "acceptedAnswer": {"@type": "Answer", "text": "Já. Viðmótið og vefirnir eru á íslensku, og Amplify getur einnig byggt vefi á ensku, dönsku, norsku, sænsku og þýsku fyrir Norðurlönd, Evrópu og Norður-Ameríku. Leikir eru á ensku, eins og vaninn er í leikjaheiminum."}},
-        {"@type": "Question", "name": "Getur Amplify byggt tölvuleiki?", "acceptedAnswer": {"@type": "Answer", "text": "Já. Leikjavél Amplify byggir spilanlega 3D-leiki í vafranum með Three.js, cannon-es eðlisfræði, hreyfðum GLB-karakterum, AI-myndefni og stigatöflum."}},
+        {"@type": "Question", "name": "Getur Amplify byggt tölvuleiki?", "acceptedAnswer": {"@type": "Answer", "text": "Já. Leikjavél Amplify byggir spilanlega 2D-leiki í vafranum, með valfrjálsum 3D-bakgrunni, AI-myndefni, stigatöflum og snertistýringu. Leikirnir eru alltaf á ensku."}},
         {"@type": "Question", "name": "Hvernig er Amplify ólíkt Lovable eða Base44?", "acceptedAnswer": {"@type": "Answer", "text": "Amplify er byggt fyrir íslenskan markað: íslenskt viðmót og texti, íslensk stofa sem fer yfir verkin, Visual Kit fyrir markaðsefni og leikjavél í sömu vél. Kóðinn er raunverulegur React-kóði sem þú átt."}},
         {"@type": "Question", "name": "Hvernig fæ ég aðgang?", "acceptedAnswer": {"@type": "Answer", "text": "Stofan er opin viðskiptavinum. Skráðu þig inn á amplify.is og keyptu inneign, eða hafðu samband til að láta stofuna byggja verkefnið fyrir þig."}}
       ]
@@ -398,21 +398,20 @@ footer a:hover{color:var(--ink)}
     <div class="wrap">
       <div class="s-head rv">
         <div><p class="eyebrow">Leikjavél Amplify</p><h2 id="game-title">Byggðu leiki — <em>ekki bara síður.</em></h2></div>
-        <p class="lede">Sama vél og byggir vefina býr til spilanlega 3D-leiki í vafranum. Þú lýsir leiknum með eigin orðum; vélin skipuleggur kóða, eðlisfræði, stjórnun og bylgjur — og skilar leik með stigatöflu. Leikirnir eru á ensku, eins og vaninn er í leikjaheiminum.</p>
+        <p class="lede">Sama vél og byggir vefina býr til spilanlega 2D-leiki í vafranum, með valfrjálsum 3D-bakgrunni. Þú lýsir leiknum með eigin orðum; vélin skipuleggur leikinn, málar myndefnið, skrifar kóðann og prófar leikinn sjálf áður en þú færð hann. Leikirnir eru alltaf á ensku, eins og vaninn er í leikjaheiminum.</p>
       </div>
-      <div class="game-media rv" role="img" aria-label="Hugmyndamynd úr 3D-skotleik í gámahöfn við sólsetur">
-        <div class="hud"><span>WAVE <b>03</b> / 08</span><span>STYLE RANK <b>S</b></span><span>ARMOR <b>150</b></span></div>
+      <div class="game-media rv" role="img" aria-label="Hugmyndamynd (concept art) fyrir leik úr leikjavélinni">
       </div>
       <div class="feat rv">
-        <div><h3>01 · 3D í vafranum</h3><p>Three.js WebGL-senur með ljósi, skuggum, ögnum og shader-áferð — keyrir beint í vafranum án niðurhals.</p></div>
-        <div><h3>02 · Eðlisfræði</h3><p>cannon-es eðlisfræðivél: fall, árekstrar, stökk og efnisviðbrögð tengd við myndheiminn.</p></div>
-        <div><h3>03 · Hreyfðir karakterar</h3><p>Rigged GLB-karakterar með AnimationMixer — hlaup, árásir og viðbrögð.</p></div>
-        <div><h3>04 · AI-myndefni</h3><p>Sjálfvirk áferðar- og 3D-líkanagerð í Visual Kit, hlaðið beint inn í leikinn.</p></div>
-        <div><h3>05 · Spilun</h3><p>Bylgjur, boss-fasar, style rank, vopnaval og Overdrive — leikjahönnun í anda stóru leikjanna.</p></div>
-        <div><h3>06 · Stigatöflur</h3><p>Varanlegar stigatöflur í gagnagrunni verkefnisins, birtar á opinberu útgáfunni.</p></div>
+        <div><h3>01 · Lýsing</h3><p>Þú skrifar hvað þú vilt. Vélin skipuleggur leikinn, stjórnun og listræna stefnu.</p></div>
+        <div><h3>02 · Stílminni</h3><p>Litir, stemning og reglur festast í stílminni, svo bakgrunnar, karakterar og hlutir líta út eins og einn leikur.</p></div>
+        <div><h3>03 · Myndefni og kóði</h3><p>Vélin málar sprites og bakgrunna og skrifar raunverulegan TypeScript-kóða sem þú átt og getur flutt út.</p></div>
+        <div><h3>04 · Sjálfvirk prófun</h3><p>Vafri án skjás spilar leikinn á tölvu og í síma, leitar að hrunum, skarandi stjórntækjum og lágum rammahraða og lagar það sem finnst.</p></div>
+        <div><h3>05 · Rekjanleiki</h3><p>Hver búin til mynd og hvert hljóð á sér sögu: fyrirmæli, líkan og kostnaður. Hver smíð hefur kostnaðarþak.</p></div>
+        <div><h3>06 · Dreifing</h3><p>Birting í vafra, á Telegram og á itch.io, með stigatöflum og snertistýringu.</p></div>
       </div>
       <div class="vision rv">
-        <div><p>Framtíðarsýn: að hver íslensk hugmynd geti orðið að leik sem stenst samanburð við handgerða leiki — skrifaður á íslensku, spilaður á ensku.</p><small>Prófaðu t.d. „Build a 3D FPS in a container harbor at sunset“ í leikjavélinni.</small></div>
+        <div><p>Framtíðarsýn: að hver íslensk hugmynd geti orðið að leik sem stenst samanburð við handgerða leiki — skrifaður á íslensku, spilaður á ensku.</p><small>Prófaðu t.d. „A dark Norse survival game in 2D, nine nights, runes as spells“ í leikjavélinni.</small></div>
         <a class="btn btn-gold" href="/stofa">Prófa leikjavélina →</a>
       </div>
     </div>
@@ -464,7 +463,7 @@ footer a:hover{color:var(--ink)}
         <details><summary>Hvað tekur langan tíma að fá vef?</summary><p>Fyrsta útkast er yfirleitt tilbúið innan 7 daga frá því verkefnið hefst. Einfaldar markaðssíður geta verið tilbúnar sama dag.</p></details>
         <details><summary>Á ég kóðann og lénið?</summary><p>Já. Kóðinn, lénið og myndefnið eru að fullu í þinni eigu. Þú getur flutt kóðann út sem ZIP, samstillt við GitHub eða birt á Netlify hvenær sem er.</p></details>
         <details><summary>Er Amplify á íslensku?</summary><p>Já. Viðmótið og vefirnir eru á íslensku, og Amplify getur einnig byggt vefi á ensku, dönsku, norsku, sænsku og þýsku. Leikir eru á ensku, eins og vaninn er í leikjaheiminum.</p></details>
-        <details><summary>Getur Amplify byggt tölvuleiki?</summary><p>Já. Leikjavél Amplify byggir spilanlega 3D-leiki í vafranum með Three.js, cannon-es eðlisfræði, hreyfðum GLB-karakterum, AI-myndefni og stigatöflum.</p></details>
+        <details><summary>Getur Amplify byggt tölvuleiki?</summary><p>Já. Leikjavél Amplify byggir spilanlega 2D-leiki í vafranum, með valfrjálsum 3D-bakgrunni, AI-myndefni, stigatöflum og snertistýringu. Leikirnir eru alltaf á ensku.</p></details>
         <details><summary>Hvernig er Amplify ólíkt Lovable eða Base44?</summary><p>Amplify er byggt fyrir íslenskan markað: íslenskt viðmót og texti, íslensk stofa sem fer yfir verkin, Visual Kit fyrir markaðsefni og leikjavél í sömu vél. Kóðinn er raunverulegur React-kóði sem þú átt.</p></details>
         <details><summary>Hvernig fæ ég aðgang?</summary><p>Stofan er opin viðskiptavinum. Skráðu þig inn og keyptu inneign, eða láttu stofuna byggja verkefnið fyrir þig.</p></details>
       </div>
@@ -474,7 +473,7 @@ footer a:hover{color:var(--ink)}
   <section class="s alt beta" id="beta" aria-labelledby="beta-title">
     <div class="wrap">
       <div class="rv">
-        <p class="eyebrow">Skráning í beta</p>
+        <p class="eyebrow">Hafðu samband</p>
         <h2 id="beta-title">Byrjaðu að smíða <em>eða fáðu tilboð.</em></h2>
         <p class="lede" style="margin-top:20px">Segðu okkur stuttlega frá hugmyndinni. Við höfum samband með tillögu að umfangi, tímalínu og kostnaði.</p>
         <div class="trust">
@@ -487,7 +486,7 @@ footer a:hover{color:var(--ink)}
         <label for="beta-name">Nafn<input id="beta-name" name="name" type="text" autocomplete="name" placeholder="Jón Jónsson" required></label>
         <label for="beta-email">Netfang<input id="beta-email" name="email" type="email" autocomplete="email" placeholder="nafn@fyrirtaeki.is" required></label>
         <label for="beta-note">Hvað viltu byggja? (valfrjálst)<textarea id="beta-note" name="note" placeholder="Vefur, app, leikur, markaðsefni…"></textarea></label>
-        <button class="btn btn-gold" type="submit">Skrá mig í beta →</button>
+        <button class="btn btn-gold" type="submit">Senda fyrirspurn →</button>
         <p id="beta-form-msg" role="status" aria-live="polite"></p>
       </form>
     </div>

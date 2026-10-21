@@ -1,8 +1,8 @@
 # Amplify
 
-> Amplify (amplify.is) er íslensk AI-smiðja og stofa í Reykjavík sem byggir vefsíður, vefforrit, markaðsefni og spilanlega 2D- og 3D-vafraleiki með raunverulegum React/TypeScript-kóða. Notandinn lýsir verkefninu á íslensku; vélin skipuleggur, skrifar kóða, býr til myndefni (Visual Kit) og prófar sjálf, og stofan fer yfir áður en verkið er birt á eigin léni viðskiptavinar.
+> Amplify (amplify.is) er íslensk AI-smiðja og stofa í Reykjavík sem byggir vefsíður, vefforrit, markaðsefni og spilanlega 2D-vafraleiki (með valfrjálsum 3D-bakgrunni) með raunverulegum React/TypeScript-kóða. Notandinn lýsir verkefninu á íslensku; vélin skipuleggur, skrifar kóða, býr til myndefni (Visual Kit) og prófar sjálf, og stofan fer yfir áður en verkið er birt á eigin léni viðskiptavinar.
 
-Amplify (English summary): an Icelandic, code-first AI website, app and game builder. Users describe a project in Icelandic and receive real React/TypeScript code, brand-consistent AI imagery, marketing copy, hosting on their own domain, GitHub sync and ZIP export. It also ships a browser game engine: 2D (painted, pixel or vector art with AI-generated sprites, parallax, tilemaps, lighting) and 3D (Three.js, cannon-es physics, rigged GLB characters), with leaderboards and touch controls; games are always built in English. Status: closed beta in 2026.
+Amplify (English summary): an Icelandic, code-first AI website, app and game builder. Users describe a project in Icelandic and receive real React/TypeScript code, brand-consistent AI imagery, marketing copy, hosting on their own domain, GitHub sync and ZIP export. It also ships a browser game engine: 2D (painted, pixel or vector art with AI-generated sprites, parallax, tilemaps, lighting), optionally with a 3D backdrop, with leaderboards and touch controls; games are always built in English. Status: open to builders everywhere; buy build credits and start in the studio.
 
 ## Lykilatriði
 
@@ -22,7 +22,11 @@ Amplify (English summary): an Icelandic, code-first AI website, app and game bui
 - [Gallerí birtra verkefna](https://amplify.is/#verkefni)
 - [White-label samstarf](https://amplify.is/samstarf): eigin vef-, app- og leikjabyggjari undir eigin vörumerki, léni og tungumáli; áskriftarleiðir Game, Studio og Agency
 - [MCP-tenging](https://amplify.is/mcp): MCP-þjónn (https://amplify.is/api/mcp) til að lista og flytja út vefi, öpp og leiki úr Claude, Cursor eða Manus
-- [Sitemap](https://amplify.is/sitemap-index.xml)
+- [Game maker](https://amplify.is/en/game-maker): 2D browser games from a text prompt, automatic playtest, export
+- [Website builder](https://amplify.is/en/website-builder): real React code, own domain, ZIP export
+- [Web app builder](https://amplify.is/en/web-app-builder): sign-in, database and forms, tested on mobile and desktop
+- [Pricing](https://amplify.is/en/pricing): build credit packs in USD and Telegram Stars, refund terms
+- [Sitemap](https://amplify.is/sitemap.xml)
 
 ## Verkefni unnin með Amplify
 
