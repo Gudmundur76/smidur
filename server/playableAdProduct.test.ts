@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildProductAd, validateProductAd } from "./playableAdProduct";
+import sharp from "sharp";
+import { buildProductAd, photoDataUri, validateProductAd } from "./playableAdProduct";
 
 const svg = `<svg viewBox="0 0 10 10"><rect class="tint" width="10" height="10"/></svg>`;
 const base = {
@@ -23,5 +24,16 @@ describe("product playable ad", () => {
     const html = buildProductAd({ ...base, brand: "<b>x</b>", features: [{ label: "<i>", text: "<script>x</script>", x: 5, y: 5 }] });
     expect(html).not.toContain("<b>x</b>");
     expect(html).not.toContain("<script>x</script>");
+  });
+  it("supports one photo per colour and rejects mixed or bad images", async () => {
+    const mk = async (c: string) => photoDataUri(await sharp({ create: { width: 900, height: 600, channels: 3, background: c } }).png().toBuffer());
+    const a = await mk("#cc3333"), b = await mk("#3333cc");
+    expect(a.startsWith("data:image/webp;base64,")).toBe(true);
+    const html = buildProductAd({ ...base, svg: undefined, colors: [{ name: "Red", hex: "#cc3333", image: a }, { name: "Blue", hex: "#3333cc", image: b }] });
+    expect(validateProductAd(html).errors).toEqual([]);
+    expect(html).toContain('id="pimg"');
+    expect(() => buildProductAd({ ...base, colors: [{ name: "Red", hex: "#cc3333", image: a }, { name: "Blue", hex: "#3333cc" }] })).toThrow();
+    expect(() => buildProductAd({ ...base, svg: undefined, colors: [{ name: "x", hex: "#000000", image: "data:image/svg+xml;base64,AAAA" }] })).toThrow();
+    expect(() => buildProductAd({ ...base, svg: undefined })).toThrow();
   });
 });
