@@ -394,7 +394,7 @@ async function goalProbe(page: Page, W: number, H: number, samples: QaSample[]):
 /** Restart: wait for game over (idle), press Try again, see whether the run really restarts with a reset player. */
 async function restartProbe(page: Page, W: number, H: number, firstPlaying: QaSample | null): Promise<DeepReport> {
   let ended = false;
-  const until = Date.now() + 14_000;
+  const until = Date.now() + (firstPlaying ? 40_000 : 14_000);
   while (Date.now() < until) {
     const s = await lastSample(page);
     if (isOver(s) || (!s && OVER_TEXT.test(await pageText(page)))) {
@@ -591,7 +591,7 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
       started: report.started,
     });
     // Phase 132: pause, goal/progress and restart probes (after fps was measured, so they cannot skew it).
-    if (report.started && telemetry.calls > 0) {
+    if (report.started) {
       const firstPlaying = telemetry.samples.find(x => x.state === "playing" && typeof x.health === "number") ?? null;
       const stepDeep = async (fn: () => Promise<DeepReport>) => {
         try {
