@@ -74,7 +74,18 @@ export async function productImageDataUri(buf: Buffer, size = 320): Promise<stri
   return `data:image/webp;base64,${out.toString("base64")}`;
 }
 
+/** Click-through adapter shared by every playable ad we generate (see header comment for the networks). */
+export const CTA_GO_JS = String.raw`
+function goTo(url){
+  try{ if(window.mraid&&mraid.open){ mraid.open(url); return; } }catch(e){}
+  try{ if(window.FbPlayableAd&&FbPlayableAd.onCTAClick){ FbPlayableAd.onCTAClick(); return; } }catch(e){}
+  try{ if(window.ExitApi&&ExitApi.exit){ ExitApi.exit(); return; } }catch(e){}
+  try{ if(typeof window.openAppStore==="function"){ window.openAppStore(); return; } }catch(e){}
+  window.open(url,"_blank");
+}`;
+
 const RUNTIME = String.raw`
+${CTA_GO_JS}
 (function(){
   var D=window.__AD, $=function(i){return document.getElementById(i)};
   var cv=$("w"), cx=cv.getContext("2d"), N=D.prizes.length, rot=0, spun=false, done=false, audio=null, muted=false;
@@ -95,14 +106,7 @@ const RUNTIME = String.raw`
   if(img) img.onload=draw;
   function beep(f,d){ if(muted) return; try{ audio=audio||new (window.AudioContext||window.webkitAudioContext)(); var o=audio.createOscillator(),g=audio.createGain(); o.frequency.value=f; g.gain.value=.05; o.connect(g); g.connect(audio.destination); o.start(); o.stop(audio.currentTime+d);}catch(e){} }
   function ready(cb){ try{ if(window.mraid&&mraid.getState&&mraid.getState()==="loading"){ mraid.addEventListener("ready",cb); return;} }catch(e){} cb(); }
-  function go(){
-    var url=D.clickUrl;
-    try{ if(window.mraid&&mraid.open){ mraid.open(url); return; } }catch(e){}
-    try{ if(window.FbPlayableAd&&FbPlayableAd.onCTAClick){ FbPlayableAd.onCTAClick(); return; } }catch(e){}
-    try{ if(window.ExitApi&&ExitApi.exit){ ExitApi.exit(); return; } }catch(e){}
-    try{ if(typeof window.openAppStore==="function"){ window.openAppStore(); return; } }catch(e){}
-    window.open(url,"_blank");
-  }
+  function go(){ goTo(D.clickUrl); }
   function spin(){
     if(spun) return; spun=true; $("hint").style.opacity=0; beep(440,.08);
     var a=Math.PI*2/N, target=-(D.winIndex*a+a/2)-Math.PI/2; // pointer at top
