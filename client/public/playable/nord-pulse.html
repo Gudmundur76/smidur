@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="ad.size" content="width=320,height=480">
+<title>Nord Audio Pulse One</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{margin:0;height:100%;overflow:hidden}
+body{background:#0d130e;color:#E8E1D1;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;user-select:none}
+#app{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;gap:10px;padding:16px 16px 14px;background:radial-gradient(110% 80% at 50% 25%,#2a3f2d 0%,#1E2B1F 50%,#0d130e 100%)}
+.tag{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:#C9A24B;margin-top:4px}
+h1{margin:0;font-size:clamp(22px,7vw,32px);text-align:center;line-height:1.1;font-weight:800}
+#stage{position:relative;width:100%;max-width:320px;flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+#prod{position:relative;width:100%;aspect-ratio:1/1;max-height:100%;transition:transform .25s}
+#prod svg{width:100%;height:100%;display:block;filter:drop-shadow(0 18px 24px #000a)}
+.tint{transition:fill .25s}
+.hs{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;border:0;background:transparent;padding:0}
+.hs i{position:absolute;inset:11px;border-radius:50%;background:#E0622A;box-shadow:0 0 0 0 #E0622Acc;animation:p 1.8s infinite}.hs.seen i{background:#7FB7C9;animation:none}
+@keyframes p{70%{box-shadow:0 0 0 14px #E0622A00}100%{box-shadow:0 0 0 0 #E0622A00}}
+#info{min-height:64px;width:100%;max-width:340px;border:1px solid #E8E1D133;border-radius:12px;background:#0007;padding:10px 12px;font-size:14px;line-height:1.35;text-align:left}
+#info b{color:#C9A24B}
+#sw{display:flex;gap:12px}.sw{width:40px;height:40px;border-radius:50%;border:3px solid transparent;padding:0;outline:1px solid #fff4}.sw.on{border-color:#E8E1D1}
+#cname{font-size:13px;opacity:.8;min-height:18px}
+.btn{background:#E0622A;color:#fff;border:0;border-radius:999px;padding:14px 34px;font:inherit;font-weight:800;font-size:17px;min-height:50px;box-shadow:0 6px 22px #0007}
+#prog{font-size:12px;opacity:.7}
+#mute{position:absolute;left:10px;bottom:10px;background:#0005;color:#E8E1D1;border:1px solid #fff3;border-radius:999px;padding:6px 12px;font:inherit;font-size:12px}
+</style></head>
+<body><div id="app">
+<div class="tag">Nord Audio</div>
+<h1>Pulse One · $149</h1>
+<div id="stage"><div id="prod"><svg viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg"><path d="M70 230 C60 90 140 50 200 50 C260 50 340 90 330 230" fill="none" stroke="#2a2f2b" stroke-width="22" stroke-linecap="round"/><rect x="38" y="200" width="78" height="140" rx="36" class="tint"/><rect x="284" y="200" width="78" height="140" rx="36" class="tint"/><rect x="48" y="214" width="26" height="112" rx="13" fill="#0006"/><rect x="326" y="214" width="26" height="112" rx="13" fill="#0006"/><circle cx="200" cy="52" r="10" fill="#C9A24B"/></svg></div></div>
+<div id="cname"></div><div id="sw"></div>
+<div id="info">Tap the glowing dots to explore.</div>
+<div id="prog">0 of 3 features seen</div>
+<button id="cta" class="btn" type="button">Get yours</button>
+<button id="mute" type="button">Sound on</button>
+</div>
+<script>window.__AD={"clickUrl":"https://amplify.is/en?utm_source=playable&utm_campaign=product-demo","colors":[{"name":"Moss","hex":"#4d6b50"},{"name":"Ember","hex":"#E0622A"},{"name":"Glacier","hex":"#7FB7C9"},{"name":"Bone","hex":"#E8E1D1"}],"features":[{"label":"40 h battery","text":"A full week of commuting on one charge.","x":20,"y":68},{"label":"Adaptive noise cancelling","text":"Hears the street, so you do not have to.","x":80,"y":68},{"label":"Fold-flat band","text":"Packs into the included case in one move.","x":50,"y":14}]};</script>
+<script>
+
+function goTo(url){
+  try{ if(window.mraid&&mraid.open){ mraid.open(url); return; } }catch(e){}
+  try{ if(window.FbPlayableAd&&FbPlayableAd.onCTAClick){ FbPlayableAd.onCTAClick(); return; } }catch(e){}
+  try{ if(window.ExitApi&&ExitApi.exit){ ExitApi.exit(); return; } }catch(e){}
+  try{ if(typeof window.openAppStore==="function"){ window.openAppStore(); return; } }catch(e){}
+  window.open(url,"_blank");
+}
+(function(){
+  var D=window.__AD, $=function(i){return document.getElementById(i)}, seen={}, n=0, audio=null, muted=false;
+  function beep(f){ if(muted) return; try{ audio=audio||new (window.AudioContext||window.webkitAudioContext)(); var o=audio.createOscillator(),g=audio.createGain(); o.type="triangle"; o.frequency.value=f; g.gain.value=.04; o.connect(g); g.connect(audio.destination); o.start(); o.stop(audio.currentTime+.07);}catch(e){} }
+  $("mute").addEventListener("click",function(){ muted=!muted; this.textContent=muted?"Sound off":"Sound on"; });
+  document.addEventListener("visibilitychange",function(){ if(audio&&audio.suspend){ if(document.hidden) audio.suspend(); else audio.resume(); } });
+  function tint(hex){ var t=document.querySelectorAll("#prod .tint"); for(var i=0;i<t.length;i++) t[i].style.fill=hex; }
+  var sw=$("sw");
+  D.colors.forEach(function(c,i){ var b=document.createElement("button"); b.className="sw"+(i===0?" on":""); b.style.background=c.hex; b.setAttribute("aria-label",c.name);
+    b.addEventListener("click",function(){ var a=sw.children; for(var k=0;k<a.length;k++) a[k].classList.remove("on"); b.classList.add("on"); tint(c.hex); $("cname").textContent=c.name; beep(420+i*90); });
+    sw.appendChild(b); });
+  tint(D.colors[0].hex); $("cname").textContent=D.colors[0].name;
+  D.features.forEach(function(f,i){ var h=document.createElement("button"); h.className="hs"; h.style.left=f.x+"%"; h.style.top=f.y+"%"; h.setAttribute("aria-label",f.label); h.innerHTML="<i></i>";
+    h.addEventListener("click",function(){ h.classList.add("seen"); if(!seen[i]){ seen[i]=1; n++; } $("info").innerHTML="<b>"+f.label+"</b><br>"+f.text; $("prog").textContent=n+" of "+D.features.length+" features seen"; beep(600+i*80); });
+    $("prod").appendChild(h); });
+  $("cta").addEventListener("click",function(){ goTo(D.clickUrl); });
+  var st=$("stage"); st.addEventListener("pointermove",function(e){ var r=st.getBoundingClientRect(); var dx=(e.clientX-r.left)/r.width-.5; $("prod").style.transform="perspective(600px) rotateY("+(dx*14)+"deg)"; });
+  st.addEventListener("pointerleave",function(){ $("prod").style.transform=""; });
+})();</script>
+</body></html>
