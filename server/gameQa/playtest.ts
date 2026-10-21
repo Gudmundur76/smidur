@@ -13,6 +13,7 @@ import { buildCodeFrameDocument } from "../../shared/codeFrame";
 import { findChrome, launchBrowser, openPage, type Page } from "./chrome";
 import { randomBytes } from "node:crypto";
 import { analyzeLayout, LAYOUT_PROBE, type LayoutFindings, type LayoutSnapshot } from "./layout";
+import { analyzeGoal, analyzePause, analyzeProgress, analyzeRestart, analyzeTouch, COMPLETE_TEXT, emptyDeep, findGoal, mergeDeep, NEXT_RE, OVER_TEXT, RETRY_RE, type DeepReport, type TouchProbe } from "./deep";
 import { analyzeGameplay, type GameplayReport, type MoveProbe, type QaSample } from "./gameplay";
 
 export type PlaytestShot = { label: "title" | "play" | "mobile"; jpeg: Buffer };
@@ -40,6 +41,8 @@ export type PlaytestReport = {
   gameplay?: GameplayReport;
   /** Phase 121: overlapping / covered / clipped controls found on desktop, landscape phone and portrait phone. */
   layout?: LayoutFindings;
+  /** Phase 132: restart / goal / progress / pause / touch probes. */
+  deep?: DeepReport;
 };
 
 export type PlaytestInput = { bundle: string; css: string; title?: string };
@@ -171,6 +174,9 @@ const KEYS: Record<string, { key: string; code: string; vk: number }> = {
   KeyX: { key: "x", code: "KeyX", vk: 88 },
   KeyZ: { key: "z", code: "KeyZ", vk: 90 },
   ShiftLeft: { key: "Shift", code: "ShiftLeft", vk: 16 },
+  Escape: { key: "Escape", code: "Escape", vk: 27 },
+  KeyP: { key: "p", code: "KeyP", vk: 80 },
+  KeyR: { key: "r", code: "KeyR", vk: 82 },
 };
 
 async function key(page: Page, name: keyof typeof KEYS, type: "keyDown" | "keyUp") {
@@ -309,6 +315,158 @@ async function hold(page: Page, names: Array<keyof typeof KEYS>, ms: number) {
   for (const n of names) await key(page, n, "keyUp");
 }
 
+
+// ---------------------------------------------------------------- Phase 132: deeper probes
+const VISIBLE_BUTTONS = `(() => [...document.querySelectorAll("button, a, [role=button], .btn, [data-action]")].map(el => {
+  const r = el.getBoundingClientRect(); const s = getComputedStyle(el);
+  const ok = r.width >= 4 && r.height >= 4 && s.visibility !== "hidden" && s.display !== "none" && Number(s.opacity) >= 0.05 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth;
+  return ok ? { x: r.left + r.width / 2, y: r.top + r.height / 2, text: (el.innerText || el.textContent || el.getAttribute("aria-label") || "").trim().replace(/\\s+/g, " ").slice(0, 40) } : null;
+}).filter(Boolean).slice(0, 24))()`;
+const JOYSTICK = `(() => { const el = document.querySelector('[data-joystick], [class*="joystick" i], [id*="joystick" i], [data-touch*="stick" i], [class*="thumbstick" i]'); if (!el) return null; const r = el.getBoundingClientRect(); return r.width > 8 && r.height > 8 ? { x: r.left + r.width / 2, y: r.top + r.height / 2, r: Math.min(r.width, r.height) / 2 } : null; })()`;
+type VisibleButton = { x: number; y: number; text: string };
+const cleanLabel = (text: string) => text.replace(/^[^A-Za-z0-9]+/, "").trim();
+const isOver = (s: QaSample | null) => Boolean(s && (s.state === "over" || s.alive === false));
+async function lastSample(page: Page) {
+  return evaluate<QaSample>(page, QA_LAST);
+}
+async function pageText(page: Page) {
+  return (await evaluate<{ text: string }>(page, PAGE_STATE))?.text ?? "";
+}
+async function buttons(page: Page) {
+  return (await evaluate<VisibleButton[]>(page, VISIBLE_BUTTONS)) ?? [];
+}
+/** Pause: Escape / P pauses, the same key resumes. Leaves the game running (restarts it if the key left the game). */
+async function pauseProbe(page: Page, W: number, H: number): Promise<DeepReport> {
+  const start = await lastSample(page);
+  if (!start || (start.state !== "playing" && start.state !== undefined)) return emptyDeep();
+  let afterFirst: QaSample | null = null;
+  let afterSecond: QaSample | null = null;
+  for (const name of ["Escape", "KeyP"] as const) {
+    await tap(page, name);
+    await sleep(600);
+    afterFirst = await lastSample(page);
+    if (afterFirst?.state === "paused") {
+      await tap(page, name);
+      await sleep(700);
+      afterSecond = await lastSample(page);
+      break;
+    }
+  }
+  let moved: boolean | null = null;
+  if (afterSecond?.state === "playing" && afterSecond.player) {
+    await hold(page, ["ArrowRight", "KeyD"], 700);
+    const later = await lastSample(page);
+    moved = later?.player ? Math.hypot(later.player.x - afterSecond.player.x, later.player.y - afterSecond.player.y) > 1 : null;
+  }
+  const now = await lastSample(page);
+  if (now && now.state !== "playing" && now.state !== "over") await pressStart(page, "mouse", W, H);
+  return analyzePause({ afterFirst: afterFirst?.state ?? null, afterSecond: afterSecond?.state ?? null, movedAfterResume: moved });
+}
+/** Goal: if the screen shows a goal the bot has not reached, play on; then check the level really completes. */
+async function goalProbe(page: Page, W: number, H: number, samples: QaSample[]): Promise<DeepReport> {
+  let text = await pageText(page);
+  const goal = findGoal(text);
+  if (!goal) return emptyDeep();
+  const best = () => samples.filter(x => typeof x.score === "number").reduce((m, x) => Math.max(m, x.score as number), 0);
+  if (best() < goal.goal && (goal.shown ?? 0) < goal.goal) {
+    await playDesktop(page, 16_000, W, H);
+    const all = (await evaluate<{ calls: number; samples: QaSample[] }>(page, QA_ALL))?.samples ?? [];
+    samples.splice(0, samples.length, ...all);
+    text = await pageText(page);
+  }
+  await sleep(2_500);
+  const later = await pageText(page);
+  const last = await lastSample(page);
+  const out = analyzeGoal({ samples, textEnd: text, textLater: later, stateLater: last?.state });
+  if (COMPLETE_TEXT.test(later) || last?.state === "won") {
+    const target = (await buttons(page)).find(b => NEXT_RE.test(cleanLabel(b.text)));
+    if (target) {
+      const before = await lastSample(page);
+      const textBefore = await pageText(page);
+      await click(page, target.x, target.y);
+      await sleep(1_500);
+      const after = await lastSample(page);
+      return mergeDeep(out, analyzeProgress({ pressed: true, textBefore, textAfter: await pageText(page), before, after }));
+    }
+  }
+  return out;
+}
+/** Restart: wait for game over (idle), press Try again, see whether the run really restarts with a reset player. */
+async function restartProbe(page: Page, W: number, H: number, firstPlaying: QaSample | null): Promise<DeepReport> {
+  let ended = false;
+  const until = Date.now() + 14_000;
+  while (Date.now() < until) {
+    const s = await lastSample(page);
+    if (isOver(s) || (!s && OVER_TEXT.test(await pageText(page)))) {
+      ended = true;
+      break;
+    }
+    await sleep(500);
+  }
+  if (!ended) return analyzeRestart({ ended: false, buttons: [], pressed: false, soon: null, later: null, firstPlaying, textLater: "" });
+  await sleep(600);
+  const list = await buttons(page);
+  const labels = list.map(b => cleanLabel(b.text)).filter(Boolean);
+  const retry = list.find(b => RETRY_RE.test(cleanLabel(b.text)));
+  let pressed = false;
+  let shown = labels;
+  if (retry) {
+    await click(page, retry.x, retry.y);
+    pressed = true;
+  } else if (list.length === 0) {
+    // Canvas-drawn game over: Enter / Space / R / a click in the middle is how players restart it.
+    for (const act of [() => tap(page, "Enter"), () => tap(page, "Space"), () => tap(page, "KeyR"), () => click(page, W / 2, H / 2)]) {
+      await act();
+      await sleep(700);
+      const s = await lastSample(page);
+      if (s && !isOver(s)) {
+        pressed = true;
+        shown = ["(restart by key/click)"];
+        break;
+      }
+    }
+  }
+  if (!pressed) return analyzeRestart({ ended: true, buttons: shown, pressed: false, soon: null, later: null, firstPlaying, textLater: "" });
+  await sleep(800);
+  const soon = await lastSample(page);
+  await sleep(2_200);
+  const later = await lastSample(page);
+  return analyzeRestart({ ended: true, buttons: shown, pressed: true, soon, later, firstPlaying, textLater: await pageText(page) });
+}
+async function touchDrag(page: Page, x: number, y: number, dx: number, dy: number, holdMs: number) {
+  await page.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y, id: 1 }] }).catch(() => undefined);
+  const steps = 6;
+  for (let i = 1; i <= steps; i += 1) {
+    await page.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + (dx * i) / steps, y: y + (dy * i) / steps, id: 1 }] }).catch(() => undefined);
+    await sleep(40);
+  }
+  await sleep(holdMs);
+  await page.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }).catch(() => undefined);
+}
+/** Touch: joystick drags, on-screen button holds, screen-zone drags and a tap; each must move the player. */
+async function touchProbe(page: Page, W: number, H: number): Promise<DeepReport> {
+  const controls = (await evaluate<Array<{ x: number; y: number; w: number; h: number; a: string }>>(page, TOUCH_TARGETS)) ?? [];
+  const joy = await evaluate<{ x: number; y: number; r: number }>(page, JOYSTICK);
+  const probes: TouchProbe[] = [];
+  const run = async (label: string, act: () => Promise<void>) => {
+    const before = await lastSample(page);
+    if (before && before.state && before.state !== "playing") return;
+    await act();
+    await sleep(150);
+    probes.push({ label, before, after: await lastSample(page), screenDiff: null });
+  };
+  if (joy) {
+    await run("joystick drag right", () => touchDrag(page, joy.x, joy.y, joy.r * 0.8, 0, 700));
+    await run("joystick drag left", () => touchDrag(page, joy.x, joy.y, -joy.r * 0.8, 0, 700));
+  }
+  for (const c of controls.filter(c => /left|right|up|down|move|jump|dash/i.test(c.a)).slice(0, 4)) {
+    await run(`button ${c.a}`, () => touch(page, c.x, c.y, 800));
+  }
+  await run("left-zone drag right", () => touchDrag(page, W * 0.18, H * 0.65, 70, 0, 700));
+  await run("right-zone drag left", () => touchDrag(page, W * 0.82, H * 0.65, -70, 0, 700));
+  await run("tap centre", () => touch(page, W / 2, H * 0.5, 120));
+  return analyzeTouch({ probes, controls: controls.map(c => ({ w: c.w, h: c.h, a: c.a })), hasJoystick: Boolean(joy), idleDiff: null, telemetry: probes.some(x => x.before?.player) });
+}
 /**
  * Phase 113: idle baseline, then hold each movement direction and compare the player position
  * (telemetry) and the screen with what idling did. Runs right after Start, before scripted play.
@@ -397,6 +555,7 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
     const H = 720;
     const page = await openPage(browser.cdp);
     await page.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
+    let deepAll: DeepReport = emptyDeep();
     await loadGame(page, url, html, failed);
     await sleep(3_500);
     const before = await evaluate<{ text: string; canvas: string | null }>(page, PAGE_STATE);
@@ -431,6 +590,20 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
       textAfter: after?.text,
       started: report.started,
     });
+    // Phase 132: pause, goal/progress and restart probes (after fps was measured, so they cannot skew it).
+    if (report.started && telemetry.calls > 0) {
+      const firstPlaying = telemetry.samples.find(x => x.state === "playing" && typeof x.health === "number") ?? null;
+      const stepDeep = async (fn: () => Promise<DeepReport>) => {
+        try {
+          deepAll = mergeDeep(deepAll, await fn());
+        } catch (error) {
+          deepAll.facts.push(`probe error: ${(error instanceof Error ? error.message : String(error)).slice(0, 100)}`);
+        }
+      };
+      await stepDeep(() => pauseProbe(page, W, H));
+      await stepDeep(() => goalProbe(page, W, H, telemetry.samples));
+      await stepDeep(() => restartProbe(page, W, H, firstPlaying));
+    }
     await page.close();
     // ---------- mobile ----------
     if (options.mobile !== false) {
@@ -448,6 +621,14 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
       report.mobileStartOffscreen = Boolean(mStart?.off);
       const mTextBefore = await evaluate<string>(mobile, "document.body ? document.body.innerText.slice(0, 400) : ''");
       await pressStart(mobile, "touch", MW, MH);
+      if (report.started) {
+        try {
+          await sleep(800);
+          deepAll = mergeDeep(deepAll, await touchProbe(mobile, MW, MH));
+        } catch (error) {
+          deepAll.facts.push(`touch probe error: ${(error instanceof Error ? error.message : String(error)).slice(0, 100)}`);
+        }
+      }
       const from = await evaluate<number>(mobile, "performance.now()");
       await playTouch(mobile, options.mobilePlayMs ?? 6_000, MW, MH);
       const to = await evaluate<number>(mobile, "performance.now()");
@@ -485,6 +666,15 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
     for (const miss of [...new Set(qa?.apiMisses ?? [])].slice(0, 3)) report.hard.push(`Use the real @amplify/game/2d API: ${miss}`);
     // Phase 113: gameplay bot findings (movement, off-track) — only once the game visibly started.
     if (report.started && report.gameplay) for (const line of report.gameplay.hard.slice(0, 2)) report.hard.push(line);
+    // Phase 132: restart / goal / progress / pause / touch findings.
+    report.deep = deepAll;
+    if (report.started) {
+      for (const line of deepAll.hard.slice(0, 3)) report.hard.push(line);
+      if (report.gameplay) {
+        report.gameplay.issues.push(...deepAll.issues);
+        report.gameplay.facts.push(...deepAll.facts);
+      }
+    }
     if (report.blank) report.hard.push("The gameplay screen is blank or a flat colour after starting; make sure the scene renders.");
     if (!report.started && !report.blank) report.hard.push("The game did not visibly react to the Start button, Enter/Space, clicks or movement keys; make the title start the game and make input move the player.");
     // Phase 97b: headless desktop (1280×720, software rasteriser) is fill-rate bound and reads lower
