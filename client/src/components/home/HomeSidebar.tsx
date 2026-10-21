@@ -58,7 +58,7 @@ export function HomeSidebar({ open, onClose, isAuthenticated, userName, projectC
         {isAuthenticated ? (
           <div className="profile">
             <div className="profile-avatar" aria-hidden="true">{initials(userName)}</div>
-            <div><strong>{userName || t("Amplify notandi", "Amplify user")}</strong><span>{t("Beta-aðgangur", "Beta access")}</span></div>
+            <div><strong>{userName || t("Amplify notandi", "Amplify user")}</strong><span>{t("Reikningur", "Account")}</span></div>
           </div>
         ) : (
           <button type="button" className="profile profile-button" onClick={onLogin}>

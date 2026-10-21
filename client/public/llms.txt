@@ -11,7 +11,7 @@ Amplify (English summary): an Icelandic, code-first AI website, app and game bui
 - Eignarhald: kóði, lén og myndefni eru eign viðskiptavinar (ZIP-útflutningur, GitHub-sync, Netlify, eigið lén).
 - Þjónusta: Vefsíður og öpp, Visual Kit, markaðsefni, lén og hýsing, leikjavél.
 - Pakkar: Grunnur (markaðssíða), Heildarúttekt & miðlar, Áframhald (stöðug þróun). Verð eftir umfangi.
-- Aðgangur: lokað beta með boðskóða; skráning á https://amplify.is/#beta
+- Aðgangur: opið viðskiptavinum; byrjaðu á https://amplify.is/stofa (eða /en)
 
 ## Síður
 

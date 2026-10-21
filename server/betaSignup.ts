@@ -81,6 +81,8 @@ export async function insertSignup(input: z.infer<typeof signupSchema>): Promise
 }
 
 export async function hasBetaAccess(openId: string): Promise<boolean> {
+  // The studio is open to customers. Set STUDIO_BETA_GATE=on to require an invite code again.
+  if (process.env.STUDIO_BETA_GATE !== "on") return true;
   const { DEV_OPEN_ID_PREFIX, isLocalDevMode } = await import("./_core/devMode");
   if (isLocalDevMode() && openId.startsWith(DEV_OPEN_ID_PREFIX)) return true;
   const db = await getDb();
