@@ -13,6 +13,8 @@ import type { Express, Request, Response } from "express";
 import { z } from "zod";
 import { requireProjectAccess, createPublicEntityRecord, listPublicEntityRecordsBySlug, getProjectCodeVersion, getProjectCodeFiles, getProjectSpecForVersion, getDb } from "./db";
 import { amplifySubmitBase, buildStaticExport } from "./exportStatic";
+import { buildGameAdBundle } from "./playableAdBundle";
+import { unzipSync } from "fflate";
 import { buildNativeExport } from "./nativeExport";
 import { buildDeveloperExport } from "./devExport";
 import type { CodeFile } from "./codegen/files";
@@ -195,6 +197,35 @@ export function registerExportRoutes(app: Express) {
     } catch (error) {
       if (error instanceof ExportRateLimitError) return void res.status(429).json({ ok: false, error: "Too many requests. Try again in a minute." });
       if (error instanceof z.ZodError) return void res.status(400).json({ ok: false, error: "Check the form: " + error.issues[0]?.path.join(".") + " " + error.issues[0]?.message });
+      res.status(400).json({ ok: false, error: error instanceof Error ? error.message : "Could not build the ad." });
+    }
+  });
+  app.get("/api/playable/game/:projectId", async (req: Request, res: Response) => {
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      const openId = await sessionOpenId(req, res);
+      if (!openId) return void res.status(401).json({ ok: false, error: "Sign in first." });
+      const projectId = z.coerce.number().int().positive().safeParse(req.params.projectId);
+      if (!projectId.success) return void res.status(404).end();
+      const q = z.object({
+        clickUrl: z.string().url().max(500),
+        cta: z.string().trim().min(1).max(24).optional(),
+        seconds: z.coerce.number().int().min(10).max(60).optional(),
+      }).parse(req.query);
+      const db = await getDb();
+      if (!db) throw new Error("Database is not available");
+      const access = await requireProjectAccess(db, openId, projectId.data, "editor");
+      enforceExportRateLimit(openId);
+      const version = await getProjectCodeVersion(openId, projectId.data);
+      if (version.kind !== "code" || !version.bundle) return void res.status(400).json({ ok: false, error: "This project has no built game yet." });
+      if (!isGameSpec(await getProjectSpecForVersion(projectId.data, version.version))) return void res.status(400).json({ ok: false, error: "Only games can be turned into a playable ad." });
+      const exp = await buildStaticExport({ title: access.project.name, bundle: version.bundle, css: version.css ?? "", submitBase: amplifySubmitBase(), publicSlug: access.project.publicSlug ?? null, lang: "en" });
+      const out = await buildGameAdBundle({ title: access.project.name, clickUrl: q.clickUrl, cta: q.cta, seconds: q.seconds, files: unzipSync(exp.zip) });
+      res.json({ ok: true, bytes: out.bytes, warnings: out.warnings, notes: out.notes, fileName: `${(access.project.publicSlug ?? "game")}-playable-ad.zip`, zipBase64: Buffer.from(out.zip).toString("base64") });
+    } catch (error) {
+      if (error instanceof ExportRateLimitError) return void res.status(429).json({ ok: false, error: "Too many requests. Try again in a minute." });
+      if (error instanceof z.ZodError) return void res.status(400).json({ ok: false, error: "Enter a valid https:// link for the button." });
+      if (error instanceof Error && (error.message === "Project not found" || error.message === "Project access denied")) return void res.status(404).end();
       res.status(400).json({ ok: false, error: error instanceof Error ? error.message : "Could not build the ad." });
     }
   });

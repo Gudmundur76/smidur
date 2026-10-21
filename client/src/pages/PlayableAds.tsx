@@ -1,6 +1,7 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import { startLogin } from "@/const";
 import { useRef, useState } from "react";
+import { trpc } from "@/lib/trpc";
 
 type Colour = { name: string; hex: string; image?: string };
 type Feature = { label: string; text: string; x: number; y: number };
@@ -34,6 +35,47 @@ const S = {
   label: { fontSize: 12, letterSpacing: ".12em", textTransform: "uppercase", color: "#C9A24B", margin: "10px 0 4px", display: "block" } as const,
 };
 
+function GameAdCard() {
+  const projects = trpc.projects.list.useQuery(undefined, { retry: false });
+  const [pid, setPid] = useState("");
+  const [url, setUrl] = useState("https://");
+  const [cta, setCta] = useState("Play free");
+  const [secs, setSecs] = useState(25);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const list = (projects.data ?? []) as { id: number; name: string }[];
+  async function build() {
+    setBusy(true); setMsg("");
+    try {
+      const r = await fetch(`/api/playable/game/${pid}?` + new URLSearchParams({ clickUrl: url, cta, seconds: String(secs) }), { credentials: "include" });
+      const j = await r.json();
+      if (!j.ok) throw new Error(j.error || "Could not build the ad.");
+      const bin = Uint8Array.from(atob(j.zipBase64), c => c.charCodeAt(0));
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([bin], { type: "application/zip" })); a.download = j.fileName; a.click();
+      setMsg(`Done: ${(j.bytes / 1048576).toFixed(1)} MB. ${[...(j.notes ?? []), ...(j.warnings ?? [])].join(" ")}`);
+    } catch (e) { setMsg(e instanceof Error ? e.message : "Could not build the ad."); }
+    setBusy(false);
+  }
+  return (
+    <div style={S.card}>
+      <h2 style={{ marginTop: 0, fontSize: 20 }}>Ad from one of your games</h2>
+      <p style={{ fontSize: 14, opacity: 0.8, marginTop: 0 }}>The viewer plays the real game for a few seconds, then taps through to your link. Saving and online play are switched off inside the ad. Games are heavy: check each network's size limit.</p>
+      <span style={S.label}>Game</span>
+      <select style={S.input} value={pid} onChange={e => setPid(e.target.value)}>
+        <option value="">Choose a game…</option>
+        {list.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+      </select>
+      <span style={S.label}>Where the button goes</span>
+      <input style={S.input} placeholder="https://…" value={url} onChange={e => setUrl(e.target.value)} />
+      <input style={S.input} placeholder="Button text" maxLength={24} value={cta} onChange={e => setCta(e.target.value)} />
+      <span style={S.label}>Preview length: {secs}s</span>
+      <input type="range" min={10} max={60} value={secs} onChange={e => setSecs(+e.target.value)} style={{ width: "100%" }} />
+      <div style={{ marginTop: 12 }}><button style={{ ...S.btn, opacity: pid && !busy ? 1 : 0.5 }} disabled={!pid || busy} onClick={build}>{busy ? "Building…" : "Build game ad"}</button></div>
+      {msg && <p style={{ fontSize: 14, marginBottom: 0 }}>{msg}</p>}
+    </div>
+  );
+}
 export default function PlayableAds() {
   const auth = useAuth();
   const [brand, setBrand] = useState("");
@@ -99,6 +141,7 @@ export default function PlayableAds() {
         One photo per colour. Viewers pick a colour, tap dots to read features, then tap your button. Early version: tested with simulated ad-network calls, not yet inside live networks.
       </p>
       <div style={S.wrap}>
+        <GameAdCard />
         <div style={S.card}>
           <span style={S.label}>Brand and product</span>
           <input style={S.input} placeholder="Brand" maxLength={40} value={brand} onChange={e => setBrand(e.target.value)} />
