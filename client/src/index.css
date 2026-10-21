@@ -2376,3 +2376,6 @@ html.tg-mode, html.tg-mode body { background:#0b0d0c; overscroll-behavior:none; 
   .builder-published .text-button, .builder-published a.text-button { min-height:36px; display:inline-flex; align-items:center; }
 }
 @media (max-width:860px) { .builder-status { white-space:nowrap; } }
+@media (max-width:860px) {
+  .builder-notice { top:auto; bottom:calc(14px + env(safe-area-inset-bottom)); left:12px; right:12px; transform:none; border-radius:14px; text-align:center; font-size:13px; line-height:1.4; padding:11px 14px; animation:none; }
+}
