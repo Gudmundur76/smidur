@@ -172,6 +172,7 @@ export async function improveWithQa<R, Q extends QaAttempt>(input: {
     if (!mode) break;
     rounds += 1;
     input.log?.(`QA round ${rounds}: ${mode} (score ${summary.score ?? "-"}, hard ${summary.hard.length})`);
+    for (const line of summary.hard.slice(0, 4)) input.log?.(`QA hard: ${line.slice(0, 300)}`);
     await input.onStage?.("fixing");
     const edited = await input.edit(mode === "repair" ? qaRepairRequest(summary) : qaPolishRequest(summary), best.result, qaShotImages(best.qa)).catch(error => {
       input.log?.(`QA ${mode} edit failed: ${error instanceof Error ? error.message : String(error)}`);
