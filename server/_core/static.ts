@@ -26,7 +26,7 @@ export function isSpaRoute(requestPath: string): boolean {
  * redirected to /stofa without losing the query string.
  */
 /** Phase 86: public static marketing sub-pages (real HTML for crawlers), keyed by path. */
-export const LANDING_SUBPAGES: Record<string, string> = { "/samstarf": "samstarf.html", "/mcp": "mcp.html", "/en": "en.html", "/privacy": "privacy.html", "/personuvernd": "personuvernd.html" };
+export const LANDING_SUBPAGES: Record<string, string> = { "/samstarf": "samstarf.html", "/mcp": "mcp.html", "/en": "en.html", "/privacy": "privacy.html", "/en/playable": "playable.html", "/personuvernd": "personuvernd.html" };
 export function landingSubpageFile(requestPath: string): string | null {
   const pathname = (requestPath.split("?", 2)[0] || "/").replace(/\/+$/, "") || "/";
   return LANDING_SUBPAGES[pathname] ?? null;
@@ -41,6 +41,7 @@ export function shouldServeLanding(requestPath: string): boolean {
 /** SEO: client routes that exist on amplify.is. Anything else gets a real 404 (no soft-404). */
 const KNOWN_SPA_ROUTES: RegExp[] = [
   /^\/en$/,
+  /^\/en\/playable$/,
   /^\/tg\/[a-z0-9-]{3,80}\/?$/,
   /^\/$/,
   /^\/stofa$/,
