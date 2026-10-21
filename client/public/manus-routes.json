@@ -79,6 +79,10 @@
     {
       "path": "/tg/:slug",
       "title": "Telegram game player"
+    },
+    {
+      "path": "/ads",
+      "title": "Playable product ads"
     }
   ]
 }

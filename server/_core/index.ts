@@ -85,7 +85,10 @@ async function startServer() {
   const codeSaveJson = express.json({ limit: "800kb" });
   // Phase 74: screenshot reviews carry up to two ~390 kB JPEG data URLs (desktop + mobile).
   const reviewJson = express.json({ limit: "1200kb" });
-  app.use((req, res, next) => (isCodeSaveRequest(req.path) ? codeSaveJson : isVisualReviewRequest(req.path) ? reviewJson : defaultJson)(req, res, next));
+  app.use((req, res, next) => {
+    if (req.path === "/api/playable/product") return next(); // own 24 MB parser in exportRoutes
+    return (isCodeSaveRequest(req.path) ? codeSaveJson : isVisualReviewRequest(req.path) ? reviewJson : defaultJson)(req, res, next);
+  });
   app.use((req, res, next) => {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");

@@ -61,7 +61,7 @@ h1{margin:0;font-size:clamp(22px,7vw,32px);text-align:center;line-height:1.1;fon
 #cname{font-size:13px;opacity:.8;min-height:18px}
 .btn{background:#E0622A;color:#fff;border:0;border-radius:999px;padding:14px 34px;font:inherit;font-weight:800;font-size:17px;min-height:50px;box-shadow:0 6px 22px #0007}
 #prog{font-size:12px;opacity:.7}
-#mute{position:absolute;left:10px;bottom:10px;background:#0005;color:#E8E1D1;border:1px solid #fff3;border-radius:999px;padding:6px 12px;font:inherit;font-size:12px}
+#mute{position:absolute;right:10px;top:10px;background:#0005;color:#E8E1D1;border:1px solid #fff3;border-radius:999px;padding:6px 12px;font:inherit;font-size:12px}
 `;
 
 const RUNTIME = String.raw`

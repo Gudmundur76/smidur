@@ -19,6 +19,8 @@ import type { CodeFile } from "./codegen/files";
 import { isGameSpec } from "../shared/gameListing";
 import { PublicSubmitRateLimitError, PublicReadRateLimitError, enforcePublicSubmitRateLimit, enforcePublicReadRateLimit, publicSubmitInputSchema, visitorKey } from "./publicSubmit";
 import { createContext } from "./_core/context";
+import express from "express";
+import { buildProductAdBundle } from "./playableAdBundle";
 
 const bodySchema = publicSubmitInputSchema;
 
@@ -172,6 +174,30 @@ export function registerExportRoutes(app: Express) {
       res.status(500).json({ ok: false, error: "Útflutningur mistókst. Reyndu aftur." });
     }
   };
+
+  // Playable product ad builder (signed-in users). Body carries up to 5 resized photos, so it has its own parser.
+  const adSchema = z.object({
+    brand: z.string().trim().min(1).max(40), product: z.string().trim().min(1).max(60),
+    price: z.string().trim().max(16).optional(), cta: z.string().trim().max(24).optional(),
+    clickUrl: z.string().trim().url().max(500),
+    svg: z.string().max(60_000).optional(),
+    colors: z.array(z.object({ name: z.string().trim().min(1).max(24), hex: z.string().regex(/^#[0-9a-fA-F]{6}$/), imageData: z.string().max(6_000_000).optional() })).min(1).max(5),
+    features: z.array(z.object({ label: z.string().trim().min(1).max(28), text: z.string().trim().min(1).max(120), x: z.number().min(0).max(100), y: z.number().min(0).max(100) })).min(1).max(4),
+  });
+  app.post("/api/playable/product", express.json({ limit: "24mb" }), async (req: Request, res: Response) => {
+    try {
+      const openId = await sessionOpenId(req, res);
+      if (!openId) return void res.status(401).json({ ok: false, error: "Sign in first." });
+      enforceExportRateLimit(openId);
+      const input = adSchema.parse(req.body);
+      const out = await buildProductAdBundle(input);
+      res.json({ ok: true, html: out.html, bytes: out.bytes, warnings: out.warnings, zipBase64: Buffer.from(out.zip).toString("base64") });
+    } catch (error) {
+      if (error instanceof ExportRateLimitError) return void res.status(429).json({ ok: false, error: "Too many requests. Try again in a minute." });
+      if (error instanceof z.ZodError) return void res.status(400).json({ ok: false, error: "Check the form: " + error.issues[0]?.path.join(".") + " " + error.issues[0]?.message });
+      res.status(400).json({ ok: false, error: error instanceof Error ? error.message : "Could not build the ad." });
+    }
+  });
   app.get("/api/export/:projectId", exportHandler(false));
   // Phase 122: developer export — source files + build script + the deployable build.
   app.get("/api/export/:projectId/source", exportHandler(false, true));

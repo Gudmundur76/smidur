@@ -11,6 +11,7 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { LangProvider } from "./lib/i18n";
 import Home from "./pages/Home";
+import PlayableAds from "./pages/PlayableAds";
 import ProjectPreview from "./pages/ProjectPreview";
 import Builder from "./pages/Builder";
 import Workspace from "./pages/Workspace";
@@ -56,6 +57,7 @@ function Router() {
     <Switch>
       <Route path={"/"} component={LegacyHomeRedirect} />
       <Route path={"/stofa"} component={Home} />
+      <Route path={"/ads"} component={PlayableAds} />
       <Route path={"/projects/:id"} component={Workspace} />
       <Route path={"/projects/:id/smidja"} component={Builder} />
       <Route path={"/projects/:id/preview"} component={ProjectPreview} />
