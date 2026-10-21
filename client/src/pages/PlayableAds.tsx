@@ -35,9 +35,9 @@ const S = {
   label: { fontSize: 12, letterSpacing: ".12em", textTransform: "uppercase", color: "#C9A24B", margin: "10px 0 4px", display: "block" } as const,
 };
 
-function GameAdCard() {
+export function GameAdCard({ projectId }: { projectId?: number }) {
   const projects = trpc.projects.list.useQuery(undefined, { retry: false });
-  const [pid, setPid] = useState("");
+  const [pid, setPid] = useState(projectId ? String(projectId) : "");
   const [url, setUrl] = useState("https://");
   const [cta, setCta] = useState("Play free");
   const [secs, setSecs] = useState(25);
@@ -61,8 +61,9 @@ function GameAdCard() {
     <div style={S.card}>
       <h2 style={{ marginTop: 0, fontSize: 20 }}>Ad from one of your games</h2>
       <p style={{ fontSize: 14, opacity: 0.8, marginTop: 0 }}>The viewer plays the real game for a few seconds, then taps through to your link. Saving and online play are switched off inside the ad. Games are heavy: check each network's size limit.</p>
-      <span style={S.label}>Game</span>
-      <select style={S.input} value={pid} onChange={e => setPid(e.target.value)}>
+      {!projectId && <span style={S.label}>Game</span>}
+      {projectId ? <p style={{ marginTop: 0, fontWeight: 700 }}>{list.find(p => p.id === projectId)?.name ?? "This game"}</p> : null}
+      <select hidden={Boolean(projectId)} style={S.input} value={pid} onChange={e => setPid(e.target.value)}>
         <option value="">Choose a game…</option>
         {list.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
       </select>
@@ -76,7 +77,7 @@ function GameAdCard() {
     </div>
   );
 }
-export default function PlayableAds() {
+function AdsBody({ embedded = false, projectId, game = false }: { embedded?: boolean; projectId?: number; game?: boolean }) {
   const auth = useAuth();
   const [brand, setBrand] = useState("");
   const [product, setProduct] = useState("");
@@ -135,13 +136,14 @@ export default function PlayableAds() {
   };
 
   return (
-    <div style={S.page}>
-      <h1 style={{ maxWidth: 980, margin: "0 auto 4px" }}>Playable product ad</h1>
-      <p style={{ maxWidth: 980, margin: "0 auto 18px", opacity: 0.8 }}>
+    <div style={embedded ? { color: "#E8E1D1", padding: 16, fontFamily: "system-ui, sans-serif" } : S.page}>
+      {embedded && <h2 style={{ margin: "0 0 6px" }}>Playable ads</h2>}
+      {!embedded && <h1 style={{ maxWidth: 980, margin: "0 auto 4px" }}>Playable product ad</h1>}
+      {!embedded && <p style={{ maxWidth: 980, margin: "0 auto 18px", opacity: 0.8 }}>
         One photo per colour. Viewers pick a colour, tap dots to read features, then tap your button. Early version: tested with simulated ad-network calls, not yet inside live networks.
-      </p>
+      </p>}
       <div style={S.wrap}>
-        <GameAdCard />
+        {(!embedded || game) && <GameAdCard projectId={embedded ? projectId : undefined} />}
         <div style={S.card}>
           <span style={S.label}>Brand and product</span>
           <input style={S.input} placeholder="Brand" maxLength={40} value={brand} onChange={e => setBrand(e.target.value)} />
@@ -197,4 +199,11 @@ export default function PlayableAds() {
       </div>
     </div>
   );
+}
+
+export function AdsPanel({ projectId, game }: { projectId: number; game: boolean }) {
+  return <AdsBody embedded projectId={projectId} game={game} />;
+}
+export default function PlayableAds() {
+  return <AdsBody />;
 }

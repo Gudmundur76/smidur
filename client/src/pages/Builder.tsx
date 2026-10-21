@@ -7,6 +7,7 @@ import { CandidateProbe, type CandidateShots } from "@/components/builder/Candid
 import { CodeWorkbench, type WorkbenchFile, type WorkbenchSaveResult } from "@/components/builder/CodeWorkbench";
 import { DesignPanel } from "@/components/builder/DesignPanel";
 import { ExportPanel } from "@/components/builder/ExportPanel";
+import { AdsPanel } from "@/pages/PlayableAds";
 import { GitHubPanel } from "@/components/builder/GitHubPanel";
 import type { BuilderBuild } from "@/components/builder/types";
 import type { CodeFramePlaytestReport, CodeFrameRuntimeError, CodeFrameScreenshot, CodeFrameSubmit } from "@/components/code/CodeFrame";
@@ -16,13 +17,13 @@ import { canonicalOrigin } from "@shared/canonicalHost";
 import { AUTO_FIX_NOTICE, decideAutoFix } from "@shared/selfCheck";
 import { wantsGame } from "@shared/games";
 import { toEntityData } from "@shared/entityData";
-import { ArrowLeft, BarChart3, Check, Download, Code2, Copy, ExternalLink, Eye, Github, LayoutGrid, Loader2, Megaphone, MessageSquare, Palette, Rocket, RotateCcw } from "lucide-react";
+import { ArrowLeft, BarChart3, Check, Download, Code2, Copy, ExternalLink, Eye, Github, LayoutGrid, Loader2, Megaphone, MessageSquare, PlayCircle, Palette, Rocket, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "wouter";
 import { usePostizReturnNotice } from "@/components/social/SocialShareDialog";
 import { LangSwitch, useT } from "@/lib/i18n";
 
-type View = "preview" | "code" | "design" | "export" | "github";
+type View = "preview" | "code" | "design" | "export" | "github" | "ads";
 type MobilePane = "chat" | "canvas";
 
 function errorMessage(error: unknown, fallback: string) {
@@ -278,6 +279,7 @@ export default function Builder() {
   // bounded auto-fix path as runtime errors, a clean run just confirms quietly.
   // projects.byId does not return the spec — repeat the same keyword analysis as the design plan.
   const isGameProject = wantsGame(projectQuery.data?.prompt) || wantsGame(projectQuery.data?.name);
+  const [adOfferHidden, setAdOfferHidden] = useState(() => { try { return sessionStorage.getItem(`adOffer:${id ?? ""}`) === "1"; } catch { return false; } });
   const handlePlaytest = (report: CodeFramePlaytestReport) => {
     if (report.errors.length > 0) {
       handleRuntimeError({ message: `Leikprófun fann villu: ${report.errors[0]}`, stack: report.errors.join("\n").slice(0, 2000) });
@@ -559,13 +561,18 @@ export default function Builder() {
           <ExportPanel projectId={project.id} canEdit={canEdit} hasCode={hasCode} />
         </div>
       ) : null}
+      {view === "ads" ? (
+        <div className="builder-pane-slot builder-ads-slot" style={{ overflow: "auto" }}>
+          <AdsPanel projectId={project.id} game={isGameProject} />
+        </div>
+      ) : null}
       {view === "github" ? (
         <div className="builder-pane-slot design-slot">
           <GitHubPanel projectId={project.id} canEdit={canEdit} hasCode={hasCode} />
         </div>
       ) : null}
       {!hasCode && !running && !versionsQuery.isLoading && !historyQuery.isLoading ? (
-        <div className="builder-placeholder builder-start" hidden={view === "design" || view === "export" || view === "github"}>
+        <div className="builder-placeholder builder-start" hidden={view === "design" || view === "export" || view === "github" || view === "ads"}>
           <Code2 size={22} aria-hidden="true" />
           <h2>{t("Þetta verkefni á engan kóða ennþá", "This project has no code yet")}</h2>
           <p>{t("Amplify skrifar React-kóða út frá lýsingunni, þýðir hann og opnar lifandi forskoðun hér. Þú fylgist með hverri skrá í samtalinu.", "Amplify writes React code from the description, compiles it and opens a live preview here. You follow each file in the chat.")}</p>
@@ -673,6 +680,9 @@ export default function Builder() {
           <button type="button" role="tab" aria-selected={view === "github"} className={view === "github" ? "active" : ""} onClick={() => { setView("github"); setMobilePane("canvas"); }}>
             <Github size={14} /> GitHub
           </button>
+          <button type="button" role="tab" aria-selected={view === "ads"} className={view === "ads" ? "active" : ""} onClick={() => { setView("ads"); setMobilePane("canvas"); }}>
+            <PlayCircle size={14} /> {t("Playable ads", "Playable ads")}
+          </button>
         </div>
 
         <div className="builder-top-right">
@@ -727,7 +737,16 @@ export default function Builder() {
           <Github size={14} /> <span>GitHub</span>
         </button>
         <button type="button" role="tab" aria-selected={mobilePane === "canvas" && view === "design"} className={mobilePane === "canvas" && view === "design" ? "active" : ""} onClick={() => { setMobilePane("canvas"); setView("design"); }}><Palette size={14} /> {t("Hönnun", "Design")}</button>
+        <button type="button" role="tab" aria-selected={mobilePane === "canvas" && view === "ads"} className={mobilePane === "canvas" && view === "ads" ? "active" : ""} onClick={() => { setMobilePane("canvas"); setView("ads"); }}><PlayCircle size={14} /> {t("Playable ads", "Playable ads")}</button>
       </div>
+
+      {isGameProject && hasCode && !running && !viewingOld && view === "preview" && !adOfferHidden && (
+        <div role="status" style={{ position: "fixed", left: 12, bottom: 64, zIndex: 40, maxWidth: 330, background: "#0d130e", border: "1px solid #E0622A", color: "#E8E1D1", borderRadius: 12, padding: "10px 12px", fontSize: 14, boxShadow: "0 6px 24px #0008" }}>
+          <div style={{ marginBottom: 8 }}>Your game is ready. Turn it into a playable ad people can try before they tap through.</div>
+          <button type="button" style={{ background: "#E0622A", color: "#fff", border: 0, borderRadius: 999, padding: "8px 16px", fontWeight: 800, marginRight: 8 }} onClick={() => { setView("ads"); setMobilePane("canvas"); }}>Make a playable ad</button>
+          <button type="button" style={{ background: "transparent", color: "#E8E1D1", border: "1px solid #E8E1D155", borderRadius: 999, padding: "8px 12px" }} onClick={() => { setAdOfferHidden(true); try { sessionStorage.setItem(`adOffer:${id ?? ""}`, "1"); } catch { /* ignore */ } }}>Not now</button>
+        </div>
+      )}
 
       <main className={`builder-body pane-${mobilePane}`}>
         <BuilderChat
