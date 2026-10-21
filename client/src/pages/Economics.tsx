@@ -18,6 +18,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { startLogin } from "@/const";
 import { trpc } from "@/lib/trpc";
 import { AdminCredits } from "@/components/admin/AdminCredits";
+import { AdminPromoCodes } from "@/components/admin/AdminPromoCodes";
 import { useLang, useT } from "@/lib/i18n";
 
 type Text = { is: string; en: string };
@@ -446,6 +447,7 @@ export default function Economics() {
         </>
       )}
       {user && <AdminCredits currentOpenId={user.openId} layoutReady={!report.isLoading} />}
+      {user && <AdminPromoCodes />}
     </Shell>
   );
 }

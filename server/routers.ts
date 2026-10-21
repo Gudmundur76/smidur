@@ -13,6 +13,7 @@ import { getSessionCookieOptions } from "./_core/cookies";
 import { verifyNeonRequest } from "./_core/neonAuth";
 import { notifyOwner } from "./_core/notification";
 import { systemRouter } from "./_core/systemRouter";
+import { createPromoCode, listPromoCodes, setPromoActive } from "./promoCodes";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { loadEconomicsReport } from "./economics";
 import { enforceAiRateLimit, generateBuildSuggestion, verifySuggestionToken, reviewGameVisual, reviewSiteVisual } from "./ai";
@@ -456,6 +457,22 @@ export const appRouter = router({
   admin: router({
     users: adminProcedure.query(() => listUsers()),
     creditAccounts: adminProcedure.query(() => listCreditAccounts()),
+    promoList: adminProcedure.query(async () => {
+      try { return await listPromoCodes(); }
+      catch (error) { throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: error instanceof Error ? error.message : "Could not load promo codes." }); }
+    }),
+    promoCreate: adminProcedure
+      .input(z.object({ code: z.string().max(40), percentOff: z.number().int().min(1).max(100), maxRedemptions: z.number().int().min(1).max(100000).nullable().optional(), expiresAt: z.number().int().nullable().optional(), firstTimeOnly: z.boolean().optional() }))
+      .mutation(async ({ input }) => {
+        try { return await createPromoCode(input); }
+        catch (error) { throw new TRPCError({ code: "BAD_REQUEST", message: error instanceof Error ? error.message.slice(0, 200) : "Could not create code." }); }
+      }),
+    promoSetActive: adminProcedure
+      .input(z.object({ id: z.string().regex(/^promo_[A-Za-z0-9]{6,60}$/), active: z.boolean() }))
+      .mutation(async ({ input }) => {
+        try { return await setPromoActive(input.id, input.active); }
+        catch (error) { throw new TRPCError({ code: "BAD_REQUEST", message: error instanceof Error ? error.message.slice(0, 200) : "Could not update code." }); }
+      }),
     grantCredits: adminProcedure
       .input(z.object({ targetOpenId: z.string().min(1).max(64), amount: z.number().int().min(1).max(MAX_ADMIN_GRANT), requestId: z.string().uuid() }))
       .mutation(async ({ ctx, input }) => {
