@@ -26,6 +26,7 @@ Amplify (English summary): an Icelandic, code-first AI website, app and game bui
 - [Website builder](https://amplify.is/en/website-builder): real React code, own domain, ZIP export
 - [Web app builder](https://amplify.is/en/web-app-builder): sign-in, database and forms, tested on mobile and desktop
 - [Pricing](https://amplify.is/en/pricing): build credit packs in USD and Telegram Stars, refund terms
+- Icelandic versions: /leikjavel, /vefsmidur, /vefforrit, /verd
 - [Sitemap](https://amplify.is/sitemap.xml)
 
 ## Verkefni unnin með Amplify

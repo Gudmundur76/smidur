@@ -30,4 +30,15 @@ describe("SEO consistency", () => {
       expect(pub(`landing/${p}.html`)).not.toMatch(/lifetime|never expire/i);
     }
   });
+  it("has Icelandic twins linked with hreflang", () => {
+    const pairs: Record<string, string> = { "game-maker": "leikjavel", "website-builder": "vefsmidur", "web-app-builder": "vefforrit", pricing: "verd" };
+    const xml = publishedSitemapXml("https://amplify.is", []);
+    for (const [en, is] of Object.entries(pairs)) {
+      expect(LANDING_SUBPAGES[`/${is}`]).toBe(`${is}.html`);
+      expect(xml).toContain(`<loc>https://amplify.is/${is}</loc>`);
+      expect(pub(`landing/${en}.html`)).toContain(`hreflang="is" href="https://amplify.is/${is}"`);
+      expect(pub(`landing/${is}.html`)).toContain(`hreflang="en" href="https://amplify.is/en/${en}"`);
+      expect(pub(`landing/${is}.html`)).not.toMatch(/lifetime|never expire/i);
+    }
+  });
 });

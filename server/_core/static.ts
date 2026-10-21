@@ -26,7 +26,7 @@ export function isSpaRoute(requestPath: string): boolean {
  * redirected to /stofa without losing the query string.
  */
 /** Phase 86: public static marketing sub-pages (real HTML for crawlers), keyed by path. */
-export const LANDING_SUBPAGES: Record<string, string> = { "/samstarf": "samstarf.html", "/mcp": "mcp.html", "/en": "en.html", "/privacy": "privacy.html", "/en/game-maker": "game-maker.html", "/en/website-builder": "website-builder.html", "/en/web-app-builder": "web-app-builder.html", "/en/pricing": "pricing.html", "/en/playable": "playable.html", "/personuvernd": "personuvernd.html" };
+export const LANDING_SUBPAGES: Record<string, string> = { "/samstarf": "samstarf.html", "/mcp": "mcp.html", "/en": "en.html", "/privacy": "privacy.html", "/leikjavel": "leikjavel.html", "/vefsmidur": "vefsmidur.html", "/vefforrit": "vefforrit.html", "/verd": "verd.html", "/en/game-maker": "game-maker.html", "/en/website-builder": "website-builder.html", "/en/web-app-builder": "web-app-builder.html", "/en/pricing": "pricing.html", "/en/playable": "playable.html", "/personuvernd": "personuvernd.html" };
 export function landingSubpageFile(requestPath: string): string | null {
   const pathname = (requestPath.split("?", 2)[0] || "/").replace(/\/+$/, "") || "/";
   return LANDING_SUBPAGES[pathname] ?? null;
