@@ -190,7 +190,7 @@ section.s{padding:112px 0;border-bottom:1px solid var(--line)}
 .card .n{font-family:var(--mono);font-size:11px;color:var(--gold);letter-spacing:.14em}
 .card h3{margin:44px 0 12px}
 .card p{color:var(--mute);font-size:15px}
-.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;counter-reset:st}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:24px;counter-reset:st}
 .step{position:relative;padding-top:28px;border-top:1px solid var(--line2)}
 .step::before{counter-increment:st;content:"0" counter(st);position:absolute;top:-1px;left:0;padding-top:10px;border-top:1px solid var(--gold);width:56px;font-family:var(--mono);font-size:11px;color:var(--gold)}
 .step h3{margin:22px 0 10px}
@@ -379,13 +379,23 @@ footer a:hover{color:var(--ink)}
   <section class="s alt" id="ferli" aria-labelledby="ferli-title">
     <div class="wrap">
       <div class="s-head rv">
-        <div><p class="eyebrow">Process</p><h2 id="ferli-title">From idea to a working build <em>without losing the thread.</em></h2></div>
-        <p class="lede">Three steps. No long setup and no technical translation between you and the build.</p>
+        <div><p class="eyebrow">How a game is made</p><h2 id="ferli-title">From one sentence to a playable 2D game <em>in four steps.</em></h2></div>
+        <p class="lede">Every build follows the same pipeline, so the result stays consistent and you can see what happened at each step.</p>
       </div>
       <div class="steps rv">
-        <article class="step"><h3>Conversation and brief</h3><p>We walk through goals, content needs, tone and examples of sites you like.</p></article>
-        <article class="step"><h3>Production and review</h3><p>The engine builds the design, code, images and copy. The studio picks the direction and polishes it up to launch.</p></article>
-        <article class="step"><h3>Delivery and launch</h3><p>You get a working build, forms, assets and the next steps for marketing — on your domain.</p></article>
+        <article class="step"><h3>Describe</h3><p>Write what you want in plain language. The engine plans the game, its controls and its art direction.</p></article>
+        <article class="step"><h3>Art direction</h3><p>A style memory fixes palette, mood and rules, so backgrounds, characters and props look like one game.</p></article>
+        <article class="step"><h3>Art and code</h3><p>The engine paints the sprites and backdrops and writes real TypeScript you can export and own.</p></article>
+        <article class="step"><h3>Automatic playtest</h3><p>A headless browser plays the game on desktop and phone, looks for crashes, overlapping controls and low frame rates, and fixes what it finds before you get the build.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section class="s" id="trace" aria-labelledby="trace-title">
+    <div class="wrap">
+      <div class="s-head rv">
+        <div><p class="eyebrow">Transparency</p><h2 id="trace-title">Every generated asset <em>has a history.</em></h2></div>
+        <p class="lede">Amplify records where each generated image and sound came from: the prompt, the model and what it cost. Builds also have a spending cap, so a build cannot quietly run up a bill.</p>
       </div>
     </div>
   </section>
@@ -445,11 +455,11 @@ footer a:hover{color:var(--ink)}
         <p class="lede">Buy credits and spend them on builds. Every build ships as real code you own — export as ZIP, sync to GitHub, publish to your own domain.</p>
       </div>
       <div class="tiers rv">
-        <article class="tier"><span class="tag">Single</span><h3>6 credits · $4.99</h3><ul><li>6 build credits for one focused build</li><li>A landing page, a small game or a batch of art</li><li>2D games, websites and web apps</li></ul><a class="btn" href="/stofa?lang=en">Get Single →</a></article>
-        <article class="tier hot"><span class="tag">Most popular</span><h3>Creator · 18 credits · $9.99</h3><ul><li>18 build credits across your projects</li><li>For a full site, a bigger game or steady shipping</li><li>Visual Kit art, ZIP export and GitHub sync</li></ul><a class="btn btn-gold" href="/stofa?lang=en">Get Creator →</a></article>
-        <article class="tier"><span class="tag">Studio</span><h3>60 credits · $29.99</h3><ul><li>60 build credits for studios and teams</li><li>Everything in the engine: sites, web apps and 2D games</li><li>Leaderboards, databases and your own domain</li></ul><a class="btn" href="/stofa?lang=en">Get Studio →</a></article>
+        <article class="tier"><span class="tag">Single</span><h3>6 credits · $4.99</h3><ul><li>6 build credits, about one full game build</li><li>A landing page, a small game or a batch of art</li><li>2D games, websites and web apps</li></ul><a class="btn" href="/stofa?lang=en">Get Single →</a></article>
+        <article class="tier hot"><span class="tag">Most popular</span><h3>Creator · 18 credits · $9.99</h3><ul><li>18 build credits, about three full builds</li><li>For a full site, a bigger game or steady shipping</li><li>Visual Kit art, ZIP export and GitHub sync</li></ul><a class="btn btn-gold" href="/stofa?lang=en">Get Creator →</a></article>
+        <article class="tier"><span class="tag">Studio</span><h3>60 credits · $29.99</h3><ul><li>60 build credits, about ten full builds</li><li>Everything in the engine: sites, web apps and 2D games</li><li>Leaderboards, databases and your own domain</li></ul><a class="btn" href="/stofa?lang=en">Get Studio →</a></article>
       </div>
-      <p class="lede" style="margin-top:28px;font-size:14px">Packs are also sold on Whop and itch.io, and via Telegram Stars (250 / 600 / 1750). Credits are stored credit on your account.</p>
+      <p class="lede" style="margin-top:28px;font-size:14px">Packs are also sold on Whop and itch.io, and via Telegram Stars (250 / 600 / 1750). Credits are stored credit on your account. A "full build" is an estimate for a standard model; larger models use more credits.</p>
     </div>
   </section>
 
