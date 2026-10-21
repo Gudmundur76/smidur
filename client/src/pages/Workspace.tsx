@@ -35,6 +35,7 @@ export default function Workspace() {
   const auth = useAuth({ redirectOnUnauthenticated: true });
   const [mobileOpen, setMobileOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [briefOpen, setBriefOpen] = useState(false);
   const [notice, setNotice] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<"editor" | "viewer">("viewer");
@@ -172,7 +173,7 @@ export default function Workspace() {
       </aside>
       {mobileOpen && <button className="scrim" aria-label={t("Loka valmynd", "Close menu")} onClick={() => setMobileOpen(false)} />}
       <main className="main-content workspace-main">
-        <header className="topbar"><button className="mobile-menu icon-button" onClick={() => setMobileOpen(true)} aria-label={t("Opna valmynd", "Open menu")}><Menu size={21} /></button><div className="breadcrumb"><button className="back-link" onClick={() => setLocation("/stofa")}><ArrowLeft size={14} />{t("Yfirlit", "Overview")}</button><span className="slash">/</span><strong>{project.name}</strong></div><div className="top-actions"><LangSwitch /><button type="button" className="top-action" onClick={() => setFeedbackOpen(true)} aria-label={t("Senda ábendingu", "Send feedback")}><MessageCircle size={17} /></button><div className="credits-mini" aria-label={t(`${credits.data ?? "—"} inneignir`, `${credits.data ?? "—"} credits`)}><Zap size={14} />{credits.data ?? "—"} <span>{t("inneignir", "credits")}</span></div></div></header>
+        <header className="topbar"><button className="mobile-menu icon-button" onClick={() => setMobileOpen(true)} aria-label={t("Opna valmynd", "Open menu")}><Menu size={21} /></button><div className="breadcrumb"><button className="back-link" onClick={() => setLocation("/stofa")}><ArrowLeft size={14} />{t("Yfirlit", "Overview")}</button><span className="slash crumb-extra">/</span><strong className="crumb-extra">{project.name}</strong></div><div className="top-actions"><LangSwitch /><button type="button" className="top-action" onClick={() => setFeedbackOpen(true)} aria-label={t("Senda ábendingu", "Send feedback")}><MessageCircle size={17} /></button><div className="credits-mini" aria-label={t(`${credits.data ?? "—"} inneignir`, `${credits.data ?? "—"} credits`)}><Zap size={14} />{credits.data ?? "—"} <span>{t("inneignir", "credits")}</span></div></div></header>
         <section className="workspace-hero" aria-labelledby="workspace-title">
           <div className="hero-kicker"><StatusPill>{t("Uppkast tilbúið", "Draft ready")}</StatusPill><span className="kicker-line" /><span>{t(`Vistað ${projectDate}`, `Saved ${projectDate}`)}</span></div>
           <div className="workspace-heading"><div><h1 id="workspace-title">{project.name}</h1><p>{t("Frá hugmynd að skýru byggingarplani — eitt skref í einu.", "From idea to a clear build plan — one step at a time.")}</p></div><span className="draft-badge"><i />{t("Uppkast", "Draft")}</span></div>
@@ -180,7 +181,8 @@ export default function Workspace() {
         <section className="workspace-grid">
           <article className="workspace-card brief-card">
             <div className="workspace-card-heading"><span className="card-icon"><Sparkles size={16} /></span><div><span className="eyebrow">{t("Hugmyndin þín", "Your idea")}</span><h2>{t("Þetta er uppkastið", "This is the draft")}</h2></div></div>
-            <div className="brief-prompt">{project.prompt}</div>
+            <div className={`brief-prompt${briefOpen ? "" : " clamped"}`}>{project.prompt}</div>
+            {project.prompt.length > 360 && <button type="button" className="brief-more" onClick={() => setBriefOpen(v => !v)} aria-expanded={briefOpen}>{briefOpen ? t("Sýna minna", "Show less") : t("Sýna allt", "Show more")}</button>}
             <div className="brief-meta"><span><Clock3 size={13} />{t("Vistuð sem uppkast", "Saved as draft")}</span><span><Zap size={13} />{t(`${BUILD_COST_CREDITS} inneignir notaðar`, `${BUILD_COST_CREDITS} credits used`)}</span></div>
           </article>
           <aside className="workspace-card next-card">
