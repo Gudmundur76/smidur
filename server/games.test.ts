@@ -93,7 +93,8 @@ describe("leikja-promptar", () => {
   it("system prompt fær leikja-viðbótina aðeins í leikjaham", () => {
     expect(codegenSystemPrompt(true)).toContain("@amplify/game");
     expect(codegenSystemPrompt(true)).toContain(GAME_RUNTIME_ADDENDUM.trim().slice(0, 40));
-    expect(codegenSystemPrompt(false)).toBe(CODEGEN_SYSTEM_PROMPT);
+    expect(codegenSystemPrompt(false)).toContain(CODEGEN_SYSTEM_PROMPT);
+    expect(codegenSystemPrompt(false)).not.toContain("@amplify/game");
     expect(CODEGEN_SYSTEM_PROMPT).not.toContain("@amplify/game");
   });
 });
