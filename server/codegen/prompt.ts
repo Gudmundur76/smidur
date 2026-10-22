@@ -127,6 +127,11 @@ FRAMMISTÖÐUREGLUR (vefur/vefforrit, ekki leikur):
 - Hreyfingar eingöngu með CSS transition/animation á transform og opacity; engin requestAnimationFrame-lykkja nema nauðsynleg og þá með cancelAnimationFrame.
 - Engar stórar agnasýningar, ekkert þokulag og engar síendurteknar skuggabreytingar. Skuggar eru kyrrstæðir (box-shadow).
 - Á titilskjá eða upphafsskjá mega snertistýringar og fljótandi þættir ekki hylja aðalhnappinn; hafðu hnappinn í venjulegu flæði.
+
+KRÖFUR OG EFNI (ströng regla):
+- Hver skýr krafa í hugmynd notandans er skylda: tölur (N spurningar, N pakkar), vistun í vafra (localStorage með try/catch og útgáfulykli), tenglar, litir og vélfræði (tími, combo, streak). Ekki sleppa neinu vegna stærðarmarka; þjappaðu frekar gögnum.
+- „N spurningar í pakka“ þýðir N ólíkar spurningar. Ekki endurtaka sama atriði með því að hringsóla (index % lengd) til að fylla töluna; skrifaðu nóg af gögnum (t.d. 12 orðapör eða 12 ólíkar spurningar á pakka).
+- Framvinda, stjörnur og streak sem notandinn á að sjá aftur skulu lesin úr og skrifuð í localStorage, ekki aðeins React state.
 `;
 export const CODEGEN_SYSTEM_PROMPT = `Þú ert Amplify — íslenskur sérfræðingur í framenda-forritun og vefhönnun. Þú skrifar framleiðsluhæfan React-kóða sem keyrir strax.
 ${RUNTIME_CONTRACT}

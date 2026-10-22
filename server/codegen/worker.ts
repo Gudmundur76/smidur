@@ -1,3 +1,4 @@
+import { buildRequirementFixRequest, missingRequirements } from "./requirements";
 import { getProjectStyle, withProvenance, type ProvenanceContext } from "../assetPipeline";
 import { appSpecSchema, type AppSpec } from "../../shared/appSpec";
 import { generateBuildSuggestion } from "../ai";
@@ -603,6 +604,19 @@ async function runCodeBuildInner(buildId: number, provenance: ProvenanceContext)
     let result: Awaited<ReturnType<typeof generateAppEdit>>;
     if (work.build.kind === "create") {
       result = await generateNewApp({ prompt: work.base.prompt, suggestion, name: projectName, spec, ...(source ? { source: siteSourceBlock(source) } : {}) }, onStage, deps);
+      // Requirement check: explicit, checkable asks (browser persistence, links, brand colors, timed/combo) that never
+      // reached the code get one automatic repair edit. Non-fatal: keep the first result if the repair fails.
+      if (spec.designSystem.game !== true && !source) {
+        const missing = missingRequirements(work.base.prompt, result.files);
+        if (missing.length) {
+          console.log(`[Codegen] build ${buildId}: requirement check found ${missing.length} gap(s)`);
+          try {
+            result = await generateAppEdit({ request: buildRequirementFixRequest(missing), originalPrompt: work.base.prompt, files: result.files, spec }, onStage, deps);
+          } catch (error) {
+            console.warn(`[Codegen] build ${buildId}: requirement repair failed`, error instanceof Error ? error.message : error);
+          }
+        }
+      }
     } else if (bestOfTwo) {
       const [primary, second] = await Promise.allSettled([
         generateAppEdit(editInput, onStage, deps),
