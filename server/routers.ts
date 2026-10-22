@@ -3,7 +3,8 @@ import { studioEconomics } from "./telegramStudio";
 import { withAnimatedCharacters } from "./animatedSprites";
 import { encodeSelectionRequest, normalizeSelection } from "../shared/elementSelection";
 import { ensureGameListing, parseStoredListing } from "./gameListing";
-import { clearPublishedPageCache } from "./publishedPages";
+import { clearPublishedPageCache, isPlaceholderProjectName } from "./publishedPages";
+import { pingIndexNow, sharePageUrl } from "./indexNow";
 import { GAME_LOOKS, withGameLook } from "../shared/gameArt";
 import { listAppUsersForOwner, updateAppUserForOwner } from "./appRoutes";
 import { COOKIE_NAME, DEFAULT_PROJECT_NAME } from "@shared/const";
@@ -633,6 +634,8 @@ export const appRouter = router({
         // Phase 80: English SEO/GEO listing for games (fail-soft, background; websites are skipped).
         void ensureGameListing(input.projectId, { onStored: slug => clearPublishedPageCache(slug) })
           .then(() => { if (published.project.publicSlug) clearPublishedPageCache(published.project.publicSlug); })
+          // IndexNow after the listing exists, so crawlers see the final title/meta (placeholder names stay out of the sitemap, so skip them).
+          .then(() => { if (published.project.publicSlug && !isPlaceholderProjectName(published.project.name)) void pingIndexNow([sharePageUrl(published.project.publicSlug)]); })
           .catch(error => console.warn("[GameListing] ensure failed", error instanceof Error ? error.message : "unknown"));
         return published;
       }
