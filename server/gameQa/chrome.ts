@@ -7,7 +7,7 @@
  * package (Dockerfile); `GAME_QA_CHROME` overrides the binary path.
  */
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -85,10 +85,14 @@ export class CdpClient {
 
 export type Browser = { cdp: CdpClient; close: () => void };
 
-/** Launches headless Chromium and connects to its browser-level DevTools endpoint. */
-export async function launchBrowser(binary: string, timeoutMs = 20_000): Promise<Browser> {
-  const profile = mkdtempSync(join(tmpdir(), "amp-qa-"));
-  const args = [
+/** Last lines of Chromium's stderr, so a failed start explains itself in the QA verdict and the logs. */
+function tail(text: string, max = 160) {
+  const lines = text.split("\n").map(line => line.trim()).filter(Boolean);
+  return lines.slice(-3).join(" | ").replace(/\s+/g, " ").slice(-max);
+}
+const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+function chromeArgs(profile: string) {
+  return [
     "--headless=new",
     "--no-sandbox",
     "--disable-dev-shm-usage",
@@ -99,19 +103,52 @@ export async function launchBrowser(binary: string, timeoutMs = 20_000): Promise
     "--hide-scrollbars",
     "--use-angle=swiftshader",
     "--enable-unsafe-swiftshader",
+    // Containers: a separate GPU process, the zygote and crash reporting are the usual reasons a
+    // browser hangs during start-up or never answers Target.createTarget.
+    "--in-process-gpu",
+    "--no-zygote",
+    "--disable-crash-reporter",
+    "--disable-breakpad",
+    "--disable-extensions",
+    "--disable-component-update",
+    "--disable-background-networking",
+    "--disable-sync",
+    "--disable-default-apps",
+    "--disable-features=Translate,MediaRouter,OptimizationHints,AutofillServerCommunication",
     "--disable-accelerated-2d-canvas",
     "--disable-background-timer-throttling",
     "--disable-renderer-backgrounding",
+    "--remote-debugging-address=127.0.0.1",
     "--remote-debugging-port=0",
     `--user-data-dir=${profile}`,
     "about:blank",
   ];
-  const proc: ChildProcess = spawn(binary, args, { stdio: ["ignore", "ignore", "pipe"] });
+}
+/** Isolated environment: no dbus (Chromium waits for it in containers), writable HOME/XDG dirs. */
+function chromeEnv(profile: string): NodeJS.ProcessEnv {
+  return {
+    ...process.env,
+    HOME: profile,
+    XDG_CONFIG_HOME: join(profile, "cfg"),
+    XDG_CACHE_HOME: join(profile, "cache"),
+    DBUS_SESSION_BUS_ADDRESS: "disabled:",
+    DBUS_SYSTEM_BUS_ADDRESS: "disabled:",
+    LANG: "C.UTF-8",
+  };
+}
+async function launchOnce(binary: string, timeoutMs: number): Promise<Browser> {
+  const profile = mkdtempSync(join(tmpdir(), "amp-qa-"));
+  // detached = own process group, so one kill takes the renderer/utility children with it. Leaked
+  // children otherwise pile up in the container and starve every later build's QA run.
+  const proc: ChildProcess = spawn(binary, chromeArgs(profile), { stdio: ["ignore", "ignore", "pipe"], env: chromeEnv(profile), detached: true });
   const cleanup = () => {
-    try {
-      proc.kill("SIGKILL");
-    } catch {
-      /* gone */
+    for (const target of [-(proc.pid ?? 0), proc.pid ?? 0]) {
+      if (!target) continue;
+      try {
+        process.kill(target, "SIGKILL");
+      } catch {
+        /* gone */
+      }
     }
     try {
       rmSync(profile, { recursive: true, force: true });
@@ -119,34 +156,56 @@ export async function launchBrowser(binary: string, timeoutMs = 20_000): Promise
       /* best effort */
     }
   };
-  const wsUrl = await new Promise<string>((resolve, reject) => {
-    let buffer = "";
-    const timer = setTimeout(() => reject(new Error("Chromium did not start in time")), timeoutMs);
-    proc.stderr?.on("data", chunk => {
-      buffer += String(chunk);
-      const match = buffer.match(/DevTools listening on (ws:\/\/\S+)/);
-      if (match) {
-        clearTimeout(timer);
-        resolve(match[1]);
+  let stderr = "";
+  proc.stderr?.on("data", chunk => {
+    stderr = (stderr + String(chunk)).slice(-4000);
+  });
+  let exited: number | null | undefined;
+  proc.on("exit", code => {
+    exited = code;
+  });
+  proc.on("error", error => {
+    stderr += `\nspawn error: ${error.message}`;
+    exited = -1;
+  });
+  // The DevToolsActivePort file in the profile is the contract Chromium keeps; stderr is the backup.
+  const wsUrl = await (async () => {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      const fromStderr = stderr.match(/DevTools listening on (ws:\/\/\S+)/);
+      if (fromStderr) return fromStderr[1];
+      try {
+        const [port, path] = readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n");
+        if (port && path) return `ws://127.0.0.1:${port.trim()}${path.trim()}`;
+      } catch {
+        /* not written yet */
       }
-    });
-    proc.on("exit", code => {
-      clearTimeout(timer);
-      reject(new Error(`Chromium exited early (code ${code})`));
-    });
-  }).catch(error => {
+      if (exited !== undefined) throw new Error(`Chromium exited early (code ${exited}): ${tail(stderr)}`);
+      await sleep(100);
+    }
+    throw new Error(`Chromium did not start in ${Math.round(timeoutMs / 1000)}s: ${tail(stderr) || "no output"}`);
+  })().catch(error => {
     cleanup();
     throw error;
   });
   const ws = new WebSocket(wsUrl);
   await new Promise<void>((resolve, reject) => {
     ws.addEventListener("open", () => resolve(), { once: true });
-    ws.addEventListener("error", () => reject(new Error("Could not connect to Chromium")), { once: true });
+    ws.addEventListener("error", () => reject(new Error(`Could not connect to Chromium (${wsUrl.replace(/\/devtools\/.*/, "")})`)), { once: true });
   }).catch(error => {
     cleanup();
     throw error;
   });
   const cdp = new CdpClient(ws);
+  // A browser that connects but cannot open a tab is as useless as one that never started:
+  // prove it with a real round trip so the caller can retry on a fresh process.
+  try {
+    await cdp.send("Browser.getVersion", {}, undefined, Math.min(timeoutMs, 15_000));
+  } catch (error) {
+    cdp.close();
+    cleanup();
+    throw new Error(`${error instanceof Error ? error.message : String(error)}: ${tail(stderr)}`);
+  }
   return {
     cdp,
     close: () => {
@@ -155,11 +214,40 @@ export async function launchBrowser(binary: string, timeoutMs = 20_000): Promise
     },
   };
 }
-
+/** Launches headless Chromium and connects to its browser-level DevTools endpoint. Retries once on a fresh profile. */
+export async function launchBrowser(binary: string, timeoutMs = 45_000): Promise<Browser> {
+  try {
+    return await launchOnce(binary, timeoutMs);
+  } catch (first) {
+    console.warn("[Game QA] chromium start failed, retrying once:", first instanceof Error ? first.message : first);
+    await sleep(1500);
+    return await launchOnce(binary, timeoutMs);
+  }
+}
+export type ChromiumProbe = { ok: boolean; ms: number; version?: string; error?: string; binary: string | null };
+/** One-shot health check used at boot and by tests: can this machine start the browser and open a tab? */
+export async function probeChromium(): Promise<ChromiumProbe> {
+  const binary = findChrome();
+  const started = Date.now();
+  if (!binary) return { ok: false, ms: 0, error: "no browser binary", binary };
+  try {
+    const browser = await launchBrowser(binary, 30_000);
+    try {
+      const page = await openPage(browser.cdp);
+      const version = await browser.cdp.send<{ product?: string }>("Browser.getVersion");
+      await page.close();
+      return { ok: true, ms: Date.now() - started, version: version.product, binary };
+    } finally {
+      browser.close();
+    }
+  } catch (error) {
+    return { ok: false, ms: Date.now() - started, error: (error instanceof Error ? error.message : String(error)).slice(0, 400), binary };
+  }
+}
 /** One page (tab) attached with a flat session, so all calls carry its sessionId. */
 export async function openPage(cdp: CdpClient) {
-  const { targetId } = await cdp.send<{ targetId: string }>("Target.createTarget", { url: "about:blank" });
-  const { sessionId } = await cdp.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true });
+  const { targetId } = await cdp.send<{ targetId: string }>("Target.createTarget", { url: "about:blank" }, undefined, 40_000);
+  const { sessionId } = await cdp.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true }, undefined, 30_000);
   const send = <T = any>(method: string, params: Record<string, unknown> = {}, timeoutMs?: number) => cdp.send<T>(method, params, sessionId, timeoutMs);
   return {
     sessionId,

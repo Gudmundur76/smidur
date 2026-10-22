@@ -701,7 +701,7 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.warn("[Game QA] playtest aborted:", message);
-    return { ...skipped(`error: ${message.slice(0, 120)}`), durationMs: Date.now() - started };
+    return { ...skipped(`error: ${message.slice(0, 230)}`), durationMs: Date.now() - started };
   } finally {
     browser?.close();
   }

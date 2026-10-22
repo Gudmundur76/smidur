@@ -197,6 +197,14 @@ async function startServer() {
       .catch(error => console.warn("[Marketing] Orphaned job sweep failed", error instanceof Error ? error.message : error));
     // Visual Kit: refund images that were charged but never delivered (process died mid-generation).
     startVisualChargeRecovery();
+    // QA gate health: log once per boot whether this container can start Chromium and open a tab,
+    // so a silently skipped playtest always has a visible reason in the production logs.
+    setTimeout(() => {
+      void import("../gameQa/chrome")
+        .then(m => m.probeChromium())
+        .then(r => console.log("[Game QA] chromium probe", JSON.stringify(r)))
+        .catch(error => console.warn("[Game QA] chromium probe crashed", error instanceof Error ? error.message : error));
+    }, 15_000);
   });
 }
 
