@@ -117,7 +117,10 @@ export function landingRedirect(req: Request, res: Response, page: "is" | "en"):
   if (!explicit && isBot(req.headers["user-agent"])) return null;
   if (decision.lang === page) return null;
   res.setHeader("Cache-Control", "private, no-store");
-  return page === "is" ? "/en" : "/";
+  // Keep the query string: utm_* and ref parameters must survive the language redirect or campaign attribution is lost.
+  const url = req.originalUrl ?? "";
+  const query = url.includes("?") ? url.slice(url.indexOf("?")) : "";
+  return (page === "is" ? "/en" : "/") + query;
 }
 
 export function registerGeoRoutes(app: Express) {
