@@ -6,7 +6,7 @@
  * runaway game can never leak state into the next build. Production installs Debian's `chromium`
  * package (Dockerfile); `GAME_QA_CHROME` overrides the binary path.
  */
-import { spawn, type ChildProcess } from "node:child_process";
+import { execSync, spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -91,7 +91,7 @@ function tail(text: string, max = 160) {
   return lines.slice(-3).join(" | ").replace(/\s+/g, " ").slice(-max);
 }
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
-function chromeArgs(profile: string) {
+function chromeArgs(profile: string, variant = 0) {
   return [
     "--headless=new",
     "--no-sandbox",
@@ -101,8 +101,7 @@ function chromeArgs(profile: string) {
     "--mute-audio",
     "--autoplay-policy=no-user-gesture-required",
     "--hide-scrollbars",
-    "--use-angle=swiftshader",
-    "--enable-unsafe-swiftshader",
+    ...(variant === 0 ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : ["--disable-gpu", "--disable-software-rasterizer", "--enable-logging=stderr", "--v=0"]),
     // Containers: a separate GPU process, the zygote and crash reporting are the usual reasons a
     // browser hangs during start-up or never answers Target.createTarget.
     "--in-process-gpu",
@@ -136,11 +135,11 @@ function chromeEnv(profile: string): NodeJS.ProcessEnv {
     LANG: "C.UTF-8",
   };
 }
-async function launchOnce(binary: string, timeoutMs: number): Promise<Browser> {
+async function launchOnce(binary: string, timeoutMs: number, variant = 0): Promise<Browser> {
   const profile = mkdtempSync(join(tmpdir(), "amp-qa-"));
   // detached = own process group, so one kill takes the renderer/utility children with it. Leaked
   // children otherwise pile up in the container and starve every later build's QA run.
-  const proc: ChildProcess = spawn(binary, chromeArgs(profile), { stdio: ["ignore", "ignore", "pipe"], env: chromeEnv(profile), detached: true });
+  const proc: ChildProcess = spawn(binary, chromeArgs(profile, variant), { stdio: ["ignore", "ignore", "pipe"], env: chromeEnv(profile), detached: true });
   const cleanup = () => {
     for (const target of [-(proc.pid ?? 0), proc.pid ?? 0]) {
       if (!target) continue;
@@ -214,15 +213,40 @@ async function launchOnce(binary: string, timeoutMs: number): Promise<Browser> {
     },
   };
 }
-/** Launches headless Chromium and connects to its browser-level DevTools endpoint. Retries once on a fresh profile. */
+/** Launches headless Chromium and connects to its browser-level DevTools endpoint.
+ * Attempt 1 uses SwiftShader (WebGL for 3D backdrops); if the container cannot start that, attempt 2 runs without any GPU path (2D canvas only). */
 export async function launchBrowser(binary: string, timeoutMs = 45_000): Promise<Browser> {
   try {
-    return await launchOnce(binary, timeoutMs);
+    return await launchOnce(binary, timeoutMs, 0);
   } catch (first) {
-    console.warn("[Game QA] chromium start failed, retrying once:", first instanceof Error ? first.message : first);
+    console.warn("[Game QA] chromium start failed, retrying without GPU:", first instanceof Error ? first.message : first);
     await sleep(1500);
-    return await launchOnce(binary, timeoutMs);
+    return await launchOnce(binary, timeoutMs, 1);
   }
+}
+/** Facts about the container that explain a browser that hangs silently (cgroup limits, user, shm, version). */
+export function chromeEnvironmentReport(binary: string): string {
+  const run = (cmd: string) => {
+    try {
+      return execSync(cmd, { encoding: "utf8", timeout: 8000, stdio: ["ignore", "pipe", "pipe"] }).trim().replace(/\s+/g, " ").slice(0, 220);
+    } catch (error) {
+      const e = error as { message?: string; stderr?: Buffer | string };
+      return `ERR ${String(e.stderr ?? e.message ?? error).trim().replace(/\s+/g, " ").slice(0, 200)}`;
+    }
+  };
+  return JSON.stringify({
+    version: run(`${binary} --version`),
+    id: run("id -u; id -un"),
+    shm: run("df -m /dev/shm | tail -1"),
+    tmp: run("df -m /tmp | tail -1"),
+    cpuMax: run("cat /sys/fs/cgroup/cpu.max"),
+    memMax: run("cat /sys/fs/cgroup/memory.max"),
+    pidsMax: run("cat /sys/fs/cgroup/pids.max; cat /sys/fs/cgroup/pids.current"),
+    cpus: run("nproc"),
+    procs: run("ps -e --no-headers | wc -l"),
+    chromeProcs: run("ps -e -o pid,etime,args --no-headers | grep -i chrom | grep -v grep | head -3"),
+    missingLibs: run("ldd /usr/lib/chromium/chromium | grep 'not found' | head -3"),
+  });
 }
 export type ChromiumProbe = { ok: boolean; ms: number; version?: string; error?: string; binary: string | null };
 /** One-shot health check used at boot and by tests: can this machine start the browser and open a tab? */
@@ -241,6 +265,7 @@ export async function probeChromium(): Promise<ChromiumProbe> {
       browser.close();
     }
   } catch (error) {
+    console.warn("[Game QA] chromium environment", chromeEnvironmentReport(binary));
     return { ok: false, ms: Date.now() - started, error: (error instanceof Error ? error.message : String(error)).slice(0, 400), binary };
   }
 }
