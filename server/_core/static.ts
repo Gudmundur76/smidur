@@ -103,7 +103,7 @@ export function serveStatic(app: Express) {
       const host = String(req.headers["x-forwarded-host"] ?? req.headers.host ?? "").split(",")[0].trim().replace(/:\d+$/, "").replace(/\.$/, "");
       if (isKnownSpaRoute(req.originalUrl, host)) {
         // App screens are client-rendered shells with no content for crawlers: keep them out of the index.
-        if (NOINDEX_APP_ROUTES.test(req.path)) res.setHeader("X-Robots-Tag", "noindex, nofollow");
+        if (NOINDEX_APP_ROUTES.test(req.originalUrl.split("?")[0])) res.setHeader("X-Robots-Tag", "noindex, nofollow");
         res.sendFile(path.resolve(distPath, "index.html"));
         return;
       }
