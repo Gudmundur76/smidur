@@ -102,13 +102,27 @@ export default function PublishedPreview() {
     <div className={`published-shell${isCode ? " published-code" : ""}`}>
       <header className="published-header">
         <div><span className="generated-brand-mark">A</span><strong>{projectName}</strong></div>
-        <span className="published-badge"><Sparkles size={13} /> {isGame ? "Built with Amplify" : t("Byggt með Amplify", "Built with Amplify")}</span>
+        {isGame
+          ? <a className="published-badge published-cta-link" href="/stofa?lang=en&utm_source=share&utm_medium=game"><Sparkles size={13} /> Make your own game</a>
+          : <span className="published-badge"><Sparkles size={13} /> {t("Byggt með Amplify", "Built with Amplify")}</span>}
       </header>
       <main className="published-main">
         {isCode && version?.bundle
           ? <CodeFrame bundle={version.bundle} css={version.css ?? ""} title={projectName} onSubmit={submitFromFrame} onList={listFromFrame} onRuntimeError={reportPublishedRuntimeError} appKey={slug} className="code-frame published-code-frame" />
           : spec && <GeneratedAppRenderer spec={spec} projectId={0} projectName={projectName} activePageId={activePageId} onPageChange={setActivePageId} readOnly />}
       </main>
+      {isGame && (
+        <aside className="game-cta" aria-label="Play more and build your own">
+          <div>
+            <strong>Made with Amplify</strong>
+            <span>Describe a game. Play it in minutes. Free to try.</span>
+          </div>
+          <nav>
+            <a className="game-cta-primary" href="/stofa?lang=en&utm_source=share&utm_medium=game">Build your own game</a>
+            <a href="https://t.me/Amplifygamebot?start=games" target="_blank" rel="noopener noreferrer">Play more on Telegram</a>
+          </nav>
+        </aside>
+      )}
       {listing && <GameAbout name={projectName} listing={listing} />}
       <footer className="published-footer">{isGame ? <>Built with <a href="/">Amplify</a> · Free browser game</> : t("Byggt með Amplify · Opinber útgáfa", "Built with Amplify · Public release")}</footer>
     </div>
