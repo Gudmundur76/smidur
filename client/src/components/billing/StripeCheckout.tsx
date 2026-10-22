@@ -5,6 +5,7 @@ import { canonicalOrigin } from "@shared/canonicalHost";
 import type { CreditPackId } from "@shared/creditPacks";
 import { trpc } from "@/lib/trpc";
 import { useT } from "@/lib/i18n";
+import { track } from "@/lib/track";
 
 /**
  * On-page Stripe Embedded Checkout. The server creates the Checkout Session (price comes from
@@ -20,6 +21,7 @@ export function StripeCheckout({ publishableKey, packId, currency }: Props) {
   const createRef = create.mutateAsync;
   const stripePromise = useMemo(() => loadStripe(publishableKey), [publishableKey]);
   const fetchClientSecret = useCallback(async () => {
+    track("checkout-start", { pack: packId });
     const result = await createRef({ packId, returnOrigin: canonicalOrigin(window.location.href), embedded: true, currency });
     if (!result.clientSecret) throw new Error(t("Greiðslusíða fannst ekki.", "Checkout was not found."));
     return result.clientSecret;

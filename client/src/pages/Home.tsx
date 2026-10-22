@@ -16,6 +16,7 @@ import { useLang, useT } from "@/lib/i18n";
 import { trpc } from "@/lib/trpc";
 import { useModelChoice } from "@/lib/modelChoice";
 import { DEFAULT_LOCALE, DEFAULT_MARKET, type SupportedLocale, type SupportedMarket } from "@shared/locales";
+import { track } from "@/lib/track";
 
 const MIN_PROMPT_LENGTH = 10;
 const REBUILD_URL_STORAGE_KEY = "amplify.rebuildUrl";
@@ -140,6 +141,7 @@ export default function Home() {
   });
   const startProject = trpc.projects.start.useMutation({
     onSuccess: result => {
+      track("build-start", { surface: "web" });
       writeStoredPrompt(null);
       writeStoredRebuildUrl(null);
       // A new key for the next project; retries of this one reuse the same key (no double charge).

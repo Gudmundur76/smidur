@@ -14,6 +14,7 @@ import { STUDIO_GENRES, studioBrief, type StudioGenreId } from "@shared/telegram
 import { CodeFrame, type CodeFrameRuntimeError } from "@/components/code/CodeFrame";
 import { trpc } from "@/lib/trpc";
 import { loadTelegramSdk, postJson, prepareWebApp, sleep, telegramWebApp, type WebApp } from "@/lib/telegramWebApp";
+import { track } from "@/lib/track";
 
 type Pack = { id: string; title: string; description: string; stars: number; credits: number; games: number };
 type Referrals = { bonus: number; link: string | null; invited: number; qualified: number; creditsEarned: number };
@@ -146,7 +147,7 @@ function HomeView({ session, onOpen, onShortfall, webApp }: { session: Session; 
   const [genre, setGenre] = useState<StudioGenreId | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const start = trpc.projects.start.useMutation();
+  const start = trpc.projects.start.useMutation({ onSuccess: () => track("build-start", { surface: "telegram" }) });
   const projects = trpc.projects.list.useQuery(undefined, { retry: false });
   const balance = trpc.credits.balance.useQuery(undefined, { retry: false });
   const utils = trpc.useUtils();

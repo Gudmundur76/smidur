@@ -40,6 +40,7 @@ import { BUILD_COST_CREDITS } from "@shared/const";
 import { ModelPicker } from "@/components/ModelPicker";
 import { useModelChoice } from "@/lib/modelChoice";
 import { useLang, useT } from "@/lib/i18n";
+import { track } from "@/lib/track";
 
 type PreviewTab = "overview" | "sessions" | "customers";
 type Text = { is: string; en: string };
@@ -126,7 +127,7 @@ export default function ProjectPreview() {
     },
     onError: error => setRollbackMessage(t(`Ekki tókst að endurheimta: ${error.message}`, `Could not restore: ${error.message}`)),
   });
-  const publishProject = trpc.projects.publish.useMutation({ onSuccess: async result => { setPublishMessage(`/share/${result.project.publicSlug}`); await projectQuery.refetch(); }, onError: error => setRollbackMessage(t(`Ekki tókst að birta: ${error.message}`, `Could not publish: ${error.message}`)) });
+  const publishProject = trpc.projects.publish.useMutation({ onSuccess: async result => { track("publish"); setPublishMessage(`/share/${result.project.publicSlug}`); await projectQuery.refetch(); }, onError: error => setRollbackMessage(t(`Ekki tókst að birta: ${error.message}`, `Could not publish: ${error.message}`)) });
   const unpublishProject = trpc.projects.unpublish.useMutation({ onSuccess: async () => { setPublishMessage(""); await projectQuery.refetch(); }, onError: error => setRollbackMessage(t(`Ekki tókst að fela útgáfuna: ${error.message}`, `Could not unpublish the release: ${error.message}`)) });
   const utils = trpc.useUtils();
   const buildStatusQuery = trpc.projects.buildStatus.useQuery(

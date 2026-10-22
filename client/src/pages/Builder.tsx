@@ -22,6 +22,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "wouter";
 import { usePostizReturnNotice } from "@/components/social/SocialShareDialog";
 import { LangSwitch, useT } from "@/lib/i18n";
+import { track } from "@/lib/track";
 
 type View = "preview" | "code" | "design" | "export" | "github" | "ads";
 type MobilePane = "chat" | "canvas";
@@ -188,7 +189,7 @@ export default function Builder() {
   const codeSave = trpc.projects.codeSave.useMutation();
   const rollback = trpc.projects.rollback.useMutation();
   const createRecord = trpc.entities.create.useMutation();
-  const publish = trpc.projects.publish.useMutation({ onSuccess: () => void projectQuery.refetch() });
+  const publish = trpc.projects.publish.useMutation({ onSuccess: () => { track("publish"); void projectQuery.refetch(); } });
   const unpublish = trpc.projects.unpublish.useMutation({ onSuccess: () => void projectQuery.refetch() });
 
   const sendEdit = async (request: string) => {
