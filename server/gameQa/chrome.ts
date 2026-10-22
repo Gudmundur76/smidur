@@ -14,9 +14,13 @@ import { join } from "node:path";
 const CANDIDATES = ["/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable"];
 
 /** Path of a usable Chromium binary, or null when the QA gate cannot run on this machine. */
+/** Sentinel returned by findChrome() when QA should drive a remote browser over CDP. */
+export const REMOTE_BROWSER = "remote";
 export function findChrome(env: NodeJS.ProcessEnv = process.env): string | null {
   const override = env.GAME_QA_CHROME?.trim();
   if (override) return existsSync(override) ? override : null;
+  // Production containers (gVisor) cannot start Chromium; a remote CDP endpoint (wss://...) is used instead.
+  if (env.GAME_QA_BROWSER_WS?.trim()) return REMOTE_BROWSER;
   return CANDIDATES.find(path => existsSync(path)) ?? null;
 }
 
@@ -213,11 +217,27 @@ async function launchOnce(binary: string, timeoutMs: number, variant = 0): Promi
     },
   };
 }
+/** Connects to a hosted browser (Browserless etc.). The URL carries a token, so it must never appear in logs or errors. */
+async function connectRemote(url: string, timeoutMs: number): Promise<Browser> {
+  if (!/^wss?:\/\//.test(url)) throw new Error("GAME_QA_BROWSER_WS is not a ws(s) URL");
+  const ws = new WebSocket(url);
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      try { ws.close(); } catch { /* ignore */ }
+      reject(new Error(`Remote browser did not connect in ${Math.round(timeoutMs / 1000)}s`));
+    }, timeoutMs);
+    ws.addEventListener("open", () => { clearTimeout(timer); resolve(); }, { once: true });
+    ws.addEventListener("error", () => { clearTimeout(timer); reject(new Error("Could not connect to the remote browser (check GAME_QA_BROWSER_WS)")); }, { once: true });
+  });
+  const cdp = new CdpClient(ws);
+  return { cdp, close: () => cdp.close() };
+}
 /** Debian's /usr/bin/chromium is a shell wrapper around this binary; skipping it removes a whole layer that can hang in sandboxed containers. */
 const DIRECT_BINARY = "/usr/lib/chromium/chromium";
 /** Launches headless Chromium and connects to its browser-level DevTools endpoint.
  * Attempt 1: the normal binary with SwiftShader (WebGL for 3D backdrops). Attempt 2: the real binary directly, with no GPU path (2D canvas only). */
 export async function launchBrowser(binary: string, timeoutMs = 25_000): Promise<Browser> {
+  if (binary === REMOTE_BROWSER) return connectRemote(process.env.GAME_QA_BROWSER_WS ?? "", Math.max(timeoutMs, 30_000));
   try {
     return await launchOnce(binary, timeoutMs, 0);
   } catch (first) {
@@ -259,7 +279,7 @@ export async function probeChromium(): Promise<ChromiumProbe> {
       browser.close();
     }
   } catch (error) {
-    console.warn("[Game QA] chromium environment", await chromeEnvironmentReport(binary));
+    if (binary !== REMOTE_BROWSER) console.warn("[Game QA] chromium environment", await chromeEnvironmentReport(binary));
     return { ok: false, ms: Date.now() - started, error: (error instanceof Error ? error.message : String(error)).slice(0, 400), binary };
   }
 }
