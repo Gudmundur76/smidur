@@ -47,6 +47,8 @@ function isoDate(value: Date | null) {
   return value ? value.toISOString().slice(0, 10) : null;
 }
 
+/** Bump when the static landing pages change materially. */
+const PAGES_LASTMOD = "2026-10-22";
 export function publishedSitemapXml(origin: string, published: PublishedLite[]): string {
   const alt = [
     `<xhtml:link rel="alternate" hreflang="en" href="${origin}/en"/>`,
@@ -59,14 +61,14 @@ export function publishedSitemapXml(origin: string, published: PublishedLite[]):
     `<url><loc>${origin}/</loc>${alt}</url>`,
     `<url><loc>${origin}/privacy</loc></url>`,
     `<url><loc>${origin}/en/playable</loc></url>`,
-    `<url><loc>${origin}/leikjavel</loc></url>`,
-    `<url><loc>${origin}/vefsmidur</loc></url>`,
-    `<url><loc>${origin}/vefforrit</loc></url>`,
-    `<url><loc>${origin}/verd</loc></url>`,
-    `<url><loc>${origin}/en/game-maker</loc></url>`,
-    `<url><loc>${origin}/en/website-builder</loc></url>`,
-    `<url><loc>${origin}/en/web-app-builder</loc></url>`,
-    `<url><loc>${origin}/en/pricing</loc></url>`,
+    `<url><loc>${origin}/leikjavel</loc><lastmod>${PAGES_LASTMOD}</lastmod><xhtml:link rel="alternate" hreflang="is" href="${origin}/leikjavel"/><xhtml:link rel="alternate" hreflang="en" href="${origin}/en/game-maker"/></url>`,
+    `<url><loc>${origin}/vefsmidur</loc><lastmod>${PAGES_LASTMOD}</lastmod><xhtml:link rel="alternate" hreflang="is" href="${origin}/vefsmidur"/><xhtml:link rel="alternate" hreflang="en" href="${origin}/en/website-builder"/></url>`,
+    `<url><loc>${origin}/vefforrit</loc><lastmod>${PAGES_LASTMOD}</lastmod><xhtml:link rel="alternate" hreflang="is" href="${origin}/vefforrit"/><xhtml:link rel="alternate" hreflang="en" href="${origin}/en/web-app-builder"/></url>`,
+    `<url><loc>${origin}/verd</loc><lastmod>${PAGES_LASTMOD}</lastmod><xhtml:link rel="alternate" hreflang="is" href="${origin}/verd"/><xhtml:link rel="alternate" hreflang="en" href="${origin}/en/pricing"/></url>`,
+    `<url><loc>${origin}/en/game-maker</loc><lastmod>${PAGES_LASTMOD}</lastmod><xhtml:link rel="alternate" hreflang="is" href="${origin}/leikjavel"/><xhtml:link rel="alternate" hreflang="en" href="${origin}/en/game-maker"/></url>`,
+    `<url><loc>${origin}/en/website-builder</loc><lastmod>${PAGES_LASTMOD}</lastmod><xhtml:link rel="alternate" hreflang="is" href="${origin}/vefsmidur"/><xhtml:link rel="alternate" hreflang="en" href="${origin}/en/website-builder"/></url>`,
+    `<url><loc>${origin}/en/web-app-builder</loc><lastmod>${PAGES_LASTMOD}</lastmod><xhtml:link rel="alternate" hreflang="is" href="${origin}/vefforrit"/><xhtml:link rel="alternate" hreflang="en" href="${origin}/en/web-app-builder"/></url>`,
+    `<url><loc>${origin}/en/pricing</loc><lastmod>${PAGES_LASTMOD}</lastmod><xhtml:link rel="alternate" hreflang="is" href="${origin}/verd"/><xhtml:link rel="alternate" hreflang="en" href="${origin}/en/pricing"/></url>`,
     `<url><loc>${origin}/personuvernd</loc></url>`,
     `<url><loc>${origin}/whop-store.html</loc></url>`,
     `<url><loc>${origin}/whop-terms.html</loc></url>`,

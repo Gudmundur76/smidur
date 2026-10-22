@@ -56,6 +56,8 @@ const KNOWN_SPA_ROUTES: RegExp[] = [
   /^\/discover$/,
   /^\/whop\/thanks$/,
 ];
+/** Private/app screens (studio, builder, billing, Whop iframe): never indexable. */
+export const NOINDEX_APP_ROUTES = /^\/(ads|stofa|projects|inneign|tengingar|white-label|kostnadur|greidslur|experiences|dashboard|discover|whop\/thanks)(\/|$)/;
 const CANONICAL_HOSTS = new Set(["amplify.is", "www.amplify.is"]);
 /** True when the SPA has a page for this path. Partner (white-label) domains own their own routes. */
 export function isKnownSpaRoute(requestPath: string, host = "amplify.is"): boolean {
@@ -100,6 +102,8 @@ export function serveStatic(app: Express) {
     if ((req.method === "GET" || req.method === "HEAD") && isSpaRoute(req.originalUrl)) {
       const host = String(req.headers["x-forwarded-host"] ?? req.headers.host ?? "").split(",")[0].trim().replace(/:\d+$/, "").replace(/\.$/, "");
       if (isKnownSpaRoute(req.originalUrl, host)) {
+        // App screens are client-rendered shells with no content for crawlers: keep them out of the index.
+        if (NOINDEX_APP_ROUTES.test(req.path)) res.setHeader("X-Robots-Tag", "noindex, nofollow");
         res.sendFile(path.resolve(distPath, "index.html"));
         return;
       }
