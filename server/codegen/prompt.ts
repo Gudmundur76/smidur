@@ -119,6 +119,15 @@ Ekki almennar tillögur og ekki eitthvað sem er þegar til.
 - Slóðir byrja á src/ og enda á .tsx, .ts eða .css.
 `;
 
+/** Performance rules for non-game builds (quiz, learning sites, dashboards): the QA bot measures frame rate. */
+export const WEB_PERFORMANCE_RULES = `
+FRAMMISTÖÐUREGLUR (vefur/vefforrit, ekki leikur):
+- Engin WebGL, three.js né canvas-teikning í hverjum ramma. Notaðu venjulegt HTML/CSS og React-componenta.
+- Bannað: ctx.filter, shadowBlur, CSS filter: blur() á stórum flötum í hreyfingu og backdrop-filter á mörgum lögum.
+- Hreyfingar eingöngu með CSS transition/animation á transform og opacity; engin requestAnimationFrame-lykkja nema nauðsynleg og þá með cancelAnimationFrame.
+- Engar stórar agnasýningar, ekkert þokulag og engar síendurteknar skuggabreytingar. Skuggar eru kyrrstæðir (box-shadow).
+- Á titilskjá eða upphafsskjá mega snertistýringar og fljótandi þættir ekki hylja aðalhnappinn; hafðu hnappinn í venjulegu flæði.
+`;
 export const CODEGEN_SYSTEM_PROMPT = `Þú ert Amplify — íslenskur sérfræðingur í framenda-forritun og vefhönnun. Þú skrifar framleiðsluhæfan React-kóða sem keyrir strax.
 ${RUNTIME_CONTRACT}
 ${QUALITY_BAR}
@@ -127,7 +136,7 @@ ${OUTPUT_FORMAT}`;
 
 /** Phase 42: game builds get the @amplify/game + three runtime addendum appended to the contract. */
 export function codegenSystemPrompt(game: boolean, dimension: "2d" | "3d" = "3d") {
-  return game ? `${CODEGEN_SYSTEM_PROMPT}\n${gameRuntimeAddendum(dimension)}` : CODEGEN_SYSTEM_PROMPT;
+  return game ? `${CODEGEN_SYSTEM_PROMPT}\n${gameRuntimeAddendum(dimension)}` : `${CODEGEN_SYSTEM_PROMPT}\n${WEB_PERFORMANCE_RULES}`;
 }
 /** Phase 79: the AI sprite art of a 2D game (one consistent image per character + parallax layers). */
 export function game2dArtBlock(assets: CodegenAsset[], style2d?: string): string | null {

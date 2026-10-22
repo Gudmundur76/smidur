@@ -13,8 +13,11 @@
  */
 const GAME_PATTERN = /\b(tölvuleik\w*|spilun|games?|gaming|3d|3-d|þrívídd\w*|arkad[ií]\w*|platform\w*|snake|pong|flappy|tetris|endless|shmup|shoot-?'?em-?up|shoot-?em-?ups?|bullet[- ]hell|roguelike|roguelite|metroidvania|match-?3|kart|racer|leikur|leik|leiki|leikins|leiknum|leikinn)\b/iu;
 
+/** Phrases that explicitly say the project is NOT a game / has no 3D, so they must not trigger game mode. */
+const NEGATED_GAME = /\b(?:not|isn'?t|no|without|non)[- ]+(?:an?\s+)?(?:(?:video|computer|browser|3-?d|2-?d)[- ]+)*(?:games?|gaming|3-?d|webgl|canvas)\b|\b(?:ekki|ekkert)\s+(?:tölvu)?(?:leik\w*|þrívídd\w*)/giu;
+
 export function wantsGame(text: string | null | undefined) {
-  return GAME_PATTERN.test(text ?? "");
+  return GAME_PATTERN.test((text ?? "").replace(NEGATED_GAME, " "));
 }
 
 /**
