@@ -236,17 +236,10 @@ export async function chromeEnvironmentReport(binary: string): Promise<string> {
         resolve(error && (error as { killed?: boolean }).killed ? `TIMEOUT ${ms}ms ${out}` : out || (error ? `ERR ${error.message.slice(0, 120)}` : "(empty)"));
       });
     });
-  const keys = ["readSpeed", "versionTimed", "versionTimed2", "id", "mounts", "cpus", "loadavg", "directHeadless"];
-  const results = await Promise.all([
-    run(`S=$(date +%s.%N); head -c 60000000 ${DIRECT_BINARY} | wc -c; E=$(date +%s.%N); echo "60MB read in $(echo "$E - $S" | bc 2>/dev/null || echo ?)s"`, 40000),
-    run(`S=$(date +%s.%N); ${DIRECT_BINARY} --version; E=$(date +%s.%N); echo "took $(echo "$E - $S" | bc 2>/dev/null || echo ?)s"`, 60000),
-    run(`sleep 20; S=$(date +%s.%N); ${DIRECT_BINARY} --version; E=$(date +%s.%N); echo "second run took $(echo "$E - $S" | bc 2>/dev/null || echo ?)s"`, 90000),
-    run("id -un; echo HOME=$HOME"),
-    run("df -m /dev/shm /tmp | tail -2; uname -r; cat /proc/sys/kernel/osrelease"),
-    run("nproc; free -m | sed -n 2p"),
-    run("cat /proc/loadavg; ps -e --no-headers | wc -l"),
-    run(`P=$(mktemp -d); (timeout 50 ${DIRECT_BINARY} --headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage --no-zygote --remote-debugging-port=0 --user-data-dir=$P about:blank >/dev/null 2>$P/err &) ; for i in $(seq 1 160); do [ -s $P/DevToolsActivePort ] && { echo READY_$((i*250))ms; break; }; sleep 0.25; done; head -c 300 $P/err`, 60000),
-  ]);
+  // Production finding (2026-10-22): the container is gVisor (4.19.0-gvisor) and even reading 60 MB of the Chromium binary or running --version does not finish
+  // in 40-90 s, so a browser cannot start there. Keep the report tiny so the probe itself never leaves hung processes behind.
+  const keys = ["kernel", "id", "cpus"];
+  const results = await Promise.all([run("uname -r", 4000), run("id -un", 4000), run("nproc; free -m | sed -n 2p", 4000)]);
   return JSON.stringify(Object.fromEntries(keys.map((k, i) => [k, results[i]])));
 }
 export type ChromiumProbe = { ok: boolean; ms: number; version?: string; error?: string; binary: string | null };
