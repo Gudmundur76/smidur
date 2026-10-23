@@ -80,6 +80,13 @@ describe("td core", () => {
     const poor = m.autoPlay(m.makeConfig({ path, slots, towers, enemies, startGold: 0, waveBonus: 0 })); expect(poor.won).toBe(false);
   });
 });
+describe("td render helpers", () => {
+  it("are DOM-safe in node and exported", async () => {
+    const m = await load();
+    expect(m.canvasDpr()).toBe(1);
+    expect(m.bakeSprite({ width: 10, height: 10 }, 20, 20, "#fff")).toBeNull();
+  });
+});
 describe("td shell", () => {
   it("renders every slot and keeps the responsive layout", async () => {
     const out = await build({ stdin: { contents: TD_SHELL_SOURCE + "\nimport { renderToStaticMarkup } from 'react-dom/server';\nexport const html = renderToStaticMarkup(<TdShell world={{w:960,h:540}} hud={<b>HUDX</b>} controls={<i>CTRLX</i>} field={<canvas />} panel={<u>PANELX</u>} />);", loader: "tsx", resolveDir: process.cwd() }, bundle: true, write: false, format: "esm", platform: "node", jsx: "automatic", define: { "process.env.NODE_ENV": "\"production\"" }, banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" } });
@@ -97,6 +104,6 @@ describe("td template wiring", () => {
     const r = enforceTemplate([{ path: "src/game/td.ts", content: "//x" }], t); expect(r.restored.length).toBe(2);
   });
   it("guidance names the shell, the core and the touch rules", () => {
-    for (const k of ["TdShell", "placeTower", "serialize", "44px", "boss:true", "all UI text in English"]) expect(TD_GUIDANCE).toContain(k);
+    for (const k of ["TdShell", "placeTower", "serialize", "44px", "boss:true", "all UI text in English", "canvasDpr()", "bakeSprite("]) expect(TD_GUIDANCE).toContain(k);
   });
 });

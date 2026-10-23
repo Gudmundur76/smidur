@@ -255,6 +255,32 @@ export function restore(cfg: Config, raw: string | null | undefined): State | nu
   } catch { return null; }
 }
 /** Greedy balance bot: builds on the best-covering slots, upgrades with spare gold, plays every wave. Used by the QA to prove a config is winnable. */
+// ---- rendering helpers (browser only; the maths above never touches the DOM) ----
+/** Canvas pixel ratio capped for phones: 1 on low-end/touch, 1.5 max elsewhere. Using the raw devicePixelRatio (2-3 on phones) multiplies fill cost 4-9x. */
+export function canvasDpr(max = 1.5): number {
+  if (typeof window === "undefined") return 1;
+  const r = window.devicePixelRatio || 1;
+  const touch = typeof matchMedia === "function" && matchMedia("(pointer:coarse)").matches;
+  return Math.max(1, Math.min(touch ? 1.25 : max, r));
+}
+/** Pre-render an image once at its final draw size (optionally with a coloured outline) so each frame is ONE small drawImage instead of rescaling a big sprite or drawing it 5 times. */
+export function bakeSprite(img: CanvasImageSource & { width: number; height: number }, w: number, h: number, outline?: string): HTMLCanvasElement | null {
+  if (typeof document === "undefined" || !img || !img.width) return null;
+  const pad = outline ? 3 : 0, k = Math.min(2, canvasDpr(2));
+  const c = document.createElement("canvas"); c.width = Math.ceil((w + pad * 2) * k); c.height = Math.ceil((h + pad * 2) * k);
+  const g = c.getContext("2d"); if (!g) return null;
+  g.scale(k, k);
+  if (outline) {
+    const t = document.createElement("canvas"); t.width = c.width; t.height = c.height;
+    const tg = t.getContext("2d")!; tg.scale(k, k); tg.drawImage(img, pad, pad, w, h);
+    tg.globalCompositeOperation = "source-in"; tg.fillStyle = outline; tg.fillRect(0, 0, w + pad * 2, h + pad * 2);
+    g.globalAlpha = 0.6;
+    for (const [ox, oy] of [[-1.5, 0], [1.5, 0], [0, -1.5], [0, 1.5]]) g.drawImage(t, 0, 0, t.width, t.height, ox, oy, w + pad * 2, h + pad * 2);
+    g.globalAlpha = 1;
+  }
+  g.drawImage(img, pad, pad, w, h);
+  return c;
+}
 export function autoPlay(cfg: Config, opts: { maxSeconds?: number; build?: boolean } = {}) {
   const s = createState(cfg), cap = opts.maxSeconds ?? 3600; let wavesCleared = 0;
   const spend = () => {
@@ -336,4 +362,5 @@ export const TD_GUIDANCE = `TOWER DEFENSE TEMPLATE (LOCKED CORE + LOCKED LAYOUT)
 CORE API: makeConfig({ world:{w:960,h:540}, path:[{x,y}...], slots:[{x,y}...], towers:[...], enemies:[...], lives, startGold, waveCount, hpGrowth }) -> cfg; createState(cfg); startWave(cfg,s); tick(cfg,s,dt*speed) every frame returns events (spawn, shot, hit, kill, leak, waveStart, waveClear, won, lost) that you animate (tracers from ev.from to ev.x/ev.y, hit sparks, floating +gold on kill, shake on leak, big banner on boss); placeTower / upgradeTower / sellTower(cfg,s,...) return {ok,reason}; upgradeCost, sellValue, towerStats (range/damage/rate/splash after upgrades), towerAt(s,slot), enemyPos(cfg,e) (x,y,angle), towerPos, waveInfo(cfg,i) (count, hp, boss - show it as "Next: 14 raiders + boss"), serialize(s) / restore(cfg, raw) (save to localStorage after every wave clear and offer Continue; the game is saved only between waves), slotCoverage, autoPlay (balance bot, do not call it in the game).
 CONTENT RULES: all UI text in English. The enemy road is a long readable path of 8-12 waypoints with turns, inside the world box (960x540), starting and ending off or at the edge. 10-14 build slots as visible stone plinths/rune circles NEXT TO the road (at least 30 units away from it; the core drops slots that touch the road), spread over the corners where the road bends. 4 tower types with clearly different jobs (for example fast single-target, slow splash, slowing frost/ice, long-range heavy), costs about 50-170, ranges 100-190; 4-5 enemy types with distinct silhouettes (swarm runner, standard, armoured brute, boss with armor 0.3 and damage 5; set boss:true on exactly one type), 20 waves (waveCount 20), startGold ~200, lives 20, and leave waveBonus (default 40) and hpGrowth (default 0.07) alone - they are balance-tested. Tower balance is checked by a bot: keep the default numbers close to damage 8-70, rate 0.45-1.8/s, enemy hp 28-160 base, boss 1400+, speeds 35-110, rewards 5-14 (boss ~120).
 INTERACTION (touch first): tap an empty slot -> it highlights and the panel shows the 4 tower buttons (name, cost, greyed out if unaffordable) and a range ring preview; tap a placed tower -> panel shows its level, damage/range/rate, Upgrade (cost) and Sell (refund) buttons and its range ring on the field. A big "Start wave N" button lives in the panel (also starts on Space); while a wave runs it becomes "Wave N in progress" and a 1x/2x speed toggle goes in the controls slot. Pointer coordinates must be converted from the canvas rectangle to world units (x*world.w/rect.width). Hit targets are at least 44px tall in the panel, and tapping within ~36 world units of a slot selects it. Show path-leak feedback and lives in the HUD; win and lose overlays with Restart (and "Next time: try X").
+PERFORMANCE (phones run this at 30 fps otherwise): size the canvas with canvasDpr() from ./td (never raw devicePixelRatio); bake every sprite ONCE with bakeSprite(img, drawW, drawH, outlineColour?) after the image loads and draw the baked canvas each frame (one drawImage per enemy - never draw a sprite several times for an outline, never rescale a large image per frame); bake the map/background into one offscreen canvas at the canvas size; no ctx.filter, no shadowBlur, no createRadialGradient/createLinearGradient inside the frame loop (build gradients once); cap particles at 60 and fx at 40. 
 LAYOUT: wrap the whole game in <TdShell world={cfg.world} hud={...} controls={...} field={<canvas style={{width:"100%",height:"100%",display:"block"}} .../>} panel={...} background="..." accent="#E0622A" />. The shell keeps the whole field visible in portrait, landscape and desktop and scrolls the panel; do NOT build your own page layout, position:fixed panels, or extra scroll containers. The canvas internal size is world size times devicePixelRatio (cap 2); draw from state every frame with requestAnimationFrame and never mutate the core state outside the core functions. Draw the map as painted layers (ground, road, props) with the generated scene images when available, towers as distinct sprites that grow visibly per level, enemies walking along posAt angles with health bars, and keep the look dark Nordic (moss #1E2B1F, bone #E8E1D1, ember #E0622A, glacier #7FB7C9, gold #C9A24B). Perf: pre-render the static map once to an offscreen canvas, no shadowBlur or ctx.filter in the frame loop.`;
