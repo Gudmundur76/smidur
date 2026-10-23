@@ -71,4 +71,24 @@ describe("registry has runner", () => {
     expect(templateFor("tower defense")?.id).toBe("td");
     expect(RUNNER_GUIDANCE).toContain("./runner");
   });
+  it("qaBot lets the reference autopilot fly from inside step(), even if the game overwrites input every frame", async () => {
+    const m = await load(); const cfg = m.makeRunnerConfig({});
+    for (let seed = 1; seed <= 10; seed++) {
+      const s = m.createRunner(cfg, lcg(seed)); s.qaBot = true;
+      for (let i = 0; i < 60 * 60 && !s.over; i++) { m.setInput(s, { jump: false, duck: false }); m.step(s, i % 3 === 0 ? 1 / 30 : 1 / 60); }
+      expect(s.over).toBe(false); expect(s.distance).toBeGreaterThan(4000);
+    }
+    const idle = m.createRunner(cfg, lcg(1)); for (let i = 0; i < 60 * 20 && !idle.over; i++) m.step(idle, 1 / 60);
+    expect(idle.over).toBe(true);
+  });
+  it("exposes the live state to the playtest and propagates the QA flag to new runs", async () => {
+    const m = await load(); const w = globalThis as any; w.window = {};
+    try {
+      const a = m.createRunner(m.makeRunnerConfig({}), lcg(5));
+      expect(w.window.__amplifyRunner).toBe(a); expect(a.qaBot).toBeUndefined();
+      w.window.__amplifyQaBot = true;
+      const b = m.createRunner(m.makeRunnerConfig({}), lcg(6));
+      expect(w.window.__amplifyRunner).toBe(b); expect(b.qaBot).toBe(true);
+    } finally { delete w.window; }
+  });
 });

@@ -12,6 +12,7 @@
  * `hard` = a player hits it at once; `issues` = polish round; `facts` = lines for the reviewer.
  */
 import { detectGenre } from "../../shared/gameGenres";
+import { templateFor } from "../codegen/templates";
 import type { QaSample } from "./gameplay";
 
 export type DeepReport = { hard: string[]; issues: string[]; facts: string[] };
@@ -237,22 +238,23 @@ export function mergeDeep(...reports: DeepReport[]): DeepReport {
  * "pointer" games (tower defense, puzzle/match-3, card, idle/clicker) are controlled by clicks/taps and
  * have no avatar to move, so the movement/touch-movement checks do not apply.
  */
-export type QaMode = "avatar" | "pointer";
+export type QaMode = "avatar" | "pointer" | "runner";
 const POINTER_BRIEF = /tower[- ]defen[cs]e|match[- ]?3|match three|puzzle|merge|clicker|idle game|card game|deck|tap to|click to|point[- ]and[- ]click|turn[- ]based|board game|chess|checkers|sudoku|quiz|trivia|solitaire/i;
 export function qaModeFor(brief: string | null | undefined): QaMode {
   if (!brief) return "avatar";
+  if (templateFor(brief)?.id === "runner") return "runner";
   const genre = detectGenre(brief);
   if (genre && (genre.id === "defense" || genre.id === "puzzle")) return "pointer";
   return POINTER_BRIEF.test(brief) ? "pointer" : "avatar";
 }
 /** Pointer games: "the player did not move" is not a defect. Demote it to a reviewer fact. */
 export function demoteMovementFindings<T extends { hard: string[]; issues: string[]; facts: string[] }>(report: T, mode: QaMode): T {
-  if (mode !== "pointer") return report;
+  if (mode === "avatar") return report;
   const isMove = (line: string) => /did not move the player|Holding the arrow keys/i.test(line);
   const demoted = report.hard.filter(isMove);
   report.hard = report.hard.filter(line => !isMove(line));
   report.issues = report.issues.filter(line => !/The score never changed during/.test(line));
-  for (const line of demoted) report.facts.push(`(pointer game — movement check skipped) ${line.slice(0, 120)}`);
+  for (const line of demoted) report.facts.push(`(${mode} game — movement check skipped) ${line.slice(0, 120)}`);
   return report;
 }
 export type PointerProbe = { clicks: number; reactions: number; textChanges: number; scoreGain: number | null; controls: number };
@@ -267,6 +269,9 @@ export function analyzePointer(p: PointerProbe): DeepReport {
   return out;
 }
 export function pointerBrief(mode: QaMode): string {
+  if (mode === "runner") {
+    return "GENRE NOTE: this is an endless runner. The player stays at a fixed x on purpose and the world scrolls; do NOT penalise missing horizontal movement. A flawless reference autopilot flew the run, so the screenshots show real mid-run gameplay. Judge instead: can you tell low obstacles (jump), hanging bars (duck) and chasms (jump) apart at a glance, contrast of the runner and the obstacles against the scrolling background, the sensation of speed (parallax, speed lines, dust), readable HUD (score, coins, best), and whether the game-over screen leaves the play area usable and offers an obvious retry.";
+  }
   return mode === "pointer"
     ? "GENRE NOTE: this is a pointer/tap-controlled game (tower defense, puzzle or similar). It has NO avatar to move; do not penalise missing movement. Judge instead: clarity of the path/board versus build spots or tiles, contrast of enemies/pieces against the background, readable HUD (resources, wave/moves, goal), obvious feedback on every click/tap, tower/piece variety and a sensible first 30 seconds. Touch targets must fit a phone."
     : "";

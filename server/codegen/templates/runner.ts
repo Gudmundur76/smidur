@@ -19,6 +19,8 @@ export type RunnerState = {
   coins: number; score: number; best: number;
   obstacles: Obstacle[]; pickups: Coin[]; nextX: number; nextId: number; milestone: number;
   input: { jump: boolean; duck: boolean }; jumpHeldPrev: boolean; bufferT: number; coyoteT: number;
+  /** QA only: when true, step() lets the reference autopilot drive. Set by the Amplify playtest, never by game code. */
+  qaBot?: boolean;
 };
 export type RunnerEvent = { type: "jump" | "doubleJump" | "land" | "coin" | "hit" | "death" | "milestone" | "duck"; x: number; y: number; n?: number };
 export function makeRunnerConfig(c: Partial<RunnerConfig> = {}): RunnerConfig {
@@ -35,12 +37,15 @@ export function makeRunnerConfig(c: Partial<RunnerConfig> = {}): RunnerConfig {
 }
 export function airTime(cfg: RunnerConfig) { return (2 * cfg.jumpV) / cfg.gravity; }
 export function createRunner(cfg: RunnerConfig, rng: Rng, best = 0): RunnerState {
-  return {
+  const s: RunnerState = {
     cfg, rng, time: 0, distance: 0, speed: cfg.startSpeed, y: cfg.groundY, vy: 0, grounded: true, ducking: false, jumpsUsed: 0,
     lives: cfg.lives, invulnerable: 0, over: false, reason: "", coins: 0, score: 0, best,
     obstacles: [], pickups: [], nextX: cfg.playerX + cfg.world.w * 0.9, nextId: 1, milestone: 0,
     input: { jump: false, duck: false }, jumpHeldPrev: false, bufferT: 0, coyoteT: 0,
   };
+  const w = typeof window !== "undefined" ? (window as unknown as Record<string, unknown>) : null;
+  if (w) { w.__amplifyRunner = s; if (w.__amplifyQaBot) s.qaBot = true; }
+  return s;
 }
 export function setInput(s: RunnerState, input: Partial<{ jump: boolean; duck: boolean }>) {
   if (input.jump !== undefined) s.input.jump = input.jump;
@@ -84,6 +89,7 @@ function spawn(s: RunnerState) {
 /** Advance the world by dt seconds (any dt: it is sliced to 1/120 s). Returns this call's events. */
 export function step(s: RunnerState, dt: number): RunnerEvent[] {
   const ev: RunnerEvent[] = [];
+  if (s.qaBot && !s.over) autoPlay(s);
   let left = Math.min(0.1, Math.max(0, dt));
   while (left > 1e-9 && !s.over) { const h = Math.min(1 / 120, left); left -= h; sub(s, h, ev); }
   return ev;
@@ -162,5 +168,5 @@ export function simulate(cfg: RunnerConfig, rng: Rng, seconds: number, bot = tru
 `;
 export const RUNNER_GUIDANCE = `RUNNER TEMPLATE (LOCKED CORE). The file ${RUNNER_CORE_PATH} ALREADY EXISTS and is tested: do NOT output, edit or reimplement it - import from "./runner".
 API: makeRunnerConfig({ world:{w:960,h:540}, groundY, playerX, gravity, jumpV, startSpeed, maxSpeed, accel, lives, doubleJump }) -> cfg · createRunner(cfg, rng, best) -> state · setInput(state, { jump?, duck? }) (hold jump = higher jump, release early = short hop; jump presses are buffered and coyote time is built in) · step(state, dt) -> events [{ type: "jump"|"doubleJump"|"land"|"coin"|"hit"|"death"|"milestone"|"duck", x, y, n? }] (call once per frame with the real dt; it slices to 1/120 s) · screenX(state, worldX) = where to draw an obstacle or coin · playerBox(state) · obstacleRect(state, o) (exact collision rect: "low" = jump over, "high" = hanging bar, DUCK under it, "gap" = pit in the ground, jump across) · state.obstacles, state.pickups, state.speed, state.distance, state.score, state.coins, state.lives, state.invulnerable, state.over, state.reason, state.best · autoPlay(state) for a demo/attract mode.
-Pass gameRandom from "@amplify/game/2d" as rng. The core guarantees fairness (spacing always leaves room to land and react, gaps never wider than half a jump) - do NOT add your own obstacles or change speeds.
+Call step(state, dt) exactly once per animation frame with the real frame time (never a fixed dt, never skip frames) and only call setInput from pointer/key events (down = true, up = false), never every frame. The playtest flies the run with the reference autopilot, so a game that bypasses step() or overwrites input is reported as broken. Pass gameRandom from "@amplify/game/2d" as rng. The core guarantees fairness (spacing always leaves room to land and react, gaps never wider than half a jump) - do NOT add your own obstacles or change speeds.
 YOUR JOB (theme, art, feel - not rules): title screen with Start; one-thumb controls: tap anywhere / Space / Up = jump (hold for height), a big DUCK button bottom-left on touch (plus Down / S on keyboard) that sets input.duck while held; HUD with score, coins and best; game over with score, best (localStorage), Retry button. Draw from the state every frame with requestAnimationFrame: 3-4 parallax background layers (scroll at 0.1x-0.6x of state.distance), ground tiles (leave the real gaps open), a player with run/jump/duck/hit poses (draw each frame from a few baked offscreen-canvas sprites, never ctx.filter or shadowBlur), obstacles that LOOK like their kind (low = rocks/stumps/crates, high = banner bar/branch/beam at the right height, gap = chasm with a dark bottom), coins with a spin, dust puffs on land, screen shake and a short slow-down on hit, milestone popups every 1000 m, speed lines when fast. Use createJuice/sfx from the runtime for hit-stop, shake, rising coin pitch. The canvas fills the screen at the world aspect ratio with devicePixelRatio (cap 2). On portrait phones keep the same landscape world letterboxed but make the DUCK and jump areas large. Dark Nordic look unless the brief says otherwise. All UI text in English.`;

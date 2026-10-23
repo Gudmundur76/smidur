@@ -16,6 +16,7 @@ import { randomBytes } from "node:crypto";
 import { analyzeLayout, LAYOUT_PROBE, type LayoutFindings, type LayoutSnapshot } from "./layout";
 import { analyzeGoal, analyzePause, analyzeProgress, analyzeRestart, analyzeTouch, COMPLETE_TEXT, emptyDeep, findGoal, mergeDeep, NEXT_RE, OVER_TEXT, RETRY_RE, type DeepReport, type TouchProbe } from "./deep";
 import { analyzePointer, demoteMovementFindings, type PointerProbe, type QaMode } from "./deep";
+import { analyzeRunner, analyzeRunnerTouch, RUNNER_AIRBORNE, RUNNER_ARM, RUNNER_JUMP_BUTTONS, RUNNER_PAUSE_BOT, RUNNER_SNAPSHOT, type RunnerSample } from "./runnerQa";
 import { analyzeGameplay, type GameplayReport, type MoveProbe, type QaSample } from "./gameplay";
 
 export type PlaytestShot = { label: "title" | "play" | "mobile" | "portrait" | "portrait-folded"; jpeg: Buffer };
@@ -512,6 +513,57 @@ async function touchProbe(page: Page, W: number, H: number): Promise<DeepReport>
  * Phase 113: idle baseline, then hold each movement direction and compare the player position
  * (telemetry) and the screen with what idling did. Runs right after Start, before scripted play.
  */
+/** Endless runner: wait for the locked core to expose its state, then let its reference autopilot fly the run. */
+async function armRunnerBot(page: Page, waitMs: number): Promise<boolean> {
+  const end = Date.now() + waitMs;
+  while (Date.now() < end) {
+    if (await evaluate<boolean>(page, RUNNER_ARM).catch(() => false)) return true;
+    await sleep(250);
+  }
+  return false;
+}
+async function runnerPlay(page: Page, ms: number): Promise<RunnerSample[]> {
+  const samples: RunnerSample[] = [];
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    await sleep(1_000);
+    const snap = await evaluate<RunnerSample | null>(page, RUNNER_SNAPSHOT);
+    if (snap) samples.push(snap);
+    if (snap?.over) break;
+  }
+  return samples;
+}
+/** Phone check for runners: with the autopilot paused, a tap on the right half, centre, left half or a JUMP button must make the runner jump. */
+async function runnerTouchProbe(page: Page, width: number, height: number): Promise<DeepReport> {
+  const buttons = (await evaluate<Array<{ x: number; y: number; label: string }>>(page, RUNNER_JUMP_BUTTONS).catch(() => [])) ?? [];
+  const spots = [
+    ...buttons.map(b => ({ x: b.x, y: b.y, label: `the "${b.label.trim()}" button` })),
+    { x: width * 0.75, y: height * 0.5, label: "the right half" },
+    { x: width * 0.5, y: height * 0.5, label: "the centre" },
+    { x: width * 0.25, y: height * 0.5, label: "the left half" },
+  ].slice(0, 5);
+  let tried = 0;
+  let jumped: string | null = null;
+  let inconclusive = false;
+  for (const spot of spots) {
+    const ready = await evaluate<boolean>(page, RUNNER_PAUSE_BOT).catch(() => false);
+    if (!ready) {
+      await evaluate(page, RUNNER_ARM).catch(() => undefined);
+      inconclusive = tried === 0;
+      await sleep(500);
+      continue;
+    }
+    tried++;
+    await tapGesture(page, spot.x, spot.y);
+    await sleep(250);
+    const after = await evaluate<{ air: boolean; over: boolean } | null>(page, RUNNER_AIRBORNE);
+    await evaluate(page, RUNNER_ARM).catch(() => undefined);
+    if (after?.air) { jumped = spot.label; break; }
+    if (after?.over) { inconclusive = true; break; }
+    await sleep(700);
+  }
+  return analyzeRunnerTouch({ jumped, tried, inconclusive: inconclusive && !jumped });
+}
 async function probeMovement(page: Page): Promise<{ idleDiff: number | null; probes: MoveProbe[] }> {
   const a = await screenshot(page);
   await sleep(1_000);
@@ -590,6 +642,8 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
     for (const line of found.warnings) if (!layout.warnings.includes(line)) layout.warnings.push(line);
   };
   let browser: Awaited<ReturnType<typeof launchBrowser>> | null = null;
+  let effectiveMode: QaMode = options.mode ?? "avatar";
+  let runnerArmed = false;
   try {
     browser = await launchBrowser(chrome);
     // ---------- desktop ----------
@@ -604,10 +658,17 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
     const title = await screenshot(page);
     if (title) report.shots.push({ label: "title", jpeg: title });
     await pressStart(page, "mouse", W, H);
-    const movement = await probeMovement(page);
+    // Endless runner: the locked core flies the run with its reference autopilot (the generic movement probe would just crash into the first rock).
+    const requestedMode: QaMode = options.mode ?? "avatar";
+    runnerArmed = requestedMode === "runner" ? await armRunnerBot(page, 4_000) : false;
+    const mode: QaMode = requestedMode === "runner" && !runnerArmed ? "avatar" : requestedMode;
+    effectiveMode = mode;
+    if (requestedMode === "runner" && !runnerArmed) deepAll.facts.push("runner template expected but the game never exposed a runner state; the generic bot played instead");
+    const movement = runnerArmed ? { idleDiff: null as number | null, probes: [] as MoveProbe[] } : await probeMovement(page);
     const playFrom = await evaluate<number>(page, "performance.now()");
-    const mode: QaMode = options.mode ?? "avatar";
-    if (mode === "pointer") {
+    if (runnerArmed) {
+      deepAll = mergeDeep(deepAll, analyzeRunner(await runnerPlay(page, options.desktopPlayMs ?? 14_000), true, "desktop"));
+    } else if (mode === "pointer") {
       const pointer = await pointerPlay(page, options.desktopPlayMs ?? 14_000, W, H, movement.idleDiff);
       deepAll = mergeDeep(deepAll, analyzePointer(pointer));
     } else {
@@ -638,7 +699,7 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
       textAfter: after?.text,
       started: report.started,
     });
-    demoteMovementFindings(report.gameplay, options.mode ?? "avatar");
+    demoteMovementFindings(report.gameplay, effectiveMode);
     // Phase 132: pause, goal/progress and restart probes (after fps was measured, so they cannot skew it).
     if (report.started) {
       const firstPlaying = telemetry.samples.find(x => x.state === "playing" && typeof x.health === "number") ?? null;
@@ -650,8 +711,11 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
         }
       };
       await stepDeep(() => pauseProbe(page, W, H));
-      await stepDeep(() => goalProbe(page, W, H, telemetry.samples));
-      await stepDeep(() => restartProbe(page, W, H, firstPlaying));
+      // A runner without input dies by design and the autopilot already proved the run works, so goal/restart probes would only cry wolf.
+      if (!runnerArmed) {
+        await stepDeep(() => goalProbe(page, W, H, telemetry.samples));
+        await stepDeep(() => restartProbe(page, W, H, firstPlaying));
+      }
     }
     await page.close();
     // ---------- mobile ----------
@@ -670,16 +734,18 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
       report.mobileStartOffscreen = Boolean(mStart?.off);
       const mTextBefore = await evaluate<string>(mobile, "document.body ? document.body.innerText.slice(0, 400) : ''");
       await pressStart(mobile, "touch", MW, MH);
+      const mobileRunnerArmed = runnerArmed ? await armRunnerBot(mobile, 4_000) : false;
       if (report.started) {
         try {
           await sleep(800);
-          deepAll = mergeDeep(deepAll, await touchProbe(mobile, MW, MH));
+          deepAll = mergeDeep(deepAll, mobileRunnerArmed ? await runnerTouchProbe(mobile, MW, MH) : await touchProbe(mobile, MW, MH));
         } catch (error) {
           deepAll.facts.push(`touch probe error: ${(error instanceof Error ? error.message : String(error)).slice(0, 100)}`);
         }
       }
       const from = await evaluate<number>(mobile, "performance.now()");
-      await playTouch(mobile, options.mobilePlayMs ?? 6_000, MW, MH);
+      if (mobileRunnerArmed) deepAll = mergeDeep(deepAll, analyzeRunner(await runnerPlay(mobile, options.mobilePlayMs ?? 6_000), false, "phone"));
+      else await playTouch(mobile, options.mobilePlayMs ?? 6_000, MW, MH);
       const to = await evaluate<number>(mobile, "performance.now()");
       await mobile.send("Emulation.setCPUThrottlingRate", { rate: 1 }).catch(() => undefined);
       const shot = await screenshot(mobile);
@@ -726,7 +792,7 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
     // Phase 113: gameplay bot findings (movement, off-track) — only once the game visibly started.
     if (report.started && report.gameplay) for (const line of report.gameplay.hard.slice(0, 2)) report.hard.push(line);
     // Phase 132: restart / goal / progress / pause / touch findings.
-    demoteMovementFindings(deepAll, options.mode ?? "avatar");
+    demoteMovementFindings(deepAll, effectiveMode);
     report.deep = deepAll;
     if (report.started) {
       for (const line of deepAll.hard.slice(0, 3)) report.hard.push(line);

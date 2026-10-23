@@ -1,0 +1,34 @@
+/**
+ * Endless-runner QA. The locked runner core exposes the live state as window.__amplifyRunner and flies the run with its
+ * reference autopilot when window.__amplifyQaBot is set, so the playtest sees real mid-run frames instead of a Game Over screen.
+ * Pure analysis here; the browser steps live in playtest.ts.
+ */
+import { emptyDeep, type DeepReport } from "./deep";
+export type RunnerSample = { t: number; distance: number; score: number; coins: number; over: boolean; reason: string; speed: number; lives: number };
+/** Turns the autopilot on for the current and every future runner state; resolves true once a state exists. */
+export const RUNNER_ARM = "(function(){window.__amplifyQaBot=true;var s=window.__amplifyRunner;if(!s)return false;s.qaBot=true;return true})()";
+export const RUNNER_SNAPSHOT = "(function(){var s=window.__amplifyRunner;if(!s)return null;s.qaBot=true;return {t:s.time,distance:s.distance,score:s.score,coins:s.coins,over:!!s.over,reason:s.reason||'',speed:s.speed,lives:s.lives}})()";
+export function analyzeRunner(samples: RunnerSample[], judge = true, label = "desktop"): DeepReport {
+  const out = emptyDeep();
+  if (samples.length === 0) { out.facts.push(`runner autopilot (${label}): the game never exposed a runner state`); return out; }
+  const first = samples[0], last = samples[samples.length - 1];
+  const secs = Math.max(0, last.t - first.t);
+  const metres = Math.round((last.distance - first.distance) / 10);
+  out.facts.push(`runner autopilot (${label}, flawless reference player): ${metres} m in ${secs.toFixed(0)} s of game time, ${last.coins} coins, speed ${Math.round(first.speed)} to ${Math.round(last.speed)}, ${last.over ? `died (${last.reason || "unknown"}) at ${last.t.toFixed(1)} s` : "survived the whole window"}`);
+  if (!judge) return out;
+  if (!last.over && secs >= 3 && last.distance - first.distance < 100) out.hard.push("The run never advanced: the game loop must call step(state, dt) once on every animation frame with the real frame time, and draw from state.distance.");
+  else if (last.over && last.t >= 1) out.issues.push(`The reference autopilot, which never mistimes a jump, still died (${last.reason || "hit"}) after ${last.t.toFixed(1)} s. Call step(state, dt) exactly once per animation frame with the real frame time (never a fixed dt, never skipped frames), never change obstacles or speeds, and only call setInput from pointer/key events.`);
+  return out;
+}
+/** Visible buttons that look like a jump control (never pause/menu/mute, which would derail the probe). */
+export const RUNNER_JUMP_BUTTONS = "Array.from(document.querySelectorAll('button,[role=button],[data-jump],[class*=jump i],[class*=btn i]')).map(function(el){var r=el.getBoundingClientRect();var label=((el.getAttribute('aria-label')||'')+' '+(el.textContent||'')+' '+(typeof el.className==='string'?el.className:'')).trim();var ok=r.width>=20&&r.height>=20&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth;return ok&&/\\bjump\\b|\\bflap\\b|\\bhop\\b|\\bup\\b|\\u25b2|\\u2b06|\\u2191/i.test(label)&&!/pause|menu|mute|sound|music|home|settings|quit|restart|retry|full/i.test(label)?{x:r.left+r.width/2,y:r.top+r.height/2,label:label.slice(0,24)}:null}).filter(Boolean).slice(0,3)";
+/** With the autopilot paused: true when the runner left the ground (or is rising) shortly after a tap. */
+export const RUNNER_PAUSE_BOT = "(function(){var s=window.__amplifyRunner;if(!s||s.over)return false;window.__amplifyQaBot=false;s.qaBot=false;return !!s.grounded})()";
+export const RUNNER_AIRBORNE = "(function(){var s=window.__amplifyRunner;return s?{air:!s.grounded||s.jumpsUsed>0||s.vy>0,over:!!s.over}:null})()";
+export function analyzeRunnerTouch(res: { jumped: string | null; tried: number; inconclusive: boolean }): DeepReport {
+  const out = emptyDeep();
+  if (res.jumped) { out.facts.push(`phone touch: a tap on ${res.jumped} made the runner jump`); return out; }
+  if (res.inconclusive || res.tried === 0) { out.facts.push("phone touch: the jump probe was inconclusive (run ended or the runner was not on the ground)"); return out; }
+  out.hard.push(`On a phone, tapping the screen (${res.tried} spots: right half, centre, left half and any JUMP button) never made the runner jump. Bind pointerdown on the game root/canvas (touch-action: none) to setInput(state, { jump: true }) and pointerup/pointercancel to false, and show a clear on-screen hint.`);
+  return out;
+}
