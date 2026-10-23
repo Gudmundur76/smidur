@@ -3750,6 +3750,33 @@ export type QaGameState = {
 type QaBox = { last: (QaGameState & { t: number }) | null; samples: Array<QaGameState & { t: number }>; calls: number; lastAt: number };
 const qaNum = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.round(v * 100) / 100 : undefined);
 /**
+ * Seedable gameplay randomness. In the automatic playtest (and with ?seed=N) the sequence is fixed, so a bug found by the QA bot
+ * can be replayed exactly; for players it is seeded from the clock. Use instead of Math.random() for spawns, drops, shuffles.
+ * `gameRandom()` → [0,1); `gameRandom.int(n)` → 0..n-1; `gameRandom.pick(arr)`; `gameRandom.reseed(n)`.
+ */
+function resolveGameSeed(): number {
+  if (typeof window === "undefined") return 1;
+  const w = window as unknown as { __AMPLIFY_SEED__?: number };
+  if (Number.isFinite(w.__AMPLIFY_SEED__)) return (w.__AMPLIFY_SEED__ as number) >>> 0 || 1;
+  const q = Number(new URLSearchParams(window.location.search).get("seed"));
+  if (Number.isFinite(q) && q > 0) return q >>> 0 || 1;
+  return (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0 || 1;
+}
+let gameRngState = 0;
+function nextGameRandom() {
+  if (!gameRngState) gameRngState = resolveGameSeed();
+  gameRngState = (gameRngState + 0x6d2b79f5) >>> 0;
+  let t = gameRngState;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+export const gameRandom = Object.assign(nextGameRandom, {
+  int: (n: number) => Math.floor(nextGameRandom() * Math.max(1, Math.floor(n))),
+  pick: <T,>(items: ReadonlyArray<T>): T => items[Math.floor(nextGameRandom() * items.length)],
+  reseed: (seed: number) => { gameRngState = (seed >>> 0) || 1; },
+});
+/**
  * Call once per frame with the current game state. Costs almost nothing in production; the build's
  * playtest bot reads it to check that input moves the player, the player stays on the track, scoring
  * works and the game does not end too early.

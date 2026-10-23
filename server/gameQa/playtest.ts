@@ -72,6 +72,7 @@ export const QA_LIMITS = {
 };
 
 const PROBE = `(() => {
+  window.__AMPLIFY_SEED__ = 7;
   const qa = (window.__qa = { errors: [], consoleErrors: [], apiMisses: [], frames: [] });
   addEventListener("error", e => { if (e && e.message) qa.errors.push(String(e.message).slice(0, 300)); }, true);
   addEventListener("unhandledrejection", e => {
