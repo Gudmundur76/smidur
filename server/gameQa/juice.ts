@@ -18,6 +18,17 @@ export function analyzeGameFeel(files: FeelFile[] | undefined | null): { gaps: s
     if (c.when && !c.when(src)) continue;
     if (c.test.test(src)) present.push(c.id); else gaps.push(c.fix);
   }
+  // Tower-defense template builds: these helpers are mandatory in the guidance, so a single miss is always reported.
+  const must: string[] = [];
+  if (/TdShell/.test(src)) {
+    if (!/towerIcon\(/.test(src)) must.push("use <img src={towerIcon(t.color)} width={44} height={44} alt=\"\" /> at the start of every tower build button (compute the strings once, outside the render loop)");
+    if (!/drawGate\(/.test(src) || !/drawLanding\(/.test(src)) must.push("draw drawLanding(...) at the first waypoint and drawGate(...) at the last waypoint every frame");
+    else {
+      const lx = /drawLanding\(\s*\w+\s*,\s*(-?\d+(?:\.\d+)?)\s*,/.exec(src);
+      if (lx && Number(lx[1]) < 40) must.push("move the first waypoint at least 40 world units inside the map so the RAIDERS marker is not cut off at the edge");
+    }
+    if (!/isPortraitScreen\(/.test(src)) must.push("build the config with makeConfig({ ...input, portrait: isPortraitScreen() }) so the field fills an upright phone");
+  }
   // Only flag when the feel is thin overall: two or more missing pieces.
-  return { gaps: gaps.length >= 2 ? gaps : [], present };
+  return { gaps: [...must, ...(gaps.length >= 2 ? gaps : [])], present };
 }

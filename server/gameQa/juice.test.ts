@@ -20,4 +20,12 @@ describe("analyzeGameFeel", () => {
     expect(qaBetter(sum({ feelGaps: [] }), a)).toBe(true);
     expect(needsPolish(sum())).toBe(false);
   });
+  it("tower-defense builds must use icons, landmarks and portrait mode", () => {
+    const bad = analyzeGameFeel([{ path: "src/App.tsx", content: "import TdShell from './TdShell'; <TdShell/>" }]);
+    expect(bad.gaps.join(" ")).toMatch(/towerIcon/); expect(bad.gaps.join(" ")).toMatch(/drawGate/); expect(bad.gaps.join(" ")).toMatch(/isPortraitScreen/);
+    const ok = analyzeGameFeel([{ path: "src/App.tsx", content: "<TdShell/> towerIcon(c) drawGate(g,1,1) drawLanding(g,60,100) isPortraitScreen()" }]);
+    expect(ok.gaps.join(" ")).not.toMatch(/towerIcon|drawGate|isPortraitScreen|waypoint/);
+    const edge = analyzeGameFeel([{ path: "src/App.tsx", content: "<TdShell/> towerIcon(c) drawGate(g,1,1) drawLanding(g, 8, 100) isPortraitScreen()" }]);
+    expect(edge.gaps.join(" ")).toMatch(/waypoint/);
+  });
 });
