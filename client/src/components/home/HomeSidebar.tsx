@@ -27,7 +27,7 @@ export function HomeSidebar({ open, onClose, isAuthenticated, userName, projectC
 
       <div className="workspace-switcher">
         <div className="workspace-avatar" aria-hidden="true">A</div>
-        <div><span>{t("Vinnustofan mín", "My studio")}</span><strong>Amplify / beta</strong></div>
+        <div><span>{t("Vinnustofan mín", "My studio")}</span><strong>Amplify</strong></div>
       </div>
 
       <nav className="side-nav" aria-label={t("Aðalvalmynd", "Main menu")}>
@@ -52,7 +52,7 @@ export function HomeSidebar({ open, onClose, isAuthenticated, userName, projectC
         <LangSwitch className="sidebar-lang" />
         <button type="button" className="help-card help-button" onClick={() => { onClose(); onFeedback(); }}>
           <MessageCircle size={16} />
-          <div><strong>{t("Beta-aðstoð", "Beta support")}</strong><span>{t("Lentirðu í vanda? Láttu okkur vita.", "Running into trouble? Let us know.")}</span></div>
+          <div><strong>{t("Aðstoð", "Support")}</strong><span>{t("Lentirðu í vanda? Láttu okkur vita.", "Running into trouble? Let us know.")}</span></div>
           <ArrowUpRight size={14} />
         </button>
         {isAuthenticated ? (

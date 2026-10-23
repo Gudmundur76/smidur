@@ -412,7 +412,7 @@ export default function Home() {
 
         <section className="hero" aria-labelledby="hero-title">
           <div className="hero-kicker">
-            <StatusPill>{t("Beta · byggjarinn er tilbúinn", "Beta · the builder is ready")}</StatusPill>
+            <StatusPill>{t("Byggjarinn er tilbúinn", "The builder is ready")}</StatusPill>
             <span className="kicker-line" />
             <span>{formatToday(lang)}</span>
           </div>
@@ -507,7 +507,7 @@ export default function Home() {
         <TemplatesSection onUse={useTemplate} />
 
         <footer className="footer">
-          <span>AMPLIFY / BETA</span>
+          <span>AMPLIFY</span>
           <span>{t("Byggt fyrir íslenskar hugmyndir", "Built for ideas from Iceland")}</span>
           <button type="button" className="footer-link" onClick={() => setFeedbackOpen(true)}><MessageCircle size={14} /> {t("Senda ábendingu", "Send feedback")}</button>
         </footer>

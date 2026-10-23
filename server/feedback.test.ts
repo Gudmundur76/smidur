@@ -82,7 +82,7 @@ describe("enforceFeedbackRateLimit", () => {
 describe("buildFeedbackNotification", () => {
   it("builds an Icelandic owner notification without empty optional lines", () => {
     const notification = buildFeedbackNotification({ feedbackId: 42, category: "question", message: "Hvernig birti ég appið?", userName: "Beta Notandi", userEmail: null });
-    expect(notification.title).toBe("Amplify beta — spurning (#42)");
+    expect(notification.title).toBe("Amplify — spurning (#42)");
     expect(notification.content).toContain("Frá: Beta Notandi");
     expect(notification.content).toContain("Hvernig birti ég appið?");
     expect(notification.content).not.toContain("Síða:");

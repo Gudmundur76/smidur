@@ -67,7 +67,7 @@ export function FeedbackDialog({ open, onOpenChange, isAuthenticated, projectId,
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="feedback-dialog">
-        <span className="feedback-kicker">Amplify beta</span>
+        <span className="feedback-kicker">Amplify</span>
         <DialogTitle className="feedback-title">{t("Segðu okkur hvað má", "Tell us what could")} <em>{t("verða betra.", "be better.")}</em></DialogTitle>
         <DialogDescription className="feedback-lede">
           {t("Hver ábending fer beint til teymisins og er vistuð með verkefninu sem þú ert að vinna í.", "Every piece of feedback goes straight to the team and is saved with the project you're working on.")}

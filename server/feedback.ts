@@ -76,7 +76,7 @@ export function buildFeedbackNotification(input: {
     input.message.slice(0, 2000),
   ].filter((line): line is string => line !== null);
   return {
-    title: `Amplify beta — ${label.toLowerCase()} (#${input.feedbackId})`,
+    title: `Amplify — ${label.toLowerCase()} (#${input.feedbackId})`,
     content: lines.join("\n"),
   };
 }

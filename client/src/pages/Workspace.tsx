@@ -158,7 +158,7 @@ export default function Workspace() {
           <span className="brand-name">AMPLIFY</span>
           <button className="icon-button mobile-close" onClick={() => setMobileOpen(false)} aria-label={t("Loka valmynd", "Close menu")}><X size={18} /></button>
         </div>
-        <div className="workspace-switcher"><div className="workspace-avatar">A</div><div><span>{t("Vinnustofan mín", "My workspace")}</span><strong>Amplify / beta</strong></div></div>
+        <div className="workspace-switcher"><div className="workspace-avatar">A</div><div><span>{t("Vinnustofan mín", "My workspace")}</span><strong>Amplify</strong></div></div>
         <nav className="side-nav" aria-label={t("Aðalvalmynd", "Main menu")}>
           <span className="nav-label">{t("Vinnusvæði", "Workspace")}</span>
           <button className="nav-link" onClick={() => setLocation("/stofa")}><LayoutDashboard size={16} />{t("Yfirlit", "Overview")}</button>
