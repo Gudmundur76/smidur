@@ -20,6 +20,7 @@ const MODEL_TEXT_EN: Record<string, { label?: string; maker?: string; tagline: s
   "claude-sonnet": { tagline: "Most comprehensive: the most sections and pages, for larger sites and apps.", speed: "3–4 min" },
   "gpt-52": { tagline: "OpenAI's newest flagship: sharp code and a reliable, steady result.", speed: "2–4 min" },
   "kimi-k3": { tagline: "Huge context (1M tokens) and strong reasoning for large projects.", speed: "2–4 min" },
+  "kimi-k31-pro": { tagline: "Newest Kimi: 1M-token context, strong at game code and large projects.", speed: "3–5 min" },
 };
 
 /** Lets the user pick which AI model writes the code; the choice is shared across the app. */

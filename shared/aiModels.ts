@@ -10,7 +10,7 @@ import { BUILD_COST_CREDITS } from "./const";
  */
 export const PREMIUM_SURCHARGE_CREDITS = BUILD_COST_CREDITS;
 
-export const MODEL_CHOICE_IDS = ["auto", "gemini-flash", "gpt-terra", "deepseek-flash", "claude-sonnet", "gpt-52", "kimi-k3"] as const;
+export const MODEL_CHOICE_IDS = ["auto", "gemini-flash", "gpt-terra", "deepseek-flash", "claude-sonnet", "gpt-52", "kimi-k3", "kimi-k31-pro"] as const;
 export type ModelChoiceId = (typeof MODEL_CHOICE_IDS)[number];
 export type ModelTier = "standard" | "premium";
 
@@ -90,6 +90,15 @@ export const MODEL_CHOICES: readonly ModelChoice[] = [
     speed: "2–4 mín.",
     tier: "premium",
     modelRef: "openrouter:moonshotai/kimi-k3",
+  },
+  {
+    id: "kimi-k31-pro",
+    label: "Kimi K3.1 Pro",
+    maker: "Moonshot",
+    tagline: "Nýjasta Kimi: 1M tóken samhengi, sterkt í leikjakóða og stórum verkefnum.",
+    speed: "3–5 mín.",
+    tier: "premium",
+    modelRef: "openrouter:moonshotai/kimi-k3.1-pro",
   },
 ];
 
