@@ -352,6 +352,31 @@ export function drawRange(g: CanvasRenderingContext2D, x: number, y: number, r: 
   g.save(); g.fillStyle = color; g.globalAlpha = 0.14; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
   g.globalAlpha = 0.9; g.strokeStyle = color; g.lineWidth = 2.5; g.setLineDash([10, 6]); g.stroke(); g.restore();
 }
+
+
+/** Build plinth: bright rim + carved rune ring that reads on dark rock. selected=true adds a pulsing gold halo and a corner cancel cross; empty plinths are drawn brighter than the ground. */
+export function drawPlinth(g: CanvasRenderingContext2D, x: number, y: number, opts: { selected?: boolean; time?: number; r?: number } = {}) {
+  const r = opts.r ?? 28, t = opts.time ?? 0;
+  g.save();
+  g.beginPath(); g.arc(x, y, r + 4, 0, Math.PI * 2); g.fillStyle = "rgba(10,14,10,.8)"; g.fill();
+  g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fillStyle = "#5b6558"; g.fill();
+  g.lineWidth = 4; g.strokeStyle = opts.selected ? "#C9A24B" : "#E8E1D1"; g.stroke();
+  g.beginPath(); g.arc(x, y, r * 0.62, 0, Math.PI * 2); g.lineWidth = 3; g.strokeStyle = opts.selected ? "#E0622A" : "#C9A24B"; g.stroke();
+  for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + Math.PI / 4; g.beginPath(); g.moveTo(x + Math.cos(a) * r * 0.62, y + Math.sin(a) * r * 0.62); g.lineTo(x + Math.cos(a) * r * 0.9, y + Math.sin(a) * r * 0.9); g.stroke(); }
+  if (opts.selected) {
+    const pulse = 0.5 + 0.5 * Math.sin(t * 5);
+    g.beginPath(); g.arc(x, y, r + 8 + pulse * 5, 0, Math.PI * 2); g.lineWidth = 3; g.strokeStyle = "rgba(201,162,75," + (0.55 + pulse * 0.4).toFixed(2) + ")"; g.stroke();
+  }
+  g.restore();
+}
+/** Enemy health bar: w x 8 units, dark backing, green to red by fraction, never thinner than 8 units so it reads on a phone. */
+export function drawHpBar(g: CanvasRenderingContext2D, x: number, y: number, frac: number, w = 44) {
+  const f = Math.max(0, Math.min(1, frac)), h = 8;
+  g.save();
+  g.fillStyle = "rgba(0,0,0,.85)"; g.fillRect(x - w / 2 - 2, y - 2, w + 4, h + 4);
+  g.fillStyle = f > 0.6 ? "#6fbf5b" : f > 0.3 ? "#C9A24B" : "#E0622A"; g.fillRect(x - w / 2, y, w * f, h);
+  g.restore();
+}
 export function autoPlay(cfg: Config, opts: { maxSeconds?: number; build?: boolean } = {}) {
   const s = createState(cfg), cap = opts.maxSeconds ?? 3600; let wavesCleared = 0;
   const spend = () => {
@@ -378,7 +403,7 @@ export function autoPlay(cfg: Config, opts: { maxSeconds?: number; build?: boole
 
 /** Locked responsive layout: play field + HUD + tool bar. Portrait: field on top, bar below; landscape/desktop: bar on the right. */
 export const TD_SHELL_SOURCE = String.raw`// AMPLIFY TD SHELL - LOCKED. Fixed responsive layout; fill the slots, never edit or rewrite this file.
-import type { CSSProperties, ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 export type TdShellProps = {
   /** World size used for the field's aspect ratio, e.g. { w: 960, h: 540 }. */
   world: { w: number; h: number };
@@ -404,15 +429,19 @@ const CSS = [
   ".tds-field{position:relative;width:min(100cqw,calc(100cqh * var(--tds-ratio)));aspect-ratio:var(--tds-ratio);touch-action:manipulation;user-select:none;-webkit-user-select:none}",
   ".tds-hud{pointer-events:none}",
   ".tds-controls{display:flex;gap:6px}",
+  ".tds-fold{display:none}",
   ".tds-panel button{min-height:44px}",
+  ".tds-panel[data-open=false]>:not(.tds-fold){display:none}",
   ".tds-panel button:disabled,.tds-panel [aria-disabled=true]{opacity:.72!important;filter:none!important}",
   ".tds-panel{box-sizing:border-box;max-height:44dvh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:var(--tds-panel);border-top:2px solid var(--tds-accent);padding:8px 10px calc(8px + env(safe-area-inset-bottom))}",
   "@media (orientation:landscape) and (max-height:520px),(orientation:landscape) and (min-width:1000px){",
   ".tds-root{grid-template-rows:none;grid-template-columns:minmax(0,1fr) min(34vw,360px)}",
   ".tds-panel{max-height:none;height:100dvh;border-top:0;border-left:2px solid var(--tds-accent)}",
   "}",
+  "@media (orientation:portrait){.tds-fold{display:block;width:100%;margin:0 0 6px;background:transparent;color:var(--tds-text);border:1px solid var(--tds-accent);border-radius:8px;font:inherit;font-size:13px;letter-spacing:.06em;text-transform:uppercase;min-height:36px!important}.tds-panel[data-open=false]{padding-bottom:calc(6px + env(safe-area-inset-bottom))}}",
 ].join("\n");
 export default function TdShell(p: TdShellProps) {
+  const [open, setOpen] = useState(true);
   const vars = {
     "--tds-text": p.textColor ?? "#E8E1D1", "--tds-accent": p.accent ?? "#E0622A", "--tds-panel": p.panelBackground ?? "rgba(22,31,23,.96)",
     "--tds-ratio": String(p.world.w / p.world.h), background: p.background ?? "#1E2B1F",
@@ -429,7 +458,10 @@ export default function TdShell(p: TdShellProps) {
           <div className="tds-field">{p.field}</div>
         </div>
       </div>
-      <div className="tds-panel">{p.panel}</div>
+      <div className="tds-panel" data-open={open}>
+        <button type="button" className="tds-fold" aria-expanded={open} onClick={() => setOpen(o => !o)}>{open ? "Hide build menu" : "Show build menu"}</button>
+        {p.panel}
+      </div>
     </div>
   );
 }
@@ -438,6 +470,6 @@ export default function TdShell(p: TdShellProps) {
 export const TD_GUIDANCE = `TOWER DEFENSE TEMPLATE (LOCKED CORE + LOCKED LAYOUT). The files ${TD_CORE_PATH} (game maths) and ${TD_SHELL_PATH} (responsive layout) ALREADY EXIST and are tested: do NOT output, edit or reimplement them - import from "./td" and default-import TdShell from "./TdShell".
 CORE API: makeConfig({ world:{w:960,h:540}, path:[{x,y}...], slots:[{x,y}...], towers:[...], enemies:[...], lives, startGold, waveCount, hpGrowth }) -> cfg; createState(cfg); startWave(cfg,s); tick(cfg,s,dt*speed) every frame returns events (spawn, shot, hit, kill, leak, waveStart, waveClear, won, lost) that you animate (tracers from ev.from to ev.x/ev.y, hit sparks, floating +gold on kill, shake on leak, big banner on boss); placeTower / upgradeTower / sellTower(cfg,s,...) return {ok,reason}; upgradeCost, sellValue, towerStats (range/damage/rate/splash after upgrades), towerAt(s,slot), enemyPos(cfg,e) (x,y,angle), towerPos, waveInfo(cfg,i) (count, hp, boss - show it as "Next: 14 raiders + boss"), serialize(s) / restore(cfg, raw) (save to localStorage after every wave clear and offer Continue; the game is saved only between waves), slotCoverage, autoPlay (balance bot, do not call it in the game).
 CONTENT RULES: all UI text in English. The enemy road is a long readable path of 8-12 waypoints with turns, inside the world box (960x540), starting and ending off or at the edge. 10-14 build slots as visible stone plinths/rune circles NEXT TO the road (at least 30 units away from it; the core drops slots that touch the road), spread over the corners where the road bends. 4 tower types with clearly different jobs (for example fast single-target, slow splash, slowing frost/ice, long-range heavy), costs about 50-170, ranges 100-190; 4-5 enemy types with distinct silhouettes (swarm runner, standard, armoured brute, boss with armor 0.3 and damage 5; set boss:true on exactly one type), 20 waves (waveCount 20), startGold ~200, lives 20, and leave waveBonus (default 40) and hpGrowth (default 0.07) alone - they are balance-tested. Tower balance is checked by a bot: keep the default numbers close to damage 8-70, rate 0.45-1.8/s, enemy hp 28-160 base, boss 1400+, speeds 35-110, rewards 5-14 (boss ~120).
-BIG AND READABLE: on a 960x540 world every enemy sprite is drawn at least 56 units tall (bosses 110+), every tower at least 60 units tall with its rune colour clearly visible and a visible level pip row, and every plinth at least 24 units radius with a carved rune ring (not a flat disc); keep the road at least 46 units wide with edge stones, so shapes stay recognisable on a phone. Wave wording: ALWAYS take the HUD text and the main button text from waveLabel(cfg, s) (.hud, .button and .nextText for the "Next:" line; never call waveInfo for the label) - never build your own "Wave N" strings. PANEL: the tower catalogue (4 buttons with name, cost, one-line job) is ALWAYS visible in the panel; with no slot selected the buttons are dimmed and a hint says "Tap a stone plinth to build"; with a slot selected they are live; with a tower selected the panel swaps to its stats plus Upgrade and Sell. The Start wave button sits at the TOP of the panel. INTERACTION (touch first): tap an empty slot -> it highlights and the panel shows the 4 tower buttons (name, cost, greyed out if unaffordable) and a range ring preview; tap a placed tower -> panel shows its level, damage/range/rate, Upgrade (cost) and Sell (refund) buttons and its range ring on the field. A big "Start wave N" button lives in the panel (also starts on Space); while a wave runs it becomes "Wave N in progress" and a 1x/2x speed toggle goes in the controls slot. Pointer coordinates must be converted from the canvas rectangle to world units (x*world.w/rect.width). Hit targets are at least 44px tall in the panel, and tapping within ~36 world units of a slot selects it. Show path-leak feedback and lives in the HUD; win and lose overlays with Restart (and "Next time: try X").
+SELECTION + CLARITY (mandatory): draw every empty plinth with drawPlinth(g,x,y,{selected,time}) and the selected one with selected:true (pulsing gold halo, stays until the player picks another plinth, taps the same plinth again, taps empty ground, or presses a Cancel button that the panel shows whenever a slot or tower is selected); a selected empty plinth also shows a translucent preview of the chosen tower type (drawTower with globalAlpha .5) plus drawRange; draw every enemy health bar with drawHpBar(g,x,y,hp/maxHp) above the sprite (it is at least 8 units thick) and on tap/hover of an enemy show its numeric HP. The panel can be folded by the player on phones (the shell adds the Hide build menu button), so never put the only Start wave button anywhere else than in the panel header and keep a Start button visible in the HUD controls too.\nBIG AND READABLE: on a 960x540 world every enemy sprite is drawn at least 56 units tall (bosses 110+), every tower at least 60 units tall with its rune colour clearly visible and a visible level pip row, and every plinth at least 24 units radius with a carved rune ring (not a flat disc); keep the road at least 46 units wide with edge stones, so shapes stay recognisable on a phone. Wave wording: ALWAYS take the HUD text and the main button text from waveLabel(cfg, s) (.hud, .button and .nextText for the "Next:" line; never call waveInfo for the label) - never build your own "Wave N" strings. PANEL: the tower catalogue (4 buttons with name, cost, one-line job) is ALWAYS visible in the panel; with no slot selected the buttons are dimmed and a hint says "Tap a stone plinth to build"; with a slot selected they are live; with a tower selected the panel swaps to its stats plus Upgrade and Sell. The Start wave button sits at the TOP of the panel. INTERACTION (touch first): tap an empty slot -> it highlights and the panel shows the 4 tower buttons (name, cost, greyed out if unaffordable) and a range ring preview; tap a placed tower -> panel shows its level, damage/range/rate, Upgrade (cost) and Sell (refund) buttons and its range ring on the field. A big "Start wave N" button lives in the panel (also starts on Space); while a wave runs it becomes "Wave N in progress" and a 1x/2x speed toggle goes in the controls slot. Pointer coordinates must be converted from the canvas rectangle to world units (x*world.w/rect.width). Hit targets are at least 44px tall in the panel, and tapping within ~36 world units of a slot selects it. Show path-leak feedback and lives in the HUD; win and lose overlays with Restart (and "Next time: try X").
 GAME FEEL (mandatory, all from ./td): const j = createJuice(), sfx = createSfx(); call sfx.unlock() in the first pointerdown; every frame: dt = j.step(dt) BEFORE tick(), feed every returned event to j.on(ev) and play sounds with sfx.play('shot'|'hit'|'kill'|'build'|'leak'|'wave') (kill/leak/boss events carry what you need; pass boss:true for troll kills); translate the canvas by j.shake(10) while drawing; add a small mute toggle in the controls slot; show a screen-edge red flash on leak and a short banner on wave clear. TOWERS, RANGE AND PANEL CONTRAST: draw EVERY tower with drawTower(g, x, y, color, level, {flash, time}) from ./td (66+ units tall, glowing rune crystal, level pips - do not draw your own small tower) and the selected plinth/tower range with drawRange(g, x, y, range). Road edge stones and the road fill must clearly contrast with the dark ground (light road #CFC6B0 with a dark 3px outline). In the panel, unaffordable or no-slot-selected tower buttons stay readable: keep the text in bone #E8E1D1, show only the price in red when unaffordable, never below 70% opacity; each tower button shows name, cost and a one-line job in 12px+ text. PERFORMANCE (phones run this at 30 fps otherwise): size the canvas with canvasDpr() from ./td (never raw devicePixelRatio); bake every sprite ONCE with bakeSprite(img, drawW, drawH, outlineColour?) after the image loads and draw the baked canvas each frame (one drawImage per enemy - never draw a sprite several times for an outline, never rescale a large image per frame); bake the map/background into one offscreen canvas at the canvas size; no ctx.filter, no shadowBlur, no createRadialGradient/createLinearGradient inside the frame loop (build gradients once); cap particles at 60 and fx at 40. 
 LAYOUT: wrap the whole game in <TdShell world={cfg.world} hud={...} controls={...} field={<canvas style={{width:"100%",height:"100%",display:"block"}} .../>} panel={...} background="..." accent="#E0622A" />. The shell keeps the whole field visible in portrait, landscape and desktop and scrolls the panel; do NOT build your own page layout, position:fixed panels, or extra scroll containers. The canvas internal size is world size times devicePixelRatio (cap 2); draw from state every frame with requestAnimationFrame and never mutate the core state outside the core functions. Draw the map as painted layers (ground, road, props) with the generated scene images when available, towers as distinct sprites that grow visibly per level, enemies walking along posAt angles with health bars, and keep the look dark Nordic (moss #1E2B1F, bone #E8E1D1, ember #E0622A, glacier #7FB7C9, gold #C9A24B). Perf: pre-render the static map once to an offscreen canvas, no shadowBlur or ctx.filter in the frame loop.`;

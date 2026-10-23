@@ -102,6 +102,19 @@ describe("td drawing helpers", () => {
     expect(calls.filter(c => c === "fillRect").length).toBeGreaterThanOrEqual(5);
     calls.length = 0; m.drawRange(g, 10, 10, 90); expect(calls).toContain("setLineDash"); expect(calls).toContain("arc");
   });
+  it("draws plinths (selected adds a halo ring) and hp bars at least 8 units thick", async () => {
+    const m = await load(); const arcs: number[] = []; const rects: number[][] = [];
+    const g: any = new Proxy({}, { get: (_t, k: string) => k === "arc" ? (_x: number, _y: number, r: number) => { arcs.push(r); } : k === "fillRect" ? (...a: number[]) => { rects.push(a); } : () => {}, set: () => true });
+    m.drawPlinth(g, 50, 50); const plain = arcs.length; arcs.length = 0;
+    m.drawPlinth(g, 50, 50, { selected: true, time: 1 }); expect(arcs.length).toBe(plain + 1); expect(Math.max(...arcs)).toBeGreaterThan(28 + 8);
+    m.drawHpBar(g, 100, 100, 0.5); expect(rects.every(r => r[3] >= 8)).toBe(true);
+    rects.length = 0; m.drawHpBar(g, 100, 100, 2); m.drawHpBar(g, 100, 100, -1); expect(rects.length).toBe(4);
+  });
+  it("the shell can fold the panel on phones and the guidance asks for selection clarity", async () => {
+    const t = await import("./td");
+    expect(t.TD_SHELL_SOURCE).toContain("Hide build menu"); expect(t.TD_SHELL_SOURCE).toContain("data-open");
+    expect(t.TD_GUIDANCE).toContain("drawPlinth("); expect(t.TD_GUIDANCE).toContain("drawHpBar("); expect(t.TD_GUIDANCE).toContain("Cancel");
+  });
 });
 describe("td wave label", () => {
   it("never says wave 0 and matches the running state", async () => {
