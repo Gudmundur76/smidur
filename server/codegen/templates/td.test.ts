@@ -116,6 +116,15 @@ describe("td drawing helpers", () => {
     m.drawGate(g, 900, 270, 0, 1); m.drawLanding(g, 30, 100, 0, 1);
     expect(texts).toEqual(["GATE", "RAIDERS"]); expect(m.towerIcon("#E0622A")).toBe("");
   });
+  it("portrait turns the map 90 degrees and keeps the road and slots valid", async () => {
+    const m = await load(); const base = { path: [{ x: 30, y: 100 }, { x: 500, y: 100 }, { x: 500, y: 400 }, { x: 930, y: 400 }], slots: [{ x: 200, y: 200 }, { x: 700, y: 300 }, { x: 300, y: 450 }], towers: [{ id: "a", name: "A", cost: 50, range: 120, damage: 5, rate: 1, color: "#fff" }], enemies: [{ id: "e", name: "E", hp: 20, speed: 60, reward: 5, color: "#f00", boss: false }] } as any;
+    const land = m.makeConfig(base), port = m.makeConfig({ ...base, portrait: true });
+    expect(port.world).toEqual({ w: 540, h: 960 });
+    expect(port.pathLen).toBeCloseTo(land.pathLen, 3);
+    expect(port.slots.length).toBe(land.slots.length);
+    expect(port.path.every((q: any) => q.x >= 0 && q.x <= 540 && q.y >= 0 && q.y <= 960)).toBe(true);
+    expect(m.isPortraitScreen()).toBe(false);
+  });
   it("the shell can fold the panel on phones and the guidance asks for selection clarity", async () => {
     const t = await import("./td");
     expect(t.TD_SHELL_SOURCE).toContain("Hide build menu"); expect(t.TD_SHELL_SOURCE).toContain("data-open");
