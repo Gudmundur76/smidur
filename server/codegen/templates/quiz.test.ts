@@ -69,7 +69,7 @@ describe("registry has quiz", () => {
     expect(templateFor("A 2D Norse mythology quiz game")?.id).toBe("quiz");
     expect(templateFor("trivia night for Iceland")?.id).toBe("quiz");
     expect(templateFor("match-3 gem game")?.id).toBe("match3");
-    expect(templateFor("tower defense")).toBeNull();
-    expect(GAME_TEMPLATES.map(t => t.id)).toEqual(["match3", "quiz", "idle"]);
+    expect(templateFor("a side-scrolling platformer")).toBeNull();
+    expect(GAME_TEMPLATES.map(t => t.id)).toEqual(["match3", "quiz", "td", "idle"]);
   });
 });
