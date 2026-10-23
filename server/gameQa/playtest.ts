@@ -8,6 +8,7 @@
  * frozen game, unplayable frame rate); everything else is a warning. All findings are English
  * imperative sentences because they are fed straight into a repair prompt.
  */
+import { TOUCH_PROBE, analyzeTouchControls, type TouchButtonInfo } from "./touchControls";
 import sharp from "sharp";
 import { buildCodeFrameDocument } from "../../shared/codeFrame";
 import { findChrome, launchBrowser, openPage, type Page } from "./chrome";
@@ -581,6 +582,7 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
   const report: PlaytestReport = { ...skipped(""), ran: true, skipped: undefined };
   const failed: string[] = [];
   const layout: LayoutFindings = { hard: [], warnings: [] };
+  const touchWarnings: string[] = [];
   const addLayout = (snap: LayoutSnapshot | null, where: string) => {
     const found = analyzeLayout(snap, where);
     for (const line of found.hard) if (!layout.hard.includes(line)) layout.hard.push(line);
@@ -682,6 +684,7 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
       const shot = await screenshot(mobile);
       if (shot) report.shots.push({ label: "mobile", jpeg: shot });
       addLayout(await evaluate<LayoutSnapshot>(mobile, LAYOUT_PROBE), "a landscape phone (844×390)");
+      touchWarnings.push(...analyzeTouchControls(await evaluate<TouchButtonInfo[]>(mobile, TOUCH_PROBE)));
       const mTextAfter = await evaluate<string>(mobile, "document.body ? document.body.innerText.slice(0, 400) : ''");
       report.mobileStarted = (mTextBefore ?? "") !== (mTextAfter ?? "") || (mTitle && shot ? (await imageDiff(mTitle, shot)) > QA_LIMITS.frozenDiff : false);
       const mqa = await evaluate<{ errors: string[]; consoleErrors?: string[]; frames: number[] }>(mobile, "window.__qa ? { errors: __qa.errors.slice(0, 8), consoleErrors: __qa.consoleErrors.slice(0, 12), frames: __qa.frames.slice(-3000) } : null");
@@ -743,6 +746,7 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
     if (report.started) {
       for (const line of layout.hard.slice(0, 2)) report.hard.push(line);
       for (const line of layout.warnings.slice(0, 1)) report.warnings.push(line);
+      for (const line of touchWarnings.slice(0, 2)) report.warnings.push(line);
     }
     report.ok = report.hard.length === 0;
   } catch (error) {
