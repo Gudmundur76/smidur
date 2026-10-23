@@ -5,6 +5,7 @@ import { creditPurchases, creditsLedger, stripeEvents, type CreditPurchase } fro
 import { formatIsk, getCreditPack, toStripeIskAmount } from "../shared/creditPacks";
 import { getDb } from "./db";
 import { notifyOwner } from "./_core/notification";
+import { alertOwner } from "./ownerAlerts";
 
 /**
  * Stripe key selection. A live secret key with a test publishable key breaks embedded checkout,
@@ -525,7 +526,8 @@ export async function processStripeEvent(event: Pick<Stripe.Event, "id" | "type"
     if (await billing.hasEvent(event.id)) return { duplicate: true, outcome: null as FulfilOutcome | null };
     await billing.transaction(async tx => {
       if (!(await tx.recordEvent(event.id, event.type))) return;
-      await applyChargeRefund(tx, event.data.object as Stripe.Charge);
+      const refundResult = await applyChargeRefund(tx, event.data.object as Stripe.Charge);
+      alertOwner("Stripe-endurgreiðsla í Amplify", [`Niðurstaða: ${refundResult}`], `stripe-refund:${event.id}`);
     });
     return { duplicate: false, outcome: null as FulfilOutcome | null };
   }

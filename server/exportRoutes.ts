@@ -23,6 +23,7 @@ import { PublicSubmitRateLimitError, PublicReadRateLimitError, enforcePublicSubm
 import { createContext } from "./_core/context";
 import express from "express";
 import { buildProductAdBundle } from "./playableAdBundle";
+import { alertOwner } from "./ownerAlerts";
 
 const bodySchema = publicSubmitInputSchema;
 
@@ -253,6 +254,7 @@ export function registerBetaPublicRoutes(app: Express) {
     try {
       if (!betaRateLimitHit(`signup:${visitorKey(req)}`, 5)) throw new BetaRateLimitError();
       const outcome = await insertSignup(parsed.data);
+      if (outcome === "created") alertOwner("Ný fyrirspurn á amplify.is", [`Nafn: ${parsed.data.name}`, `Netfang: ${parsed.data.email}`, parsed.data.note ? `Skilaboð: ${parsed.data.note}` : null], `signup:${parsed.data.email.toLowerCase()}`);
       res.json({ ok: true, outcome, message: outcome === "created" ? "Takk! Við höfum skráð þig og höfum samband." : "Þú ert nú þegar á listaðnum — við höfum samband." });
     } catch (error) {
       if (error instanceof BetaRateLimitError) {

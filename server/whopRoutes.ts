@@ -13,6 +13,7 @@ import { sdk } from "./_core/sdk";
 import { getCreditBalance, getDb } from "./db";
 import { verifyWhopUserToken, whopEnabled, whopTokenConfigFromEnv } from "./whopAuth";
 import { applyWhopEvent, startWhopCheckout, whopPaymentsEnabled, type WhopEvent } from "./whopPay";
+import { alertOwner } from "./ownerAlerts";
 
 const WHOP_SESSION_MS = 1000 * 60 * 60 * 24 * 7;
 
@@ -66,6 +67,9 @@ export function registerWhopWebhook(app: Express) {
     }
     try {
       const outcome = await applyWhopEvent(event);
+      if (outcome === "granted") alertOwner("Ný Whop-kaup í Amplify", [`Atburður: ${event.type}`, "Inneign var bætt við reikning kaupanda."], `whop:${String((event.data as {id?: unknown} | undefined)?.id ?? event.type)}`);
+      else if (outcome === "refunded") alertOwner("Whop-endurgreiðsla í Amplify", ["Inneign var tekin til baka vegna endurgreiðslu."], `whop-refund:${String((event.data as {id?: unknown} | undefined)?.id ?? event.type)}`);
+      else if (outcome === "mismatch") alertOwner("Whop-greiðsla samræmist ekki verði", ["Greiðsla var hunsuð (rangur gjaldmiðill eða upphæð yfir verði). Athugaðu í Whop."], `whop-mismatch:${String((event.data as {id?: unknown} | undefined)?.id ?? event.type)}`);
       console.log("[whop] webhook", { type: event.type, outcome });
       return res.status(200).json({ ok: true });
     } catch (error) {

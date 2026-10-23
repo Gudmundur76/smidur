@@ -28,6 +28,7 @@ import {
   type TelegramReply,
   type TelegramUser,
 } from "./telegram";
+import { alertOwner } from "./ownerAlerts";
 
 export type CreditPurchaseRow = {
   id: number; ownerOpenId: string; telegramUserId: string; packId: string; credits: number; stars: number;
@@ -209,10 +210,10 @@ registerTelegramPaymentHandler("tc", {
     const row = await store().getPurchase(id);
     if (!row || payment.currency !== TELEGRAM_CURRENCY || payment.total_amount !== row.stars) return false;
     const granted = await store().markPaidAndGrant(row.id, payment.telegram_payment_charge_id.slice(0, 255));
-    if (granted) await qualifyReferral(row.telegramUserId);
+    if (granted) { await qualifyReferral(row.telegramUserId); alertOwner("Ný Telegram-kaup í Amplify", [`${row.stars} Stars greiddar.`], `tg:${row.id}`); }
     return granted;
   },
-  refunded: chargeId => store().markRefundedAndRevoke(chargeId),
+  refunded: async chargeId => { const ok = await store().markRefundedAndRevoke(chargeId); if (ok) alertOwner("Telegram-endurgreiðsla í Amplify", ["Inneign var tekin til baka vegna endurgreiðslu."], `tg-refund:${chargeId}`); return ok; },
 });
 
 // --- economics (admin) ----------------------------------------------------------------------------
