@@ -93,6 +93,16 @@ describe("td juice and slots", () => {
     const f = m.createSfx(); f.unlock(); f.play("kill"); f.muted = true; expect(f.muted).toBe(true);
   });
 });
+describe("td drawing helpers", () => {
+  it("draw a tall tower, level pips and a range ring through plain 2D calls", async () => {
+    const m = await load(); const ys: number[] = []; const calls: string[] = [];
+    const g: any = new Proxy({}, { get: (_t, k: string) => k === "moveTo" || k === "lineTo" ? (_x: number, y: number) => { ys.push(y); calls.push(k); } : (..._a: any[]) => { calls.push(k); }, set: () => true });
+    m.drawTower(g, 100, 200, "#E0622A", 0); const top0 = Math.min(...ys); expect(200 - top0).toBeGreaterThanOrEqual(60);
+    ys.length = 0; m.drawTower(g, 100, 200, "#E0622A", 3); expect(200 - Math.min(...ys)).toBeGreaterThan(200 - top0);
+    expect(calls.filter(c => c === "fillRect").length).toBeGreaterThanOrEqual(5);
+    calls.length = 0; m.drawRange(g, 10, 10, 90); expect(calls).toContain("setLineDash"); expect(calls).toContain("arc");
+  });
+});
 describe("td wave label", () => {
   it("never says wave 0 and matches the running state", async () => {
     const m = await load(); const cfg = m.makeConfig({ path, slots, towers, enemies }); const s = m.createState(cfg);
@@ -115,7 +125,7 @@ describe("td shell", () => {
     const out = await build({ stdin: { contents: TD_SHELL_SOURCE + "\nimport { renderToStaticMarkup } from 'react-dom/server';\nexport const html = renderToStaticMarkup(<TdShell world={{w:960,h:540}} hud={<b>HUDX</b>} controls={<i>CTRLX</i>} field={<canvas />} panel={<u>PANELX</u>} />);", loader: "tsx", resolveDir: process.cwd() }, bundle: true, write: false, format: "esm", platform: "node", jsx: "automatic", define: { "process.env.NODE_ENV": "\"production\"" }, banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" } });
     const dir = mkdtempSync(join(tmpdir(), "td-shell-")); const file = join(dir, "shell.mjs");
     writeFileSync(file, out.outputFiles[0].text); const mod = await import(pathToFileURL(file).href); rmSync(dir, { recursive: true, force: true });
-    for (const k of ["HUDX", "CTRLX", "PANELX", "<canvas", "tds-field", "tds-bar", "tds-stage", "100cqw", "100dvh", "env(safe-area-inset-bottom)", "orientation:landscape", "--tds-ratio:1.7"]) expect(mod.html).toContain(k);
+    for (const k of ["HUDX", "CTRLX", "PANELX", "<canvas", "tds-field", "tds-bar", "opacity:.72", "tds-stage", "100cqw", "100dvh", "env(safe-area-inset-bottom)", "orientation:landscape", "--tds-ratio:1.7"]) expect(mod.html).toContain(k);
   });
 });
 describe("td template wiring", () => {
@@ -127,6 +137,6 @@ describe("td template wiring", () => {
     const r = enforceTemplate([{ path: "src/game/td.ts", content: "//x" }], t); expect(r.restored.length).toBe(2);
   });
   it("guidance names the shell, the core and the touch rules", () => {
-    for (const k of ["TdShell", "placeTower", "serialize", "44px", "boss:true", "all UI text in English", "canvasDpr()", "bakeSprite(", "waveLabel(cfg, s)", "createJuice()", "sfx.play(", "56 units tall", "ALWAYS visible"]) expect(TD_GUIDANCE).toContain(k);
+    for (const k of ["TdShell", "placeTower", "serialize", "44px", "boss:true", "all UI text in English", "canvasDpr()", "bakeSprite(", "waveLabel(cfg, s)", "createJuice()", "drawTower(", "drawRange(", "never below 70% opacity", "sfx.play(", "56 units tall", "ALWAYS visible"]) expect(TD_GUIDANCE).toContain(k);
   });
 });
