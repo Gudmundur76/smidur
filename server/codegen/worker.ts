@@ -647,7 +647,7 @@ async function runCodeBuildInner(buildId: number, provenance: ProvenanceContext)
         await reporter.flush();
         await setProjectBuildStage(buildId, "testing");
         const qaInput = { title: projectName, brief: work.base.prompt, ownerOpenId: work.build.requestedBy, usage: { projectId: work.project.id, projectBuildId: buildId } };
-        const first = await runGameQa({ bundle: result.bundle, css: result.css, ...qaInput });
+        const first = await runGameQa({ bundle: result.bundle, css: result.css, files: result.files, ...qaInput });
         qa = first.summary;
         // Phase 109: polish rounds are optional — skip them once 70 % of the cost cap is spent.
         if (meter.budgetUsed >= 0.7) {
@@ -659,7 +659,7 @@ async function runCodeBuildInner(buildId: number, provenance: ProvenanceContext)
           first,
           edit: (request, current, images) => generateAppEdit({ request, originalPrompt: work.base.prompt, files: current.files, spec, images }, async () => undefined, { ...deps, onText: () => undefined })
             .then(edited => ({ ...edited, plan: current.plan, next: current.next })),
-          playtest: candidate => runGameQa({ bundle: candidate.bundle, css: candidate.css, ...qaInput }),
+          playtest: candidate => runGameQa({ bundle: candidate.bundle, css: candidate.css, files: candidate.files, ...qaInput }),
           onStage: stage => setProjectBuildStage(buildId, stage),
           log: message => console.log(`[Codegen] build ${buildId}: ${message}`),
         });

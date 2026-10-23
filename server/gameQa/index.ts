@@ -1,3 +1,4 @@
+import { analyzeGameFeel, type FeelFile } from "./juice";
 import { pointerBrief, qaModeFor } from "./deep";
 /**
  * Phase 97 — the game QA gate: automatic playtest + rubric review → one verdict per build.
@@ -20,6 +21,8 @@ export type GameQaSummary = {
   gameplayIssues?: string[];
   /** Soft layout findings (small overlaps, UI near the edge) — they never block, but they trigger a polish round. */
   layoutWarnings?: string[];
+  /** Static audit of the source: game-feel techniques the code does not use yet (only when two or more are missing). */
+  feelGaps?: string[];
   warnings: string[];
   repaired?: boolean;
   durationMs: number;
@@ -79,6 +82,8 @@ export async function runGameQa(input: {
   ownerOpenId: string;
   usage?: { projectId?: number | null; projectBuildId?: number | null };
   review?: boolean;
+  /** Source files of the candidate — enables the static game-feel audit. */
+  files?: FeelFile[];
 }): Promise<GameQaResult> {
   const mode = qaModeFor(input.brief);
   const report = await playtestGame({ bundle: input.bundle, css: input.css, title: input.title }, { origin: qaOrigin(), mode });
@@ -87,7 +92,10 @@ export async function runGameQa(input: {
     const shots = report.shots.map(shot => ({ label: shot.label, dataUrl: `data:image/jpeg;base64,${shot.jpeg.toString("base64")}` }));
     review = await reviewGamePlaytest(`${input.brief}${pointerBrief(mode) ? `\n\n${pointerBrief(mode)}` : ""}`, shots, facts(report), input.ownerOpenId, input.usage);
   }
-  return { report, review, summary: summarize(report, review) };
+  const summary = summarize(report, review);
+  const feel = analyzeGameFeel(input.files);
+  if (feel.gaps.length) summary.feelGaps = feel.gaps.slice(0, 5);
+  return { report, review, summary };
 }
 
 /** Should the worker spend one repair round on this result? Only for things a player hits at once. */
@@ -109,7 +117,9 @@ export function qaRepairRequest(summary: GameQaSummary) {
 export function qaBetter(b: GameQaSummary, a: GameQaSummary) {
   if (b.hard.length !== a.hard.length) return b.hard.length < a.hard.length;
   if ((b.score ?? 0) !== (a.score ?? 0)) return (b.score ?? 0) > (a.score ?? 0);
-  return (b.layoutWarnings?.length ?? 0) < (a.layoutWarnings?.length ?? 0);
+  const lw = (b.layoutWarnings?.length ?? 0) - (a.layoutWarnings?.length ?? 0);
+  if (lw !== 0) return lw < 0;
+  return (b.feelGaps?.length ?? 0) < (a.feelGaps?.length ?? 0);
 }
 
 /** Phase 98: below this rubric score a clean build still gets a polish round (anchors: 7-8 polished indie, 9 = store-feature; quality-first since 2026-10, cost is secondary). */
@@ -120,7 +130,7 @@ export const QA_MAX_ROUNDS = 3;
 export function needsPolish(summary: GameQaSummary) {
   if (!summary.ran || summary.hard.length > 0) return false;
   const lowScore = summary.score != null && summary.score < QA_TARGET_SCORE && (summary.issues.length > 0 || (summary.gameplayIssues?.length ?? 0) > 0);
-  return lowScore || (summary.layoutWarnings?.length ?? 0) > 0;
+  return lowScore || (summary.layoutWarnings?.length ?? 0) > 0 || (summary.feelGaps?.length ?? 0) > 0;
 }
 
 /** English polish request: the reviewer's visible issues plus the quality bar, design locked. */
@@ -132,6 +142,7 @@ export function qaPolishRequest(summary: GameQaSummary) {
     ...(summary.gameplayIssues ?? []).slice(0, 5).map(line => `- ${line}`),
     ...(summary.layoutWarnings ?? []).slice(0, 3).map(line => `- ${line}`),
     ...summary.warnings.filter(line => /frame rate|fps|asset failed/i.test(line)).slice(0, 2).map(line => `- ${line}`),
+    ...(summary.feelGaps?.length ? ["The source is missing these game-feel techniques; add them where they fit (reuse the runtime helpers, keep it cheap per frame):", ...summary.feelGaps.map(line => `- ${line}`)] : []),
     "Quality bar (apply where it is weak):",
     "- Every character, enemy, pickup and projectile must read instantly against the background: draw the provided painted sprites/atlases (never plain circles or polygons when a sprite exists), add a dark outline or rim light and a soft ground shadow, and keep the background darker/desaturated behind the play area.",
     "- Scenery must feel finished: layered parallax background from the key art, varied foreground props, no empty flat areas.",
