@@ -20,7 +20,7 @@ const bodyText = html
 describe("public landing storefront (Phase 65 static redesign)", () => {
   it("ships crawler-visible Icelandic metadata", () => {
     expect(html).toContain('<html lang="is">');
-    expect(html).toContain("<title>Amplify.is: AI-smiðja fyrir 2D-leiki, vefsíður og vefforrit</title>");
+    expect(html).toContain("<title>Amplify.is: AI-leikjasmiður fyrir vafra- og Telegram-leiki</title>");
     expect(html).toContain('name="description"');
     expect(html).toContain('rel="canonical" href="https://amplify.is/"');
     expect(html).toContain('hreflang="is"');
@@ -32,8 +32,8 @@ describe("public landing storefront (Phase 65 static redesign)", () => {
 
   it("renders all main content in the initial HTML with exactly one h1", () => {
     expect(html.match(/<h1[\s>]/g)?.length).toBe(1);
-    expect(bodyText).toContain("Vefurinn þinn og markaðsefnið —");
-    for (const text of ["Hvað er Amplify?", "Ein vél.", "Byggðu leiki", "Opnum samtalið", "Novus", "Viðskiptastofan", "Þjónusta fyrst.", "Byrja að smíða", "Hvernig fæ ég aðgang?"]) {
+    expect(bodyText).toContain("AI-leikjasmiður fyrir vafra-");
+    for (const text of ["Hvað er Amplify?", "Ein vél.", "Byggðu leiki", "Opnum samtalið", "Novus", "Viðskiptastofan", "Þjónusta fyrst.", "Smíða minn eigin leik", "Hvernig fæ ég aðgang?"]) {
       expect(bodyText).toContain(text);
     }
     // No client-rendered app shell: the old exported bundle hid content from crawlers.
