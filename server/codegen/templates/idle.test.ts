@@ -1,6 +1,6 @@
 import { transform } from "esbuild";
 import { describe, expect, it } from "vitest";
-import { IDLE_CORE_SOURCE } from "./idle";
+import { IDLE_CORE_SOURCE, IDLE_GUIDANCE } from "./idle";
 import { templateFor } from "./index";
 async function load() {
   const out = await transform(IDLE_CORE_SOURCE, { loader: "ts", format: "esm" });
@@ -89,5 +89,12 @@ describe("registry idle", () => {
     expect(templateFor("quiz about idle gods")?.id).toBe("quiz");
     expect(templateFor("match-3 puzzle")?.id).toBe("match3");
     expect(templateFor("a runner game")).toBeNull();
+  });
+});
+describe("idle guidance", () => {
+  it("keeps the layout rules that stop the click target hiding under the panel", () => {
+    expect(IDLE_GUIDANCE).toMatch(/LANDSCAPE/);
+    expect(IDLE_GUIDANCE).toMatch(/never under the panel/);
+    expect(IDLE_GUIDANCE).toMatch(/ONE scroll container/);
   });
 });
