@@ -55,7 +55,10 @@ export const LAYOUT_PROBE = `(() => {
   };
   const fixedOf = (el) => {
     for (let n = el; n && n !== document.body; n = n.parentElement) {
-      const p = getComputedStyle(n).position;
+      const cs = getComputedStyle(n);
+      // A control inside a scrolling list is reachable by scrolling, so being partly off screen is not a bug.
+      if (n !== el && /(auto|scroll)/.test(cs.overflowY) && n.scrollHeight > n.clientHeight + 2) return false;
+      const p = cs.position;
       if (p === 'fixed' || p === 'absolute') return true;
     }
     return false;

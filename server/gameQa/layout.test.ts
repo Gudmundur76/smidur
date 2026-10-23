@@ -22,3 +22,11 @@ describe("layout findings drive the QA loop", () => {
     expect(summarize(report, null).layoutWarnings).toEqual(["x overlaps y"]);
   });
 });
+
+describe("layout probe: scroll containers", () => {
+  it("does not treat rows inside a scrolling list as fixed (they are reachable by scrolling)", async () => {
+    const { LAYOUT_PROBE } = await import("./layout");
+    expect(LAYOUT_PROBE).toContain("overflowY");
+    expect(LAYOUT_PROBE).toContain("scrollHeight > n.clientHeight");
+  });
+});
