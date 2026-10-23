@@ -97,9 +97,10 @@ describe("td wave label", () => {
   it("never says wave 0 and matches the running state", async () => {
     const m = await load(); const cfg = m.makeConfig({ path, slots, towers, enemies }); const s = m.createState(cfg);
     expect(m.waveLabel(cfg, s)).toMatchObject({ n: 1, total: 20, hud: "WAVE 1/20", button: "Start wave 1" });
-    m.startWave(cfg, s); expect(m.waveLabel(cfg, s).button).toBe("Wave 1 in progress");
+    expect(m.waveLabel(cfg, s).nextText).toMatch(/^Next: [1-9]\d* raiders/);
+    m.startWave(cfg, s); expect(m.waveLabel(cfg, s).nextText).toMatch(/^Next: [1-9]/); expect(m.waveLabel(cfg, s).button).toBe("Wave 1 in progress");
     s.running = false; s.wave = 19; expect(m.waveLabel(cfg, s).n).toBe(20);
-    s.won = true; expect(m.waveLabel(cfg, s).button).toBe("Victory");
+    expect(m.waveLabel(cfg, s).nextText).toContain("+ boss"); s.running = true; expect(m.waveLabel(cfg, s).nextText).toBe("Final wave"); s.running = false; s.won = true; expect(m.waveLabel(cfg, s).button).toBe("Victory");
   });
 });
 describe("td render helpers", () => {
