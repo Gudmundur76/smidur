@@ -91,11 +91,11 @@ export function makeConfig(c: ConfigInput): Config {
   if (path.length < 2) throw new Error("path needs at least 2 points");
   const segs: number[] = []; let pathLen = 0;
   for (let i = 0; i < path.length - 1; i++) { const l = Math.hypot(path[i + 1].x - path[i].x, path[i + 1].y - path[i].y); segs.push(l); pathLen += l; }
-  // A build slot must never sit on the road: drop slots closer than 26 units to it, and de-duplicate near-identical slots.
+  // A build slot must never sit on the road: drop slots closer than 26 units to it, and keep slots at least 56 units apart so plinths never overlap.
   const slots: Pt[] = [];
   for (const s of c.slots) {
     if (distToPath(path, s) < 26) continue;
-    if (slots.some(o => dist2(o, s) < 34 * 34)) continue;
+    if (slots.some(o => dist2(o, s) < 56 * 56)) continue;
     slots.push({ x: s.x, y: s.y });
   }
   const waveCount = Math.max(1, Math.floor(num(c.waveCount, 20)));
@@ -286,6 +286,49 @@ export function bakeSprite(img: CanvasImageSource & { width: number; height: num
   g.drawImage(img, pad, pad, w, h);
   return c;
 }
+// ---- game feel (pure maths; the sound part is browser-only and silent in node) ----
+/** Trauma shake + hit-stop. Call on(ev) for every core event, then dt = j.step(dt) before tick(), and offset the canvas by j.shake(maxPx). */
+export function createJuice() {
+  let trauma = 0, freeze = 0;
+  return {
+    on(ev: { type: string; boss?: boolean }) {
+      if (ev.type === "kill") { freeze = Math.max(freeze, ev.boss ? 0.09 : 0.05); trauma = Math.min(1, trauma + (ev.boss ? 0.7 : 0.08)); }
+      else if (ev.type === "leak") trauma = Math.min(1, trauma + 0.5);
+      else if (ev.type === "waveClear") trauma = Math.min(1, trauma + 0.12);
+    },
+    /** Returns the dt to simulate: 0 while a hit-stop freeze runs (60-90 ms), else dt. */
+    step(dt: number) { trauma = Math.max(0, trauma - dt * 1.6); if (freeze > 0) { freeze -= dt; return 0; } return dt; },
+    shake(maxPx = 10) { const k = trauma * trauma * maxPx; return { x: (Math.random() - 0.5) * 2 * k, y: (Math.random() - 0.5) * 2 * k }; },
+    get trauma() { return trauma; },
+    get frozen() { return freeze > 0; },
+  };
+}
+const SFX_KINDS: Record<string, { f: number; d: number; type: OscillatorType; slide: number }[]> = {
+  shot: [{ f: 520, d: 0.07, type: "triangle", slide: -200 }, { f: 1040, d: 0.04, type: "square", slide: -400 }],
+  hit: [{ f: 200, d: 0.06, type: "sawtooth", slide: -90 }],
+  kill: [{ f: 330, d: 0.14, type: "triangle", slide: 220 }, { f: 165, d: 0.18, type: "sine", slide: -60 }],
+  build: [{ f: 180, d: 0.12, type: "square", slide: 60 }, { f: 360, d: 0.1, type: "triangle", slide: 120 }],
+  leak: [{ f: 140, d: 0.3, type: "sawtooth", slide: -90 }, { f: 70, d: 0.34, type: "sine", slide: -20 }],
+  wave: [{ f: 262, d: 0.18, type: "triangle", slide: 0 }, { f: 392, d: 0.26, type: "triangle", slide: 0 }],
+};
+/** Tiny synth: every sound is 1-2 layered voices with random pitch jitter, quiet by default. Call unlock() from the first tap. Silent in node. */
+export function createSfx(volume = 0.12) {
+  let ctx: AudioContext | null = null, muted = false;
+  return {
+    unlock() { if (typeof window === "undefined" || ctx) return; const A = (window as any).AudioContext || (window as any).webkitAudioContext; if (A) ctx = new A(); if (ctx && ctx.state === "suspended") ctx.resume(); },
+    set muted(v: boolean) { muted = v; }, get muted() { return muted; },
+    play(kind: string) {
+      const voices = SFX_KINDS[kind]; if (!ctx || muted || !voices) return;
+      const t0 = ctx.currentTime, jitter = 0.92 + Math.random() * 0.16;
+      for (const v of voices) {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = v.type; o.frequency.setValueAtTime(v.f * jitter, t0); o.frequency.linearRampToValueAtTime(Math.max(30, v.f * jitter + v.slide), t0 + v.d);
+        g.gain.setValueAtTime(volume, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + v.d);
+        o.connect(g); g.connect(ctx.destination); o.start(t0); o.stop(t0 + v.d + 0.02);
+      }
+    },
+  };
+}
 export function autoPlay(cfg: Config, opts: { maxSeconds?: number; build?: boolean } = {}) {
   const s = createState(cfg), cap = opts.maxSeconds ?? 3600; let wavesCleared = 0;
   const spend = () => {
@@ -332,10 +375,12 @@ export type TdShellProps = {
 };
 const CSS = [
   ".tds-root{position:fixed;inset:0;height:100dvh;display:grid;grid-template-rows:minmax(0,1fr) auto;overflow:hidden;background-size:cover;background-position:center;color:var(--tds-text);font-family:inherit}",
-  ".tds-main{position:relative;min-height:0;min-width:0;display:flex;align-items:center;justify-content:center;container-type:size;overflow:hidden}",
+  ".tds-main{position:relative;min-height:0;min-width:0;display:flex;flex-direction:column;overflow:hidden}",
+  ".tds-bar{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:max(4px,env(safe-area-inset-top)) 8px 4px;min-height:36px}",
+  ".tds-stage{flex:1;min-height:0;min-width:0;display:flex;align-items:center;justify-content:center;container-type:size}",
   ".tds-field{position:relative;width:min(100cqw,calc(100cqh * var(--tds-ratio)));aspect-ratio:var(--tds-ratio);touch-action:manipulation;user-select:none;-webkit-user-select:none}",
-  ".tds-hud{position:absolute;top:max(6px,env(safe-area-inset-top));left:8px;z-index:3;pointer-events:none}",
-  ".tds-controls{position:absolute;top:max(6px,env(safe-area-inset-top));right:8px;z-index:3;display:flex;gap:6px}",
+  ".tds-hud{pointer-events:none}",
+  ".tds-controls{display:flex;gap:6px}",
   ".tds-panel{box-sizing:border-box;max-height:44dvh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:var(--tds-panel);border-top:2px solid var(--tds-accent);padding:8px 10px calc(8px + env(safe-area-inset-bottom))}",
   "@media (orientation:landscape) and (max-height:520px),(orientation:landscape) and (min-width:1000px){",
   ".tds-root{grid-template-rows:none;grid-template-columns:minmax(0,1fr) min(34vw,360px)}",
@@ -351,10 +396,12 @@ export default function TdShell(p: TdShellProps) {
     <div className="tds-root" style={vars}>
       <style>{CSS}</style>
       <div className="tds-main">
-        <div className="tds-field">
-          {p.field}
+        <div className="tds-bar">
           <div className="tds-hud">{p.hud}</div>
           {p.controls ? <div className="tds-controls">{p.controls}</div> : null}
+        </div>
+        <div className="tds-stage">
+          <div className="tds-field">{p.field}</div>
         </div>
       </div>
       <div className="tds-panel">{p.panel}</div>
@@ -367,5 +414,5 @@ export const TD_GUIDANCE = `TOWER DEFENSE TEMPLATE (LOCKED CORE + LOCKED LAYOUT)
 CORE API: makeConfig({ world:{w:960,h:540}, path:[{x,y}...], slots:[{x,y}...], towers:[...], enemies:[...], lives, startGold, waveCount, hpGrowth }) -> cfg; createState(cfg); startWave(cfg,s); tick(cfg,s,dt*speed) every frame returns events (spawn, shot, hit, kill, leak, waveStart, waveClear, won, lost) that you animate (tracers from ev.from to ev.x/ev.y, hit sparks, floating +gold on kill, shake on leak, big banner on boss); placeTower / upgradeTower / sellTower(cfg,s,...) return {ok,reason}; upgradeCost, sellValue, towerStats (range/damage/rate/splash after upgrades), towerAt(s,slot), enemyPos(cfg,e) (x,y,angle), towerPos, waveInfo(cfg,i) (count, hp, boss - show it as "Next: 14 raiders + boss"), serialize(s) / restore(cfg, raw) (save to localStorage after every wave clear and offer Continue; the game is saved only between waves), slotCoverage, autoPlay (balance bot, do not call it in the game).
 CONTENT RULES: all UI text in English. The enemy road is a long readable path of 8-12 waypoints with turns, inside the world box (960x540), starting and ending off or at the edge. 10-14 build slots as visible stone plinths/rune circles NEXT TO the road (at least 30 units away from it; the core drops slots that touch the road), spread over the corners where the road bends. 4 tower types with clearly different jobs (for example fast single-target, slow splash, slowing frost/ice, long-range heavy), costs about 50-170, ranges 100-190; 4-5 enemy types with distinct silhouettes (swarm runner, standard, armoured brute, boss with armor 0.3 and damage 5; set boss:true on exactly one type), 20 waves (waveCount 20), startGold ~200, lives 20, and leave waveBonus (default 40) and hpGrowth (default 0.07) alone - they are balance-tested. Tower balance is checked by a bot: keep the default numbers close to damage 8-70, rate 0.45-1.8/s, enemy hp 28-160 base, boss 1400+, speeds 35-110, rewards 5-14 (boss ~120).
 BIG AND READABLE: on a 960x540 world every enemy sprite is drawn at least 56 units tall (bosses 110+), every tower at least 60 units tall with its rune colour clearly visible and a visible level pip row, and every plinth at least 24 units radius with a carved rune ring (not a flat disc); keep the road at least 46 units wide with edge stones, so shapes stay recognisable on a phone. Wave wording: ALWAYS take the HUD text and the main button text from waveLabel(cfg, s) (.hud and .button) - never build your own "Wave N" strings. PANEL: the tower catalogue (4 buttons with name, cost, one-line job) is ALWAYS visible in the panel; with no slot selected the buttons are dimmed and a hint says "Tap a stone plinth to build"; with a slot selected they are live; with a tower selected the panel swaps to its stats plus Upgrade and Sell. The Start wave button sits at the TOP of the panel. INTERACTION (touch first): tap an empty slot -> it highlights and the panel shows the 4 tower buttons (name, cost, greyed out if unaffordable) and a range ring preview; tap a placed tower -> panel shows its level, damage/range/rate, Upgrade (cost) and Sell (refund) buttons and its range ring on the field. A big "Start wave N" button lives in the panel (also starts on Space); while a wave runs it becomes "Wave N in progress" and a 1x/2x speed toggle goes in the controls slot. Pointer coordinates must be converted from the canvas rectangle to world units (x*world.w/rect.width). Hit targets are at least 44px tall in the panel, and tapping within ~36 world units of a slot selects it. Show path-leak feedback and lives in the HUD; win and lose overlays with Restart (and "Next time: try X").
-PERFORMANCE (phones run this at 30 fps otherwise): size the canvas with canvasDpr() from ./td (never raw devicePixelRatio); bake every sprite ONCE with bakeSprite(img, drawW, drawH, outlineColour?) after the image loads and draw the baked canvas each frame (one drawImage per enemy - never draw a sprite several times for an outline, never rescale a large image per frame); bake the map/background into one offscreen canvas at the canvas size; no ctx.filter, no shadowBlur, no createRadialGradient/createLinearGradient inside the frame loop (build gradients once); cap particles at 60 and fx at 40. 
+GAME FEEL (mandatory, all from ./td): const j = createJuice(), sfx = createSfx(); call sfx.unlock() in the first pointerdown; every frame: dt = j.step(dt) BEFORE tick(), feed every returned event to j.on(ev) and play sounds with sfx.play('shot'|'hit'|'kill'|'build'|'leak'|'wave') (kill/leak/boss events carry what you need; pass boss:true for troll kills); translate the canvas by j.shake(10) while drawing; add a small mute toggle in the controls slot; show a screen-edge red flash on leak and a short banner on wave clear. PERFORMANCE (phones run this at 30 fps otherwise): size the canvas with canvasDpr() from ./td (never raw devicePixelRatio); bake every sprite ONCE with bakeSprite(img, drawW, drawH, outlineColour?) after the image loads and draw the baked canvas each frame (one drawImage per enemy - never draw a sprite several times for an outline, never rescale a large image per frame); bake the map/background into one offscreen canvas at the canvas size; no ctx.filter, no shadowBlur, no createRadialGradient/createLinearGradient inside the frame loop (build gradients once); cap particles at 60 and fx at 40. 
 LAYOUT: wrap the whole game in <TdShell world={cfg.world} hud={...} controls={...} field={<canvas style={{width:"100%",height:"100%",display:"block"}} .../>} panel={...} background="..." accent="#E0622A" />. The shell keeps the whole field visible in portrait, landscape and desktop and scrolls the panel; do NOT build your own page layout, position:fixed panels, or extra scroll containers. The canvas internal size is world size times devicePixelRatio (cap 2); draw from state every frame with requestAnimationFrame and never mutate the core state outside the core functions. Draw the map as painted layers (ground, road, props) with the generated scene images when available, towers as distinct sprites that grow visibly per level, enemies walking along posAt angles with health bars, and keep the look dark Nordic (moss #1E2B1F, bone #E8E1D1, ember #E0622A, glacier #7FB7C9, gold #C9A24B). Perf: pre-render the static map once to an offscreen canvas, no shadowBlur or ctx.filter in the frame loop.`;
