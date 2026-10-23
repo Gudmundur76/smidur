@@ -1,0 +1,74 @@
+import { transform } from "esbuild";
+import { describe, expect, it } from "vitest";
+import { RUNNER_CORE_SOURCE, RUNNER_GUIDANCE } from "./runner";
+import { templateFor } from "./index";
+async function load() {
+  const out = await transform(RUNNER_CORE_SOURCE, { loader: "ts", format: "esm" });
+  return (await import(`data:text/javascript;base64,${Buffer.from(out.code).toString("base64")}`)) as any;
+}
+const lcg = (seed: number) => () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+describe("runner core", () => {
+  it("clamps config and computes air time", async () => {
+    const m = await load(); const c = m.makeRunnerConfig({ gravity: -5, lives: 99, jumpV: NaN });
+    expect(c.gravity).toBe(1200); expect(c.lives).toBe(5); expect(c.jumpV).toBe(860);
+    expect(m.airTime(c)).toBeCloseTo((2 * 860) / 1200, 5);
+  });
+  it("jumps, lands, buffers presses and cuts short hops", async () => {
+    const m = await load(); const cfg = m.makeRunnerConfig({}); const s = m.createRunner(cfg, lcg(1));
+    s.obstacles = []; s.nextX = 1e9;
+    m.setInput(s, { jump: true }); let ev = m.step(s, 1 / 60);
+    expect(ev.some((e: any) => e.type === "jump")).toBe(true); expect(s.grounded).toBe(false);
+    let minY = s.y; for (let i = 0; i < 120; i++) { ev = ev.concat(m.step(s, 1 / 60)); minY = Math.min(minY, s.y); }
+    expect(ev.some((e: any) => e.type === "land")).toBe(true); expect(s.grounded).toBe(true);
+    const full = cfg.groundY - minY; expect(full).toBeGreaterThan(130);
+    const s2 = m.createRunner(cfg, lcg(1)); s2.nextX = 1e9;
+    m.setInput(s2, { jump: true }); m.step(s2, 1 / 60); m.setInput(s2, { jump: false });
+    let m2 = s2.y; for (let i = 0; i < 120; i++) { m.step(s2, 1 / 60); m2 = Math.min(m2, s2.y); }
+    expect(cfg.groundY - m2).toBeLessThan(full * 0.6);
+  });
+  it("a standing player dies on a low obstacle, a ducking one passes a high bar", async () => {
+    const m = await load(); const cfg = m.makeRunnerConfig({});
+    const mk = (kind: string, duck: boolean) => {
+      const s = m.createRunner(cfg, lcg(2)); s.nextX = 1e9;
+      s.obstacles = [{ id: 1, kind, x: s.distance + cfg.playerX + 250, w: 60, h: kind === "low" ? 60 : 80, passed: false }];
+      m.setInput(s, { duck }); for (let i = 0; i < 180 && !s.over; i++) m.step(s, 1 / 60); return s;
+    };
+    expect(mk("low", false).over).toBe(true); expect(mk("high", false).over).toBe(true); expect(mk("high", true).over).toBe(false);
+  });
+  it("falling into a gap ends the run", async () => {
+    const m = await load(); const cfg = m.makeRunnerConfig({}); const s = m.createRunner(cfg, lcg(3)); s.nextX = 1e9;
+    s.obstacles = [{ id: 1, kind: "gap", x: cfg.playerX + 200, w: 150, h: 0, passed: false }];
+    for (let i = 0; i < 240 && !s.over; i++) m.step(s, 1 / 60);
+    expect(s.over).toBe(true); expect(s.reason).toBe("fall");
+  });
+  it("extra lives give invulnerability instead of ending the run", async () => {
+    const m = await load(); const cfg = m.makeRunnerConfig({ lives: 3 }); const s = m.createRunner(cfg, lcg(4)); s.nextX = 1e9;
+    s.obstacles = [{ id: 1, kind: "low", x: cfg.playerX + 150, w: 60, h: 60, passed: false }];
+    for (let i = 0; i < 90; i++) m.step(s, 1 / 60);
+    expect(s.lives).toBe(2); expect(s.over).toBe(false);
+  });
+  it("the reference bot survives 150 s on 40 seeds (spawning is always fair), and a passive player dies", async () => {
+    const m = await load(); let worst = 1e9;
+    for (let seed = 1; seed <= 40; seed++) {
+      const r = m.simulate(m.makeRunnerConfig({}), lcg(seed * 7919), 150, true);
+      worst = Math.min(worst, r.time); if (r.over) throw new Error("bot died seed " + seed + " " + JSON.stringify(r));
+      expect(r.coins).toBeGreaterThan(20);
+    }
+    expect(worst).toBeGreaterThanOrEqual(150);
+    const dead = m.simulate(m.makeRunnerConfig({}), lcg(5), 60, false); expect(dead.over).toBe(true);
+  });
+  it("is deterministic per seed and speeds up to the cap", async () => {
+    const m = await load(); const a = m.simulate(m.makeRunnerConfig({}), lcg(9), 40, true), b = m.simulate(m.makeRunnerConfig({}), lcg(9), 40, true);
+    expect(a).toEqual(b);
+    const s = m.createRunner(m.makeRunnerConfig({}), lcg(1)); for (let i = 0; i < 6000; i++) { m.autoPlay(s); m.step(s, 1 / 60); }
+    expect(s.speed).toBeLessThanOrEqual(680); expect(s.milestone).toBeGreaterThan(5);
+  });
+});
+describe("registry has runner", () => {
+  it("matches runner briefs", () => {
+    expect(templateFor("A 2D endless runner with a viking")?.id).toBe("runner");
+    expect(templateFor("jump over obstacles and gaps")?.id).toBe("runner");
+    expect(templateFor("tower defense")?.id).toBe("td");
+    expect(RUNNER_GUIDANCE).toContain("./runner");
+  });
+});

@@ -1,0 +1,166 @@
+export const RUNNER_CORE_PATH = "src/game/runner.ts";
+export const RUNNER_CORE_SOURCE = String.raw`// AMPLIFY RUNNER CORE - LOCKED. Deterministic endless-runner physics, spawning and fairness. Import from "./runner"; never edit or rewrite this file.
+export type Rng = () => number;
+export type ObstacleKind = "low" | "gap" | "high";
+export type Obstacle = { id: number; kind: ObstacleKind; x: number; w: number; h: number; passed: boolean };
+export type Coin = { id: number; x: number; y: number; taken: boolean };
+export type RunnerConfig = {
+  world: { w: number; h: number };
+  groundY: number; playerX: number; playerW: number; standH: number; duckH: number;
+  gravity: number; jumpV: number; startSpeed: number; maxSpeed: number; accel: number;
+  lives: number; doubleJump: boolean; coyote: number; jumpBuffer: number;
+  /** distance (world units) at which "gap" and "high" obstacles start to appear */
+  gapFrom: number; highFrom: number;
+};
+export type RunnerState = {
+  cfg: RunnerConfig; rng: Rng; time: number; distance: number; speed: number;
+  y: number; vy: number; grounded: boolean; ducking: boolean; jumpsUsed: number;
+  lives: number; invulnerable: number; over: boolean; reason: "" | "hit" | "fall";
+  coins: number; score: number; best: number;
+  obstacles: Obstacle[]; pickups: Coin[]; nextX: number; nextId: number; milestone: number;
+  input: { jump: boolean; duck: boolean }; jumpHeldPrev: boolean; bufferT: number; coyoteT: number;
+};
+export type RunnerEvent = { type: "jump" | "doubleJump" | "land" | "coin" | "hit" | "death" | "milestone" | "duck"; x: number; y: number; n?: number };
+export function makeRunnerConfig(c: Partial<RunnerConfig> = {}): RunnerConfig {
+  const world = c.world ?? { w: 960, h: 540 };
+  const num = (v: unknown, d: number, lo: number, hi: number) => (typeof v === "number" && isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
+  return {
+    world, groundY: num(c.groundY, world.h * 0.78, world.h * 0.5, world.h * 0.92), playerX: num(c.playerX, world.w * 0.2, 60, world.w * 0.4),
+    playerW: num(c.playerW, 44, 24, 80), standH: num(c.standH, 84, 50, 140), duckH: num(c.duckH, 42, 24, 80),
+    gravity: num(c.gravity, 2400, 1200, 4000), jumpV: num(c.jumpV, 860, 600, 1200),
+    startSpeed: num(c.startSpeed, 330, 200, 520), maxSpeed: num(c.maxSpeed, 680, 360, 1000), accel: num(c.accel, 7, 1, 30),
+    lives: Math.round(num(c.lives, 1, 1, 5)), doubleJump: !!c.doubleJump, coyote: num(c.coyote, 0.1, 0, 0.2), jumpBuffer: num(c.jumpBuffer, 0.12, 0, 0.25),
+    gapFrom: num(c.gapFrom, 600, 0, 20000), highFrom: num(c.highFrom, 1400, 0, 20000),
+  };
+}
+export function airTime(cfg: RunnerConfig) { return (2 * cfg.jumpV) / cfg.gravity; }
+export function createRunner(cfg: RunnerConfig, rng: Rng, best = 0): RunnerState {
+  return {
+    cfg, rng, time: 0, distance: 0, speed: cfg.startSpeed, y: cfg.groundY, vy: 0, grounded: true, ducking: false, jumpsUsed: 0,
+    lives: cfg.lives, invulnerable: 0, over: false, reason: "", coins: 0, score: 0, best,
+    obstacles: [], pickups: [], nextX: cfg.playerX + cfg.world.w * 0.9, nextId: 1, milestone: 0,
+    input: { jump: false, duck: false }, jumpHeldPrev: false, bufferT: 0, coyoteT: 0,
+  };
+}
+export function setInput(s: RunnerState, input: Partial<{ jump: boolean; duck: boolean }>) {
+  if (input.jump !== undefined) s.input.jump = input.jump;
+  if (input.duck !== undefined) s.input.duck = input.duck;
+}
+export function playerBox(s: RunnerState) {
+  const h = s.ducking && s.grounded ? s.cfg.duckH : s.cfg.standH;
+  const cx = s.distance + s.cfg.playerX;
+  return { x: cx - s.cfg.playerW / 2 + 5, w: s.cfg.playerW - 10, top: s.y - h + 6, bottom: s.y, h, cx };
+}
+/** Screen x of a world-space x. Use for drawing obstacles, pickups. */
+export function screenX(s: RunnerState, worldX: number) { return worldX - s.distance; }
+export function obstacleRect(s: RunnerState, o: Obstacle) {
+  const g = s.cfg.groundY;
+  if (o.kind === "low") return { x: o.x, w: o.w, top: g - o.h, bottom: g };
+  if (o.kind === "high") return { x: o.x, w: o.w, top: g - o.h - 55, bottom: g - 55 };
+  return { x: o.x, w: o.w, top: g, bottom: g + 400 };
+}
+function overGap(s: RunnerState, cx: number) { return s.obstacles.some(o => o.kind === "gap" && cx > o.x + 8 && cx < o.x + o.w - 8); }
+function spawn(s: RunnerState) {
+  const c = s.cfg, r = s.rng, air = airTime(c);
+  const v = Math.min(c.maxSpeed, s.speed + 120);
+  const pool: ObstacleKind[] = ["low", "low"];
+  if (s.nextX > c.gapFrom) pool.push("gap");
+  if (s.nextX > c.highFrom) pool.push("high");
+  const kind = pool[Math.floor(r() * pool.length)];
+  let w: number, h = 0;
+  if (kind === "low") { w = 38 + Math.floor(r() * 40); h = 44 + Math.floor(r() * 26); }
+  else if (kind === "high") { w = 54 + Math.floor(r() * 50); h = 80; }
+  else { w = Math.min(0.5 * air * v, 110 + Math.floor(r() * 120)); }
+  const o: Obstacle = { id: s.nextId++, kind, x: s.nextX, w, h, passed: false };
+  s.obstacles.push(o);
+  // coins: an arc above jumpable obstacles, a ground line under duck obstacles
+  const cy = c.groundY;
+  if (kind === "high") for (let i = 0; i < 4; i++) s.pickups.push({ id: s.nextId++, x: o.x + (o.w * i) / 3, y: cy - 24, taken: false });
+  else for (let i = 0; i < 5; i++) { const t = i / 4; s.pickups.push({ id: s.nextId++, x: o.x + w / 2 + (t - 0.5) * Math.max(120, w + 70), y: cy - 70 - Math.sin(t * Math.PI) * 90, taken: false }); }
+  // spacing: enough room to land from a full jump and react again, shrinking a little with difficulty but never below the physics minimum
+  const reaction = Math.max(0.3, 0.55 - s.nextX / 40000);
+  s.nextX = o.x + w + v * (air + reaction) + Math.floor(r() * 140);
+}
+/** Advance the world by dt seconds (any dt: it is sliced to 1/120 s). Returns this call's events. */
+export function step(s: RunnerState, dt: number): RunnerEvent[] {
+  const ev: RunnerEvent[] = [];
+  let left = Math.min(0.1, Math.max(0, dt));
+  while (left > 1e-9 && !s.over) { const h = Math.min(1 / 120, left); left -= h; sub(s, h, ev); }
+  return ev;
+}
+function sub(s: RunnerState, dt: number, ev: RunnerEvent[]) {
+  const c = s.cfg;
+  s.time += dt; s.invulnerable = Math.max(0, s.invulnerable - dt);
+  s.speed = Math.min(c.maxSpeed, s.speed + c.accel * dt);
+  s.distance += s.speed * dt;
+  // input: jump press (buffered), release cuts the jump short
+  const pressed = s.input.jump && !s.jumpHeldPrev;
+  if (pressed) s.bufferT = c.jumpBuffer; else s.bufferT = Math.max(0, s.bufferT - dt);
+  if (!s.input.jump && s.jumpHeldPrev && s.vy < -250) s.vy *= 0.5;
+  s.jumpHeldPrev = s.input.jump;
+  s.coyoteT = s.grounded ? c.coyote : Math.max(0, s.coyoteT - dt);
+  const wasDuck = s.ducking;
+  s.ducking = s.input.duck && s.grounded;
+  if (s.ducking && !wasDuck) ev.push({ type: "duck", x: c.playerX, y: s.y });
+  if (!s.input.duck && !s.grounded) s.ducking = false;
+  if (s.bufferT > 0) {
+    if (s.grounded || s.coyoteT > 0) { s.vy = -c.jumpV; s.grounded = false; s.coyoteT = 0; s.bufferT = 0; s.jumpsUsed = 1; ev.push({ type: "jump", x: c.playerX, y: s.y }); }
+    else if (c.doubleJump && s.jumpsUsed < 2) { s.vy = -c.jumpV * 0.9; s.jumpsUsed = 2; s.bufferT = 0; ev.push({ type: "doubleJump", x: c.playerX, y: s.y }); }
+  }
+  // gravity and ground
+  s.vy += c.gravity * dt; s.y += s.vy * dt;
+  const cx = s.distance + c.playerX;
+  if (s.y >= c.groundY && s.y < c.groundY + 30 && !overGap(s, cx)) {
+    if (!s.grounded) ev.push({ type: "land", x: c.playerX, y: c.groundY, n: Math.min(1, s.vy / 1200) });
+    s.y = c.groundY; s.vy = 0; s.grounded = true; s.jumpsUsed = 0;
+  } else if (s.y > c.groundY) s.grounded = false;
+  if (s.y > c.groundY + 260) return die(s, ev, "fall");
+  // spawn and cleanup
+  while (s.nextX < s.distance + c.world.w * 1.6) spawn(s);
+  s.obstacles = s.obstacles.filter(o => o.x + o.w > s.distance - 200);
+  s.pickups = s.pickups.filter(p => p.x > s.distance - 200 && !p.taken);
+  // collisions
+  const b = playerBox(s);
+  for (const o of s.obstacles) {
+    if (!o.passed && o.x + o.w < b.x) o.passed = true;
+    if (o.kind === "gap") continue;
+    const r = obstacleRect(s, o);
+    if (b.x < r.x + r.w - 4 && b.x + b.w > r.x + 4 && b.top < r.bottom && b.bottom > r.top && s.invulnerable <= 0) {
+      s.lives -= 1; ev.push({ type: "hit", x: c.playerX, y: s.y - b.h / 2 });
+      if (s.lives <= 0) return die(s, ev, "hit");
+      s.invulnerable = 1.4;
+    }
+  }
+  for (const p of s.pickups) if (!p.taken && Math.abs(p.x - b.cx) < b.w / 2 + 14 && p.y > b.top - 14 && p.y < b.bottom + 14) { p.taken = true; s.coins += 1; ev.push({ type: "coin", x: c.playerX, y: p.y, n: s.coins }); }
+  s.score = Math.floor(s.distance / 10) + s.coins * 10;
+  const m = Math.floor(s.distance / 1000);
+  if (m > s.milestone) { s.milestone = m; ev.push({ type: "milestone", x: c.playerX, y: s.y, n: m }); }
+}
+function die(s: RunnerState, ev: RunnerEvent[], reason: "hit" | "fall") {
+  s.over = true; s.reason = reason; s.score = Math.floor(s.distance / 10) + s.coins * 10; if (s.score > s.best) s.best = s.score;
+  ev.push({ type: "death", x: s.cfg.playerX, y: s.y });
+}
+/** Reference bot (also the QA player): looks ahead and jumps or ducks. skill 0..1 = reaction quality. */
+export function autoPlay(s: RunnerState) {
+  const c = s.cfg, b = playerBox(s), v = s.speed, air = airTime(c);
+  let jump = false, duck = false;
+  for (const o of s.obstacles) {
+    const front = o.x - b.cx, back = o.x + o.w - b.cx;
+    if (back < -b.w) continue;
+    if (o.kind === "high") { if (front < 150 + v * 0.1 && back > -b.w) duck = true; if (front > 150 + v * 0.1) break; continue; }
+    const lead = v * air * 0.5 - o.w * 0.5;
+    if (front <= Math.max(10, lead) && back > 0) { jump = true; break; }
+    if (front > lead + 40) break;
+  }
+  setInput(s, { jump, duck });
+}
+export function simulate(cfg: RunnerConfig, rng: Rng, seconds: number, bot = true) {
+  const s = createRunner(cfg, rng); let t = 0;
+  while (!s.over && t < seconds) { if (bot) autoPlay(s); step(s, 1 / 60); t += 1 / 60; }
+  return { over: s.over, reason: s.reason, distance: Math.round(s.distance), coins: s.coins, score: s.score, time: +t.toFixed(1) };
+}
+`;
+export const RUNNER_GUIDANCE = `RUNNER TEMPLATE (LOCKED CORE). The file ${RUNNER_CORE_PATH} ALREADY EXISTS and is tested: do NOT output, edit or reimplement it - import from "./runner".
+API: makeRunnerConfig({ world:{w:960,h:540}, groundY, playerX, gravity, jumpV, startSpeed, maxSpeed, accel, lives, doubleJump }) -> cfg · createRunner(cfg, rng, best) -> state · setInput(state, { jump?, duck? }) (hold jump = higher jump, release early = short hop; jump presses are buffered and coyote time is built in) · step(state, dt) -> events [{ type: "jump"|"doubleJump"|"land"|"coin"|"hit"|"death"|"milestone"|"duck", x, y, n? }] (call once per frame with the real dt; it slices to 1/120 s) · screenX(state, worldX) = where to draw an obstacle or coin · playerBox(state) · obstacleRect(state, o) (exact collision rect: "low" = jump over, "high" = hanging bar, DUCK under it, "gap" = pit in the ground, jump across) · state.obstacles, state.pickups, state.speed, state.distance, state.score, state.coins, state.lives, state.invulnerable, state.over, state.reason, state.best · autoPlay(state) for a demo/attract mode.
+Pass gameRandom from "@amplify/game/2d" as rng. The core guarantees fairness (spacing always leaves room to land and react, gaps never wider than half a jump) - do NOT add your own obstacles or change speeds.
+YOUR JOB (theme, art, feel - not rules): title screen with Start; one-thumb controls: tap anywhere / Space / Up = jump (hold for height), a big DUCK button bottom-left on touch (plus Down / S on keyboard) that sets input.duck while held; HUD with score, coins and best; game over with score, best (localStorage), Retry button. Draw from the state every frame with requestAnimationFrame: 3-4 parallax background layers (scroll at 0.1x-0.6x of state.distance), ground tiles (leave the real gaps open), a player with run/jump/duck/hit poses (draw each frame from a few baked offscreen-canvas sprites, never ctx.filter or shadowBlur), obstacles that LOOK like their kind (low = rocks/stumps/crates, high = banner bar/branch/beam at the right height, gap = chasm with a dark bottom), coins with a spin, dust puffs on land, screen shake and a short slow-down on hit, milestone popups every 1000 m, speed lines when fast. Use createJuice/sfx from the runtime for hit-stop, shake, rising coin pitch. The canvas fills the screen at the world aspect ratio with devicePixelRatio (cap 2). On portrait phones keep the same landscape world letterboxed but make the DUCK and jump areas large. Dark Nordic look unless the brief says otherwise. All UI text in English.`;
