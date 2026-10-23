@@ -80,6 +80,15 @@ describe("td core", () => {
     const poor = m.autoPlay(m.makeConfig({ path, slots, towers, enemies, startGold: 0, waveBonus: 0 })); expect(poor.won).toBe(false);
   });
 });
+describe("td wave label", () => {
+  it("never says wave 0 and matches the running state", async () => {
+    const m = await load(); const cfg = m.makeConfig({ path, slots, towers, enemies }); const s = m.createState(cfg);
+    expect(m.waveLabel(cfg, s)).toMatchObject({ n: 1, total: 20, hud: "WAVE 1/20", button: "Start wave 1" });
+    m.startWave(cfg, s); expect(m.waveLabel(cfg, s).button).toBe("Wave 1 in progress");
+    s.running = false; s.wave = 19; expect(m.waveLabel(cfg, s).n).toBe(20);
+    s.won = true; expect(m.waveLabel(cfg, s).button).toBe("Victory");
+  });
+});
 describe("td render helpers", () => {
   it("are DOM-safe in node and exported", async () => {
     const m = await load();
@@ -104,6 +113,6 @@ describe("td template wiring", () => {
     const r = enforceTemplate([{ path: "src/game/td.ts", content: "//x" }], t); expect(r.restored.length).toBe(2);
   });
   it("guidance names the shell, the core and the touch rules", () => {
-    for (const k of ["TdShell", "placeTower", "serialize", "44px", "boss:true", "all UI text in English", "canvasDpr()", "bakeSprite("]) expect(TD_GUIDANCE).toContain(k);
+    for (const k of ["TdShell", "placeTower", "serialize", "44px", "boss:true", "all UI text in English", "canvasDpr()", "bakeSprite(", "waveLabel(cfg, s)", "56 units tall", "ALWAYS visible"]) expect(TD_GUIDANCE).toContain(k);
   });
 });
