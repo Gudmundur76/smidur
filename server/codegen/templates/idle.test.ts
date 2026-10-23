@@ -1,6 +1,11 @@
 import { transform } from "esbuild";
 import { describe, expect, it } from "vitest";
-import { IDLE_CORE_SOURCE, IDLE_GUIDANCE } from "./idle";
+import { build } from "esbuild";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { IDLE_CORE_SOURCE, IDLE_GUIDANCE, IDLE_SHELL_SOURCE } from "./idle";
 import { templateFor } from "./index";
 async function load() {
   const out = await transform(IDLE_CORE_SOURCE, { loader: "ts", format: "esm" });
@@ -91,10 +96,28 @@ describe("registry idle", () => {
     expect(templateFor("a runner game")).toBeNull();
   });
 });
+describe("idle shell", () => {
+  it("compiles, renders every slot, and keeps the landscape + scroll layout", async () => {
+    const out = await build({ stdin: { contents: IDLE_SHELL_SOURCE + "\nimport { renderToStaticMarkup } from 'react-dom/server';\nexport const html = renderToStaticMarkup(<IdleShell hud={<b>HUDX</b>} stage={<i>STAGEX</i>} tabs={[{id:'a',label:'Village'},{id:'b',label:'Ascend',badge:2}]} active='a' onTab={()=>{}}><u>BODYX</u></IdleShell>);", loader: "tsx", resolveDir: process.cwd() }, bundle: true, write: false, format: "esm", platform: "node", jsx: "automatic", define: { "process.env.NODE_ENV": "\"production\"" }, banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" } });
+    const dir = mkdtempSync(join(tmpdir(), "idle-shell-")); const file = join(dir, "shell.mjs");
+    writeFileSync(file, out.outputFiles[0].text);
+    const mod = await import(pathToFileURL(file).href);
+    rmSync(dir, { recursive: true, force: true });
+    const html: string = mod.html;
+    for (const k of ["HUDX", "STAGEX", "BODYX", "Village", "Ascend", 'aria-selected="true"', "ihs-body", "env(safe-area-inset-bottom)", "orientation:landscape", "100dvh", "overflow-y:auto"]) expect(html).toContain(k);
+    expect(html.match(/role="tab"/g)?.length).toBe(2);
+  });
+  it("is seeded together with the core and restored if the model edits it", async () => {
+    const { enforceTemplate, templateFor } = await import("./index");
+    const t = templateFor("an idle clicker")!;
+    expect(t.locked.map(f => f.path).sort()).toEqual(["src/game/IdleShell.tsx", "src/game/idle.ts"]);
+    const r = enforceTemplate([{ path: "src/game/IdleShell.tsx", content: "// hacked" }], t);
+    expect(r.restored).toContain("src/game/IdleShell.tsx"); expect(r.restored).toContain("src/game/idle.ts");
+  });
+});
 describe("idle guidance", () => {
-  it("keeps the layout rules that stop the click target hiding under the panel", () => {
-    expect(IDLE_GUIDANCE).toMatch(/LANDSCAPE/);
-    expect(IDLE_GUIDANCE).toMatch(/never under the panel/);
-    expect(IDLE_GUIDANCE).toMatch(/ONE scroll container/);
+  it("tells the model to use the shell instead of its own layout", () => {
+    expect(IDLE_GUIDANCE).toMatch(/IdleShell/);
+    expect(IDLE_GUIDANCE).toMatch(/do NOT build your own page layout/i);
   });
 });

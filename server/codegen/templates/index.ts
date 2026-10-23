@@ -1,5 +1,5 @@
 import type { CodeFile } from "../files";
-import { IDLE_CORE_PATH, IDLE_CORE_SOURCE, IDLE_GUIDANCE } from "./idle";
+import { IDLE_CORE_PATH, IDLE_CORE_SOURCE, IDLE_GUIDANCE, IDLE_SHELL_PATH, IDLE_SHELL_SOURCE } from "./idle";
 import { QUIZ_CORE_PATH, QUIZ_CORE_SOURCE, QUIZ_GUIDANCE } from "./quiz";
 import { MATCH3_CORE_PATH, MATCH3_CORE_SOURCE, MATCH3_GUIDANCE } from "./match3";
 export type GameTemplate = { id: string; matches: (prompt: string) => boolean; locked: CodeFile[]; guidance: string };
@@ -9,7 +9,7 @@ const IDLE = /\b(idle|incremental|clicker|tycoon clicker|cookie[\s-]?clicker|aut
 export const GAME_TEMPLATES: GameTemplate[] = [
   { id: "match3", matches: p => MATCH3.test(p), locked: [{ path: MATCH3_CORE_PATH, content: MATCH3_CORE_SOURCE }], guidance: MATCH3_GUIDANCE },
   { id: "quiz", matches: p => QUIZ.test(p), locked: [{ path: QUIZ_CORE_PATH, content: QUIZ_CORE_SOURCE }], guidance: QUIZ_GUIDANCE },
-  { id: "idle", matches: p => IDLE.test(p), locked: [{ path: IDLE_CORE_PATH, content: IDLE_CORE_SOURCE }], guidance: IDLE_GUIDANCE },
+  { id: "idle", matches: p => IDLE.test(p), locked: [{ path: IDLE_CORE_PATH, content: IDLE_CORE_SOURCE }, { path: IDLE_SHELL_PATH, content: IDLE_SHELL_SOURCE }], guidance: IDLE_GUIDANCE },
 ];
 export function templateFor(prompt: string | null | undefined): GameTemplate | null {
   if (!prompt) return null;
