@@ -7,6 +7,7 @@ import { resolveDesign, type EffectiveDesign } from "../../shared/designSkills";
 import { runtimeFont } from "../../shared/runtimeFonts";
 import type { SupportedLocale, SupportedMarket } from "../../shared/locales";
 import { compileProject } from "./compile";
+import { enforceTemplate, templateFor } from "./templates";
 import { CodeEditApplyError, CodeOutputError, mergeFiles, parseCodeOutput, type CodeFile } from "./files";
 import { resolveModelsForChoice } from "./modelChoice";
 import { buildPolishPrompt, buildStagePrompt, isComplexGameBuild, mergePolishFiles, mergeStageFiles, planGameStages, requiredGameSystems, systemsCompliance } from "./staged";
@@ -253,16 +254,30 @@ export async function generateNewApp(
   const context = codegenContextFromSpec(input.spec);
   // Phase 47 (Áfangi E): complex game specs are built in deterministic stages — each stage is
   // a separate model call that receives the earlier files as a binding contract.
-  if (!input.source && isComplexGameBuild(input.prompt, context.game)) {
+  const template = !input.source && context.game && gameDimension(context) === "2d" ? templateFor(`${input.prompt}\n${input.suggestion}`) : null;
+  // A template game keeps its locked core and is written in one pass; only free-form complex games use stages.
+  if (!input.source && !template && isComplexGameBuild(input.prompt, context.game)) {
     return generateStagedGame(input, context, onStage, deps);
   }
-  return runWithFallback({
+  // Template builds (Phase: templates): a locked, tested core is seeded into the project and restored if the model touches it.
+  const result = await runWithFallback({
     system: codegenSystemPrompt(context.game, gameDimension(context)),
-    user: buildCreatePrompt({ prompt: input.prompt, suggestion: input.suggestion, name: input.name, ...context, ...(input.source ? { source: input.source } : {}), game: context.game }),
-    base: [],
+    user: `${buildCreatePrompt({ prompt: input.prompt, suggestion: input.suggestion, name: input.name, ...context, ...(input.source ? { source: input.source } : {}), game: context.game })}${template ? `\n\n${template.guidance}` : ""}`,
+    base: template ? template.locked : [],
     originalPrompt: input.prompt,
     context,
   }, onStage, deps);
+  if (!template) return result;
+  const enforced = enforceTemplate(result.files, template);
+  if (!enforced.restored.length) return result;
+  try {
+    const compiled = await deps.compile(enforced.files);
+    if (!compiled.ok) return result;
+    console.log(`[Codegen] template ${template.id}: restored ${enforced.restored.join(", ")}`);
+    return { ...result, files: enforced.files, bundle: compiled.bundle, css: compiled.css };
+  } catch {
+    return result;
+  }
 }
 
 export async function generateAppEdit(

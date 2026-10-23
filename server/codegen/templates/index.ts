@@ -1,0 +1,19 @@
+import type { CodeFile } from "../files";
+import { MATCH3_CORE_PATH, MATCH3_CORE_SOURCE, MATCH3_GUIDANCE } from "./match3";
+export type GameTemplate = { id: string; matches: (prompt: string) => boolean; locked: CodeFile[]; guidance: string };
+const MATCH3 = /match[\s-]?(3|three)|bejewel|candy[\s-]?crush|royal match|gem[\s-]?(swap|match|puzzle)|tile[\s-]?match|three[\s-]?in[\s-]?a[\s-]?row|þrjú í röð|3 í röð|þrautaleikur með (gimsteinum|steinum|rúnum)/i;
+export const GAME_TEMPLATES: GameTemplate[] = [
+  { id: "match3", matches: p => MATCH3.test(p), locked: [{ path: MATCH3_CORE_PATH, content: MATCH3_CORE_SOURCE }], guidance: MATCH3_GUIDANCE },
+];
+export function templateFor(prompt: string | null | undefined): GameTemplate | null {
+  if (!prompt) return null;
+  return GAME_TEMPLATES.find(t => t.matches(prompt)) ?? null;
+}
+/** Puts the locked files back if the model changed or deleted them. Returns the same array when nothing changed. */
+export function enforceTemplate(files: CodeFile[], template: GameTemplate): { files: CodeFile[]; restored: string[] } {
+  const restored: string[] = [];
+  const map = new Map(files.map(f => [f.path, f.content]));
+  for (const lock of template.locked) if (map.get(lock.path) !== lock.content) { map.set(lock.path, lock.content); restored.push(lock.path); }
+  if (!restored.length) return { files, restored };
+  return { files: Array.from(map, ([path, content]) => ({ path, content })).sort((a, b) => a.path.localeCompare(b.path)), restored };
+}
