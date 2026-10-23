@@ -14,6 +14,7 @@ import { findChrome, launchBrowser, openPage, type Page } from "./chrome";
 import { randomBytes } from "node:crypto";
 import { analyzeLayout, LAYOUT_PROBE, type LayoutFindings, type LayoutSnapshot } from "./layout";
 import { analyzeGoal, analyzePause, analyzeProgress, analyzeRestart, analyzeTouch, COMPLETE_TEXT, emptyDeep, findGoal, mergeDeep, NEXT_RE, OVER_TEXT, RETRY_RE, type DeepReport, type TouchProbe } from "./deep";
+import { analyzePointer, demoteMovementFindings, type PointerProbe, type QaMode } from "./deep";
 import { analyzeGameplay, type GameplayReport, type MoveProbe, type QaSample } from "./gameplay";
 
 export type PlaytestShot = { label: "title" | "play" | "mobile"; jpeg: Buffer };
@@ -55,6 +56,8 @@ export type PlaytestOptions = {
   mobile?: boolean;
   /** Phase 121: extra portrait-phone (390×844) layout pass; default on. */
   portrait?: boolean;
+  /** Genre-aware QA: pointer games (tower defense, puzzle...) are driven by clicks, not by moving an avatar. */
+  mode?: QaMode;
 };
 
 /** Thresholds (headless software rendering is slower than real devices; calibrated on FÚÞARK). */
@@ -290,6 +293,42 @@ async function playDesktop(page: Page, ms: number, width: number, height: number
     await script[i % script.length]();
     await sleep(160);
   }
+}
+
+/** Pointer games: click each visible control, then spots across the playfield, and count real reactions. */
+const PLAY_BUTTONS = `(() => [...document.querySelectorAll("button, [role=button]")].map(el => { const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, h: r.height, t: (el.innerText || el.getAttribute("aria-label") || "").trim().slice(0, 40) }; }).filter(b => b.w > 8 && b.h > 8 && b.x > 0 && b.y > 0 && b.x < innerWidth && b.y < innerHeight && !/menu|quit|exit|home|restart|reset|main|settings|sound|mute|music|pause/i.test(b.t)).slice(0, 12))()`;
+async function pointerPlay(page: Page, ms: number, width: number, height: number, idleDiff: number | null): Promise<PointerProbe> {
+  const probe: PointerProbe = { clicks: 0, reactions: 0, textChanges: 0, scoreGain: null, controls: 0 };
+  const firstScore = ((await evaluate<QaSample>(page, QA_LAST))?.score) ?? null;
+  const until = Date.now() + ms;
+  const spots: Array<[number, number]> = [];
+  for (const fy of [0.3, 0.5, 0.7]) for (const fx of [0.2, 0.35, 0.5, 0.65, 0.8]) spots.push([fx, fy]);
+  const seen = new Set<string>();
+  const attempt = async (x: number, y: number) => {
+    const before = await screenshot(page);
+    const textBefore = await evaluate<string>(page, "document.body ? document.body.innerText.slice(0, 600) : ''");
+    await click(page, x, y);
+    await sleep(260);
+    const after = await screenshot(page);
+    const textAfter = await evaluate<string>(page, "document.body ? document.body.innerText.slice(0, 600) : ''");
+    probe.clicks += 1;
+    if ((textBefore ?? "") !== (textAfter ?? "")) probe.textChanges += 1;
+    if (before && after && (await imageDiff(before, after)) > (idleDiff ?? 0) + 1.5) probe.reactions += 1;
+  };
+  for (let round = 0; Date.now() < until; round += 1) {
+    const buttons = (await evaluate<Array<{ x: number; y: number; t: string }>>(page, PLAY_BUTTONS)) ?? [];
+    const fresh = buttons.filter(b => !seen.has(b.t));
+    const pick = fresh.length > 0 ? fresh[0] : buttons[round % Math.max(1, buttons.length)];
+    if (pick) { seen.add(pick.t); probe.controls += 1; await attempt(pick.x, pick.y); }
+    for (const [fx, fy] of spots.slice((round * 3) % spots.length, ((round * 3) % spots.length) + 3)) {
+      if (Date.now() >= until) break;
+      await attempt(width * fx, height * fy);
+    }
+    await sleep(120);
+  }
+  const lastScore = ((await evaluate<QaSample>(page, QA_LAST))?.score) ?? null;
+  if (firstScore != null && lastScore != null) probe.scoreGain = lastScore - firstScore;
+  return probe;
 }
 
 async function playTouch(page: Page, ms: number, width: number, height: number) {
@@ -564,7 +603,13 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
     await pressStart(page, "mouse", W, H);
     const movement = await probeMovement(page);
     const playFrom = await evaluate<number>(page, "performance.now()");
-    await playDesktop(page, options.desktopPlayMs ?? 14_000, W, H);
+    const mode: QaMode = options.mode ?? "avatar";
+    if (mode === "pointer") {
+      const pointer = await pointerPlay(page, options.desktopPlayMs ?? 14_000, W, H, movement.idleDiff);
+      deepAll = mergeDeep(deepAll, analyzePointer(pointer));
+    } else {
+      await playDesktop(page, options.desktopPlayMs ?? 14_000, W, H);
+    }
     const playTo = await evaluate<number>(page, "performance.now()");
     const play = await screenshot(page);
     if (play) report.shots.push({ label: "play", jpeg: play });
@@ -590,6 +635,7 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
       textAfter: after?.text,
       started: report.started,
     });
+    demoteMovementFindings(report.gameplay, options.mode ?? "avatar");
     // Phase 132: pause, goal/progress and restart probes (after fps was measured, so they cannot skew it).
     if (report.started) {
       const firstPlaying = telemetry.samples.find(x => x.state === "playing" && typeof x.health === "number") ?? null;
@@ -667,6 +713,7 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
     // Phase 113: gameplay bot findings (movement, off-track) — only once the game visibly started.
     if (report.started && report.gameplay) for (const line of report.gameplay.hard.slice(0, 2)) report.hard.push(line);
     // Phase 132: restart / goal / progress / pause / touch findings.
+    demoteMovementFindings(deepAll, options.mode ?? "avatar");
     report.deep = deepAll;
     if (report.started) {
       for (const line of deepAll.hard.slice(0, 3)) report.hard.push(line);

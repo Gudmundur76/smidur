@@ -11,6 +11,7 @@
  * Findings are English imperative sentences because they go straight into an edit prompt.
  * `hard` = a player hits it at once; `issues` = polish round; `facts` = lines for the reviewer.
  */
+import { detectGenre } from "../../shared/gameGenres";
 import type { QaSample } from "./gameplay";
 
 export type DeepReport = { hard: string[]; issues: string[]; facts: string[] };
@@ -229,4 +230,44 @@ export function mergeDeep(...reports: DeepReport[]): DeepReport {
     out.facts.push(...r.facts);
   }
   return out;
+}
+
+/**
+ * Genre-aware QA: "avatar" games (runner, platformer, shooter, racing...) are judged by moving a player;
+ * "pointer" games (tower defense, puzzle/match-3, card, idle/clicker) are controlled by clicks/taps and
+ * have no avatar to move, so the movement/touch-movement checks do not apply.
+ */
+export type QaMode = "avatar" | "pointer";
+const POINTER_BRIEF = /tower[- ]defen[cs]e|match[- ]?3|match three|puzzle|merge|clicker|idle game|card game|deck|tap to|click to|point[- ]and[- ]click|turn[- ]based|board game|chess|checkers|sudoku|quiz|trivia|solitaire/i;
+export function qaModeFor(brief: string | null | undefined): QaMode {
+  if (!brief) return "avatar";
+  const genre = detectGenre(brief);
+  if (genre && (genre.id === "defense" || genre.id === "puzzle")) return "pointer";
+  return POINTER_BRIEF.test(brief) ? "pointer" : "avatar";
+}
+/** Pointer games: "the player did not move" is not a defect. Demote it to a reviewer fact. */
+export function demoteMovementFindings<T extends { hard: string[]; issues: string[]; facts: string[] }>(report: T, mode: QaMode): T {
+  if (mode !== "pointer") return report;
+  const isMove = (line: string) => /did not move the player|Holding the arrow keys/i.test(line);
+  const demoted = report.hard.filter(isMove);
+  report.hard = report.hard.filter(line => !isMove(line));
+  report.issues = report.issues.filter(line => !/The score never changed during/.test(line));
+  for (const line of demoted) report.facts.push(`(pointer game — movement check skipped) ${line.slice(0, 120)}`);
+  return report;
+}
+export type PointerProbe = { clicks: number; reactions: number; textChanges: number; scoreGain: number | null; controls: number };
+export function analyzePointer(p: PointerProbe): DeepReport {
+  const out = emptyDeep();
+  out.facts.push(`pointer bot: ${p.clicks} clicks/taps on ${p.controls} controls and playfield spots; ${p.reactions} changed the screen beyond idle animation, ${p.textChanges} changed the HUD/text${p.scoreGain != null ? `, score gain ${p.scoreGain}` : ""}`);
+  if (p.clicks >= 8 && p.reactions === 0 && p.textChanges === 0 && !(p.scoreGain && p.scoreGain > 0)) {
+    out.hard.push("Clicking and tapping the playfield and the on-screen buttons produced no visible reaction at all (no screen change, no HUD change, no score). Make placing/selecting/matching respond to pointer clicks immediately (use onPointerDown on the canvas or buttons, convert coordinates with getBoundingClientRect) and show feedback such as a highlight, sound or particle burst.");
+  } else if (p.clicks >= 8 && p.reactions <= 1 && p.textChanges === 0) {
+    out.issues.push("Almost none of the bot's clicks had a visible effect. Give every valid click clear feedback (highlight, sound, particles) and make the first useful action (e.g. placing the first tower or making the first match) obvious within 5 seconds.");
+  }
+  return out;
+}
+export function pointerBrief(mode: QaMode): string {
+  return mode === "pointer"
+    ? "GENRE NOTE: this is a pointer/tap-controlled game (tower defense, puzzle or similar). It has NO avatar to move; do not penalise missing movement. Judge instead: clarity of the path/board versus build spots or tiles, contrast of enemies/pieces against the background, readable HUD (resources, wave/moves, goal), obvious feedback on every click/tap, tower/piece variety and a sensible first 30 seconds. Touch targets must fit a phone."
+    : "";
 }

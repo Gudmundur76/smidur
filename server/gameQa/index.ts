@@ -1,3 +1,4 @@
+import { pointerBrief, qaModeFor } from "./deep";
 /**
  * Phase 97 — the game QA gate: automatic playtest + rubric review → one verdict per build.
  * Used by the build worker (before the user sees a game) and by the benchmark script.
@@ -79,11 +80,12 @@ export async function runGameQa(input: {
   usage?: { projectId?: number | null; projectBuildId?: number | null };
   review?: boolean;
 }): Promise<GameQaResult> {
-  const report = await playtestGame({ bundle: input.bundle, css: input.css, title: input.title }, { origin: qaOrigin() });
+  const mode = qaModeFor(input.brief);
+  const report = await playtestGame({ bundle: input.bundle, css: input.css, title: input.title }, { origin: qaOrigin(), mode });
   let review: PlaytestReview | null = null;
   if (report.ran && input.review !== false && report.shots.length > 0) {
     const shots = report.shots.map(shot => ({ label: shot.label, dataUrl: `data:image/jpeg;base64,${shot.jpeg.toString("base64")}` }));
-    review = await reviewGamePlaytest(input.brief, shots, facts(report), input.ownerOpenId, input.usage);
+    review = await reviewGamePlaytest(`${input.brief}${pointerBrief(mode) ? `\n\n${pointerBrief(mode)}` : ""}`, shots, facts(report), input.ownerOpenId, input.usage);
   }
   return { report, review, summary: summarize(report, review) };
 }
