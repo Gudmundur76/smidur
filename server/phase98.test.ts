@@ -12,9 +12,9 @@ function summary(over: Partial<GameQaSummary>): GameQaSummary {
 
 describe("Phase 98 — QA improvement loop", () => {
   it("polishes clean builds below the target score, not ones at or above it", () => {
-    expect(QA_TARGET_SCORE).toBe(8);
+    expect(QA_TARGET_SCORE).toBe(9);
     expect(needsPolish(summary({ score: 6 }))).toBe(true);
-    expect(needsPolish(summary({ score: 8 }))).toBe(false);
+    expect(needsPolish(summary({ score: 9 }))).toBe(false);
     expect(needsPolish(summary({ score: 6, hard: ["crash"] }))).toBe(false);
     expect(needsPolish(summary({ score: 6, issues: [] }))).toBe(false);
   });
@@ -28,7 +28,7 @@ describe("Phase 98 — QA improvement loop", () => {
   });
 
   it("repairs, then polishes, and keeps the best attempt", async () => {
-    const scores = [summary({ score: 5, hard: [] }), summary({ score: 8 })];
+    const scores = [summary({ score: 5, hard: [] }), summary({ score: 9 })];
     const requests: string[] = [];
     const out = await improveWithQa({
       result: "v0",
@@ -39,7 +39,7 @@ describe("Phase 98 — QA improvement loop", () => {
     expect(requests[0]).toContain("Fix this runtime error");
     expect(requests[1]).toContain("scored this game 5/10");
     expect(out.result).toBe("v0++");
-    expect(out.qa.summary.score).toBe(8);
+    expect(out.qa.summary.score).toBe(9);
     expect(out.rounds).toBe(2);
     expect(out.improved).toBe(true);
   });

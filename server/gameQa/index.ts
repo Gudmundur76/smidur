@@ -110,10 +110,10 @@ export function qaBetter(b: GameQaSummary, a: GameQaSummary) {
   return (b.layoutWarnings?.length ?? 0) < (a.layoutWarnings?.length ?? 0);
 }
 
-/** Phase 98: below this rubric score a clean build still gets a polish round (anchors: 7-8 polished indie). */
-export const QA_TARGET_SCORE = 8;
+/** Phase 98: below this rubric score a clean build still gets a polish round (anchors: 7-8 polished indie, 9 = store-feature; quality-first since 2026-10, cost is secondary). */
+export const QA_TARGET_SCORE = 9;
 /** Extra edit+playtest rounds after the first playtest (repair or polish), best attempt kept. */
-export const QA_MAX_ROUNDS = 2;
+export const QA_MAX_ROUNDS = 3;
 
 export function needsPolish(summary: GameQaSummary) {
   if (!summary.ran || summary.hard.length > 0) return false;
@@ -135,6 +135,8 @@ export function qaPolishRequest(summary: GameQaSummary) {
     "- Scenery must feel finished: layered parallax background from the key art, varied foreground props, no empty flat areas.",
     "- Juicy feedback on every hit and pickup: hit flash, particles, small screen shake, floating score text, sound.",
     "- HUD: compact, consistent panels in the corners; on phones (short side < 500 px) scale text down and keep the centre of the screen clear.",
+    "- Game feel: hit-stop 60-80 ms on big hits, trauma-based screen shake (never constant), squash & stretch with ease-out-back, pooled particles, floating score numbers, 2-3 layered sounds with pitch jitter, 150-300 ms screen transitions, coyote time/input buffer where the game has jumps or timing.",
+    "- First 30 seconds: playable within 3 s of pressing Play, controls taught by playing, first score/win within 30 s. Touch targets at least 44x44 px, respect safe areas.",
     "- Keep the frame rate high: no per-frame ctx.filter or large shadowBlur; cache static layers.",
     "All in-game text stays English.",
   ].join("\n");

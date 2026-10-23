@@ -256,6 +256,22 @@ LEIKJAREGLUR (þetta er spilandi leikur, EKKI vefsíða með síðum):
 `;
 
 /** Phase 79: the same rules for 2D games (Canvas 2D instead of three.js). */
+/** Game-feel pass (research 2026-10: Swink, Vlambeer, Celeste forgiveness, GDC juice talks). Defaults are starting points to tune per game. */
+export const GAME_FEEL_2D = `
+TILFINNING OG FÁGUN (SKYLDA — leikurinn á að líða eins og útgefinn indie-leikur, ekki prótótýpa):
+- Svörun: inntak hefur sjáanleg viðbrögð innan 100 ms (hreyfing, hljóð eða litabreyting). Engin aðgerð má vera "þögul".
+- Högg: hit-stop 60–80 ms á stóru höggi (frystu hreyfingu, ekki hljóð/agnir), hvítur flash 1–2 rammar á þeim sem er laminn, knockback 2–6 px á 100–200 ms.
+- Skjálfti: trauma-líkan (trauma 0–1, +0,2 lítið högg / +0,4 stórt, rýrnar 0,5/s, skjálfti = trauma² × 8–16 px). Aldrei stöðugur skjálfti og virða prefers-reduced-motion.
+- Squash & stretch á lendingu, hoppi, pickup og UI-hnöppum: rúmmálsvarðveitt, 200–400 ms, easing ease-out-back (cubic-bezier(0.34,1.56,0.64,1)).
+- Agnir: 8–24 á atburð, 300–700 ms, úr pool (engin úthlutun á ramma), litir úr palettu leiksins. Fljótandi stigatölur: poppa 1,3→1, rísa 30–60 px, 600–900 ms.
+- Fyrirgefning (ef leikurinn hefur pall/stökk/tímasetningu): coyote time 80–120 ms, input buffer 100–150 ms, breytileg stökkhæð, hornleiðrétting 2–6 px.
+- Hljóð: 2–3 lög á stóra atburði, ±4–8 % pitch-breytileiki, aldrei sama sample tvisvar í röð, tónlist ~-20 LUFS og SFX hærri. AudioContext opnast á fyrsta snertingu/smell.
+- Fyrstu 30 sekúndur: spilanlegt innan 3 s frá Play, kenndu stjórn með leik (ekki textavegg), fyrsti sigur/stig innan 30 s, erfiðleiki hækkar í bylgjum með hvíld á milli.
+- Skjáskipti: allar breytingar á skjá/valmynd með 150–300 ms fade eða slide; ekkert harðklippt.
+- Sími: snertiflötur ≥ 44×44 px með 12 px bili, virða safe-area (env(safe-area-inset-*)), navigator.vibrate(10–30) á högg þar sem það er til, 60 fps markmið með pool og engu shadowBlur/ctx.filter.
+- Forðastu "ódýrt útlit": flatir litir án dýptar, hlutir sem hreyfast án easing (línuleg hreyfing), engin viðbrögð við pickup, UI sem poppar inn án tween, sama hljóð á öllu.
+`;
+
 export const GAME_RULES_2D = `
 LEIKJAREGLUR (þetta er spilandi leikur, EKKI vefsíða með síðum):
 - LÆSILEIKI (Phase 104, SKYLDA): (1) Brautin/leiðin sem leikmaður á að fylgja er LJÓSARI eða með meiri birtuskil en umhverfið (vegur ljósari en gras/sandur, pallar með ljósri brún/cap, gangur í dýflissu ljósari en veggir). (2) Leikmaðurinn er ALLTAF skýrasti hluturinn á skjánum: útlína/rim-ljós, mettaðri litur og ljósari en bakgrunnurinn — bakgrunnur (parallax/createThreeBackdrop) er dempaður (dim/fog) og minna mettaður en spilunarlagið. (3) Kappakstur: brautin hefur veggi/kanta með árekstri (bíllinn skoppar til baka eða hægist verulega utan brautar) — bíllinn getur aldrei keyrt út í tómið. (4) Óvinir og hættur hafa annan lit en leikmaður og safngripir; skot óvina eru björt og glóandi. (5) HUD er alltaf læsilegt: dökkt hálfgegnsætt spjald eða skuggi undir texta, aldrei hvítur texti beint á ljósan himin.
