@@ -18,7 +18,7 @@ import { analyzeGoal, analyzePause, analyzeProgress, analyzeRestart, analyzeTouc
 import { analyzePointer, demoteMovementFindings, type PointerProbe, type QaMode } from "./deep";
 import { analyzeGameplay, type GameplayReport, type MoveProbe, type QaSample } from "./gameplay";
 
-export type PlaytestShot = { label: "title" | "play" | "mobile"; jpeg: Buffer };
+export type PlaytestShot = { label: "title" | "play" | "mobile" | "portrait" | "portrait-folded"; jpeg: Buffer };
 export type PlaytestReport = {
   ran: boolean;
   skipped?: string;
@@ -706,6 +706,15 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
         await pressStart(portrait, "touch", 390, 844);
         await sleep(2_000);
         addLayout(await evaluate<LayoutSnapshot>(portrait, LAYOUT_PROBE), "a portrait phone (390×844)");
+        const pShot = await screenshot(portrait);
+        if (pShot) report.shots.push({ label: "portrait", jpeg: pShot });
+        // Templates with a foldable panel (tds-fold): prove the fold button works and frees the field.
+        if (await evaluate<boolean>(portrait, "!!document.querySelector('.tds-fold')").catch(() => false)) {
+          await evaluate(portrait, "document.querySelector('.tds-fold').click()").catch(() => undefined);
+          await sleep(600);
+          const fShot = await screenshot(portrait);
+          if (fShot) report.shots.push({ label: "portrait-folded", jpeg: fShot });
+        }
         await portrait.close();
       }
     }

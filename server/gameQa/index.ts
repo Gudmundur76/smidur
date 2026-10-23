@@ -89,7 +89,7 @@ export async function runGameQa(input: {
   const report = await playtestGame({ bundle: input.bundle, css: input.css, title: input.title }, { origin: qaOrigin(), mode });
   let review: PlaytestReview | null = null;
   if (report.ran && input.review !== false && report.shots.length > 0) {
-    const shots = report.shots.map(shot => ({ label: shot.label, dataUrl: `data:image/jpeg;base64,${shot.jpeg.toString("base64")}` }));
+    const shots = report.shots.filter((shot): shot is typeof shot & { label: "title" | "play" | "mobile" } => shot.label === "title" || shot.label === "play" || shot.label === "mobile").map(shot => ({ label: shot.label, dataUrl: `data:image/jpeg;base64,${shot.jpeg.toString("base64")}` }));
     review = await reviewGamePlaytest(`${input.brief}${pointerBrief(mode) ? `\n\n${pointerBrief(mode)}` : ""}`, shots, facts(report), input.ownerOpenId, input.usage);
   }
   const summary = summarize(report, review);

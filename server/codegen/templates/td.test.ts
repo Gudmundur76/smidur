@@ -110,6 +110,12 @@ describe("td drawing helpers", () => {
     m.drawHpBar(g, 100, 100, 0.5); expect(rects.every(r => r[3] >= 8)).toBe(true);
     rects.length = 0; m.drawHpBar(g, 100, 100, 2); m.drawHpBar(g, 100, 100, -1); expect(rects.length).toBe(4);
   });
+  it("draws gate and landing markers with labels and tolerates no DOM for icons", async () => {
+    const m = await load(); const texts: string[] = [];
+    const g: any = new Proxy({}, { get: (_t, k: string) => k === "fillText" ? (s: string) => { texts.push(s); } : () => {}, set: () => true });
+    m.drawGate(g, 900, 270, 0, 1); m.drawLanding(g, 30, 100, 0, 1);
+    expect(texts).toEqual(["GATE", "RAIDERS"]); expect(m.towerIcon("#E0622A")).toBe("");
+  });
   it("the shell can fold the panel on phones and the guidance asks for selection clarity", async () => {
     const t = await import("./td");
     expect(t.TD_SHELL_SOURCE).toContain("Hide build menu"); expect(t.TD_SHELL_SOURCE).toContain("data-open");
