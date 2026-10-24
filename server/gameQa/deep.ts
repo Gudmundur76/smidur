@@ -243,6 +243,7 @@ const POINTER_BRIEF = /tower[- ]defen[cs]e|match[- ]?3|match three|puzzle|merge|
 export function qaModeFor(brief: string | null | undefined): QaMode {
   if (!brief) return "avatar";
   if (templateFor(brief)?.id === "runner") return "runner";
+  if (templateFor(brief)?.id === "tafl") return "pointer";
   const genre = detectGenre(brief);
   if (genre && (genre.id === "defense" || genre.id === "puzzle")) return "pointer";
   return POINTER_BRIEF.test(brief) ? "pointer" : "avatar";

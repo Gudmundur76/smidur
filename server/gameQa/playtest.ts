@@ -319,7 +319,18 @@ async function taflPlay(page: Page, ms: number): Promise<TaflSample> {
     if (!s) { await sleep(400); continue; }
     t.sawBoard = true;
     t.maxMoves = Math.max(t.maxMoves, s.moves);
-    if (s.winner) { t.ended = s.winner === "draw" ? "draw" : s.winner === "A" ? "raiders won" : "defenders won"; break; }
+    if (s.winner) {
+      t.ended = s.winner === "draw" ? "draw" : s.winner === "A" ? "raiders won" : "defenders won";
+      const box = await evaluate<{ x: number; y: number } | null>(page, `(() => { const b = [...document.querySelectorAll("button")].find(el => /play again|new game|rematch|try again|restart/i.test(el.textContent || "") && el.getBoundingClientRect().width > 0); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+      if (!box) t.restart = "nobutton";
+      else {
+        await click(page, box.x, box.y);
+        await sleep(1500);
+        const fresh = await snap();
+        t.restart = fresh && !fresh.winner && fresh.moves < 2 ? "ok" : "failed";
+      }
+      break;
+    }
     const mine = s.human === "both" || s.human === s.turn;
     if (!mine) { await sleep(350); continue; }
     const legal = s.legal;
@@ -754,6 +765,7 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
       if (taflExpected) {
         const bot = await taflPlay(page, 26_000);
         deepAll = mergeDeep(deepAll, analyzeTafl(bot, "desktop"));
+        if (bot.restart === "ok") deepAll.hard = deepAll.hard.filter(h => !/Pressing Try again did not restart/.test(h));
       }
     } else {
       await playDesktop(page, options.desktopPlayMs ?? 14_000, W, H);

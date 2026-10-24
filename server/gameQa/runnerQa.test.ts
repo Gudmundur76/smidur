@@ -127,3 +127,23 @@ describe("analyzeTafl", () => {
     expect(analyzeTafl({ ...ok, advanced: 4 }, "d").issues.length).toBe(1);
   });
 });
+
+describe("taflSourceIssues installTaflQa detection", () => {
+  it("accepts a cast call and rejects import-only", () => {
+    const mk = (g: string) => [{ path: "src/game/Game.tsx", content: g }, { path: "src/game/tafl.ts", content: "export function createTafl(){}" }];
+    const imp = 'import { createTafl, installTaflQa } from "./tafl";\n';
+    const withCall = taflSourceIssues(mk(imp + "const off: any = (installTaflQa as any)({ state: () => s });"));
+    const without = taflSourceIssues(mk(imp + "createTafl();"));
+    expect(withCall.some(x => x.includes("never calls installTaflQa"))).toBe(false);
+    expect(without.some(x => x.includes("never calls installTaflQa"))).toBe(true);
+  });
+});
+
+describe("analyzeTafl restart", () => {
+  const base: TaflSample = { hook: true, sawBoard: true, tries: 8, advanced: 8, aiExpected: 8, aiReplies: 8, illegalTried: 1, illegalAccepted: 0, ended: "raiders won", maxMoves: 30 };
+  it("flags a failed restart but not an ok one", () => {
+    expect(analyzeTafl({ ...base, restart: "ok" }, "d").hard).toEqual([]);
+    expect(analyzeTafl({ ...base, restart: "failed" }, "d").hard.length).toBe(1);
+    expect(analyzeTafl({ ...base, restart: "nobutton" }, "d").issues.length).toBe(1);
+  });
+});

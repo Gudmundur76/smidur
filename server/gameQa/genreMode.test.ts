@@ -40,3 +40,10 @@ describe("genre-aware QA mode", () => {
     expect(pointerBrief("avatar")).toBe("");
   });
 });
+
+import { qaModeFor as qaModeForTafl } from "./deep";
+describe("tafl qa mode", () => {
+  it("plays tafl as a pointer game", () => {
+    expect(qaModeForTafl("A Viking tafl board game against an AI")).toBe("pointer");
+  });
+});

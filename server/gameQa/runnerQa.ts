@@ -75,7 +75,7 @@ export function taflSourceIssues(files: Array<{ path: string; content: string }>
   if (!/\bapplyMove\s*\(/.test(src)) issues.push("The game imports the tafl core but never calls applyMove(state, move), so moves are not going through the tested rules (captures, king capture and escape would be wrong). Play every move with applyMove().");
   if (!/\blegalMoves\s*\(|\bmovesFrom\s*\(/.test(src)) issues.push("The game never calls movesFrom(state, x, y) or legalMoves(state), so it cannot show legal-move hints or reject illegal taps. Use them for the highlighted targets.");
   if (!/\bchooseMove\s*\(/.test(src)) issues.push("The game never calls chooseMove(state, { depth }) so there is no AI opponent. Use it for the computer side with Easy/Normal/Hard depth and noise.");
-  if (!/\binstallTaflQa\s*\(/.test(src)) issues.push("The game never calls installTaflQa({ state, human, cell }), so the automatic playtester cannot play it. Call it once the state exists (and re-point state() to the live game).");
+  if (!/\binstallTaflQa\b/.test(src.replace(/^\s*import[^;]*;/gm, ""))) issues.push("The game never calls installTaflQa({ state, human, cell }), so the automatic playtester cannot play it. Call it once the state exists (and re-point state() to the live game).");
   // Reimplementing captures by hand diverges from the core.
   if (/function\s+(checkCapture|captureAt|isCaptured|kingCaptured)\b/.test(src)) issues.push("The game re-implements capture logic. Delete it and use the events returned by applyMove().");
   // Buttons stretched into huge slabs (seen on desktop: 230x230 Undo / How to play tiles).
@@ -88,7 +88,7 @@ export function taflSourceIssues(files: Array<{ path: string; content: string }>
 export type TaflSnapshot = { size: number; turn: "A" | "D"; winner: "A" | "D" | "draw" | null; moves: number; human: "A" | "D" | "both"; legal: number[][] } | null;
 export const TAFL_SNAPSHOT = "(() => { try { const h = window.__amplifyTafl; return h ? h.snapshot() : undefined; } catch (e) { return null; } })()";
 export const taflCell = (cx: number, cy: number) => "(() => { try { return window.__amplifyTafl.cell(" + cx + "," + cy + "); } catch (e) { return null; } })()";
-export type TaflSample = { hook: boolean; sawBoard: boolean; tries: number; advanced: number; aiExpected: number; aiReplies: number; illegalTried: number; illegalAccepted: number; ended: string | null; maxMoves: number };
+export type TaflSample = { hook: boolean; sawBoard: boolean; tries: number; advanced: number; aiExpected: number; aiReplies: number; illegalTried: number; illegalAccepted: number; ended: string | null; maxMoves: number; restart?: "ok" | "failed" | "nobutton" | null };
 export function analyzeTafl(t: TaflSample, where: string): { hard: string[]; issues: string[]; facts: string[] } {
   const hard: string[] = [], issues: string[] = [], facts: string[] = [];
   if (!t.hook) { hard.push("window.__amplifyTafl is missing: call installTaflQa({ state, human, cell }) once the game state exists so the playtester can play."); return { hard, issues, facts }; }
@@ -97,6 +97,8 @@ export function analyzeTafl(t: TaflSample, where: string): { hard: string[]; iss
   else if (t.tries >= 4 && t.advanced / t.tries < 0.6) issues.push("Only " + t.advanced + " of " + t.tries + " legal tap-moves were accepted (" + where + "); check selection state, deselect on re-tap and cell hit-testing.");
   if (t.illegalAccepted > 0) hard.push("An illegal move (to a cell that is not a legal target) was accepted " + t.illegalAccepted + " time(s) (" + where + "). Moves must be validated with movesFrom()/applyMove().");
   if (t.aiExpected >= 2 && t.aiReplies === 0) hard.push("The AI never answered after " + t.aiExpected + " human moves (" + where + "); chooseMove must run and applyMove its reply within a few seconds.");
-  facts.push("tafl bot (" + where + "): " + t.advanced + "/" + t.tries + " tap-moves played, AI replies " + t.aiReplies + "/" + t.aiExpected + ", illegal taps rejected " + (t.illegalTried - t.illegalAccepted) + "/" + t.illegalTried + ", reached ply " + t.maxMoves + (t.ended ? ", game ended: " + t.ended : ""));
+  if (t.restart === "failed") hard.push("After the game ended, pressing the restart button did not start a fresh game (" + where + "): the board still showed the finished position. Remount or reset all state (board, turn, winner, history) in one restart().");
+  else if (t.restart === "nobutton") issues.push("The finished game (" + where + ") shows no visible Play again / New game button.");
+  facts.push("tafl bot (" + where + "): " + t.advanced + "/" + t.tries + " tap-moves played, AI replies " + t.aiReplies + "/" + t.aiExpected + ", illegal taps rejected " + (t.illegalTried - t.illegalAccepted) + "/" + t.illegalTried + ", reached ply " + t.maxMoves + (t.ended ? ", game ended: " + t.ended : "") + (t.restart ? ", restart: " + t.restart : ""));
   return { hard, issues, facts };
 }
