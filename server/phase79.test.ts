@@ -143,6 +143,26 @@ describe("Phase 79 — parallax layers", () => {
     expect(out.data[0]).toBe(180);
     expect(out.data[89 * 4]).toBe(178);
   });
+  it("seamlessX blends premultiplied: keyed-out magenta never leaks into the cross-fade", () => {
+    const width = 100;
+    const height = 3;
+    const data = Buffer.alloc(width * height * 4);
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        // Scenery (opaque grey) at the left end, transparent pixels that still carry the key colour at the right end.
+        data.set(x < 50 ? [90, 100, 95, 255] : [255, 0, 255, 0], (y * width + x) * 4);
+      }
+    }
+    const out = seamlessX({ data, width, height }, 0.1);
+    for (let x = 0; x < 10; x += 1) {
+      const i = x * 4;
+      if (out.data[i + 3] === 0) continue;
+      // Visible pixels in the seam keep the scenery colour exactly; only their opacity fades.
+      expect([out.data[i], out.data[i + 1], out.data[i + 2]]).toEqual([90, 100, 95]);
+    }
+    expect(out.data[3]).toBe(0);
+    expect(out.data[9 * 4 + 3]).toBeGreaterThan(200);
+  });
   it("prepares an opaque far layer as JPEG and a keyed mid layer as PNG", async () => {
     const far = await sharp({ create: { width: 640, height: 360, channels: 3, background: "#203040" } }).jpeg().toBuffer();
     const farOut = await prepareParallaxLayer(far, { keyed: false });
@@ -156,6 +176,20 @@ describe("Phase 79 — parallax layers", () => {
   });
 });
 
+describe("Phase 79 — mid-layer seam has no purple smudge", () => {
+  it("keeps the tile seam free of magenta when the left end has peaks and the cut right end is sky", async () => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="400"><rect width="100%" height="100%" fill="#ff00ff"/><path d="M0 400 L0 90 L50 120 L110 80 L170 200 L300 260 L420 230 L560 300 L700 330 L800 340 L800 400 Z" fill="#3d5560"/></svg>`;
+    const out = await prepareParallaxLayer(await sharp(Buffer.from(svg)).png().toBuffer(), { keyed: true });
+    const { data, info } = await sharp(out.buffer).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    let purple = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] < 20) continue;
+      if (Math.min(data[i], data[i + 2]) - data[i + 1] > 30) purple += 1;
+    }
+    expect(info.width).toBeLessThan(800);
+    expect(purple).toBe(0);
+  });
+});
 describe("Phase 79 — FÚÞARK mid-layer regression", () => {
   // Scenery fills the bottom edge and lower sides; the magenta sky carries painted fog.
   const midSvg = (w = 640, h = 360) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">

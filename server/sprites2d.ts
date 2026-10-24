@@ -271,7 +271,14 @@ export function seamlessX(raw: Raw, bandFraction = 0.12): Raw {
       if (x < band) {
         const t = x / band;
         const b = (y * width + outWidth + x) * 4;
-        for (let c = 0; c < 4; c += 1) out[o + c] = Math.round(data[b + c] * (1 - t) + data[a + c] * t);
+        // Blend premultiplied by alpha. Keyed-out pixels keep the backdrop magenta in their RGB (alpha 0), so a plain
+        // per-channel mix would smear that magenta into every pixel where scenery meets sky across the seam - a purple
+        // smudge that then repeats once per tile.
+        const wb = (1 - t) * data[b + 3];
+        const wa = t * data[a + 3];
+        const sum = wa + wb;
+        if (sum > 0) for (let c = 0; c < 3; c += 1) out[o + c] = Math.round((data[b + c] * wb + data[a + c] * wa) / sum);
+        out[o + 3] = Math.round(data[b + 3] * (1 - t) + data[a + 3] * t);
       } else {
         data.copy(out, o, a, a + 4);
       }
