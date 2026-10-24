@@ -65,3 +65,21 @@ export function runnerSourceIssues(files: Array<{ path: string; content: string 
   }
   return issues;
 }
+
+/** Tafl template: the locked core owns the rules, the game must use it for moves, AI and drawing, and keep buttons compact. */
+export function taflSourceIssues(files: Array<{ path: string; content: string }> | undefined | null): string[] {
+  const list = (files ?? []).filter(f => /\.(tsx?|jsx?|css)$/.test(f.path) && !/(^|\/)tafl\.ts$/.test(f.path));
+  const src = list.map(f => f.content).join("\n");
+  if (!/from\s+["']\.\.?\/(?:game\/)?tafl["']/.test(src)) return [];
+  const issues: string[] = [];
+  if (!/\bapplyMove\s*\(/.test(src)) issues.push("The game imports the tafl core but never calls applyMove(state, move), so moves are not going through the tested rules (captures, king capture and escape would be wrong). Play every move with applyMove().");
+  if (!/\blegalMoves\s*\(|\bmovesFrom\s*\(/.test(src)) issues.push("The game never calls movesFrom(state, x, y) or legalMoves(state), so it cannot show legal-move hints or reject illegal taps. Use them for the highlighted targets.");
+  if (!/\bchooseMove\s*\(/.test(src)) issues.push("The game never calls chooseMove(state, { depth }) so there is no AI opponent. Use it for the computer side with Easy/Normal/Hard depth and noise.");
+  // Reimplementing captures by hand diverges from the core.
+  if (/function\s+(checkCapture|captureAt|isCaptured|kingCaptured)\b/.test(src)) issues.push("The game re-implements capture logic. Delete it and use the events returned by applyMove().");
+  // Buttons stretched into huge slabs (seen on desktop: 230x230 Undo / How to play tiles).
+  if (/(button|btn)[^{}]*\{[^}]*(flex\s*:\s*1\b|height\s*:\s*100%)/i.test(src) || /<button[^>]*className="[^"]*\b(h-full|flex-1)\b/.test(src)) {
+    issues.push("Action buttons are stretched (flex:1 / height:100% / h-full), which makes giant empty tiles on desktop. Give buttons a fixed 44-52 px height and natural width and keep the HUD column align-content:start.");
+  }
+  return issues;
+}

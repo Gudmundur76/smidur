@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyzeRunner, analyzeRunnerTouch, PORTRAIT_FILL_PROBE, portraitFillWarning, RUNNER_JUMP_BUTTONS, RUNNER_PAUSE_BOT, runnerSourceIssues, type RunnerSample } from "./runnerQa";
+import { analyzeRunner, analyzeRunnerTouch, PORTRAIT_FILL_PROBE, portraitFillWarning, RUNNER_JUMP_BUTTONS, RUNNER_PAUSE_BOT, runnerSourceIssues, taflSourceIssues, type RunnerSample } from "./runnerQa";
 const sample = (t: number, distance: number, over = false, reason = ""): RunnerSample => ({ t, distance, score: distance, coins: 3, over, reason, speed: 330 + t * 10, lives: 3 });
 describe("runner QA analysis", () => {
   it("passes a run the autopilot survived", () => {
@@ -90,5 +90,19 @@ describe("runner touch probe pause", () => {
     expect(run(s).result).toBe(true);
     const t = base(); t.obstacles = [{ x: 100 + 200 - 200, w: 50 }, { x: 100 + 200 + 200, w: 50 }];
     expect(run(t).result).toBe(false);
+  });
+});
+
+describe("taflSourceIssues", () => {
+  const f = (content: string) => [{ path: "src/game/Game.tsx", content }];
+  it("ignores games that do not use the tafl core", () => {
+    expect(taflSourceIssues(f("const x = 1;"))).toEqual([]);
+  });
+  it("accepts a game that uses applyMove, movesFrom and chooseMove", () => {
+    expect(taflSourceIssues(f('import { applyMove, movesFrom, chooseMove } from "./tafl"; applyMove(s,m); movesFrom(s,1,1); chooseMove(s,{});'))).toEqual([]);
+  });
+  it("flags missing core calls, hand-made captures and stretched buttons", () => {
+    const out = taflSourceIssues(f('import { createTafl } from "./tafl"; function captureAt(){} .btn{flex:1}'));
+    expect(out.length).toBe(5);
   });
 });
