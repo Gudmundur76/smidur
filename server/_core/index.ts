@@ -33,6 +33,7 @@ import { isTrustedBrowserOrigin } from "./origin";
 import { registerMediaProxy } from "../mediaProxy";
 import { registerGameAssetRoutes } from "../gameAssetRoutes";
 import { registerPublishedPages } from "../publishedPages";
+import { urlCanonicalMiddleware } from "../urlCanonical";
 import { registerModelUpload } from "../modelUpload";
 
 async function startServer() {
@@ -89,6 +90,7 @@ async function startServer() {
     if (req.path === "/api/playable/product") return next(); // own 24 MB parser in exportRoutes
     return (isCodeSaveRequest(req.path) ? codeSaveJson : isVisualReviewRequest(req.path) ? reviewJson : defaultJson)(req, res, next);
   });
+  app.use(urlCanonicalMiddleware);
   app.use((req, res, next) => {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
