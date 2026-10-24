@@ -32,3 +32,11 @@ export function analyzeRunnerTouch(res: { jumped: string | null; tried: number; 
   out.hard.push(`On a phone, tapping the screen (${res.tried} spots: right half, centre, left half and any JUMP button) never made the runner jump. Bind pointerdown on the game root/canvas (touch-action: none) to setInput(state, { jump: true }) and pointerup/pointercancel to false, and show a clear on-screen hint.`);
   return out;
 }
+
+/** Browser-side: share of the viewport height taken by the largest canvas (-1 = no canvas). */
+export const PORTRAIT_FILL_PROBE = "(() => { const list = Array.from(document.querySelectorAll('canvas')); let best = null, area = 0; for (const c of list) { const r = c.getBoundingClientRect(); const a = r.width * r.height; if (a > area) { area = a; best = r; } } return best && innerHeight > 0 ? best.height / innerHeight : -1; })()";
+/** A runner that letterboxes its landscape world on a tall phone leaves the player a thin strip; the template offers viewWorld() for this. */
+export function portraitFillWarning(frac: number): string | null {
+  if (!(frac > 0) || frac >= 0.45) return null;
+  return `On a portrait phone the play area fills only ${Math.round(frac * 100)}% of the screen height, so the runner, obstacles and coins are tiny. Create each run with makeRunnerConfig({ world: viewWorld(innerWidth, innerHeight) }), size the canvas to the full width at that aspect, and draw the backdrop cover-fit down to the ground.`;
+}

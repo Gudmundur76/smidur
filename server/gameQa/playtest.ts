@@ -16,7 +16,7 @@ import { randomBytes } from "node:crypto";
 import { analyzeLayout, LAYOUT_PROBE, type LayoutFindings, type LayoutSnapshot } from "./layout";
 import { analyzeGoal, analyzePause, analyzeProgress, analyzeRestart, analyzeTouch, COMPLETE_TEXT, emptyDeep, findGoal, mergeDeep, NEXT_RE, OVER_TEXT, RETRY_RE, type DeepReport, type TouchProbe } from "./deep";
 import { analyzePointer, demoteMovementFindings, type PointerProbe, type QaMode } from "./deep";
-import { analyzeRunner, analyzeRunnerTouch, RUNNER_AIRBORNE, RUNNER_ARM, RUNNER_JUMP_BUTTONS, RUNNER_PAUSE_BOT, RUNNER_SNAPSHOT, type RunnerSample } from "./runnerQa";
+import { analyzeRunner, analyzeRunnerTouch, RUNNER_AIRBORNE, RUNNER_ARM, RUNNER_JUMP_BUTTONS, RUNNER_PAUSE_BOT, RUNNER_SNAPSHOT, type RunnerSample, PORTRAIT_FILL_PROBE, portraitFillWarning } from "./runnerQa";
 import { analyzeGameplay, type GameplayReport, type MoveProbe, type QaSample } from "./gameplay";
 
 export type PlaytestShot = { label: "title" | "play" | "mobile" | "portrait" | "portrait-folded"; jpeg: Buffer };
@@ -772,6 +772,10 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
         await pressStart(portrait, "touch", 390, 844);
         await sleep(2_000);
         addLayout(await evaluate<LayoutSnapshot>(portrait, LAYOUT_PROBE), "a portrait phone (390×844)");
+        if (runnerArmed) {
+          const fill = portraitFillWarning((await evaluate<number>(portrait, PORTRAIT_FILL_PROBE).catch(() => -1)) ?? -1);
+          if (fill && !layout.warnings.includes(fill)) layout.warnings.push(fill);
+        }
         const pShot = await screenshot(portrait);
         if (pShot) report.shots.push({ label: "portrait", jpeg: pShot });
         // Templates with a foldable panel (tds-fold): prove the fold button works and frees the field.

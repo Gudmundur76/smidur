@@ -70,6 +70,8 @@ describe("registry has runner", () => {
     expect(templateFor("jump over obstacles and gaps")?.id).toBe("runner");
     expect(templateFor("tower defense")?.id).toBe("td");
     expect(RUNNER_GUIDANCE).toContain("./runner");
+    expect(RUNNER_GUIDANCE).toContain("viewWorld(innerWidth, innerHeight)"); expect(RUNNER_GUIDANCE).toContain("never hard-code 960 or 540".replace("never", "Never"));
+    expect(RUNNER_GUIDANCE).toContain("No translucent circle, halo or box behind the player"); expect(RUNNER_GUIDANCE).toContain("72x72");
   });
   it("qaBot lets the reference autopilot fly from inside step(), even if the game overwrites input every frame", async () => {
     const m = await load(); const cfg = m.makeRunnerConfig({});
@@ -90,5 +92,17 @@ describe("registry has runner", () => {
       const b = m.createRunner(m.makeRunnerConfig({}), lcg(6));
       expect(w.window.__amplifyRunner).toBe(b); expect(b.qaBot).toBe(true);
     } finally { delete w.window; }
+  });
+  it("viewWorld keeps landscape 960x540 and gives tall phones a taller world with the same width", async () => {
+    const m = await load();
+    expect(m.viewWorld(1280, 720)).toEqual({ w: 960, h: 540 }); expect(m.viewWorld(844, 390)).toEqual({ w: 960, h: 540 });
+    expect(m.viewWorld(390, 844)).toEqual({ w: 960, h: 1100 }); expect(m.viewWorld(768, 1024)).toEqual({ w: 960, h: 1100 });
+    expect(m.viewWorld(1000, 1000)).toEqual({ w: 960, h: 864 });
+    for (const bad of [[0, 0], [NaN, 5], [-3, 400]]) expect(m.viewWorld(bad[0], bad[1])).toEqual({ w: 960, h: 540 });
+  });
+  it("the same autopilot survives in the tall portrait world (only the ground line moves)", async () => {
+    const m = await load(); const cfg = m.makeRunnerConfig({ world: m.viewWorld(390, 844) });
+    expect(cfg.world.h).toBe(1100); expect(cfg.groundY).toBeCloseTo(858, 5);
+    for (let seed = 1; seed <= 8; seed++) { const r = m.simulate(cfg, lcg(seed), 45); expect(r.over).toBe(false); }
   });
 });
