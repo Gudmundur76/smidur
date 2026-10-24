@@ -167,6 +167,8 @@ export function analyzeLayout(snap: LayoutSnapshot | null, where: string): Layou
       if ((item.w * item.h) / viewportArea > SMALL_CONTROL || !item.fixed) continue;
       // Text fields only live in menu/game-over panels, which are meant to cover the scene.
       if (/^(input|textarea|select)/.test(item.label)) continue;
+      // Menu / game-over actions (retry, save, skip...) are meant to sit centred on their panel.
+      if (/"[^"]*\b(try again|play again|run again|again|retry|restart|start|play|save|skip|continue|resume|menu|close|submit|ok)\b[^"]*"/i.test(item.label)) continue;
       if (intersection(item, core) > 0) {
         add(out.warnings, `core:${item.label}`, `On ${where} ${item.label} sits over the middle of the play area and may hide gameplay; keep the centre of the screen clear and dock controls to the edges.`);
       }

@@ -43,4 +43,8 @@ describe("layout: text fields in panels", () => {
     const f = analyzeLayout({ vw: 390, vh: 844, items: [{ ...it0, w: 100, x: 145, label: 'button "Fire"' }], canvas: { x: 0, y: 0, w: 390, h: 844 } } as never, "a portrait phone");
     expect(f.warnings.length).toBe(1);
   });
+  it("does not warn about menu actions such as TRY AGAIN or SAVE", async () => {
+    const { analyzeLayout } = await import("./layout");
+    for (const label of ['button.rounded-none "TRY AGAIN →"', 'button.min-h-11 "SAVE"']) expect(analyzeLayout(snap(label), "a portrait phone").warnings.length).toBe(0);
+  });
 });
