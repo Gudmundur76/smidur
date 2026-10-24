@@ -5,7 +5,7 @@ import postgres from "postgres";
 import { aiUsageEvents, auditEvents, buildCandidates, authIdentities, betaFeedback, creditsLedger, InsertUser, projectBuilds, projectEntityRecords, projectInvites, projectMemberships, projectVersions, projects, slugRedirects, siteImports, users, type InsertAiUsageEvent, type ProjectBuild } from "../drizzle/schema";
 import { appSpecSchema, validateEntityRecord, type AppSpec } from "../shared/appSpec";
 import { accessPolicy, canPerform, effectiveAccess, hiddenFieldsForRead } from "../shared/appAccess";
-import { validateSlug } from "../shared/slug";
+import { pickCleanSlug, slugifyText, validateSlug } from "../shared/slug";
 import { capVisualAssets, visualAssetSchema, type VisualAsset } from "../shared/visualKit";
 import { applyDesignToSpec, designSpecSchema, type DesignSpec } from "../shared/designSkills";
 import { buildInjectedDesignSpec, inferGeneratedAppType, injectDesignPlan, type DesignPlan } from "./design";
@@ -134,6 +134,7 @@ function hashInviteToken(token: string) {
   return createHash("sha256").update(token).digest("hex");
 }
 
+function slugifyForCheck(name: string) { return slugifyText(name); }
 function createPublicSlug(name: string) {
   const base = name.toLowerCase()
     .replace(/þ/g, "th").replace(/ð/g, "d").replace(/æ/g, "ae").replace(/ø/g, "o").replace(/ß/g, "ss")
@@ -495,7 +496,11 @@ export async function publishProject(actorOpenId: string, projectId: number) {
     const { project } = await requireProjectAccess(tx, actorOpenId, projectId, "editor");
     const [version] = await tx.select().from(projectVersions).where(and(eq(projectVersions.projectId, projectId), eq(projectVersions.version, project.currentVersion))).limit(1);
     if (!version) throw new Error("Engin útgáfa fannst til að birta.");
-    const publicSlug = project.publicSlug ?? createPublicSlug(project.name);
+    let publicSlug = project.publicSlug;
+    if (!publicSlug) {
+      const usedRows = await tx.execute(sql`select 1 from projects where "publicSlug" = ${slugifyForCheck(project.name)} union all select 1 from slug_redirects where "oldSlug" = ${slugifyForCheck(project.name)}`);
+      publicSlug = pickCleanSlug(project.name, () => (usedRows as unknown as unknown[]).length > 0) ?? createPublicSlug(project.name);
+    }
     const [published] = await tx.update(projects).set({ publicSlug, publishedVersion: version.version, publishedAt: new Date(), status: "ready", updatedAt: new Date() }).where(eq(projects.id, projectId)).returning();
     await writeAuditEvent(tx, { projectId, actorOpenId, eventType: "project.published", entityType: "project_version", entityId: String(version.id), metadata: { version: version.version, publicSlug } });
     return { project: published, version };

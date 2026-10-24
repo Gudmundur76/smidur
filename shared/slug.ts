@@ -21,3 +21,12 @@ export function validateSlug(slug: string): string | null {
   if (RESERVED.has(slug)) return "Þessi slóð er frátekin.";
   return null;
 }
+
+const PLACEHOLDER = /^\s*(nýtt verkefni|nytt verkefni|amplify|untitled|new project|verkefni)\s*\d*\s*$/i;
+/** Clean slug for a new publish, or null when the name is a placeholder/invalid/taken (caller then adds a random suffix). */
+export function pickCleanSlug(name: string, isTaken: (slug: string) => boolean): string | null {
+  if (PLACEHOLDER.test(name)) return null;
+  const slug = slugifyText(name);
+  if (validateSlug(slug) || isTaken(slug)) return null;
+  return slug;
+}

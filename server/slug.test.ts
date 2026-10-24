@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { slugifyText, suggestSlug, validateSlug } from "./slug";
+import { pickCleanSlug, slugifyText, suggestSlug, validateSlug } from "../shared/slug";
 describe("slug", () => {
   it("slugifies Icelandic", () => {
     expect(slugifyText("Stjörnuhrap – Þrautir & Ævintýri")).toBe("stjornuhrap-thrautir-aevintyri");
@@ -17,5 +17,11 @@ describe("slug", () => {
     expect(validateSlug("-a-b")).not.toBeNull();
     expect(validateSlug("api")).not.toBeNull();
     expect(validateSlug("a".repeat(61))).not.toBeNull();
+  });
+  it("picks clean slug unless placeholder, invalid or taken", () => {
+    expect(pickCleanSlug("Stjörnuhrap", () => false)).toBe("stjornuhrap");
+    expect(pickCleanSlug("Nýtt verkefni 2", () => false)).toBeNull();
+    expect(pickCleanSlug("Stjörnuhrap", s => s === "stjornuhrap")).toBeNull();
+    expect(pickCleanSlug("!!", () => false)).toBeNull();
   });
 });
