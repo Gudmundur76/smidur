@@ -30,3 +30,17 @@ describe("layout probe: scroll containers", () => {
     expect(LAYOUT_PROBE).toContain("scrollHeight > n.clientHeight");
   });
 });
+
+describe("layout: text fields in panels", () => {
+  const it0 = { x: 45, y: 380, w: 300, h: 60, fixed: true, parent: -1, coveredBy: null, coveredByArea: 0, covered: 0, offscreen: 0 };
+  const snap = (label: string) => ({ vw: 390, vh: 844, items: [{ ...it0, label }], canvas: { x: 0, y: 0, w: 390, h: 844 } }) as never;
+  it("does not warn about an input sitting over the middle of the play area", async () => {
+    const { analyzeLayout } = await import("./layout");
+    expect(analyzeLayout(snap('input#nm.min-h-11'), "a portrait phone").warnings.length).toBe(0);
+  });
+  it("still warns about a fixed button over the middle", async () => {
+    const { analyzeLayout } = await import("./layout");
+    const f = analyzeLayout({ vw: 390, vh: 844, items: [{ ...it0, w: 100, x: 145, label: 'button "Fire"' }], canvas: { x: 0, y: 0, w: 390, h: 844 } } as never, "a portrait phone");
+    expect(f.warnings.length).toBe(1);
+  });
+});

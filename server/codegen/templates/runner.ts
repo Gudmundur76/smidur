@@ -97,12 +97,13 @@ export function drawGap(ctx: CanvasRenderingContext2D, v: { x: number; y: number
     const tx = v.x + ((i + 0.5) * v.w) / n, th = 18 + ((i * 37) % 26);
     ctx.beginPath(); ctx.moveTo(tx - 7, v.y + 2); ctx.lineTo(tx + 7, v.y + 2); ctx.lineTo(tx, v.y + 2 + th); ctx.closePath(); ctx.fill();
   }
-  ctx.fillStyle = "#7fb7c9";
   for (let i = 0; i < 3; i++) {
-    ctx.globalAlpha = 0.10 + 0.06 * Math.sin(time * 2 + i * 2);
-    ctx.fillRect(v.x + 6 + i * (v.w / 3), v.y + 40 + ((time * 40 + i * 50) % 70), Math.max(10, v.w / 3 - 12), 22);
+    const mx = v.x + (v.w * (i + 0.5)) / 3, my = v.y + 50 + ((time * 40 + i * 50) % 80), mr = Math.max(14, v.w / 5);
+    const mg = ctx.createRadialGradient(mx, my, 0, mx, my, mr);
+    const ma = 0.16 + 0.07 * Math.sin(time * 2 + i * 2);
+    mg.addColorStop(0, "rgba(127,183,201," + ma.toFixed(3) + ")"); mg.addColorStop(1, "rgba(127,183,201,0)");
+    ctx.fillStyle = mg; ctx.beginPath(); ctx.ellipse(mx, my, mr, mr * 0.55, 0, 0, Math.PI * 2); ctx.fill();
   }
-  ctx.globalAlpha = 1;
 }
 function overGap(s: RunnerState, cx: number) { return s.obstacles.some(o => o.kind === "gap" && cx > o.x + 8 && cx < o.x + o.w - 8); }
 function spawn(s: RunnerState) {

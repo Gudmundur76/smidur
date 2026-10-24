@@ -165,6 +165,8 @@ export function analyzeLayout(snap: LayoutSnapshot | null, where: string): Layou
     const core = { x: c.x + c.w * 0.3, y: c.y + c.h * 0.3, w: c.w * 0.4, h: c.h * 0.4 };
     for (const item of items) {
       if ((item.w * item.h) / viewportArea > SMALL_CONTROL || !item.fixed) continue;
+      // Text fields only live in menu/game-over panels, which are meant to cover the scene.
+      if (/^(input|textarea|select)/.test(item.label)) continue;
       if (intersection(item, core) > 0) {
         add(out.warnings, `core:${item.label}`, `On ${where} ${item.label} sits over the middle of the play area and may hide gameplay; keep the centre of the screen clear and dock controls to the edges.`);
       }
