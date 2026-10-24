@@ -16,7 +16,7 @@ import { randomBytes } from "node:crypto";
 import { analyzeLayout, LAYOUT_PROBE, type LayoutFindings, type LayoutSnapshot } from "./layout";
 import { analyzeGoal, analyzePause, analyzeProgress, analyzeRestart, analyzeTouch, COMPLETE_TEXT, emptyDeep, findGoal, mergeDeep, NEXT_RE, OVER_TEXT, RETRY_RE, type DeepReport, type TouchProbe } from "./deep";
 import { analyzePointer, demoteMovementFindings, type PointerProbe, type QaMode } from "./deep";
-import { analyzeRunner, analyzeRunnerTouch, RUNNER_AIRBORNE, RUNNER_ARM, RUNNER_JUMP_BUTTONS, RUNNER_PAUSE_BOT, RUNNER_SNAPSHOT, type RunnerSample, PORTRAIT_FILL_PROBE, portraitFillWarning } from "./runnerQa";
+import { analyzeTafl, TAFL_SNAPSHOT, taflCell, type TaflSample, type TaflSnapshot, analyzeRunner, analyzeRunnerTouch, RUNNER_AIRBORNE, RUNNER_ARM, RUNNER_JUMP_BUTTONS, RUNNER_PAUSE_BOT, RUNNER_SNAPSHOT, type RunnerSample, PORTRAIT_FILL_PROBE, portraitFillWarning } from "./runnerQa";
 import { analyzeGameplay, type GameplayReport, type MoveProbe, type QaSample } from "./gameplay";
 import { NAN_READ, NAN_TRAP, analyzeNanDraws, type NanInfo } from "./canvasNan";
 
@@ -301,6 +301,68 @@ async function playDesktop(page: Page, ms: number, width: number, height: number
 
 /** Pointer games: click each visible control, then spots across the playfield, and count real reactions. */
 const PLAY_BUTTONS = `(() => [...document.querySelectorAll("button, [role=button]")].map(el => { const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, h: r.height, t: (el.innerText || el.getAttribute("aria-label") || "").trim().slice(0, 40) }; }).filter(b => b.w > 8 && b.h > 8 && b.x > 0 && b.y > 0 && b.x < innerWidth && b.y < innerHeight && !/menu|quit|exit|home|restart|reset|main|settings|sound|mute|music|pause/i.test(b.t)).slice(0, 12))()`;
+async function taflPlay(page: Page, ms: number): Promise<TaflSample> {
+  const t: TaflSample = { hook: false, sawBoard: false, tries: 0, advanced: 0, aiExpected: 0, aiReplies: 0, illegalTried: 0, illegalAccepted: 0, ended: null, maxMoves: 0 };
+  const until = Date.now() + ms;
+  const snap = async () => (await evaluate<TaflSnapshot | undefined>(page, TAFL_SNAPSHOT)) as TaflSnapshot | undefined;
+  const tap = async (cx: number, cy: number) => {
+    const pt = await evaluate<{ x: number; y: number } | null>(page, taflCell(cx, cy));
+    if (!pt || !Number.isFinite(pt.x)) return false;
+    await click(page, pt.x, pt.y);
+    return true;
+  };
+  let illegalDone = 0, guard = 0;
+  while (Date.now() < until && guard++ < 400) {
+    const s = await snap();
+    if (s === undefined) { await sleep(400); continue; }
+    t.hook = true;
+    if (!s) { await sleep(400); continue; }
+    t.sawBoard = true;
+    t.maxMoves = Math.max(t.maxMoves, s.moves);
+    if (s.winner) { t.ended = s.winner === "draw" ? "draw" : s.winner === "A" ? "raiders won" : "defenders won"; break; }
+    const mine = s.human === "both" || s.human === s.turn;
+    if (!mine) { await sleep(350); continue; }
+    const legal = s.legal;
+    if (!legal.length) { await sleep(300); continue; }
+    if (illegalDone < 2) {
+      // Tap a piece, then a cell that is not one of its targets: the board must not change.
+      const from = legal[illegalDone % legal.length];
+      const targets = new Set(legal.filter(m => m[0] === from[0] && m[1] === from[1]).map(m => m[2] + "," + m[3]));
+      let bad: [number, number] | null = null;
+      for (let k = 0; k < s.size * s.size && !bad; k += 1) { const cx = (k * 7 + illegalDone * 3) % s.size, cy = Math.floor((k * 7 + illegalDone * 3) / s.size) % s.size; if (!targets.has(cx + "," + cy) && (cx !== from[0] || cy !== from[1]) && cx !== from[0] && cy !== from[1]) bad = [cx, cy]; }
+      illegalDone += 1;
+      if (bad && (await tap(from[0], from[1]))) {
+        await sleep(140);
+        await tap(bad[0], bad[1]);
+        await sleep(300);
+        const after = await snap();
+        t.illegalTried += 1;
+        if (after && after.moves !== s.moves) t.illegalAccepted += 1;
+        continue;
+      }
+    }
+    const m = legal[Math.floor(Math.random() * legal.length)];
+    const ok = (await tap(m[0], m[1])) && (await sleep(140), await tap(m[2], m[3]));
+    await sleep(320);
+    t.tries += 1;
+    const after = await snap();
+    if (ok && after && after.moves > s.moves) {
+      t.advanced += 1;
+      if (s.human !== "both" && !after.winner) {
+        t.aiExpected += 1;
+        const wait = Date.now() + 7000;
+        let cur: TaflSnapshot = after;
+        while (Date.now() < wait && cur && !cur.winner && cur.turn !== s.human) { await sleep(300); cur = (await snap()) as TaflSnapshot; }
+        if (cur && (cur.turn === s.human || cur.winner) && cur.moves >= s.moves + 2) t.aiReplies += 1;
+      }
+    } else {
+      // Deselect so the next try starts clean.
+      await tap(m[0], m[1]);
+    }
+  }
+  return t;
+}
+
 async function pointerPlay(page: Page, ms: number, width: number, height: number, idleDiff: number | null): Promise<PointerProbe> {
   const probe: PointerProbe = { clicks: 0, reactions: 0, textChanges: 0, scoreGain: null, controls: 0 };
   const firstScore = ((await evaluate<QaSample>(page, QA_LAST))?.score) ?? null;
@@ -684,8 +746,15 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
       deepAll = mergeDeep(deepAll, analyzeRunner(await runnerPlay(page, options.desktopPlayMs ?? 14_000, gapShot), true, "desktop"));
       gapShotJpeg = gapShot.jpeg;
     } else if (mode === "pointer") {
-      const pointer = await pointerPlay(page, options.desktopPlayMs ?? 14_000, W, H, movement.idleDiff);
+      const pointerMs = options.desktopPlayMs ?? 14_000;
+      const hookSeen = (await evaluate<boolean>(page, "typeof window.__amplifyTafl !== 'undefined'")) === true;
+      const pointer = await pointerPlay(page, hookSeen ? Math.min(pointerMs, 6_000) : pointerMs, W, H, movement.idleDiff);
       deepAll = mergeDeep(deepAll, analyzePointer(pointer));
+      const taflExpected = (await evaluate<boolean>(page, "typeof window.__amplifyTafl !== 'undefined'")) === true;
+      if (taflExpected) {
+        const bot = await taflPlay(page, 26_000);
+        deepAll = mergeDeep(deepAll, analyzeTafl(bot, "desktop"));
+      }
     } else {
       await playDesktop(page, options.desktopPlayMs ?? 14_000, W, H);
     }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyzeRunner, analyzeRunnerTouch, PORTRAIT_FILL_PROBE, portraitFillWarning, RUNNER_JUMP_BUTTONS, RUNNER_PAUSE_BOT, runnerSourceIssues, taflSourceIssues, type RunnerSample } from "./runnerQa";
+import { analyzeRunner, analyzeRunnerTouch, PORTRAIT_FILL_PROBE, portraitFillWarning, RUNNER_JUMP_BUTTONS, RUNNER_PAUSE_BOT, runnerSourceIssues, taflSourceIssues, analyzeTafl, type TaflSample, type RunnerSample } from "./runnerQa";
 const sample = (t: number, distance: number, over = false, reason = ""): RunnerSample => ({ t, distance, score: distance, coins: 3, over, reason, speed: 330 + t * 10, lives: 3 });
 describe("runner QA analysis", () => {
   it("passes a run the autopilot survived", () => {
@@ -99,10 +99,31 @@ describe("taflSourceIssues", () => {
     expect(taflSourceIssues(f("const x = 1;"))).toEqual([]);
   });
   it("accepts a game that uses applyMove, movesFrom and chooseMove", () => {
-    expect(taflSourceIssues(f('import { applyMove, movesFrom, chooseMove } from "./tafl"; applyMove(s,m); movesFrom(s,1,1); chooseMove(s,{});'))).toEqual([]);
+    expect(taflSourceIssues(f('import { applyMove, movesFrom, chooseMove, installTaflQa } from "./tafl"; applyMove(s,m); movesFrom(s,1,1); chooseMove(s,{}); installTaflQa({});'))).toEqual([]);
   });
   it("flags missing core calls, hand-made captures and stretched buttons", () => {
     const out = taflSourceIssues(f('import { createTafl } from "./tafl"; function captureAt(){} .btn{flex:1}'));
-    expect(out.length).toBe(5);
+    expect(out.length).toBe(6);
+  });
+});
+
+describe("analyzeTafl", () => {
+  const ok: TaflSample = { hook: true, sawBoard: true, tries: 10, advanced: 10, aiExpected: 10, aiReplies: 10, illegalTried: 2, illegalAccepted: 0, ended: null, maxMoves: 22 };
+  it("passes a healthy game", () => {
+    const r = analyzeTafl(ok, "desktop");
+    expect(r.hard).toEqual([]);
+    expect(r.facts[0]).toContain("10/10");
+  });
+  it("fails without the hook or a position", () => {
+    expect(analyzeTafl({ ...ok, hook: false }, "d").hard.length).toBe(1);
+    expect(analyzeTafl({ ...ok, sawBoard: false }, "d").hard.length).toBe(1);
+  });
+  it("fails when taps never move pieces, illegal moves are accepted or the AI is silent", () => {
+    expect(analyzeTafl({ ...ok, advanced: 0, aiExpected: 0, aiReplies: 0 }, "d").hard.length).toBe(1);
+    expect(analyzeTafl({ ...ok, illegalAccepted: 1 }, "d").hard.length).toBe(1);
+    expect(analyzeTafl({ ...ok, aiReplies: 0 }, "d").hard.length).toBe(1);
+  });
+  it("warns when only some taps are accepted", () => {
+    expect(analyzeTafl({ ...ok, advanced: 4 }, "d").issues.length).toBe(1);
   });
 });
