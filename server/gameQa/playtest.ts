@@ -20,7 +20,7 @@ import { analyzeRunner, analyzeRunnerTouch, RUNNER_AIRBORNE, RUNNER_ARM, RUNNER_
 import { analyzeGameplay, type GameplayReport, type MoveProbe, type QaSample } from "./gameplay";
 import { NAN_READ, NAN_TRAP, analyzeNanDraws, type NanInfo } from "./canvasNan";
 
-export type PlaytestShot = { label: "title" | "play" | "mobile" | "portrait" | "portrait-folded"; jpeg: Buffer };
+export type PlaytestShot = { label: "title" | "play" | "mobile" | "portrait" | "portrait-folded" | "gap"; jpeg: Buffer };
 export type PlaytestReport = {
   ran: boolean;
   skipped?: string;
@@ -523,11 +523,15 @@ async function armRunnerBot(page: Page, waitMs: number): Promise<boolean> {
   }
   return false;
 }
-async function runnerPlay(page: Page, ms: number): Promise<RunnerSample[]> {
+const RUNNER_GAP_ON_SCREEN = "(function(){var s=window.__amplifyRunner;if(!s||s.over)return false;var px=s.distance+s.cfg.playerX,w=s.cfg.world.w;for(var i=0;i<s.obstacles.length;i++){var o=s.obstacles[i];if(o.kind==='gap'&&o.x-px>-20&&o.x+o.w-s.distance<w*0.85&&o.x-s.distance>px-s.distance+60)return true}return false})()";
+async function runnerPlay(page: Page, ms: number, gapShot?: { jpeg: Buffer | null }): Promise<RunnerSample[]> {
   const samples: RunnerSample[] = [];
   const end = Date.now() + ms;
+  let tick = 0;
   while (Date.now() < end) {
-    await sleep(1_000);
+    await sleep(gapShot ? 250 : 1_000);
+    if (gapShot && !gapShot.jpeg && (await evaluate<boolean>(page, RUNNER_GAP_ON_SCREEN).catch(() => false))) gapShot.jpeg = await screenshot(page);
+    if (gapShot && ++tick % 4 !== 0) continue;
     const snap = await evaluate<RunnerSample | null>(page, RUNNER_SNAPSHOT);
     if (snap) samples.push(snap);
     if (snap?.over) break;
@@ -673,9 +677,12 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
     effectiveMode = mode;
     if (requestedMode === "runner" && !runnerArmed) deepAll.facts.push("runner template expected but the game never exposed a runner state; the generic bot played instead");
     const movement = runnerArmed ? { idleDiff: null as number | null, probes: [] as MoveProbe[] } : await probeMovement(page);
+    let gapShotJpeg: Buffer | null = null;
     const playFrom = await evaluate<number>(page, "performance.now()");
     if (runnerArmed) {
-      deepAll = mergeDeep(deepAll, analyzeRunner(await runnerPlay(page, options.desktopPlayMs ?? 14_000), true, "desktop"));
+      const gapShot: { jpeg: Buffer | null } = { jpeg: null };
+      deepAll = mergeDeep(deepAll, analyzeRunner(await runnerPlay(page, options.desktopPlayMs ?? 14_000, gapShot), true, "desktop"));
+      gapShotJpeg = gapShot.jpeg;
     } else if (mode === "pointer") {
       const pointer = await pointerPlay(page, options.desktopPlayMs ?? 14_000, W, H, movement.idleDiff);
       deepAll = mergeDeep(deepAll, analyzePointer(pointer));
@@ -689,6 +696,7 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
     }
     const play = await screenshot(page);
     if (play) report.shots.push({ label: "play", jpeg: play });
+    if (gapShotJpeg) report.shots.push({ label: "gap", jpeg: gapShotJpeg });
     addLayout(await evaluate<LayoutSnapshot>(page, LAYOUT_PROBE), "desktop (1280×720)");
     const after = await evaluate<{ text: string; canvas: string | null }>(page, PAGE_STATE);
     const qa = await evaluate<{ errors: string[]; consoleErrors: string[]; apiMisses: string[]; frames: number[] }>(page, "window.__qa ? { errors: (window.__AMPLIFY_CRASH__ ? ['React crash: ' + window.__AMPLIFY_CRASH__] : []).concat(__qa.errors.slice(0, 12)), consoleErrors: __qa.consoleErrors.slice(0, 12), apiMisses: __qa.apiMisses.slice(0, 6), frames: __qa.frames.slice(-4000) } : null");

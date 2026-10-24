@@ -66,7 +66,7 @@ export function borderKey(raw: Raw): [number, number, number] {
  * Removes the background connected to the image border. `soft`..`hard` is the colour distance band
  * where alpha ramps from 0 to 255 (anti-aliased edges).
  */
-export function keyRaw(raw: Raw, options: { soft?: number; hard?: number; key?: [number, number, number]; shaded?: boolean } = {}) {
+export function keyRaw(raw: Raw, options: { soft?: number; hard?: number; key?: [number, number, number]; shaded?: boolean; lightRim?: boolean } = {}) {
   const { data, width, height } = raw;
   const key = options.key ?? borderKey(raw);
   const soft = options.soft ?? 70;
@@ -187,7 +187,58 @@ export function keyRaw(raw: Raw, options: { soft?: number; hard?: number; key?: 
   // Phase 131 step 6: backdrop magenta also bleeds through dense foliage and into rock/tree interiors, far from any
   // transparent pixel. The art palette has no magenta, so purple/pink tints are pulled out of every visible pixel.
   if (keyIsMagenta || isMagentaHue(key[0], key[1], key[2])) despillMagenta(data, total);
+  if (options.lightRim) removeLightRim(data, width, height, opaque);
   return { key, coverage: opaque / total };
+}
+/**
+ * Generated sprites often keep a 1-10 px light halo (leftover backdrop or a drawn white outline) that glows against dark scenes.
+ * Rim pixels (within D px of transparency) that are clearly brighter than the nearest interior pixel take that pixel's colour.
+ * Alpha is untouched; thin parts with no interior (D px deep) are left alone.
+ */
+export function removeLightRim(data: Buffer | Uint8Array, width: number, height: number, opaque?: number, minLift = 28) {
+  const total = width * height;
+  let count = opaque ?? 0;
+  if (!opaque) for (let p = 0; p < total; p += 1) if (data[p * 4 + 3] > 127) count += 1;
+  const D = Math.max(2, Math.min(10, Math.round(Math.sqrt(count) * 0.02)));
+  const depth = new Int16Array(total).fill(-1);
+  let queue = new Int32Array(total);
+  let head = 0;
+  let tail = 0;
+  const neighbours = (p: number, fn: (q: number) => void) => {
+    const x = p % width;
+    if (x > 0) fn(p - 1);
+    if (x < width - 1) fn(p + 1);
+    if (p >= width) fn(p - width);
+    if (p < total - width) fn(p + width);
+  };
+  for (let p = 0; p < total; p += 1) {
+    const x = p % width;
+    const border = x === 0 || x === width - 1 || p < width || p >= total - width;
+    if (data[p * 4 + 3] <= 127) { depth[p] = 0; queue[tail++] = p; } else if (border) { depth[p] = 1; queue[tail++] = p; }
+  }
+  while (head < tail) {
+    const p = queue[head++];
+    if (depth[p] > D) continue;
+    neighbours(p, q => { if (depth[q] < 0) { depth[q] = depth[p] + 1; queue[tail++] = q; } });
+  }
+  const src = new Int32Array(total).fill(-1);
+  head = 0;
+  tail = 0;
+  queue = new Int32Array(total);
+  for (let p = 0; p < total; p += 1) if (depth[p] < 0 || depth[p] > D) { src[p] = p; queue[tail++] = p; }
+  if (tail === 0) return;
+  while (head < tail) {
+    const p = queue[head++];
+    neighbours(p, q => { if (src[q] < 0 && depth[q] >= 1 && depth[q] <= D) { src[q] = src[p]; queue[tail++] = q; } });
+  }
+  const lum = (i: number) => data[i] * 0.3 + data[i + 1] * 0.59 + data[i + 2] * 0.11;
+  const out: Array<[number, number]> = [];
+  for (let p = 0; p < total; p += 1) {
+    const q = src[p];
+    if (q < 0 || q === p || depth[p] < 1 || depth[p] > D || data[p * 4 + 3] === 0) continue;
+    if (lum(p * 4) > lum(q * 4) + minLift) out.push([p, q]);
+  }
+  for (const [p, q] of out) { data[p * 4] = data[q * 4]; data[p * 4 + 1] = data[q * 4 + 1]; data[p * 4 + 2] = data[q * 4 + 2]; }
 }
 /** Removes magenta/purple tint (red and blue both above green) from all visible pixels; orange, teal and neutral tones are untouched. */
 export function despillMagenta(data: Buffer | Uint8Array, pixels: number, threshold = 18, amount = 0.92) {
@@ -231,7 +282,7 @@ export function alphaBounds(raw: Raw, threshold = 16) {
  */
 export async function keySprite(input: Buffer, options: { maxEdge?: number; pixel?: boolean; pixelHeight?: number } = {}): Promise<KeyedImage> {
   const raw = await toRaw(input, options.maxEdge ?? 1024);
-  const { coverage } = keyRaw(raw);
+  const { coverage } = keyRaw(raw, { lightRim: true });
   if (coverage > 0.92 || keyResidue(raw) > 0.01) throw new Error("sprite background was not keyable");
   if (coverage < 0.01) throw new Error("sprite subject is empty");
   const bounds = alphaBounds(raw);
