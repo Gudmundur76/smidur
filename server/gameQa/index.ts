@@ -1,5 +1,6 @@
 import { analyzeGameFeel, type FeelFile } from "./juice";
 import { pointerBrief, qaModeFor } from "./deep";
+import { runnerSourceIssues } from "./runnerQa";
 /**
  * Phase 97 — the game QA gate: automatic playtest + rubric review → one verdict per build.
  * Used by the build worker (before the user sees a game) and by the benchmark script.
@@ -93,6 +94,9 @@ export async function runGameQa(input: {
     review = await reviewGamePlaytest(`${input.brief}${pointerBrief(mode) ? `\n\n${pointerBrief(mode)}` : ""}`, shots, facts(report), input.ownerOpenId, input.usage);
   }
   const summary = summarize(report, review);
+  // Runner template: a source that draws with the wrong (world-space) helpers is a hard finding even when the playtest looked fine.
+  const runnerIssues = runnerSourceIssues(input.files);
+  if (runnerIssues.length) summary.hard = [...runnerIssues, ...summary.hard].slice(0, 5);
   const feel = analyzeGameFeel(input.files);
   if (feel.gaps.length) summary.feelGaps = feel.gaps.slice(0, 5);
   return { report, review, summary };

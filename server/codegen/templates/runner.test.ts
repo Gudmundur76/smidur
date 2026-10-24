@@ -105,4 +105,29 @@ describe("registry has runner", () => {
     expect(cfg.world.h).toBe(1100); expect(cfg.groundY).toBeCloseTo(858, 5);
     for (let seed = 1; seed <= 8; seed++) { const r = m.simulate(cfg, lcg(seed), 45); expect(r.over).toBe(false); }
   });
+  it("screen-space drawing helpers return finite rects that match the world-space collision boxes", async () => {
+    const m = await load(); const cfg = m.makeRunnerConfig({}); const s = m.createRunner(cfg, lcg(5));
+    let seenObstacle = 0, seenCoin = 0;
+    for (let i = 0; i < 60 * 40 && !s.over; i++) {
+      m.autoPlay(s); m.step(s, 1 / 60);
+      const p = m.playerRect(s);
+      for (const k of ["x", "y", "w", "h", "feetX", "feetY"]) expect(Number.isFinite(p[k])).toBe(true);
+      expect(p.feetX).toBe(cfg.playerX); expect(p.feetY).toBe(s.y); expect(p.y + p.h).toBeCloseTo(s.y, 6);
+      expect(p.x).toBeCloseTo(cfg.playerX - cfg.playerW / 2 + 5, 6);
+      for (const o of s.obstacles) {
+        const v = m.obstacleView(s, o), r = m.obstacleRect(s, o);
+        for (const k of ["x", "y", "w", "h"]) expect(Number.isFinite(v[k])).toBe(true);
+        expect(v.x).toBeCloseTo(o.x - s.distance, 6); expect(v.y).toBe(r.top); expect(v.h).toBeCloseTo(r.bottom - r.top, 6); expect(v.kind).toBe(o.kind);
+        if (v.x > 0 && v.x < cfg.world.w) seenObstacle++;
+      }
+      for (const c of s.pickups) { const v = m.coinView(s, c); expect(Number.isFinite(v.x) && Number.isFinite(v.y) && v.r > 0).toBe(true); expect(v.x).toBeCloseTo(c.x - s.distance, 6); if (v.x > 0 && v.x < cfg.world.w) seenCoin++; }
+    }
+    expect(seenObstacle).toBeGreaterThan(50); expect(seenCoin).toBeGreaterThan(50);
+    // a ducking player is shorter than a standing one
+    const d = m.createRunner(cfg, lcg(6)); d.nextX = 1e9; m.setInput(d, { duck: true }); m.step(d, 1 / 60);
+    expect(m.playerRect(d).ducking).toBe(true); expect(m.playerRect(d).h).toBeLessThan(cfg.standH - 10);
+  });
+  it("the guidance tells the model to draw with the screen-space helpers and never with the world-space ones", () => {
+    for (const word of ["playerRect(state)", "obstacleView(state, o)", "coinView(state, p)", "never draw with them"]) expect(RUNNER_GUIDANCE).toContain(word);
+  });
 });

@@ -18,6 +18,7 @@ import { analyzeGoal, analyzePause, analyzeProgress, analyzeRestart, analyzeTouc
 import { analyzePointer, demoteMovementFindings, type PointerProbe, type QaMode } from "./deep";
 import { analyzeRunner, analyzeRunnerTouch, RUNNER_AIRBORNE, RUNNER_ARM, RUNNER_JUMP_BUTTONS, RUNNER_PAUSE_BOT, RUNNER_SNAPSHOT, type RunnerSample, PORTRAIT_FILL_PROBE, portraitFillWarning } from "./runnerQa";
 import { analyzeGameplay, type GameplayReport, type MoveProbe, type QaSample } from "./gameplay";
+import { NAN_READ, NAN_TRAP, analyzeNanDraws, type NanInfo } from "./canvasNan";
 
 export type PlaytestShot = { label: "title" | "play" | "mobile" | "portrait" | "portrait-folded"; jpeg: Buffer };
 export type PlaytestReport = {
@@ -245,7 +246,7 @@ async function loadGame(page: Page, url: string, html: string, failed: string[])
     const status = Number(params?.response?.status ?? 0);
     if (status >= 400 && failed.length < 20) failed.push(`HTTP ${status} ${String(params?.response?.url ?? "").slice(0, 200)}`);
   });
-  await page.send("Page.addScriptToEvaluateOnNewDocument", { source: PROBE });
+  await page.send("Page.addScriptToEvaluateOnNewDocument", { source: `${PROBE}\n${NAN_TRAP}` });
   const loaded = new Promise<void>(resolve => {
     const off = page.on("Page.loadEventFired", () => {
       off();
@@ -636,6 +637,7 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
   const failed: string[] = [];
   const layout: LayoutFindings = { hard: [], warnings: [] };
   const touchWarnings: string[] = [];
+  const nanFindings: string[] = [];
   const addLayout = (snap: LayoutSnapshot | null, where: string) => {
     const found = analyzeLayout(snap, where);
     for (const line of found.hard) if (!layout.hard.includes(line)) layout.hard.push(line);
@@ -675,6 +677,10 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
       await playDesktop(page, options.desktopPlayMs ?? 14_000, W, H);
     }
     const playTo = await evaluate<number>(page, "performance.now()");
+    {
+      const nan = analyzeNanDraws(await evaluate<NanInfo>(page, NAN_READ).catch(() => null), "desktop (1280×720)");
+      if (nan) nanFindings.push(nan);
+    }
     const play = await screenshot(page);
     if (play) report.shots.push({ label: "play", jpeg: play });
     addLayout(await evaluate<LayoutSnapshot>(page, LAYOUT_PROBE), "desktop (1280×720)");
@@ -760,6 +766,10 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
       report.canvas.mobile = mstate?.canvas ?? null;
       report.fps.mobile = mqa && from != null && to != null ? fpsBetween(mqa.frames, from + 1_000, to) : null;
       for (const error of mqa?.errors ?? []) if (!report.errors.includes(error) && report.errors.length < 8) report.errors.push(error);
+      {
+        const nan = analyzeNanDraws(await evaluate<NanInfo>(mobile, NAN_READ).catch(() => null), "a landscape phone (844×390)");
+        if (nan) nanFindings.push(nan);
+      }
       await mobile.close();
       // Phase 121: portrait phone — only the layout matters here (start, settle, measure).
       if (options.portrait !== false) {
@@ -784,6 +794,10 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
           await sleep(600);
           const fShot = await screenshot(portrait);
           if (fShot) report.shots.push({ label: "portrait-folded", jpeg: fShot });
+        }
+        {
+          const nan = analyzeNanDraws(await evaluate<NanInfo>(portrait, NAN_READ).catch(() => null), "a portrait phone (390×844)");
+          if (nan) nanFindings.push(nan);
         }
         await portrait.close();
       }
@@ -824,6 +838,7 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
     // Phase 121: overlapping / covered / clipped controls (only once the game visibly started, so a loading screen cannot trip it).
     report.layout = layout;
     if (report.started) {
+      for (const line of nanFindings.slice(0, 1)) report.hard.push(line);
       for (const line of layout.hard.slice(0, 2)) report.hard.push(line);
       for (const line of layout.warnings.slice(0, 1)) report.warnings.push(line);
       for (const line of touchWarnings.slice(0, 2)) report.warnings.push(line);

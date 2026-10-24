@@ -56,6 +56,7 @@ export function setInput(s: RunnerState, input: Partial<{ jump: boolean; duck: b
   if (input.jump !== undefined) s.input.jump = input.jump;
   if (input.duck !== undefined) s.input.duck = input.duck;
 }
+/** WORLD-space collision box ({ x, w, top, bottom, h, cx }; there is no y). Core use only - never draw with it, use playerRect. */
 export function playerBox(s: RunnerState) {
   const h = s.ducking && s.grounded ? s.cfg.duckH : s.cfg.standH;
   const cx = s.distance + s.cfg.playerX;
@@ -63,12 +64,23 @@ export function playerBox(s: RunnerState) {
 }
 /** Screen x of a world-space x. Use for drawing obstacles, pickups. */
 export function screenX(s: RunnerState, worldX: number) { return worldX - s.distance; }
+/** WORLD-space collision box ({ x, w, top, bottom }; there is no y or h). Core use only - never draw with it, use obstacleView. */
 export function obstacleRect(s: RunnerState, o: Obstacle) {
   const g = s.cfg.groundY;
   if (o.kind === "low") return { x: o.x, w: o.w, top: g - o.h, bottom: g };
   if (o.kind === "high") return { x: o.x, w: o.w, top: g - o.h - 55, bottom: g - 55 };
   return { x: o.x, w: o.w, top: g, bottom: g + 400 };
 }
+/** SCREEN-space rectangles for DRAWING: { x, y, w, h } with a top-left origin and state.distance already removed. */
+export function playerRect(s: RunnerState) {
+  const b = playerBox(s);
+  return { x: b.x - s.distance, y: b.top, w: b.w, h: b.bottom - b.top, feetX: s.cfg.playerX, feetY: s.y, ducking: s.ducking && s.grounded };
+}
+export function obstacleView(s: RunnerState, o: Obstacle) {
+  const r = obstacleRect(s, o);
+  return { x: r.x - s.distance, y: r.top, w: r.w, h: r.bottom - r.top, kind: o.kind };
+}
+export function coinView(s: RunnerState, p: Coin) { return { x: p.x - s.distance, y: p.y, r: 14 }; }
 function overGap(s: RunnerState, cx: number) { return s.obstacles.some(o => o.kind === "gap" && cx > o.x + 8 && cx < o.x + o.w - 8); }
 function spawn(s: RunnerState) {
   const c = s.cfg, r = s.rng, air = airTime(c);
@@ -172,6 +184,6 @@ export function simulate(cfg: RunnerConfig, rng: Rng, seconds: number, bot = tru
 }
 `;
 export const RUNNER_GUIDANCE = `RUNNER TEMPLATE (LOCKED CORE). The file ${RUNNER_CORE_PATH} ALREADY EXISTS and is tested: do NOT output, edit or reimplement it - import from "./runner".
-API: makeRunnerConfig({ world (use viewWorld(innerWidth, innerHeight)), groundY, playerX, gravity, jumpV, startSpeed, maxSpeed, accel, lives, doubleJump }) -> cfg · createRunner(cfg, rng, best) -> state · setInput(state, { jump?, duck? }) (hold jump = higher jump, release early = short hop; jump presses are buffered and coyote time is built in) · step(state, dt) -> events [{ type: "jump"|"doubleJump"|"land"|"coin"|"hit"|"death"|"milestone"|"duck", x, y, n? }] (call once per frame with the real dt; it slices to 1/120 s) · screenX(state, worldX) = where to draw an obstacle or coin · playerBox(state) · obstacleRect(state, o) (exact collision rect: "low" = jump over, "high" = hanging bar, DUCK under it, "gap" = pit in the ground, jump across) · state.obstacles, state.pickups, state.speed, state.distance, state.score, state.coins, state.lives, state.invulnerable, state.over, state.reason, state.best · autoPlay(state) for a demo/attract mode.
+API: makeRunnerConfig({ world (use viewWorld(innerWidth, innerHeight)), groundY, playerX, gravity, jumpV, startSpeed, maxSpeed, accel, lives, doubleJump }) -> cfg · createRunner(cfg, rng, best) -> state · setInput(state, { jump?, duck? }) (hold jump = higher jump, release early = short hop; jump presses are buffered and coyote time is built in) · step(state, dt) -> events [{ type: "jump"|"doubleJump"|"land"|"coin"|"hit"|"death"|"milestone"|"duck", x, y, n? }] (call once per frame with the real dt; it slices to 1/120 s) · DRAW ONLY with the screen-space helpers (they return pixels of the world: x already has state.distance removed, y points down, top-left origin - never subtract the distance again): playerRect(state) -> { x, y, w, h, feetX, feetY, ducking } (the hero's collision box and where its feet are: draw the hero sprite with its feet at feetX/feetY and at least h tall) · obstacleView(state, o) -> { x, y, w, h, kind } for every o of state.obstacles ("low" = jump over, "high" = hanging bar, DUCK under it, "gap" = pit in the ground, jump across: for a gap x..x+w is the open pit and y is the ground line) · coinView(state, p) -> { x, y, r } for every p of state.pickups. playerBox, obstacleRect and screenX are the WORLD-space collision helpers used inside the core ({ x, w, top, bottom } - they have no y or h): never draw with them, never cast their result to any to read other fields. Event x/y are screen positions (use them for dust, popups and shake) · state.obstacles, state.pickups, state.speed, state.distance, state.score, state.coins, state.lives, state.invulnerable, state.over, state.reason, state.best · autoPlay(state) for a demo/attract mode.
 Call step(state, dt) exactly once per animation frame with the real frame time (never a fixed dt, never skip frames) and only call setInput from pointer/key events (down = true, up = false), never every frame. The playtest flies the run with the reference autopilot, so a game that bypasses step() or overwrites input is reported as broken. Pass gameRandom from "@amplify/game/2d" as rng. The core guarantees fairness (spacing always leaves room to land and react, gaps never wider than half a jump) - do NOT add your own obstacles or change speeds.
 YOUR JOB (theme, art, feel - not rules): title screen with Start; one-thumb controls: tap anywhere / Space / Up = jump (hold for height), a big DUCK button bottom-left on touch (plus Down / S on keyboard) that sets input.duck while held; HUD with score, coins and best; game over with score, best (localStorage), Retry button. Draw from the state every frame with requestAnimationFrame: 3-4 parallax background layers (scroll at 0.1x-0.6x of state.distance), ground tiles (leave the real gaps open), a player with run/jump/duck/hit poses (draw each frame from a few baked offscreen-canvas sprites, never ctx.filter or shadowBlur), obstacles that LOOK like their kind (low = rocks/stumps/crates, high = banner bar/branch/beam at the right height, gap = chasm with a dark bottom), coins with a spin, dust puffs on land, screen shake and a short slow-down on hit, milestone popups every 1000 m, speed lines when fast. Use createJuice/sfx from the runtime for hit-stop, shake, rising coin pitch. Create every run with makeRunnerConfig({ world: viewWorld(innerWidth, innerHeight) }) - landscape stays 960x540, tall phones get a taller world with the same 960 width (reaction time is unchanged); decide it when a run starts and never change it mid-run. Never hard-code 960 or 540: read state.cfg.world everywhere you draw. Size the canvas to the full available width at the world aspect ratio with devicePixelRatio (cap 2), centred vertically; the playtest warns when a portrait phone shows the play area at under 45% of the screen height. Draw the backdrop cover-fit (scale = max(world.w/imgW, world.h/imgH), anchored so the horizon sits just above groundY) and fill any extra height above it with a sky gradient - never stretch the art. Anchor the HUD to the screen edges and make the DUCK and jump areas large: the DUCK button is at least 72x72 px with a solid dark fill (alpha >= 0.6), a 2 px ember border and a clear label, placed over the ground strip below the runner's feet, never over the sky or the lane where obstacles arrive. No translucent circle, halo or box behind the player (it reads as a debug hitbox) - use only a soft elliptical ground shadow under the feet. Dark Nordic look unless the brief says otherwise. All UI text in English.`;

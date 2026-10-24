@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyzeRunner, analyzeRunnerTouch, PORTRAIT_FILL_PROBE, portraitFillWarning, RUNNER_JUMP_BUTTONS, type RunnerSample } from "./runnerQa";
+import { analyzeRunner, analyzeRunnerTouch, PORTRAIT_FILL_PROBE, portraitFillWarning, RUNNER_JUMP_BUTTONS, runnerSourceIssues, type RunnerSample } from "./runnerQa";
 const sample = (t: number, distance: number, over = false, reason = ""): RunnerSample => ({ t, distance, score: distance, coins: 3, over, reason, speed: 330 + t * 10, lives: 3 });
 describe("runner QA analysis", () => {
   it("passes a run the autopilot survived", () => {
@@ -34,5 +34,30 @@ describe("runner QA analysis", () => {
     const doc = (rects: Array<{ width: number; height: number }>) => ({ querySelectorAll: () => rects.map(r => ({ getBoundingClientRect: () => r })) });
     expect(probe(doc([{ width: 390, height: 219 }, { width: 10, height: 10 }]), 844)).toBeCloseTo(219 / 844, 5);
     expect(probe(doc([]), 844)).toBe(-1);
+  });
+});
+
+describe("runner source audit", () => {
+  const core = { path: "src/game/runner.ts", content: "export function playerBox(s){return {x:1,top:2,bottom:3}} export function obstacleRect(){return {}}" };
+  const game = (body: string) => ({ path: "src/game/Game.tsx", content: `import { createRunner, step } from "./runner";\n${body}` });
+  it("is quiet for games that do not use the runner core", () => {
+    expect(runnerSourceIssues([{ path: "src/game/Game.tsx", content: "const b = playerBox(s); ctx.drawImage(img, b.x, b.y)" }])).toEqual([]);
+    expect(runnerSourceIssues(undefined)).toEqual([]);
+  });
+  it("flags drawing with the world-space collision helpers and names the replacement", () => {
+    const issues = runnerSourceIssues([core, game("const b = playerBox(s); ctx.drawImage(hero, b.x, b.y, b.w, b.h); for (const o of s.obstacles) { const r = obstacleRect(s, o); ctx.fillRect(r.x, r.y, r.w, r.h); }")]);
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toContain("WORLD-space");
+    expect(issues[0]).toContain("playerRect(state)");
+    expect(issues[0]).toContain("obstacleView(state, o)");
+  });
+  it("accepts the screen-space helpers, even next to a debug hitbox, and ignores the core file itself", () => {
+    expect(runnerSourceIssues([core, game("const p = playerRect(s); ctx.drawImage(hero, p.x, p.y, p.w, p.h); for (const o of s.obstacles) { const v = obstacleView(s, o); ctx.fillRect(v.x, v.y, v.w, v.h); } for (const c of s.pickups) { const v = coinView(s, c); ctx.arc(v.x, v.y, v.r, 0, 6.3); }")])).toEqual([]);
+    expect(runnerSourceIssues([core, game("const p = playerRect(s); const dbg = playerBox(s);")])).toEqual([]);
+  });
+  it("flags a runner game that never draws the run from any helper", () => {
+    const issues = runnerSourceIssues([core, game("ctx.fillStyle = 'red'; ctx.fillRect(10, 10, 20, 20);")]);
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toContain("never calls");
   });
 });

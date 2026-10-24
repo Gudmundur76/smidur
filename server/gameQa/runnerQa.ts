@@ -40,3 +40,24 @@ export function portraitFillWarning(frac: number): string | null {
   if (!(frac > 0) || frac >= 0.45) return null;
   return `On a portrait phone the play area fills only ${Math.round(frac * 100)}% of the screen height, so the runner, obstacles and coins are tiny. Create each run with makeRunnerConfig({ world: viewWorld(innerWidth, innerHeight) }), size the canvas to the full width at that aspect, and draw the backdrop cover-fit down to the ground.`;
 }
+/**
+ * Static check of a runner-template game's source (pure). The locked core exposes WORLD-space collision helpers
+ * (playerBox/obstacleRect: { x, w, top, bottom }) and SCREEN-space drawing helpers (playerRect/obstacleView/coinView:
+ * { x, y, w, h }). Drawing with the first kind reads y/h from objects that have none, every coordinate becomes NaN and
+ * nothing is drawn: observed once, hero and obstacles were invisible while the run itself worked. Each finding is a hard
+ * repair item with the exact replacement.
+ */
+export function runnerSourceIssues(files: Array<{ path: string; content: string }> | undefined | null): string[] {
+  const src = (files ?? []).filter(f => /\.(tsx?|jsx?)$/.test(f.path) && !/(^|\/)runner\.ts$/.test(f.path)).map(f => f.content).join("\n");
+  if (!/from\s+["']\.\.?\/(?:game\/)?runner["']/.test(src)) return [];
+  const issues: string[] = [];
+  const usesWorld = /\b(playerBox|obstacleRect)\s*\(/.test(src);
+  const usesView = /\b(playerRect|obstacleView|coinView)\s*\(/.test(src);
+  // Mixed use (world helpers for hitbox debugging next to the view helpers) is left to the runtime NaN trap.
+  if (!usesView) {
+    issues.push(usesWorld
+      ? "The game draws with playerBox()/obstacleRect(), which are WORLD-space collision boxes ({ x, w, top, bottom }, no y or h), so the coordinates become NaN and the hero or obstacles never appear. Draw the hero with playerRect(state), every obstacle with obstacleView(state, o) and every coin with coinView(state, p) (screen-space { x, y, w, h }); never subtract state.distance again and never cast to any to read other fields."
+      : "The game never calls playerRect(state), obstacleView(state, o) or coinView(state, p), so it cannot be drawing the run correctly. Draw the hero, every obstacle of state.obstacles and every coin of state.pickups from these screen-space helpers.");
+  }
+  return issues;
+}
