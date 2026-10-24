@@ -37,12 +37,12 @@ export function analyzeRunnerTouch(res: { jumped: string | null; tried: number; 
   return out;
 }
 
-/** Browser-side: share of the viewport height taken by the largest canvas (-1 = no canvas). */
-export const PORTRAIT_FILL_PROBE = "(() => { const list = Array.from(document.querySelectorAll('canvas')); let best = null, area = 0; for (const c of list) { const r = c.getBoundingClientRect(); const a = r.width * r.height; if (a > area) { area = a; best = r; } } return best && innerHeight > 0 ? best.height / innerHeight : -1; })()";
-/** A runner that letterboxes its landscape world on a tall phone leaves the player a thin strip; the template offers viewWorld() for this. */
-export function portraitFillWarning(frac: number): string | null {
-  if (!(frac > 0) || frac >= 0.45) return null;
-  return `On a portrait phone the play area fills only ${Math.round(frac * 100)}% of the screen height, so the runner, obstacles and coins are tiny. Create each run with makeRunnerConfig({ world: viewWorld(innerWidth, innerHeight) }), size the canvas to the full width at that aspect, and draw the backdrop cover-fit down to the ground.`;
+/** Browser-side: on-screen height (css px) of the standing hero = cfg.standH x the contain-scale of the world inside the largest canvas (-1 = unknown). */
+export const PORTRAIT_FILL_PROBE = "(() => { const s = window.__amplifyRunner; const list = Array.from(document.querySelectorAll('canvas')); let best = null, area = 0; for (const c of list) { const r = c.getBoundingClientRect(); const a = r.width * r.height; if (a > area) { area = a; best = r; } } if (!s || !s.cfg || !s.cfg.world || !best) return -1; const sc = Math.min(best.width / s.cfg.world.w, best.height / s.cfg.world.h); return s.cfg.standH * sc; })()";
+/** A runner that letterboxes a wide world on a tall phone leaves a tiny hero; viewWorld() gives portrait a narrower world. */
+export function portraitFillWarning(heroPx: number): string | null {
+  if (!(heroPx > 0) || heroPx >= 44) return null;
+  return `On a portrait phone the hero is only ${Math.round(heroPx)} px tall, so the runner, obstacles and coins are tiny. Create each run with makeRunnerConfig({ world: viewWorld(innerWidth, innerHeight) }) (portrait gets a narrower 640-wide world), read state.cfg.world everywhere you draw and scale it to fill the full screen width.`;
 }
 /**
  * Static check of a runner-template game's source (pure). The locked core exposes WORLD-space collision helpers

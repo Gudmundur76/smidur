@@ -28,12 +28,14 @@ describe("runner QA analysis", () => {
     expect(() => new Function("document", "innerHeight", "innerWidth", `return ${RUNNER_JUMP_BUTTONS}`)({ querySelectorAll: () => [] }, 390, 844)).not.toThrow();
   });
   it("warns when a portrait phone shows the runner in a thin strip, and stays quiet otherwise", () => {
-    expect(portraitFillWarning(0.26)).toContain("26%"); expect(portraitFillWarning(0.26)).toContain("viewWorld");
-    expect(portraitFillWarning(0.53)).toBeNull(); expect(portraitFillWarning(-1)).toBeNull(); expect(portraitFillWarning(0)).toBeNull(); expect(portraitFillWarning(NaN)).toBeNull();
-    const probe = new Function("document", "innerHeight", `return ${PORTRAIT_FILL_PROBE}`);
-    const doc = (rects: Array<{ width: number; height: number }>) => ({ querySelectorAll: () => rects.map(r => ({ getBoundingClientRect: () => r })) });
-    expect(probe(doc([{ width: 390, height: 219 }, { width: 10, height: 10 }]), 844)).toBeCloseTo(219 / 844, 5);
-    expect(probe(doc([]), 844)).toBe(-1);
+    expect(portraitFillWarning(34)).toContain("34 px"); expect(portraitFillWarning(34)).toContain("viewWorld");
+    expect(portraitFillWarning(51)).toBeNull(); expect(portraitFillWarning(-1)).toBeNull(); expect(portraitFillWarning(0)).toBeNull(); expect(portraitFillWarning(NaN)).toBeNull();
+    const probe = (rect: { width: number; height: number } | null, world = { w: 640, h: 1300 }) =>
+      new Function("document", "window", `return ${PORTRAIT_FILL_PROBE.replace("window.__amplifyRunner", "window.r")}`)(
+        { querySelectorAll: () => (rect ? [{ getBoundingClientRect: () => rect }] : []) }, { r: { cfg: { standH: 84, world } } });
+    expect(probe({ width: 390, height: 844 })).toBeCloseTo(84 * (390 / 640), 5);
+    expect(probe({ width: 390, height: 844 }, { w: 960, h: 1100 })).toBeCloseTo(84 * (390 / 960), 5);
+    expect(probe(null)).toBe(-1);
   });
 });
 

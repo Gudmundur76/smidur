@@ -93,17 +93,24 @@ describe("registry has runner", () => {
       expect(w.window.__amplifyRunner).toBe(b); expect(b.qaBot).toBe(true);
     } finally { delete w.window; }
   });
-  it("viewWorld keeps landscape 960x540 and gives tall phones a taller world with the same width", async () => {
+  it("viewWorld keeps landscape 960x540 and gives portrait phones a narrower 640-wide world", async () => {
     const m = await load();
     expect(m.viewWorld(1280, 720)).toEqual({ w: 960, h: 540 }); expect(m.viewWorld(844, 390)).toEqual({ w: 960, h: 540 });
-    expect(m.viewWorld(390, 844)).toEqual({ w: 960, h: 1100 }); expect(m.viewWorld(768, 1024)).toEqual({ w: 960, h: 1100 });
+    expect(m.viewWorld(390, 844)).toEqual({ w: 640, h: 1300 }); expect(m.viewWorld(768, 1024)).toEqual({ w: 640, h: 853 });
     expect(m.viewWorld(1000, 1000)).toEqual({ w: 960, h: 864 });
     for (const bad of [[0, 0], [NaN, 5], [-3, 400]]) expect(m.viewWorld(bad[0], bad[1])).toEqual({ w: 960, h: 540 });
   });
   it("the same autopilot survives in the tall portrait world (only the ground line moves)", async () => {
     const m = await load(); const cfg = m.makeRunnerConfig({ world: m.viewWorld(390, 844) });
-    expect(cfg.world.h).toBe(1100); expect(cfg.groundY).toBeCloseTo(858, 5);
+    expect(cfg.world.w).toBe(640); expect(cfg.world.h).toBe(1300); expect(cfg.groundY).toBeCloseTo(1014, 5);
     for (let seed = 1; seed <= 8; seed++) { const r = m.simulate(cfg, lcg(seed), 45); expect(r.over).toBe(false); }
+  });
+  it("drawGap paints a lit crevasse (not a flat black hole) with plain canvas calls", async () => {
+    const m = await load(); const calls: string[] = [];
+    const ctx = new Proxy({}, { get: (_t, k) => (k === "createLinearGradient" ? () => ({ addColorStop() {} }) : (..._a: unknown[]) => { calls.push(String(k)); } ), set: () => true }) as unknown as CanvasRenderingContext2D;
+    m.drawGap(ctx, { x: 100, y: 500, w: 150 }, 900, 1.2);
+    expect(calls.filter(c => c === "fillRect").length).toBeGreaterThan(5); expect(calls).toContain("lineTo");
+    expect(RUNNER_GUIDANCE).toContain("drawGap(ctx, obstacleView(state, o)"); expect(RUNNER_GUIDANCE).not.toContain("chasm with a dark bottom");
   });
   it("screen-space drawing helpers return finite rects that match the world-space collision boxes", async () => {
     const m = await load(); const cfg = m.makeRunnerConfig({}); const s = m.createRunner(cfg, lcg(5));
