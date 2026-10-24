@@ -32,7 +32,7 @@ export const RUNNER_AIRBORNE = "(function(){var s=window.__amplifyRunner;return 
 export function analyzeRunnerTouch(res: { jumped: string | null; tried: number; inconclusive: boolean }): DeepReport {
   const out = emptyDeep();
   if (res.jumped) { out.facts.push(`phone touch: a tap on ${res.jumped} made the runner jump`); return out; }
-  if (res.inconclusive || res.tried === 0) { out.facts.push("phone touch: the jump probe was inconclusive (run ended or the runner was not on the ground)"); return out; }
+  if (res.inconclusive || res.tried < 2) { out.facts.push("phone touch: the jump probe was inconclusive (run ended or the runner was not on the ground)"); return out; }
   out.hard.push(`On a phone, tapping the screen (${res.tried} spots: right half, centre, left half and any JUMP button) never made the runner jump. Bind pointerdown on the game root/canvas (touch-action: none) to setInput(state, { jump: true }) and pointerup/pointercancel to false, and show a clear on-screen hint.`);
   return out;
 }

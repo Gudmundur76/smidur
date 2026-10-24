@@ -22,6 +22,7 @@ describe("runner QA analysis", () => {
     expect(analyzeRunnerTouch({ jumped: null, tried: 4, inconclusive: false }).hard.length).toBe(1);
     expect(analyzeRunnerTouch({ jumped: null, tried: 1, inconclusive: true }).hard).toEqual([]);
     expect(analyzeRunnerTouch({ jumped: null, tried: 0, inconclusive: false }).hard).toEqual([]);
+    expect(analyzeRunnerTouch({ jumped: null, tried: 1, inconclusive: false }).hard).toEqual([]);
   });
   it("only looks for jump-like buttons and never pause/menu/mute", () => {
     expect(RUNNER_JUMP_BUTTONS).toContain("pause|menu|mute"); expect(RUNNER_JUMP_BUTTONS).toContain("jump");
