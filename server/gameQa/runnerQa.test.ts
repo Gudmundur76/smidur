@@ -147,3 +147,11 @@ describe("analyzeTafl restart", () => {
     expect(analyzeTafl({ ...base, restart: "nobutton" }, "d").issues.length).toBe(1);
   });
 });
+
+import { ENDS_RUN_BUTTON } from "./playtest";
+describe("ENDS_RUN_BUTTON", () => {
+  it("blocks run-ending buttons only", () => {
+    for (const t of ["YIELD", "Resign", "Give up", "MENU", "Main Menu", "Quit"]) expect(ENDS_RUN_BUTTON.test(t)).toBe(true);
+    for (const t of ["UNDO", "NEW GAME", "Play again", "Start", "Hint"]) expect(ENDS_RUN_BUTTON.test(t)).toBe(false);
+  });
+});

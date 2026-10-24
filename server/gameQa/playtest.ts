@@ -311,7 +311,7 @@ async function taflPlay(page: Page, ms: number): Promise<TaflSample> {
     await click(page, pt.x, pt.y);
     return true;
   };
-  let illegalDone = 0, guard = 0;
+  let illegalDone = 0, guard = 0, preRestarted = false;
   while (Date.now() < until && guard++ < 400) {
     const s = await snap();
     if (s === undefined) { await sleep(400); continue; }
@@ -319,6 +319,12 @@ async function taflPlay(page: Page, ms: number): Promise<TaflSample> {
     if (!s) { await sleep(400); continue; }
     t.sawBoard = true;
     t.maxMoves = Math.max(t.maxMoves, s.moves);
+    if (s.winner && t.tries === 0 && !preRestarted) {
+      // The game was already over when the bot arrived (another probe ended it): start a fresh one first.
+      preRestarted = true;
+      const b0 = await evaluate<{ x: number; y: number } | null>(page, `(() => { const b = [...document.querySelectorAll("button")].find(el => /play again|new game|rematch|try again|restart/i.test(el.textContent || "") && el.getBoundingClientRect().width > 0); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+      if (b0) { await click(page, b0.x, b0.y); await sleep(1500); continue; }
+    }
     if (s.winner) {
       t.ended = s.winner === "draw" ? "draw" : s.winner === "A" ? "raiders won" : "defenders won";
       const box = await evaluate<{ x: number; y: number } | null>(page, `(() => { const b = [...document.querySelectorAll("button")].find(el => /play again|new game|rematch|try again|restart/i.test(el.textContent || "") && el.getBoundingClientRect().width > 0); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
@@ -374,6 +380,8 @@ async function taflPlay(page: Page, ms: number): Promise<TaflSample> {
   return t;
 }
 
+/** Buttons that end or leave the run: the generic bot must not press them or it kills the game it is testing. */
+export const ENDS_RUN_BUTTON = /\b(yield|resign|give\s*up|surrender|quit|exit|abandon|forfeit|main\s*menu|menu)\b/i;
 async function pointerPlay(page: Page, ms: number, width: number, height: number, idleDiff: number | null): Promise<PointerProbe> {
   const probe: PointerProbe = { clicks: 0, reactions: 0, textChanges: 0, scoreGain: null, controls: 0 };
   const firstScore = ((await evaluate<QaSample>(page, QA_LAST))?.score) ?? null;
@@ -393,7 +401,7 @@ async function pointerPlay(page: Page, ms: number, width: number, height: number
     if (before && after && (await imageDiff(before, after)) > (idleDiff ?? 0) + 1.5) probe.reactions += 1;
   };
   for (let round = 0; Date.now() < until; round += 1) {
-    const buttons = (await evaluate<Array<{ x: number; y: number; t: string }>>(page, PLAY_BUTTONS)) ?? [];
+    const buttons = ((await evaluate<Array<{ x: number; y: number; t: string }>>(page, PLAY_BUTTONS)) ?? []).filter(b => !ENDS_RUN_BUTTON.test(b.t));
     const fresh = buttons.filter(b => !seen.has(b.t));
     const pick = fresh.length > 0 ? fresh[0] : buttons[round % Math.max(1, buttons.length)];
     if (pick) { seen.add(pick.t); probe.controls += 1; await attempt(pick.x, pick.y); }
