@@ -109,9 +109,9 @@ describe("registry has runner", () => {
     const m = await load(); const calls: string[] = [];
     const ctx = new Proxy({}, { get: (_t, k) => ((k === "createLinearGradient" || k === "createRadialGradient") ? () => ({ addColorStop() {} }) : (..._a: unknown[]) => { calls.push(String(k)); } ), set: () => true }) as unknown as CanvasRenderingContext2D;
     m.drawGap(ctx, { x: 100, y: 500, w: 150 }, 900, 1.2);
-    expect(calls.filter(c => c === "fillRect").length).toBeGreaterThan(4); expect(calls).toContain("lineTo");
+    expect(calls.filter(c => c === "quadraticCurveTo").length).toBeGreaterThan(4); expect(calls).toContain("clip"); expect(calls).toContain("lineTo"); expect(calls).toContain("stroke"); // tapered walls + rounded lips, no posts
     expect(calls).toContain("ellipse"); // soft mist, not hard-edged rectangles
-    expect(RUNNER_GUIDANCE).toContain("drawGap(ctx, obstacleView(state, o)"); expect(RUNNER_GUIDANCE).not.toContain("chasm with a dark bottom");
+    expect(RUNNER_GUIDANCE).toContain("drawGap(ctx, obstacleView(state, o)"); expect(RUNNER_GUIDANCE).not.toContain("chasm with a dark bottom"); expect(RUNNER_GUIDANCE).toContain("MILESTONE TEXT");
   });
   it("screen-space drawing helpers return finite rects that match the world-space collision boxes", async () => {
     const m = await load(); const cfg = m.makeRunnerConfig({}); const s = m.createRunner(cfg, lcg(5));

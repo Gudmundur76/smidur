@@ -84,26 +84,50 @@ export function obstacleView(s: RunnerState, o: Obstacle) {
 export function coinView(s: RunnerState, p: Coin) { return { x: p.x - s.distance, y: p.y, r: 14 }; }
 /** Draw a "gap" obstacle as a glacier crevasse ON TOP of finished ground tiles (v = obstacleView(...), bottom = screen-bottom in world units). Never a flat black hole: depth gradient, lit rims, icicle teeth, rising mist. */
 export function drawGap(ctx: CanvasRenderingContext2D, v: { x: number; y: number; w: number }, bottom: number, time = 0) {
-  const g = ctx.createLinearGradient(0, v.y, 0, bottom);
-  g.addColorStop(0, "#27475a"); g.addColorStop(0.3, "#102230"); g.addColorStop(1, "#05090d");
-  ctx.fillStyle = g; ctx.fillRect(v.x, v.y, v.w, bottom - v.y);
-  ctx.fillStyle = "#9fd0de";
-  ctx.fillRect(v.x - 3, v.y - 2, 5, 34); ctx.fillRect(v.x + v.w - 2, v.y - 2, 5, 34);
-  ctx.fillStyle = "#cfe6ee";
-  ctx.fillRect(v.x - 8, v.y - 3, 8, 3); ctx.fillRect(v.x + v.w, v.y - 3, 8, 3);
-  ctx.fillStyle = "#4c8296";
-  const n = Math.max(2, Math.floor(v.w / 38));
+  const x0 = v.x, x1 = v.x + v.w, y = v.y, depth = Math.max(80, bottom - y), inset = Math.min(v.w * 0.22, 26);
+  ctx.save();
+  // Tapered, crumbling-lip crevasse: the walls lean inwards and the lips are rounded, so it never reads as a rectangle.
+  const trace = () => {
+  const path = ctx;
+  path.beginPath();
+  path.moveTo(x0 - 6, y - 1);
+  path.quadraticCurveTo(x0 + 2, y + 10, x0 + inset * 0.6, y + depth * 0.25);
+  path.quadraticCurveTo(x0 + inset, y + depth * 0.7, x0 + inset * 1.2, y + depth);
+  path.lineTo(x1 - inset * 1.2, y + depth);
+  path.quadraticCurveTo(x1 - inset, y + depth * 0.7, x1 - inset * 0.6, y + depth * 0.25);
+  path.quadraticCurveTo(x1 - 2, y + 10, x1 + 6, y - 1);
+  path.closePath();
+  };
+  const g = ctx.createLinearGradient(0, y, 0, y + depth);
+  g.addColorStop(0, "#2b5063"); g.addColorStop(0.25, "#10242f"); g.addColorStop(1, "#04080c");
+  ctx.fillStyle = g; trace(); ctx.fill();
+  trace(); ctx.clip();
+  // Ice walls: soft side shading and a few teeth that follow the walls.
+  const wl = ctx.createLinearGradient(x0, 0, x0 + inset * 2.5, 0);
+  wl.addColorStop(0, "rgba(127,183,201,0.35)"); wl.addColorStop(1, "rgba(127,183,201,0)");
+  ctx.fillStyle = wl; ctx.fillRect(x0, y, inset * 2.5, depth);
+  const wr = ctx.createLinearGradient(x1, 0, x1 - inset * 2.5, 0);
+  wr.addColorStop(0, "rgba(127,183,201,0.25)"); wr.addColorStop(1, "rgba(127,183,201,0)");
+  ctx.fillStyle = wr; ctx.fillRect(x1 - inset * 2.5, y, inset * 2.5, depth);
+  ctx.fillStyle = "#5b93a8";
+  const n = Math.max(2, Math.floor(v.w / 42));
   for (let i = 0; i < n; i++) {
-    const tx = v.x + ((i + 0.5) * v.w) / n, th = 18 + ((i * 37) % 26);
-    ctx.beginPath(); ctx.moveTo(tx - 7, v.y + 2); ctx.lineTo(tx + 7, v.y + 2); ctx.lineTo(tx, v.y + 2 + th); ctx.closePath(); ctx.fill();
+    const tx = x0 + inset + ((i + 0.5) * (v.w - inset * 2)) / n, th = 16 + ((i * 37) % 26);
+    ctx.beginPath(); ctx.moveTo(tx - 6, y); ctx.quadraticCurveTo(tx - 2, y + th * 0.5, tx, y + th); ctx.quadraticCurveTo(tx + 2, y + th * 0.5, tx + 6, y); ctx.closePath(); ctx.fill();
   }
   for (let i = 0; i < 3; i++) {
-    const mx = v.x + (v.w * (i + 0.5)) / 3, my = v.y + 50 + ((time * 40 + i * 50) % 80), mr = Math.max(14, v.w / 5);
+    const mx = x0 + (v.w * (i + 0.5)) / 3, my = y + 50 + ((time * 40 + i * 50) % 80), mr = Math.max(14, v.w / 5);
     const mg = ctx.createRadialGradient(mx, my, 0, mx, my, mr);
     const ma = 0.16 + 0.07 * Math.sin(time * 2 + i * 2);
     mg.addColorStop(0, "rgba(127,183,201," + ma.toFixed(3) + ")"); mg.addColorStop(1, "rgba(127,183,201,0)");
     ctx.fillStyle = mg; ctx.beginPath(); ctx.ellipse(mx, my, mr, mr * 0.55, 0, 0, Math.PI * 2); ctx.fill();
   }
+  ctx.restore();
+  // Rounded, lit lips (thin strokes, no posts).
+  ctx.lineCap = "round"; ctx.lineJoin = "round";
+  ctx.strokeStyle = "rgba(207,230,238,0.9)"; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(x0 - 6, y - 1); ctx.quadraticCurveTo(x0 + 2, y + 10, x0 + inset * 0.6, y + depth * 0.25); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x1 + 6, y - 1); ctx.quadraticCurveTo(x1 - 2, y + 10, x1 - inset * 0.6, y + depth * 0.25); ctx.stroke();
 }
 function overGap(s: RunnerState, cx: number) { return s.obstacles.some(o => o.kind === "gap" && cx > o.x + 8 && cx < o.x + o.w - 8); }
 function spawn(s: RunnerState) {
@@ -210,4 +234,5 @@ export function simulate(cfg: RunnerConfig, rng: Rng, seconds: number, bot = tru
 export const RUNNER_GUIDANCE = `RUNNER TEMPLATE (LOCKED CORE). The file ${RUNNER_CORE_PATH} ALREADY EXISTS and is tested: do NOT output, edit or reimplement it - import from "./runner".
 API: makeRunnerConfig({ world (use viewWorld(innerWidth, innerHeight)), groundY, playerX, gravity, jumpV, startSpeed, maxSpeed, accel, lives, doubleJump }) -> cfg · createRunner(cfg, rng, best) -> state · setInput(state, { jump?, duck? }) (hold jump = higher jump, release early = short hop; jump presses are buffered and coyote time is built in) · step(state, dt) -> events [{ type: "jump"|"doubleJump"|"land"|"coin"|"hit"|"death"|"milestone"|"duck", x, y, n? }] (call once per frame with the real dt; it slices to 1/120 s) · DRAW ONLY with the screen-space helpers (they return pixels of the world: x already has state.distance removed, y points down, top-left origin - never subtract the distance again): playerRect(state) -> { x, y, w, h, feetX, feetY, ducking } (the hero's collision box and where its feet are: draw the hero sprite with its feet at feetX/feetY and at least h tall) · obstacleView(state, o) -> { x, y, w, h, kind } for every o of state.obstacles ("low" = jump over, "high" = hanging bar, DUCK under it, "gap" = pit in the ground, jump across: for a gap x..x+w is the open pit and y is the ground line) · coinView(state, p) -> { x, y, r } for every p of state.pickups. playerBox, obstacleRect and screenX are the WORLD-space collision helpers used inside the core ({ x, w, top, bottom } - they have no y or h): never draw with them, never cast their result to any to read other fields. Event x/y are screen positions (use them for dust, popups and shake) · state.obstacles, state.pickups, state.speed, state.distance, state.score, state.coins, state.lives, state.invulnerable, state.over, state.reason, state.best · drawGap(ctx, obstacleView(state, o), screenBottomInWorldUnits, timeSeconds) draws a "gap" as a glacier crevasse (call it after the ground tiles are drawn, for every gap view) · autoPlay(state) for a demo/attract mode.
 Call step(state, dt) exactly once per animation frame with the real frame time (never a fixed dt, never skip frames) and only call setInput from pointer/key events (down = true, up = false), never every frame. The playtest flies the run with the reference autopilot, so a game that bypasses step() or overwrites input is reported as broken. Pass gameRandom from "@amplify/game/2d" as rng. The core guarantees fairness (spacing always leaves room to land and react, gaps never wider than half a jump) - do NOT add your own obstacles or change speeds.
+MILESTONE TEXT: on the 'milestone' event show the distance label SMALL near the top-centre (under the HUD, never mid-screen over the track) and fade it out within 1.2 s (alpha = 1 - t/1.2); never leave it up while obstacles are on screen.
 YOUR JOB (theme, art, feel - not rules): title screen with Start; one-thumb controls: tap anywhere / Space / Up = jump (hold for height), a big DUCK button bottom-left on touch (plus Down / S on keyboard) that sets input.duck while held; HUD with score, coins and best; game over with score, best (localStorage), Retry button. Draw from the state every frame with requestAnimationFrame: 3-4 parallax background layers (scroll at 0.1x-0.6x of state.distance), ground tiles (leave the real gaps open), a player with run/jump/duck/hit poses (draw each frame from a few baked offscreen-canvas sprites, never ctx.filter or shadowBlur), obstacles that LOOK like their kind (low = rocks/stumps/crates, high = banner bar/branch/beam at the right height, gap = draw the ground tiles in FULL, then call drawGap for every gap - never leave a flat black hole), coins with a spin, dust puffs on land, screen shake and a short slow-down on hit, milestone popups every 1000 m, speed lines when fast. Use createJuice/sfx from the runtime for hit-stop, shake, rising coin pitch. Create every run with makeRunnerConfig({ world: viewWorld(innerWidth, innerHeight) }) - landscape stays 960x540, portrait phones get a narrower 640-wide world as tall as the screen so the hero is big enough to read; decide it when a run starts and never change it mid-run. Never hard-code 960 or 540: read state.cfg.world everywhere you draw. Size the canvas to the full available width at the world aspect ratio with devicePixelRatio (cap 2), centred vertically; the playtest warns when the hero is shorter than 44 css px on a portrait phone. Obstacles are the most important thing on screen: give each one a light rim or glow in a colour that contrasts with the backdrop (bone/ember on dark art) and a contact shadow, and make "low" obstacles at least as tall as half the hero. Draw the backdrop cover-fit (scale = max(world.w/imgW, world.h/imgH), anchored so the horizon sits just above groundY) and fill any extra height above it with a sky gradient - never stretch the art. Anchor the HUD to the screen edges and make the DUCK and jump areas large: the DUCK button is at least 72x72 px with a solid dark fill (alpha >= 0.6), a 2 px ember border and a clear label, placed over the ground strip below the runner's feet, never over the sky or the lane where obstacles arrive. No translucent circle, halo or box behind the player (it reads as a debug hitbox) - use only a soft elliptical ground shadow under the feet. Dark Nordic look unless the brief says otherwise. All UI text in English.`;
