@@ -868,3 +868,10 @@ export const assetProvenance = pgTable("asset_provenance", {
 }, table => ({
   projectIndex: index("asset_provenance_project_idx").on(table.projectId, table.createdAt),
 }));
+
+/** Old public slugs after a rename: /share/<oldSlug> 301-redirects to the project's current slug (SEO-safe). */
+export const slugRedirects = pgTable("slug_redirects", {
+  oldSlug: varchar("oldSlug", { length: 80 }).primaryKey(),
+  projectId: integer("projectId").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});

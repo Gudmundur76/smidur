@@ -5,7 +5,7 @@ import { and, desc, eq, isNotNull } from "drizzle-orm";
 import { projects, projectVersions } from "../drizzle/schema";
 import { RUNTIME_VERSION } from "../shared/codeFrame";
 import { fallbackGameListing, gameDimensionOfSpec, gameKeyArtKey, isGameSpec, type GameListing } from "../shared/gameListing";
-import { getDb } from "./db";
+import { getDb, resolveSlugRedirect } from "./db";
 import { parseStoredListing } from "./gameListing";
 import { storageGetSignedUrl } from "./storage";
 import { pwaHeadMarkup, registerPublishedPwa } from "./publishedPwa";
@@ -464,6 +464,9 @@ export function registerPublishedPages(app: Express) {
       const lookup = await publishedPageParts(slug, "https://amplify.is");
       if (lookup.status === "error") return next();
       if (lookup.status === "missing") {
+        // Renamed project: permanent redirect from the old slug so links and rankings follow.
+        const moved = await resolveSlugRedirect(slug).catch(() => null);
+        if (moved) return res.redirect(301, `/share/${moved}`);
         // Phase 80: a real 404 (no soft-404) — the SPA still renders its "not found" message.
         res.setHeader("Cache-Control", "public, max-age=60");
         return res.status(404).type("html").send(shell.replace("<head>", `<head>\n    <meta name="robots" content="noindex" />`));

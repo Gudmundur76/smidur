@@ -2,9 +2,10 @@ import { and, count, desc, eq, getTableColumns, gt, inArray, like, lt, ne, sql }
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { aiUsageEvents, auditEvents, buildCandidates, authIdentities, betaFeedback, creditsLedger, InsertUser, projectBuilds, projectEntityRecords, projectInvites, projectMemberships, projectVersions, projects, siteImports, users, type InsertAiUsageEvent, type ProjectBuild } from "../drizzle/schema";
+import { aiUsageEvents, auditEvents, buildCandidates, authIdentities, betaFeedback, creditsLedger, InsertUser, projectBuilds, projectEntityRecords, projectInvites, projectMemberships, projectVersions, projects, slugRedirects, siteImports, users, type InsertAiUsageEvent, type ProjectBuild } from "../drizzle/schema";
 import { appSpecSchema, validateEntityRecord, type AppSpec } from "../shared/appSpec";
 import { accessPolicy, canPerform, effectiveAccess, hiddenFieldsForRead } from "../shared/appAccess";
+import { validateSlug } from "../shared/slug";
 import { capVisualAssets, visualAssetSchema, type VisualAsset } from "../shared/visualKit";
 import { applyDesignToSpec, designSpecSchema, type DesignSpec } from "../shared/designSkills";
 import { buildInjectedDesignSpec, inferGeneratedAppType, injectDesignPlan, type DesignPlan } from "./design";
@@ -20,7 +21,7 @@ export const VISUAL_ASSET_COST = VISUAL_ASSET_COST_CREDITS;
 export const STARTING_CREDITS = 72;
 export type GeneratedAppType = AppSpec["appType"];
 export { inferGeneratedAppType };
-export type AuditEventType = "project.social_shared" | "project.design_changed" | "project.created" | "project.version_created" | "project.build_started" | "project.build_succeeded" | "project.build_failed" | "entity.public_submitted" | "project.rollback" | "project.published" | "project.unpublished" | "project.invite_created" | "project.invite_accepted" | "project.invite_revoked" | "project.invite_resent" | "project.member_role_changed" | "project.member_removed" | "entity.created" | "entity.updated" | "entity.deleted" | "entity.bulk_deleted" | "user.role_changed" | "user.identity_linked" | "user.identity_unlinked";
+export type AuditEventType = "project.social_shared" | "project.slug_changed" | "project.design_changed" | "project.created" | "project.version_created" | "project.build_started" | "project.build_succeeded" | "project.build_failed" | "entity.public_submitted" | "project.rollback" | "project.published" | "project.unpublished" | "project.invite_created" | "project.invite_accepted" | "project.invite_revoked" | "project.invite_resent" | "project.member_role_changed" | "project.member_removed" | "entity.created" | "entity.updated" | "entity.deleted" | "entity.bulk_deleted" | "user.role_changed" | "user.identity_linked" | "user.identity_unlinked";
 export type ProjectMemberRole = "owner" | "editor" | "viewer";
 const roleRank: Record<ProjectMemberRole, number> = { viewer: 1, editor: 2, owner: 3 };
 
@@ -516,7 +517,12 @@ export async function unpublishProject(actorOpenId: string, projectId: number) {
 export async function getPublishedProjectBySlug(publicSlug: string) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
-  const [project] = await db.select().from(projects).where(and(eq(projects.publicSlug, publicSlug), sql`${projects.publishedVersion} is not null`)).limit(1);
+  let [project] = await db.select().from(projects).where(and(eq(projects.publicSlug, publicSlug), sql`${projects.publishedVersion} is not null`)).limit(1);
+  if (!project) {
+    // A renamed project keeps answering API calls made with its old slug (published apps may have it baked in).
+    const [alias] = await db.select().from(slugRedirects).where(eq(slugRedirects.oldSlug, publicSlug)).limit(1);
+    if (alias) [project] = await db.select().from(projects).where(and(eq(projects.id, alias.projectId), sql`${projects.publishedVersion} is not null`)).limit(1);
+  }
   if (!project?.publishedVersion) return undefined;
   const [version] = await db.select().from(projectVersions).where(and(eq(projectVersions.projectId, project.id), eq(projectVersions.version, project.publishedVersion))).limit(1);
   if (!version) return undefined;
@@ -1525,5 +1531,38 @@ export async function adoptBuildCandidate(actorOpenId: string, projectId: number
     await tx.delete(buildCandidates).where(eq(buildCandidates.id, candidate.id));
     await writeAuditEvent(tx, { projectId, actorOpenId, eventType: "project.version_created", entityType: "project_version", entityId: String(version.id), metadata: { version: versionNumber, adoptedCandidateOf: buildId } });
     return version;
+  });
+}
+
+/** Current slug for a renamed project's old slug, or null. Used for the 301 on /share/<oldSlug>. */
+export async function resolveSlugRedirect(oldSlug: string): Promise<string | null> {
+  const db = await getDb();
+  if (!db) return null;
+  const [row] = await db.select({ slug: projects.publicSlug }).from(slugRedirects)
+    .innerJoin(projects, eq(projects.id, slugRedirects.projectId))
+    .where(and(eq(slugRedirects.oldSlug, oldSlug), sql`${projects.publishedVersion} is not null`)).limit(1);
+  return row?.slug && row.slug !== oldSlug ? row.slug : null;
+}
+
+/** Owner renames the public URL. The old slug keeps 301-redirecting; slugs are never reused by another project. */
+export async function changePublicSlug(actorOpenId: string, projectId: number, desired: string) {
+  const slug = desired.trim().toLowerCase();
+  const invalid = validateSlug(slug);
+  if (invalid) throw new Error(invalid);
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db.transaction(async tx => {
+    const { project } = await requireProjectAccess(tx, actorOpenId, projectId, "owner");
+    if (!project.publicSlug || !project.publishedVersion) throw new Error("Birtu verkefnið áður en slóðinni er breytt.");
+    if (project.publicSlug === slug) return { slug, previous: slug, changed: false };
+    const [taken] = await tx.select({ id: projects.id }).from(projects).where(eq(projects.publicSlug, slug)).limit(1);
+    if (taken) throw new Error("Þessi slóð er þegar í notkun.");
+    const [alias] = await tx.select().from(slugRedirects).where(eq(slugRedirects.oldSlug, slug)).limit(1);
+    if (alias && alias.projectId !== projectId) throw new Error("Þessi slóð er þegar í notkun.");
+    if (alias) await tx.delete(slugRedirects).where(eq(slugRedirects.oldSlug, slug));
+    await tx.insert(slugRedirects).values({ oldSlug: project.publicSlug, projectId }).onConflictDoNothing();
+    await tx.update(projects).set({ publicSlug: slug, updatedAt: new Date() }).where(eq(projects.id, projectId));
+    await writeAuditEvent(tx, { projectId, actorOpenId, eventType: "project.slug_changed", entityType: "project", entityId: String(projectId), metadata: { from: project.publicSlug, to: slug } });
+    return { slug, previous: project.publicSlug, changed: true };
   });
 }

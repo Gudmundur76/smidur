@@ -16,8 +16,9 @@ import { useModelChoice } from "@/lib/modelChoice";
 import { canonicalOrigin } from "@shared/canonicalHost";
 import { AUTO_FIX_NOTICE, decideAutoFix } from "@shared/selfCheck";
 import { wantsGame } from "@shared/games";
+import { suggestSlug, validateSlug } from "@shared/slug";
 import { toEntityData } from "@shared/entityData";
-import { ArrowLeft, BarChart3, Check, Download, Code2, Copy, ExternalLink, Eye, Github, LayoutGrid, Loader2, Megaphone, MessageSquare, PlayCircle, Palette, Rocket, RotateCcw } from "lucide-react";
+import { ArrowLeft, BarChart3, Check, Download, Code2, Copy, ExternalLink, Eye, Github, LayoutGrid, Loader2, Megaphone, MessageSquare, PlayCircle, Palette, Pencil, Rocket, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "wouter";
 import { usePostizReturnNotice } from "@/components/social/SocialShareDialog";
@@ -53,6 +54,7 @@ export default function Builder() {
   const [notice, setNotice] = useState("");
   const [dirty, setDirty] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
+  const [slugDraft, setSlugDraft] = useState<string | null>(null);
   // The code workbench stays mounted once opened, so switching to the preview never drops unsaved edits.
   const [codeOpened, setCodeOpened] = useState(false);
   useEffect(() => {
@@ -191,6 +193,7 @@ export default function Builder() {
   const createRecord = trpc.entities.create.useMutation();
   const publish = trpc.projects.publish.useMutation({ onSuccess: () => { track("publish"); void projectQuery.refetch(); } });
   const unpublish = trpc.projects.unpublish.useMutation({ onSuccess: () => void projectQuery.refetch() });
+  const setSlug = trpc.projects.setSlug.useMutation({ onSuccess: () => { setSlugDraft(null); void projectQuery.refetch(); } });
 
   const sendEdit = async (request: string) => {
     if (!project) return false;
@@ -712,6 +715,11 @@ export default function Builder() {
                 {linkCopied ? <Check size={14} /> : <Copy size={14} />}
               </button>
               {project.accessRole === "owner" && (
+                <button type="button" className="icon-button" onClick={() => setSlugDraft(suggestSlug(project.publicSlug, project.name))} aria-label={t("Breyta slóð", "Edit link")} title={t("Breyta slóð", "Edit link")}>
+                  <Pencil size={14} />
+                </button>
+              )}
+              {project.accessRole === "owner" && (
                 <button type="button" className="text-button muted" onClick={() => unpublish.mutate({ projectId: project.id })} disabled={unpublish.isPending}>{t("Taka úr birtingu", "Unpublish")}</button>
               )}
             </div>
@@ -723,6 +731,15 @@ export default function Builder() {
         </div>
       </header>
 
+      {slugDraft !== null && publicPath && (
+        <form className="builder-notice" role="status" onSubmit={e => { e.preventDefault(); if (!validateSlug(slugDraft)) setSlug.mutate({ projectId: project.id, slug: slugDraft }); }}>
+          <span>{canonicalOrigin(window.location.href)}/share/</span>
+          <input value={slugDraft} onChange={e => setSlugDraft(e.target.value.toLowerCase())} maxLength={60} aria-label={t("Slóð", "Link")} style={{ minWidth: 160 }} autoFocus />
+          <button type="submit" className="build-btn small" disabled={setSlug.isPending || !!validateSlug(slugDraft)}>{t("Vista", "Save")}</button>
+          <button type="button" className="text-button muted" onClick={() => setSlugDraft(null)}>{t("Hætta við", "Cancel")}</button>
+          <small>{validateSlug(slugDraft) ?? t("Gamla slóðin vísar áfram á þá nýju (301).", "The old link keeps redirecting to the new one (301).")}{setSlug.error ? ` ${setSlug.error.message}` : ""}</small>
+        </form>
+      )}
       {(notice || publish.error || unpublish.error) && (
         <div className="builder-notice" role="status">{notice || publish.error?.message || unpublish.error?.message}</div>
       )}
