@@ -22,8 +22,12 @@ export function analyzeRunner(samples: RunnerSample[], judge = true, label = "de
 }
 /** Visible buttons that look like a jump control (never pause/menu/mute, which would derail the probe). */
 export const RUNNER_JUMP_BUTTONS = "Array.from(document.querySelectorAll('button,[role=button],[data-jump],[class*=jump i],[class*=btn i]')).map(function(el){var r=el.getBoundingClientRect();var label=((el.getAttribute('aria-label')||'')+' '+(el.textContent||'')+' '+(typeof el.className==='string'?el.className:'')).trim();var ok=r.width>=20&&r.height>=20&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth;return ok&&/\\bjump\\b|\\bflap\\b|\\bhop\\b|\\bup\\b|\\u25b2|\\u2b06|\\u2191/i.test(label)&&!/pause|menu|mute|sound|music|home|settings|quit|restart|retry|full/i.test(label)?{x:r.left+r.width/2,y:r.top+r.height/2,label:label.slice(0,24)}:null}).filter(Boolean).slice(0,3)";
-/** With the autopilot paused: true when the runner left the ground (or is rising) shortly after a tap. */
-export const RUNNER_PAUSE_BOT = "(function(){var s=window.__amplifyRunner;if(!s||s.over)return false;window.__amplifyQaBot=false;s.qaBot=false;return !!s.grounded})()";
+/**
+ * Pause the autopilot for a tap probe, but only when it is safe: the runner is grounded and the nearest obstacle is more than
+ * about 1.2 s away (a 250 ms pause can then never cost the run). Also clears any held input so the tap is a fresh press.
+ * Returns true when paused, false when the caller should re-arm and retry later.
+ */
+export const RUNNER_PAUSE_BOT = "(function(){var s=window.__amplifyRunner;if(!s||s.over||!s.grounded)return false;var px=s.distance+s.cfg.playerX,v=s.speed;for(var i=0;i<s.obstacles.length;i++){var o=s.obstacles[i],front=o.x-px,back=o.x+o.w-px;if(back<-40)continue;if(front<v*1.2+80)return false;break}window.__amplifyQaBot=false;s.qaBot=false;s.input.jump=false;s.input.duck=false;s.jumpHeldPrev=false;return true})()";
 export const RUNNER_AIRBORNE = "(function(){var s=window.__amplifyRunner;return s?{air:!s.grounded||s.jumpsUsed>0||s.vy>0,over:!!s.over}:null})()";
 export function analyzeRunnerTouch(res: { jumped: string | null; tried: number; inconclusive: boolean }): DeepReport {
   const out = emptyDeep();

@@ -547,16 +547,22 @@ async function runnerTouchProbe(page: Page, width: number, height: number): Prom
   let jumped: string | null = null;
   let inconclusive = false;
   for (const spot of spots) {
-    const ready = await evaluate<boolean>(page, RUNNER_PAUSE_BOT).catch(() => false);
+    // Wait (autopilot running) until pausing it is safe: grounded and no obstacle about to arrive.
+    let ready = false;
+    for (let attempt = 0; attempt < 8 && !ready; attempt++) {
+      ready = Boolean(await evaluate<boolean>(page, RUNNER_PAUSE_BOT).catch(() => false));
+      if (!ready) {
+        await evaluate(page, RUNNER_ARM).catch(() => undefined);
+        await sleep(350);
+      }
+    }
     if (!ready) {
-      await evaluate(page, RUNNER_ARM).catch(() => undefined);
       inconclusive = tried === 0;
-      await sleep(500);
-      continue;
+      break;
     }
     tried++;
     await tapGesture(page, spot.x, spot.y);
-    await sleep(250);
+    await sleep(350);
     const after = await evaluate<{ air: boolean; over: boolean } | null>(page, RUNNER_AIRBORNE);
     await evaluate(page, RUNNER_ARM).catch(() => undefined);
     if (after?.air) { jumped = spot.label; break; }

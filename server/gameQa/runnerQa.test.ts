@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyzeRunner, analyzeRunnerTouch, PORTRAIT_FILL_PROBE, portraitFillWarning, RUNNER_JUMP_BUTTONS, runnerSourceIssues, type RunnerSample } from "./runnerQa";
+import { analyzeRunner, analyzeRunnerTouch, PORTRAIT_FILL_PROBE, portraitFillWarning, RUNNER_JUMP_BUTTONS, RUNNER_PAUSE_BOT, runnerSourceIssues, type RunnerSample } from "./runnerQa";
 const sample = (t: number, distance: number, over = false, reason = ""): RunnerSample => ({ t, distance, score: distance, coins: 3, over, reason, speed: 330 + t * 10, lives: 3 });
 describe("runner QA analysis", () => {
   it("passes a run the autopilot survived", () => {
@@ -59,5 +59,33 @@ describe("runner source audit", () => {
     const issues = runnerSourceIssues([core, game("ctx.fillStyle = 'red'; ctx.fillRect(10, 10, 20, 20);")]);
     expect(issues).toHaveLength(1);
     expect(issues[0]).toContain("never calls");
+  });
+});
+
+describe("runner touch probe pause", () => {
+  const run = (state: unknown) => {
+    const win: Record<string, unknown> = { __amplifyRunner: state, __amplifyQaBot: true };
+    const result = new Function("window", `return ${RUNNER_PAUSE_BOT}`)(win);
+    return { result, win };
+  };
+  const base = () => ({ over: false, grounded: true, distance: 100, speed: 400, cfg: { playerX: 200 }, qaBot: true, jumpHeldPrev: true, input: { jump: true, duck: true }, obstacles: [] as Array<{ x: number; w: number }> });
+  it("pauses and clears held input when nothing is close", () => {
+    const s = base(); s.obstacles = [{ x: 100 + 200 + 900, w: 50 }];
+    const { result, win } = run(s);
+    expect(result).toBe(true); expect(s.qaBot).toBe(false); expect(win.__amplifyQaBot).toBe(false);
+    expect(s.input).toEqual({ jump: false, duck: false }); expect(s.jumpHeldPrev).toBe(false);
+  });
+  it("keeps the autopilot when an obstacle is about to arrive, when airborne, over, or missing", () => {
+    const near = base(); near.obstacles = [{ x: 100 + 200 + 300, w: 50 }];
+    expect(run(near).result).toBe(false); expect(near.qaBot).toBe(true); expect(near.input.jump).toBe(true);
+    const air = base(); air.grounded = false; expect(run(air).result).toBe(false); expect(air.qaBot).toBe(true);
+    const over = base(); over.over = true; expect(run(over).result).toBe(false);
+    expect(run(null).result).toBe(false);
+  });
+  it("ignores obstacles already behind the runner and judges by the nearest one ahead", () => {
+    const s = base(); s.obstacles = [{ x: 100 + 200 - 200, w: 50 }, { x: 100 + 200 + 1000, w: 50 }];
+    expect(run(s).result).toBe(true);
+    const t = base(); t.obstacles = [{ x: 100 + 200 - 200, w: 50 }, { x: 100 + 200 + 200, w: 50 }];
+    expect(run(t).result).toBe(false);
   });
 });
