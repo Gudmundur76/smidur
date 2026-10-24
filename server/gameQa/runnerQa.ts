@@ -76,6 +76,11 @@ export function taflSourceIssues(files: Array<{ path: string; content: string }>
   if (!/\blegalMoves\s*\(|\bmovesFrom\s*\(/.test(src)) issues.push("The game never calls movesFrom(state, x, y) or legalMoves(state), so it cannot show legal-move hints or reject illegal taps. Use them for the highlighted targets.");
   if (!/\bchooseMove\s*\(/.test(src)) issues.push("The game never calls chooseMove(state, { depth }) so there is no AI opponent. Use it for the computer side with Easy/Normal/Hard depth and noise.");
   if (!/\binstallTaflQa\b/.test(src.replace(/^\s*import[^;]*;/gm, ""))) issues.push("The game never calls installTaflQa({ state, human, cell }), so the automatic playtester cannot play it. Call it once the state exists (and re-point state() to the live game).");
+  // Mobile fps: the static board must be cached and sprites baked, or phones drop to ~25 fps.
+  const code = src.replace(/^\s*import[^;]*;/gm, "");
+  if (!/\bstaticLayer\s*\(/.test(code)) issues.push("The board and backdrop are redrawn every frame (49+ pattern fills and a full-screen image), which runs at ~25 fps on phones. Draw them once into staticLayer() and only drawImage(layer) per frame.");
+  if (!/\bcanvasDpr\s*\(/.test(code) && /devicePixelRatio/.test(code)) issues.push("The canvas uses raw devicePixelRatio. Use canvasDpr() (capped for phones).");
+  if (!/\bbakeSprite\s*\(/.test(code)) issues.push("Piece sprites are rescaled from the 768px source every frame. Pre-render them with bakeSprite(img, w, h) and draw the baked canvas.");
   // Reimplementing captures by hand diverges from the core.
   if (/function\s+(checkCapture|captureAt|isCaptured|kingCaptured)\b/.test(src)) issues.push("The game re-implements capture logic. Delete it and use the events returned by applyMove().");
   // Buttons stretched into huge slabs (seen on desktop: 230x230 Undo / How to play tiles).

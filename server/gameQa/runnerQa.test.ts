@@ -99,11 +99,11 @@ describe("taflSourceIssues", () => {
     expect(taflSourceIssues(f("const x = 1;"))).toEqual([]);
   });
   it("accepts a game that uses applyMove, movesFrom and chooseMove", () => {
-    expect(taflSourceIssues(f('import { applyMove, movesFrom, chooseMove, installTaflQa } from "./tafl"; applyMove(s,m); movesFrom(s,1,1); chooseMove(s,{}); installTaflQa({});'))).toEqual([]);
+    expect(taflSourceIssues(f('import { applyMove, movesFrom, chooseMove, installTaflQa, staticLayer, bakeSprite, canvasDpr } from "./tafl"; applyMove(s,m); movesFrom(s,1,1); chooseMove(s,{}); installTaflQa({}); staticLayer(); bakeSprite(i,1,1); canvasDpr();'))).toEqual([]);
   });
   it("flags missing core calls, hand-made captures and stretched buttons", () => {
     const out = taflSourceIssues(f('import { createTafl } from "./tafl"; function captureAt(){} .btn{flex:1}'));
-    expect(out.length).toBe(6);
+    expect(out.length).toBe(8);
   });
 });
 
@@ -153,5 +153,16 @@ describe("ENDS_RUN_BUTTON", () => {
   it("blocks run-ending buttons only", () => {
     for (const t of ["YIELD", "Resign", "Give up", "MENU", "Main Menu", "Quit"]) expect(ENDS_RUN_BUTTON.test(t)).toBe(true);
     for (const t of ["UNDO", "NEW GAME", "Play again", "Start", "Hint"]) expect(ENDS_RUN_BUTTON.test(t)).toBe(false);
+  });
+});
+
+describe("taflSourceIssues perf rules", () => {
+  const f = (c: string) => [{ path: "src/game/Game.tsx", content: c }];
+  const base = 'import { applyMove, movesFrom, chooseMove, installTaflQa } from "./tafl"; applyMove(s,m); movesFrom(s,1,1); chooseMove(s,{}); installTaflQa({});';
+  it("flags an uncached board, raw devicePixelRatio and unbaked sprites", () => {
+    const out = taflSourceIssues(f(base + " const d = devicePixelRatio;"));
+    expect(out.some(x => /staticLayer/.test(x))).toBe(true);
+    expect(out.some(x => /canvasDpr/.test(x))).toBe(true);
+    expect(out.some(x => /bakeSprite/.test(x))).toBe(true);
   });
 });

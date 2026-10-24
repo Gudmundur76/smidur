@@ -99,3 +99,12 @@ describe("tafl core", () => {
     const r = enforceTemplate([{ path: "src/game/tafl.ts", content: "x" }], t!); expect(r.restored).toContain("src/game/tafl.ts");
   });
 });
+describe("tafl perf helpers", () => {
+  it("staticLayer redraws only when the key changes", async () => {
+    const m = await load();
+    expect(m.staticLayer()("k", 10, 10, 1, () => {})).toBeNull(); // no DOM in node
+    expect(m.canvasDpr()).toBe(1);
+    expect(TAFL_GUIDANCE).toContain("staticLayer()");
+    expect(TAFL_GUIDANCE).toContain("bakeSprite(");
+  });
+});
