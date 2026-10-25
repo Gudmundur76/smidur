@@ -15,6 +15,7 @@ import { findChrome, launchBrowser, openPage, type Page } from "./chrome";
 import { randomBytes } from "node:crypto";
 import { analyzeLayout, LAYOUT_PROBE, type LayoutFindings, type LayoutSnapshot } from "./layout";
 import { analyzeGoal, analyzePause, analyzeProgress, analyzeRestart, analyzeTouch, COMPLETE_TEXT, emptyDeep, findGoal, mergeDeep, NEXT_RE, OVER_TEXT, RETRY_RE, type DeepReport, type TouchProbe } from "./deep";
+import { analyzePlatformer, PLATFORMER_ARM, PLATFORMER_SNAPSHOT, type PlatformerSample } from "./platformerQa";
 import { analyzePointer, demoteMovementFindings, type PointerProbe, type QaMode } from "./deep";
 import { analyzeTafl, TAFL_SNAPSHOT, taflCell, type TaflSample, type TaflSnapshot, analyzeRunner, analyzeRunnerTouch, RUNNER_AIRBORNE, RUNNER_ARM, RUNNER_JUMP_BUTTONS, RUNNER_PAUSE_BOT, RUNNER_SNAPSHOT, type RunnerSample, PORTRAIT_FILL_PROBE, portraitFillWarning } from "./runnerQa";
 import { analyzeGameplay, type GameplayReport, type MoveProbe, type QaSample } from "./gameplay";
@@ -595,6 +596,24 @@ async function touchProbe(page: Page, W: number, H: number): Promise<DeepReport>
  * Phase 113: idle baseline, then hold each movement direction and compare the player position
  * (telemetry) and the screen with what idling did. Runs right after Start, before scripted play.
  */
+async function armPlatformerBot(page: Page, waitMs: number): Promise<boolean> {
+  const end = Date.now() + waitMs;
+  while (Date.now() < end) {
+    if (await evaluate<boolean>(page, PLATFORMER_ARM).catch(() => false)) return true;
+    await sleep(250);
+  }
+  return false;
+}
+async function platformerPlay(page: Page, ms: number): Promise<PlatformerSample[]> {
+  const samples: PlatformerSample[] = [];
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    await sleep(1_000);
+    const snap = await evaluate<PlatformerSample | null>(page, PLATFORMER_SNAPSHOT);
+    if (snap) { samples.push(snap); if (snap.won || snap.over) break; }
+  }
+  return samples;
+}
 /** Endless runner: wait for the locked core to expose its state, then let its reference autopilot fly the run. */
 async function armRunnerBot(page: Page, waitMs: number): Promise<boolean> {
   const end = Date.now() + waitMs;
@@ -737,6 +756,7 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
   let browser: Awaited<ReturnType<typeof launchBrowser>> | null = null;
   let effectiveMode: QaMode = options.mode ?? "avatar";
   let runnerArmed = false;
+  let platformerArmed = false;
   try {
     browser = await launchBrowser(chrome);
     // ---------- desktop ----------
@@ -754,13 +774,17 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
     // Endless runner: the locked core flies the run with its reference autopilot (the generic movement probe would just crash into the first rock).
     const requestedMode: QaMode = options.mode ?? "avatar";
     runnerArmed = requestedMode === "runner" ? await armRunnerBot(page, 4_000) : false;
-    const mode: QaMode = requestedMode === "runner" && !runnerArmed ? "avatar" : requestedMode;
+    platformerArmed = requestedMode === "platformer" ? await armPlatformerBot(page, 4_000) : false;
+    if (requestedMode === "platformer" && !platformerArmed) deepAll.facts.push("platformer template expected but the game never exposed a platformer state; the generic bot played instead");
+    const mode: QaMode = (requestedMode === "runner" && !runnerArmed) || (requestedMode === "platformer" && !platformerArmed) ? "avatar" : requestedMode;
     effectiveMode = mode;
     if (requestedMode === "runner" && !runnerArmed) deepAll.facts.push("runner template expected but the game never exposed a runner state; the generic bot played instead");
-    const movement = runnerArmed ? { idleDiff: null as number | null, probes: [] as MoveProbe[] } : await probeMovement(page);
+    const movement = runnerArmed || platformerArmed ? { idleDiff: null as number | null, probes: [] as MoveProbe[] } : await probeMovement(page);
     let gapShotJpeg: Buffer | null = null;
     const playFrom = await evaluate<number>(page, "performance.now()");
-    if (runnerArmed) {
+    if (platformerArmed) {
+      deepAll = mergeDeep(deepAll, analyzePlatformer(await platformerPlay(page, options.desktopPlayMs ?? 20_000), "desktop"));
+    } else if (runnerArmed) {
       const gapShot: { jpeg: Buffer | null } = { jpeg: null };
       deepAll = mergeDeep(deepAll, analyzeRunner(await runnerPlay(page, options.desktopPlayMs ?? 14_000, gapShot), true, "desktop"));
       gapShotJpeg = gapShot.jpeg;
@@ -821,7 +845,7 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
       };
       await stepDeep(() => pauseProbe(page, W, H));
       // A runner without input dies by design and the autopilot already proved the run works, so goal/restart probes would only cry wolf.
-      if (!runnerArmed) {
+      if (!runnerArmed && !platformerArmed) {
         await stepDeep(() => goalProbe(page, W, H, telemetry.samples));
         await stepDeep(() => restartProbe(page, W, H, firstPlaying));
       }
@@ -913,7 +937,7 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
     // Phase 113: gameplay bot findings (movement, off-track) — only once the game visibly started.
     if (report.started && report.gameplay) for (const line of report.gameplay.hard.slice(0, 2)) report.hard.push(line);
     // Phase 132: restart / goal / progress / pause / touch findings.
-    demoteMovementFindings(deepAll, effectiveMode);
+    demoteMovementFindings(deepAll, effectiveMode === "platformer" ? "avatar" : effectiveMode);
     report.deep = deepAll;
     if (report.started) {
       for (const line of deepAll.hard.slice(0, 3)) report.hard.push(line);

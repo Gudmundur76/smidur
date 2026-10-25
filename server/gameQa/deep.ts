@@ -238,11 +238,12 @@ export function mergeDeep(...reports: DeepReport[]): DeepReport {
  * "pointer" games (tower defense, puzzle/match-3, card, idle/clicker) are controlled by clicks/taps and
  * have no avatar to move, so the movement/touch-movement checks do not apply.
  */
-export type QaMode = "avatar" | "pointer" | "runner";
+export type QaMode = "avatar" | "pointer" | "runner" | "platformer";
 const POINTER_BRIEF = /tower[- ]defen[cs]e|match[- ]?3|match three|puzzle|merge|clicker|idle game|card game|deck|tap to|click to|point[- ]and[- ]click|turn[- ]based|board game|chess|checkers|sudoku|quiz|trivia|solitaire/i;
 export function qaModeFor(brief: string | null | undefined): QaMode {
   if (!brief) return "avatar";
   if (templateFor(brief)?.id === "runner") return "runner";
+  if (templateFor(brief)?.id === "platformer") return "platformer";
   if (templateFor(brief)?.id === "tafl") return "pointer";
   const genre = detectGenre(brief);
   if (genre && (genre.id === "defense" || genre.id === "puzzle")) return "pointer";

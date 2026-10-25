@@ -8,7 +8,7 @@ describe("genre-aware QA mode", () => {
     expect(qaModeFor("Trivia quiz about Iceland")).toBe("pointer");
   });
   it("keeps runners, platformers and shooters as avatar games", () => {
-    expect(qaModeFor("A side-scrolling platformer with a grappling hook")).toBe("avatar");
+    expect(qaModeFor("A side-scrolling platformer with a grappling hook")).toBe("platformer");
     expect(qaModeFor("Top-down survival shooter")).toBe("avatar");
     expect(qaModeFor(null)).toBe("avatar");
   });
