@@ -18,6 +18,7 @@ import { runtimeFontFaceCss } from "@shared/runtimeFonts";
 import { Check, Clapperboard, Copy, Download, FileUp, ImagePlus, Loader2, Megaphone, Palette, Share2, Sparkles, Wand2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Link } from "wouter";
+import { CommonsPhotoSearch } from "./CommonsPhotoSearch";
 import { SocialShareDialog, useSocialAccess, type ShareSourceInput } from "@/components/social/SocialShareDialog";
 import { ArtDirectionPicker } from "@/components/design/ArtDirectionPicker";
 import { AssetPipelinePanel } from "@/components/design/AssetPipelinePanel";
@@ -411,6 +412,12 @@ export function DesignPanel({ projectId, canEdit, running, hasCode, editCredits,
             </div>
           ))}
         </div>
+        <CommonsPhotoSearch
+          projectId={projectId}
+          canEdit={canEdit}
+          onAdded={async label => { await refresh(); setMessage({ text: t(`${label} er komin í Visual Kit með heimildarlínu.`, `${label} was added to the Visual Kit with its credit line.`), tone: "ok" }); }}
+          onError={text => setMessage({ text, tone: "error" })}
+        />
         {generating && <p className="design-message info" role="status">{t("Myndin er í vinnslu — það tekur yfirleitt hálfa til tvær mínútur. Inneign er endurgreidd ef það mistekst.", "The image is being created — it usually takes half a minute to two minutes. Build credits are refunded if it fails.")}</p>}
 
         {assets.length > 0 ? (

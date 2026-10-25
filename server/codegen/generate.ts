@@ -95,7 +95,7 @@ export function codegenContextFromSpec(spec: AppSpec): CodegenContext {
       .filter(asset => asset.src && !asset.archived && asset.src.startsWith("/manus-storage/"))
       // Phase 79: the latest 12 assets, plus every 2D sprite (a 2D game needs all of them).
       .filter((asset, index, list) => asset.kind === "sprite" || index >= list.length - 12)
-      .map(asset => ({ url: asset.src as string, label: asset.label, alt: asset.alt, usage: asset.usage, textSafe: asset.crop.textSafe, ...(asset.kind === "model" || asset.kind === "texture" || asset.kind === "sprite" ? { kind: asset.kind } : {}), ...(asset.spriteKind ? { spriteKind: asset.spriteKind } : {}), ...(asset.importedKind ? { imported: asset.importedKind } : {}), ...(asset.clips?.length ? { clips: asset.clips } : {}), ...(asset.atlasSrc && asset.atlasMeta ? { atlas: { sheet: asset.atlasSrc, meta: asset.atlasMeta } } : {}) })),
+      .map(asset => ({ url: asset.src as string, label: asset.label, alt: asset.alt, usage: asset.usage, textSafe: asset.crop.textSafe, ...(asset.kind === "model" || asset.kind === "texture" || asset.kind === "sprite" ? { kind: asset.kind } : {}), ...(asset.spriteKind ? { spriteKind: asset.spriteKind } : {}), ...(asset.importedKind ? { imported: asset.importedKind } : {}), ...(asset.credit ? { credit: { author: asset.credit.author, license: asset.credit.license, licenseUrl: asset.credit.licenseUrl, sourceUrl: asset.credit.sourceUrl } } : {}), ...(asset.clips?.length ? { clips: asset.clips } : {}), ...(asset.atlasSrc && asset.atlasMeta ? { atlas: { sheet: asset.atlasSrc, meta: asset.atlasMeta } } : {}) })),
     locale: spec.designSystem.locale,
     market: spec.designSystem.market,
     game: spec.designSystem.game === true,

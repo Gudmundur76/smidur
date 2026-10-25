@@ -26,6 +26,7 @@ import { visualTemplateIdSchema } from "../shared/visualKit";
 import { designSkillIdSchema, designToDesignMd, resolveDesign, visualUsageSchema } from "../shared/designSkills";
 import { DESIGN_MD_MAX_CHARS, DesignMdError, enforceDesignImportRateLimit, parseDesignMd } from "./designMd";
 import { enforceArtDirectionRateLimit, generateArtDirections, normalizeArtDirection, toArtDirectionError } from "./artDirector";
+import { getCommonsPhoto, importCommonsPhoto, searchCommonsPhotos } from "./commonsPhotos";
 import { enforceVisualAssetRateLimit, generateVisualAsset, visualAssetIdFor, withVisualDeadline } from "./visualKit";
 import { buildRuntimeFixRequest, buildVisualFixRequest } from "./codegen/generate";
 import { enqueueCodeBuild } from "./codegen/worker";
@@ -319,6 +320,33 @@ export const appRouter = router({
   }),
 
   visualAssets: router({
+    /** Free Wikimedia Commons photo search (licence-filtered). */
+    searchPhotos: protectedProcedure
+      .input(z.object({ query: z.string().trim().min(2).max(120) }))
+      .query(async ({ ctx, input }) => {
+        try {
+          enforceVisualAssetRateLimit(`commons:${ctx.user.openId}`);
+          const photos = await searchCommonsPhotos(input.query);
+          return photos.map(photo => ({ title: photo.title, thumbUrl: photo.thumbUrl, width: photo.width, height: photo.height, description: photo.description, credit: photo.credit }));
+        } catch (error) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: error instanceof Error ? error.message : "Leit að ljósmyndum mistókst.", cause: error });
+        }
+      }),
+    /** Copies one Commons photo into the project's Visual Kit (looked up again by title server-side). */
+    addPhoto: protectedProcedure
+      .input(z.object({ projectId: z.coerce.number().int().positive(), title: z.string().min(8).max(220), usage: z.enum(["hero", "atmosphere", "detail"]).optional() }))
+      .mutation(async ({ ctx, input }) => {
+        try {
+          enforceVisualAssetRateLimit(`commons:${ctx.user.openId}`);
+          const photo = await getCommonsPhoto(input.title);
+          if (!photo) throw new Error("Myndin fannst ekki eða leyfi hennar leyfir ekki notkun.");
+          const asset = await importCommonsPhoto(photo, { projectId: input.projectId, usage: input.usage });
+          await persistVisualAsset({ ownerOpenId: ctx.user.openId, projectId: input.projectId, asset });
+          return asset;
+        } catch (error) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: error instanceof Error ? error.message : "Ekki tókst að bæta myndinni við.", cause: error });
+        }
+      }),
     archive: protectedProcedure
       .input(z.object({ projectId: z.coerce.number().int().positive(), assetId: z.string().regex(/^[a-z][a-z0-9-]{1,48}$/) }))
       .mutation(async ({ ctx, input }) => {

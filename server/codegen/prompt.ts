@@ -38,7 +38,7 @@ export type CodegenTheme = {
 /** A Visual Kit image the generated code may use (exact project-storage URL). */
 /** Phase 76/79: the parts of the game art plan the code prompt reads. */
 export type GameArtInput = { zones?: Array<{ name: string; preset: string; mood?: string }>; characters?: string[]; mood?: string; dimension?: "2d" | "3d"; style2d?: string };
-export type CodegenAsset = { url: string; label: string; alt?: string; usage?: "hero" | "atmosphere" | "detail" | "social"; textSafe?: string; imported?: "logo" | "photo" | "partner" | "icon"; kind?: "model" | "texture" | "sprite"; spriteKind?: "hero" | "enemy" | "boss" | "prop" | "far" | "mid"; clips?: string[]; atlas?: { sheet: string; meta: string } };
+export type CodegenAsset = { url: string; label: string; alt?: string; usage?: "hero" | "atmosphere" | "detail" | "social"; textSafe?: string; imported?: "logo" | "photo" | "partner" | "icon"; credit?: { author: string; license: string; licenseUrl: string; sourceUrl: string }; kind?: "model" | "texture" | "sprite"; spriteKind?: "hero" | "enemy" | "boss" | "prop" | "far" | "mid"; clips?: string[]; atlas?: { sheet: string; meta: string } };
 
 function targetBlock(locale?: SupportedLocale, market?: SupportedMarket) {
   return `MARKTUNGUMÁL OG MARKAÐUR: ${marketLocaleGuidance(locale ?? DEFAULT_LOCALE, market ?? DEFAULT_MARKET)}`;
@@ -389,7 +389,7 @@ function describeDesign(design: EffectiveDesign) {
   return lines.join("\n");
 }
 
-function describeAssets(allAssets: CodegenAsset[], mode: "create" | "edit") {
+export function describeAssets(allAssets: CodegenAsset[], mode: "create" | "edit") {
   const assets = allAssets.filter(asset => asset.kind !== "sprite");
   if (!assets.length) return mode === "create" ? "VISUAL KIT MYNDIR: engar enn — notaðu CSS/SVG myndefni í anda hönnunarskillsins." : "VISUAL KIT MYNDIR: engar.";
   const list = assets.map(asset => {
@@ -398,12 +398,14 @@ function describeAssets(allAssets: CodegenAsset[], mode: "create" | "edit") {
       : asset.imported === "icon" ? "tákn (af gamla vefnum)"
       : asset.imported === "photo" ? `ljósmynd af gamla vefnum${asset.usage === "hero" ? ", hentar í hero" : ""}`
       : asset.usage === "hero" ? "hetjumynd" : asset.usage === "atmosphere" ? "stemningsmynd/bakgrunnur" : asset.usage === "detail" ? "nærmynd" : asset.usage === "social" ? "samfélagsmiðlamynd" : "mynd";
-    return `- [${usage}] ${asset.url} — ${asset.label}${asset.alt ? `; alt: „${asset.alt}“` : ""}${asset.textSafe ? `; texti má fara á: ${asset.textSafe}` : ""}`;
+    const credit = asset.credit ? `; HEIMILD SEM VERÐUR AÐ BIRTA: „Mynd: ${asset.credit.author} / Wikimedia Commons, ${asset.credit.license}“ tengt á ${asset.credit.licenseUrl || asset.credit.sourceUrl}` : "";
+    return `- [${usage}] ${asset.url} — ${asset.label}${credit}${asset.alt ? `; alt: „${asset.alt}“` : ""}${asset.textSafe ? `; texti má fara á: ${asset.textSafe}` : ""}`;
   }).join("\n");
   const rule = mode === "create"
     ? "Notaðu hetjumynd (ef til) í hero-hluta forsíðunnar og aðrar myndir þar sem þær eiga við. <img> með object-cover, alt-texta á marktungumálinu og yfirlagningu (gradient úr bakgrunnslit) svo texti sé læsilegur."
     : "Notaðu myndirnar aðeins ef beiðnin biður um það eða þær eru þegar í notkun; haltu núverandi myndaslóðum.";
-  return `VISUAL KIT MYNDIR (nákvæmlega þessar slóðir):\n${list}\n${rule}`;
+  const creditRule = assets.some(asset => asset.credit) ? "\nMyndir með HEIMILD eru ljósmyndir með frjálsu leyfi: birtu heimildarlínuna orðrétt í litlum texta (minnst 12px, læsilegur litur) undir myndinni eða í footer, með <a href> á leyfistengilinn (target=\"_blank\" rel=\"noopener\"). Ekki sleppa henni." : "";
+  return `VISUAL KIT MYNDIR (nákvæmlega þessar slóðir):\n${list}\n${rule}${creditRule}`;
 }
 
 function describeTheme(theme: CodegenTheme) {

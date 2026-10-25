@@ -64,6 +64,14 @@ export const visualAssetSchema = z.object({
   /** Phase 34: copied from the customer's existing website (original URL, for attribution only — never rendered). */
   importedFrom: z.string().url().max(2048).optional(),
   importedKind: z.enum(["logo", "photo", "partner", "icon"]).optional(),
+  /** Wikimedia Commons photos: licence and author, which the generated site must print. */
+  credit: z.object({
+    title: z.string().max(160),
+    author: z.string().max(160),
+    license: z.string().max(80),
+    licenseUrl: z.string().max(2048),
+    sourceUrl: z.string().url().max(2048),
+  }).optional(),
 });
 export type VisualAsset = z.infer<typeof visualAssetSchema>;
 export const VISUAL_KIT_MAX_ASSETS = 12;
