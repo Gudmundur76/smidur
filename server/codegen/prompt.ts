@@ -133,6 +133,18 @@ KRÖFUR OG EFNI (ströng regla):
 - „N spurningar í pakka“ þýðir N ólíkar spurningar. Ekki endurtaka sama atriði með því að hringsóla (index % lengd) til að fylla töluna; skrifaðu nóg af gögnum (t.d. 12 orðapör eða 12 ólíkar spurningar á pakka).
 - Framvinda, stjörnur og streak sem notandinn á að sjá aftur skulu lesin úr og skrifuð í localStorage, ekki aðeins React state.
 `;
+/**
+ * Measurable design floor for website / web-app builds. Mirrors the checks in server/designLint, which
+ * runs after every build (320 / 768 / 1440 px in a real browser) and sends failures back for repair.
+ */
+export const WEB_DESIGN_FLOOR_RULES = `
+HÖNNUNARGÓLF (mælt sjálfvirkt í vafra eftir smíði; brot eru lagfærð í aukaumferð):
+- Litamunur: venjulegur texti minnst 4,5:1 gegn bakgrunni, stór texti (24px eða 18,7px feitletraður) minnst 3:1. Ljós grágrænn eða gylltur texti á ljósum fleti stenst það ekki; notaðu dekkri tón. Texti yfir mynd þarf dökka yfirlagningu (gradient) eða heilan bakgrunnslit.
+- Fókus: skilgreindu eina sameiginlega reglu \`:focus-visible { outline: 2px solid <litur>; outline-offset: 2px }\` með minnst 3:1 litamun gegn bakgrunni síðunnar í kringum þáttinn (hringurinn teiknast utan við hnappinn: á ljósri síðu dökkur litur, á dökkri síðu ljós litur, aldrei sami litur og bakgrunnurinn). Notaðu aldrei outline-none án \`focus-visible:ring-2\` með sýnilegum lit.
+- Lágmarksstærð texta: meginmál 16px (text-base), aukatexti 14px (text-sm), merkimiðar og smátexti aldrei undir 12px (text-xs). Bannað: text-[9px], text-[10px], text-[11px].
+- Lárétt skrun: ekkert má skrunast til hliðar á 320px skjá. Grid- og flex-börn fá min-w-0, fastar breiddir eru max-w-full, langir tenglar og netföng fá break-words, breiðar töflur fara í overflow-x-auto umbúðir.
+- Hnappar og tenglar með stuttum texta mega ekki brotna í tvær línur á 768px eða breiðari: styttu textann, notaðu whitespace-nowrap, eða láttu röðina brjóta með flex-wrap gap-3.
+`;
 export const CODEGEN_SYSTEM_PROMPT = `Þú ert Amplify — íslenskur sérfræðingur í framenda-forritun og vefhönnun. Þú skrifar framleiðsluhæfan React-kóða sem keyrir strax.
 ${RUNTIME_CONTRACT}
 ${QUALITY_BAR}
@@ -141,7 +153,7 @@ ${OUTPUT_FORMAT}`;
 
 /** Phase 42: game builds get the @amplify/game + three runtime addendum appended to the contract. */
 export function codegenSystemPrompt(game: boolean, dimension: "2d" | "3d" = "3d") {
-  return game ? `${CODEGEN_SYSTEM_PROMPT}\n${gameRuntimeAddendum(dimension)}` : `${CODEGEN_SYSTEM_PROMPT}\n${WEB_PERFORMANCE_RULES}`;
+  return game ? `${CODEGEN_SYSTEM_PROMPT}\n${gameRuntimeAddendum(dimension)}` : `${CODEGEN_SYSTEM_PROMPT}\n${WEB_PERFORMANCE_RULES}\n${WEB_DESIGN_FLOOR_RULES}`;
 }
 /** Phase 79: the AI sprite art of a 2D game (one consistent image per character + parallax layers). */
 export function game2dArtBlock(assets: CodegenAsset[], style2d?: string): string | null {

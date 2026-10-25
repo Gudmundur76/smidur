@@ -14,7 +14,8 @@ import { DEFAULT_GAME_PALETTE, extractPromptPalette, gameDesignFromPalette, norm
 import { generateGameKeyArt, generateGameSprite, generateGameTexture, generateVisualAsset, visualAssetIdFor, withVisualDeadline } from "../visualKit";
 import { planDesign } from "../design";
 import { compileProject } from "./compile";
-import { improveWithQa, qaEnabled, runGameQa, type GameQaSummary } from "../gameQa";
+import { improveWithQa, qaEnabled, qaOrigin, runGameQa, type GameQaSummary } from "../gameQa";
+import { designLintEnabled, improveDesign, lintDesign } from "../designLint";
 import { CodeOutputError } from "./files";
 import { alternateModelChain, alternateVisualFixRequest, generateAppEdit, generateNewApp, isVisualFixRequest } from "./generate";
 import { importSiteImages, type ImageImportResult } from "../siteImport/images";
@@ -668,6 +669,32 @@ async function runCodeBuildInner(buildId: number, provenance: ProvenanceContext)
         console.log(`[Codegen] build ${buildId}: QA ${qa.ran ? `score ${qa.score ?? "-"} hard ${qa.hard.length} fps ${qa.fps.desktop}/${qa.fps.mobile}` : `skipped (${qa.skipped})`}`);
       } catch (error) {
         console.warn(`[Codegen] build ${buildId}: QA gate skipped`, error instanceof Error ? error.message : error);
+      }
+    }
+    // Design floor: sites and web apps are measured in a real browser at 320 / 768 / 1440 px (contrast, focus ring,
+    // tiny text, horizontal scroll, wrapping buttons). Failures get up to two automatic edit rounds; the better attempt wins.
+    if (spec.designSystem.game !== true && designLintEnabled()) {
+      try {
+        await reporter.flush();
+        await setProjectBuildStage(buildId, "compiling");
+        const lintInput = (candidate: { bundle: string; css: string }) => ({ bundle: candidate.bundle, css: candidate.css, title: projectName, origin: qaOrigin() });
+        const firstLint = await lintDesign(lintInput(result));
+        console.log(`[Codegen] build ${buildId}: design lint ${firstLint.ran ? `${firstLint.fails} FAIL, ${firstLint.reflex} REFLEX (${firstLint.durationMs}ms)` : `skipped (${firstLint.skipped})`}`);
+        if (firstLint.ran && firstLint.fails > 0 && meter.budgetUsed < 0.7) {
+          const designLoop = await improveDesign({
+            result,
+            first: firstLint,
+            edit: (request, current) => generateAppEdit({ request, originalPrompt: work.base.prompt, files: current.files, spec }, async () => undefined, { ...deps, onText: () => undefined })
+              .then(edited => ({ ...edited, plan: current.plan, next: current.next })),
+            lint: candidate => lintDesign(lintInput(candidate)),
+            onStage: stage => setProjectBuildStage(buildId, stage === "fixing" ? "fixing" : "compiling"),
+            log: message => console.log(`[Codegen] build ${buildId}: ${message}`),
+          });
+          result = designLoop.result;
+          console.log(`[Codegen] build ${buildId}: design lint final ${designLoop.lint.fails} FAIL after ${designLoop.rounds} round(s)${designLoop.improved ? " (improved)" : ""}`);
+        }
+      } catch (error) {
+        console.warn(`[Codegen] build ${buildId}: design lint skipped`, error instanceof Error ? error.message : error);
       }
     }
     await reporter.flush();
