@@ -18,6 +18,7 @@ import { amplifySubmitBase, buildStaticExport, type StaticExportResult } from ".
 import { buildNativeExport } from "../nativeExport";
 import { storageGetSignedUrl, storagePut } from "../storage";
 import { isGameSpec, gameDimensionOfSpec } from "../../shared/gameListing";
+import { registerPlatformTools } from "./platformTools";
 import { bearerToken, isApiTokenActive, verifyApiToken, type TokenIdentity } from "./tokens";
 import { clientIp, sharedRateBlocked, sharedRateHit } from "../sharedRateLimit";
 
@@ -330,6 +331,7 @@ export function createAmplifyMcpServer(identity: TokenIdentity, req?: Request) {
     }
   });
 
+  registerPlatformTools(server, identity, req, publicOrigin(req));
   return server;
 }
 

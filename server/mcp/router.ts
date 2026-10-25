@@ -12,6 +12,7 @@ export const apiTokensRouter = router({
   create: protectedProcedure.input(z.object({
     name: z.string().trim().min(1, "Gefðu lyklinum nafn.").max(80),
     expiresInDays: z.union([z.literal(30), z.literal(90), z.literal(365)]).nullable().default(90),
+    allowBuild: z.boolean().default(false),
   })).mutation(async ({ ctx, input }) => {
     try {
       const { token, summary } = await createApiToken(ctx.user.openId, input);

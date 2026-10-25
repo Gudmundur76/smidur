@@ -52,6 +52,7 @@ export default function Connections() {
   const revoke = trpc.apiTokens.revoke.useMutation();
   const [name, setName] = useState("Manus");
   const [expiry, setExpiry] = useState<Expiry>(90);
+  const [allowBuild, setAllowBuild] = useState(false);
   const [fresh, setFresh] = useState<string | null>(null);
   const { copied, copy } = useCopy();
   const endpoint = `${canonicalOrigin(window.location.href)}/api/mcp`;
@@ -60,7 +61,7 @@ export default function Connections() {
   const onCreate = async (event: React.FormEvent) => {
     event.preventDefault();
     try {
-      const result = await create.mutateAsync({ name, expiresInDays: expiry });
+      const result = await create.mutateAsync({ name, expiresInDays: expiry, allowBuild });
       setFresh(result.token);
       await utils.apiTokens.list.invalidate();
     } catch (error) {
@@ -142,6 +143,10 @@ export default function Connections() {
                     <option key={option.label.is} value={option.value === null ? "never" : String(option.value)}>{option.label[lang]}</option>
                   ))}
                 </select>
+              </label>
+              <label className="connections-check">
+                <input type="checkbox" checked={allowBuild} onChange={event => setAllowBuild(event.target.checked)} disabled={!isAuthenticated} />
+                <span>{t("Leyfa smíði og birtingu (notar inneignir)", "Allow building and publishing (spends credits)")}</span>
               </label>
               <button type="submit" className="connections-primary" disabled={!isAuthenticated || create.isPending || !name.trim()}>
                 {create.isPending ? <Loader2 size={15} className="spin" aria-hidden="true" /> : <KeyRound size={15} aria-hidden="true" />}

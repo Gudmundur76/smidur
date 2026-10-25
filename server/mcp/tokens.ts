@@ -73,7 +73,7 @@ export async function listApiTokens(openId: string): Promise<ApiTokenSummary[]> 
   return rows.map(summary);
 }
 
-export async function createApiToken(openId: string, input: { name: string; expiresInDays?: number | null }) {
+export async function createApiToken(openId: string, input: { name: string; expiresInDays?: number | null; allowBuild?: boolean }) {
   const db = requireDb(await getDb());
   const name = input.name.trim().slice(0, 80) || "MCP";
   const active = await db.select({ id: apiTokens.id }).from(apiTokens)
@@ -81,7 +81,7 @@ export async function createApiToken(openId: string, input: { name: string; expi
   if (active.length >= MAX_TOKENS_PER_USER) throw new Error(`Hámark ${MAX_TOKENS_PER_USER} virkir lyklar. Afturkallaðu gamlan lykil fyrst.`);
   const { token, hash, prefix } = generateToken();
   const expiresAt = input.expiresInDays ? new Date(Date.now() + input.expiresInDays * 86_400_000) : null;
-  const [row] = await db.insert(apiTokens).values({ userOpenId: openId, name, tokenHash: hash, prefix, expiresAt }).returning();
+  const [row] = await db.insert(apiTokens).values({ userOpenId: openId, name, tokenHash: hash, prefix, expiresAt, scopes: input.allowBuild ? "read,export,build" : "read,export" }).returning();
   return { token, summary: summary(row) };
 }
 

@@ -70,7 +70,7 @@ describe("Phase 83 — static export for games", () => {
 });
 
 describe("Phase 83 — MCP server", () => {
-  it("lists the five read-only Amplify tools", async () => {
+  it("lists the five read-only Amplify tools plus the build tools (step 2)", async () => {
     const server = createAmplifyMcpServer({ tokenId: 1, openId: "test", scopes: ["read", "export"] });
     const client = new Client({ name: "test", version: "1.0.0" });
     const [a, b] = InMemoryTransport.createLinkedPair();
@@ -82,8 +82,10 @@ describe("Phase 83 — MCP server", () => {
       "amplify_get_project",
       "amplify_list_projects",
       "amplify_read_export_file",
-    ]);
-    for (const tool of tools) {
+      "amplify_create_project", "amplify_get_project_status", "amplify_list_templates", "amplify_publish_project",
+    ].sort());
+    const writers = new Set(["amplify_create_project", "amplify_publish_project"]);
+    for (const tool of tools.filter(t => !writers.has(t.name))) {
       expect(tool.annotations?.readOnlyHint).toBe(true);
       expect(tool.annotations?.destructiveHint).toBe(false);
       expect(tool.description?.length ?? 0).toBeGreaterThan(40);
