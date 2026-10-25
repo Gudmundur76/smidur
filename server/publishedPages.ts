@@ -377,7 +377,8 @@ export function llmsWithGames(base: string, origin: string, games: PublishedGame
     const genre = game.listing.genres.length ? ` (${game.listing.genres.join(", ")}; ${game.listing.dimension.toUpperCase()}; free, web browser)` : ` (${game.listing.dimension.toUpperCase()}; free, web browser)`;
     return `- [${game.name}](${origin}/share/${game.publicSlug}): ${game.listing.description}${genre}`;
   });
-  return `${base.trimEnd()}\n## Games built with Amplify (English, playable free in the browser)\n${lines.join("\n")}\n`;
+  const mcp = `\n## MCP (Model Context Protocol)\nEvery published game has a public read-only MCP endpoint (Streamable HTTP, no login): ${origin}/share/<slug>/mcp, described by ${origin}/share/<slug>/mcp.json. All endpoints are listed at ${origin}/.well-known/mcp.json.\n`;
+  return `${base.trimEnd()}\n## Games built with Amplify (English, playable free in the browser)\n${lines.join("\n")}\n${mcp}`;
 }
 
 /** Registers /sitemap.xml and per-page head for /share/:slug BEFORE the static SPA fallback. */
