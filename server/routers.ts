@@ -4,6 +4,11 @@ import { withAnimatedCharacters } from "./animatedSprites";
 import { encodeSelectionRequest, normalizeSelection } from "../shared/elementSelection";
 import { ensureGameListing, parseStoredListing } from "./gameListing";
 import { clearPublishedPageCache, isPlaceholderProjectName } from "./publishedPages";
+import { eq } from "drizzle-orm";
+import { projects } from "../drizzle/schema";
+import { getDb, requireProjectAccess } from "./db";
+import { getMcpUsage } from "./mcp/projectMcp";
+import { PROJECT_MCP_TOOLS, resolveMcpSettings } from "../shared/projectMcp";
 import { pingIndexNow, sharePageUrl } from "./indexNow";
 import { GAME_LOOKS, withGameLook } from "../shared/gameArt";
 import { listAppUsersForOwner, updateAppUserForOwner } from "./appRoutes";
@@ -679,6 +684,32 @@ export const appRouter = router({
         return result;
       } catch (error) { throw new TRPCError({ code: "BAD_REQUEST", message: error instanceof Error ? error.message : "Ekki tókst að breyta slóðinni.", cause: error }); }
     }),
+    /** "Connect to AI" panel: MCP endpoint, owner settings and 30-day usage (any member may read). */
+    mcp: protectedProcedure.input(z.object({ projectId: z.coerce.number().int().positive() })).query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database is not available" });
+      try {
+        const { project, role } = await requireProjectAccess(db, ctx.user.openId, input.projectId);
+        const published = Boolean(project.publishedVersion && project.publicSlug);
+        return {
+          published, canEdit: role === "owner", slug: project.publicSlug, settings: resolveMcpSettings(project.mcp),
+          tools: PROJECT_MCP_TOOLS, usage: await getMcpUsage(project.id, 30),
+        };
+      } catch (error) { throw toAccessError(error); }
+    }),
+    setMcp: protectedProcedure
+      .input(z.object({ projectId: z.coerce.number().int().positive(), enabled: z.boolean(), tools: z.array(z.string().max(40)).max(20) }))
+      .mutation(async ({ ctx, input }) => {
+        const db = await getDb();
+        if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database is not available" });
+        try {
+          const { project } = await requireProjectAccess(db, ctx.user.openId, input.projectId, "owner");
+          const settings = resolveMcpSettings({ enabled: input.enabled, tools: input.tools });
+          await db.update(projects).set({ mcp: settings }).where(eq(projects.id, project.id));
+          if (project.publicSlug) clearPublishedPageCache(project.publicSlug);
+          return settings;
+        } catch (error) { throw toAccessError(error); }
+      }),
     unpublish: protectedProcedure.input(z.object({ projectId: z.coerce.number().int().positive() })).mutation(async ({ ctx, input }) => {
       try { return await unpublishProject(ctx.user.openId, input.projectId); }
       catch (error) { throw new TRPCError({ code: "FORBIDDEN", message: error instanceof Error ? error.message : "Ekki tókst að taka project úr birtingu.", cause: error }); }

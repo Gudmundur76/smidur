@@ -1,4 +1,5 @@
 import express, { type Express } from "express";
+import { resolveMcpSettings } from "../shared/projectMcp";
 import fs from "node:fs";
 import path from "node:path";
 import { and, desc, eq, isNotNull } from "drizzle-orm";
@@ -13,7 +14,7 @@ import { pwaHeadMarkup, registerPublishedPwa } from "./publishedPwa";
 /** Phase 63 — SEO for published projects: dynamic sitemap.xml + per-page head on /share/:slug. */
 
 export type PublishedLite = { name: string; publicSlug: string; publishedAt: Date | null };
-export type PublishedDetail = { name: string; prompt: string; suggestion: string | null; publishedAt: Date | null };
+export type PublishedDetail = { name: string; prompt: string; suggestion: string | null; publishedAt: Date | null; listing?: unknown; mcp?: unknown };
 
 const SITEMAP_CACHE_MS = 5 * 60_000;
 let sitemapCache: { xml: string; at: number } | null = null;
@@ -127,7 +128,25 @@ export function publishedHeadMarkup(project: PublishedDetail, origin: string, pu
       inLanguage: "is-IS",
       creator: { "@type": "Organization", name: "Amplify", url: "https://amplify.is" },
     }).replace(/</g, "\\u003c")}</script>`,
+    ...mcpHeadMarkup(project, url),
   ].join("\n    ");
+}
+/** Games with an enabled MCP endpoint advertise it: <link> to the server card plus schema.org WebAPI. */
+function mcpHeadMarkup(project: PublishedDetail, url: string): string[] {
+  if (!project.listing || !resolveMcpSettings(project.mcp).enabled) return [];
+  const endpoint = `${url}/mcp`;
+  return [
+    `<link rel="alternate" type="application/json" href="${endpoint}.json" title="MCP server card" />`,
+    `<script type="application/ld+json">${JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "WebAPI",
+      name: `${project.name} MCP server`,
+      description: "Model Context Protocol endpoint (Streamable HTTP, read-only, no login) for AI assistants.",
+      url: endpoint,
+      documentation: `${endpoint}.json`,
+      provider: { "@type": "Organization", name: "Amplify", url: "https://amplify.is" },
+    }).replace(/</g, "\\u003c")}</script>`,
+  ];
 }
 
 /** SEO: crawler-visible body for a published website/app (React replaces it on mount). */
@@ -282,7 +301,7 @@ async function loadPublished(publicSlug: string) {
   const db = await getDb();
   if (!db) return null;
   const [project] = await db
-    .select({ id: projects.id, name: projects.name, prompt: projects.prompt, suggestion: projects.suggestion, publishedAt: projects.publishedAt, publishedVersion: projects.publishedVersion, listing: projects.listing })
+    .select({ id: projects.id, name: projects.name, prompt: projects.prompt, suggestion: projects.suggestion, publishedAt: projects.publishedAt, publishedVersion: projects.publishedVersion, listing: projects.listing, mcp: projects.mcp })
     .from(projects)
     .where(and(eq(projects.publicSlug, publicSlug), isNotNull(projects.publishedAt)))
     .limit(1);

@@ -2401,3 +2401,8 @@ html.tg-mode, html.tg-mode body { background:#0b0d0c; overscroll-behavior:none; 
 .game-cta a.game-cta-primary { background:#E0622A; border-color:#E0622A; color:#fff; font-weight:600; }
 .published-cta-link { text-decoration:none; }
 @media (max-width:700px) { .published-badge.published-cta-link { display:flex; font-size:11px; } .game-cta nav { width:100%; } .game-cta a { flex:1; justify-content:center; } }
+.connect-ai { gap: 10px; }
+.connect-ai h3, .connect-ai h4 { display:flex; align-items:center; gap:8px; margin:6px 0 0; }
+.connect-ai-snippet { display:grid; gap:4px; }
+.connect-ai .connections-code-row pre { font-size:12px; flex:1; }
+.connect-ai ul { margin:0; padding-left:18px; font-size:13px; }

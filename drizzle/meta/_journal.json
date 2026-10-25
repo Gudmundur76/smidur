@@ -281,6 +281,13 @@
       "when": 1792882717871,
       "tag": "0039_motionless_magma",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1792967099446,
+      "tag": "0040_purple_triathlon",
+      "breakpoints": true
     }
   ]
 }

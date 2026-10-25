@@ -7,6 +7,7 @@ import { CandidateProbe, type CandidateShots } from "@/components/builder/Candid
 import { CodeWorkbench, type WorkbenchFile, type WorkbenchSaveResult } from "@/components/builder/CodeWorkbench";
 import { DesignPanel } from "@/components/builder/DesignPanel";
 import { ExportPanel } from "@/components/builder/ExportPanel";
+import { ConnectAiPanel } from "@/components/builder/ConnectAiPanel";
 import { AdsPanel } from "@/pages/PlayableAds";
 import { GitHubPanel } from "@/components/builder/GitHubPanel";
 import type { BuilderBuild } from "@/components/builder/types";
@@ -18,14 +19,14 @@ import { AUTO_FIX_NOTICE, decideAutoFix } from "@shared/selfCheck";
 import { wantsGame } from "@shared/games";
 import { suggestSlug, validateSlug } from "@shared/slug";
 import { toEntityData } from "@shared/entityData";
-import { ArrowLeft, BarChart3, Check, Download, Code2, Copy, ExternalLink, Eye, Github, LayoutGrid, Loader2, Megaphone, MessageSquare, PlayCircle, Palette, Pencil, Rocket, RotateCcw } from "lucide-react";
+import { ArrowLeft, BarChart3, Check, Download, Code2, Copy, ExternalLink, Eye, Github, LayoutGrid, Loader2, Megaphone, MessageSquare, PlayCircle, Palette, Pencil, Plug, Rocket, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "wouter";
 import { usePostizReturnNotice } from "@/components/social/SocialShareDialog";
 import { LangSwitch, useT } from "@/lib/i18n";
 import { track } from "@/lib/track";
 
-type View = "preview" | "code" | "design" | "export" | "github" | "ads";
+type View = "preview" | "code" | "design" | "export" | "github" | "ads" | "connect";
 type MobilePane = "chat" | "canvas";
 
 function errorMessage(error: unknown, fallback: string) {
@@ -570,13 +571,18 @@ export default function Builder() {
           <AdsPanel projectId={project.id} game={isGameProject} />
         </div>
       ) : null}
+      {view === "connect" ? (
+        <div className="builder-pane-slot builder-ads-slot" style={{ overflow: "auto" }}>
+          <ConnectAiPanel projectId={project.id} game={isGameProject} />
+        </div>
+      ) : null}
       {view === "github" ? (
         <div className="builder-pane-slot design-slot">
           <GitHubPanel projectId={project.id} canEdit={canEdit} hasCode={hasCode} />
         </div>
       ) : null}
       {!hasCode && !running && !versionsQuery.isLoading && !historyQuery.isLoading ? (
-        <div className="builder-placeholder builder-start" hidden={view === "design" || view === "export" || view === "github" || view === "ads"}>
+        <div className="builder-placeholder builder-start" hidden={view === "design" || view === "export" || view === "github" || view === "ads" || view === "connect"}>
           <Code2 size={22} aria-hidden="true" />
           <h2>{t("Þetta verkefni á engan kóða ennþá", "This project has no code yet")}</h2>
           <p>{t("Amplify skrifar React-kóða út frá lýsingunni, þýðir hann og opnar lifandi forskoðun hér. Þú fylgist með hverri skrá í samtalinu.", "Amplify writes React code from the description, compiles it and opens a live preview here. You follow each file in the chat.")}</p>
@@ -687,6 +693,9 @@ export default function Builder() {
           <button type="button" role="tab" aria-selected={view === "ads"} className={view === "ads" ? "active" : ""} onClick={() => { setView("ads"); setMobilePane("canvas"); }}>
             <PlayCircle size={14} /> {t("Playable ads", "Playable ads")}
           </button>
+          <button type="button" role="tab" aria-selected={view === "connect"} className={view === "connect" ? "active" : ""} onClick={() => { setView("connect"); setMobilePane("canvas"); }}>
+            <Plug size={14} /> {t("Gervigreind", "Connect to AI")}
+          </button>
         </div>
 
         <div className="builder-top-right">
@@ -756,6 +765,7 @@ export default function Builder() {
         </button>
         <button type="button" role="tab" aria-selected={mobilePane === "canvas" && view === "design"} className={mobilePane === "canvas" && view === "design" ? "active" : ""} onClick={() => { setMobilePane("canvas"); setView("design"); }}><Palette size={14} /> {t("Hönnun", "Design")}</button>
         <button type="button" role="tab" aria-selected={mobilePane === "canvas" && view === "ads"} className={mobilePane === "canvas" && view === "ads" ? "active" : ""} onClick={() => { setMobilePane("canvas"); setView("ads"); }}><PlayCircle size={14} /> {t("Playable ads", "Playable ads")}</button>
+        <button type="button" role="tab" aria-selected={mobilePane === "canvas" && view === "connect"} className={mobilePane === "canvas" && view === "connect" ? "active" : ""} onClick={() => { setMobilePane("canvas"); setView("connect"); }}><Plug size={14} /> {t("Gervigreind", "Connect to AI")}</button>
       </div>
 
       {isGameProject && hasCode && !running && !viewingOld && view === "preview" && !adOfferHidden && (

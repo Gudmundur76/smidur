@@ -59,6 +59,8 @@ export const projects = pgTable("projects", {
   market: varchar("market", { length: 32 }).default("iceland").notNull(),
   currentVersion: integer("currentVersion").default(1).notNull(),
   publicSlug: varchar("publicSlug", { length: 80 }).unique(),
+  /** Owner settings for the public per-project MCP endpoint; null = defaults (on, all read-only tools). */
+  mcp: jsonb("mcp").$type<{ enabled: boolean; tools: string[] } | null>(),
   publishedVersion: integer("publishedVersion"),
   publishedAt: timestamp("publishedAt", { withTimezone: true }),
   /** Phase 80: public English game listing for SEO/GEO (shared/gameListing.ts); null for websites. */
@@ -875,3 +877,13 @@ export const slugRedirects = pgTable("slug_redirects", {
   projectId: integer("projectId").notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
+
+/** Daily call counts per public project MCP endpoint and tool (no IPs, no arguments are stored). */
+export const projectMcpUsage = pgTable("project_mcp_usage", {
+  projectId: integer("projectId").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  day: date("day").notNull(),
+  tool: varchar("tool", { length: 60 }).notNull(),
+  calls: integer("calls").default(0).notNull(),
+}, table => ({
+  pk: primaryKey({ columns: [table.projectId, table.day, table.tool] }),
+}));

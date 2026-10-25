@@ -11,9 +11,10 @@
 import type { Express, Request, Response } from "express";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { and, desc, eq, isNotNull } from "drizzle-orm";
+import { and, desc, eq, gte, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { projects } from "../../drizzle/schema";
+import { projectMcpUsage, projects } from "../../drizzle/schema";
+import { resolveMcpSettings, type ProjectMcpSettings } from "../../shared/projectMcp";
 import { getDb } from "../db";
 import { amplifySubmitBase } from "../exportStatic";
 import { clientIp, sharedRateHit } from "../sharedRateLimit";
@@ -24,7 +25,7 @@ export const PROJECT_MCP_VERSION = "1.0.0";
 const IP_PER_MINUTE = 60;
 const SLUG_PER_MINUTE = 600;
 
-export type PublicGame = { name: string; slug: string; listing: GameListing; publishedAt: string | null };
+export type PublicGame = { id?: number; name: string; slug: string; listing: GameListing; publishedAt: string | null; mcp?: ProjectMcpSettings };
 
 export function projectMcpUrl(origin: string, slug: string) { return `${origin}/share/${slug}/mcp`; }
 
@@ -53,26 +54,27 @@ export function searchListing(game: PublicGame, query: string, limit = 5) {
 }
 
 export function createGameMcpServer(game: PublicGame, origin: string) {
+  const allowed = new Set<string>(game.mcp?.tools ?? resolveMcpSettings(null).tools);
   const playUrl = `${origin}/share/${game.slug}`;
   const l = game.listing;
   const server = new McpServer({ name: `amplify-game-${game.slug}`, version: PROJECT_MCP_VERSION }, {
     instructions: `Read-only information about the browser game "${game.name}", built with Amplify (${origin}). Use get_play_link to give the user a link where they can play it for free.`,
   });
   const readOnly = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
-  server.registerTool("get_info", {
+  if (allowed.has("get_info")) server.registerTool("get_info", {
     title: "Game overview", description: "Name, short description, URL, genres, 2D/3D and price of this game.", inputSchema: {}, annotations: readOnly,
   }, async () => ok({ name: game.name, description: l.description, tagline: l.tagline, url: playUrl, genres: l.genres, dimension: l.dimension, price: "free to play in the browser", builtWith: "Amplify (https://amplify.is)", publishedAt: game.publishedAt }));
-  server.registerTool("get_game_info", {
+  if (allowed.has("get_game_info")) server.registerTool("get_game_info", {
     title: "Game details", description: "Full game details: about text, features, controls and keywords.", inputSchema: {}, annotations: readOnly,
   }, async () => ok({ name: game.name, about: l.about, features: l.features, controls: l.controls, genres: l.genres, keywords: l.keywords, dimension: l.dimension, platform: "web browser (desktop and mobile)" }));
-  server.registerTool("get_faq", {
+  if (allowed.has("get_faq")) server.registerTool("get_faq", {
     title: "Game FAQ", description: "Frequently asked questions and answers about this game.", inputSchema: {}, annotations: readOnly,
   }, async () => ok({ faq: l.faq }));
-  server.registerTool("search_content", {
+  if (allowed.has("search_content")) server.registerTool("search_content", {
     title: "Search game content", description: "Search the game's public description, features, controls and FAQ for a question or keyword.",
     inputSchema: { query: z.string().min(2).max(200).describe("Question or keywords, e.g. 'how do I move' or 'mobile'") }, annotations: readOnly,
   }, async ({ query }) => ok({ query, results: searchListing(game, query) }));
-  server.registerTool("get_play_link", {
+  if (allowed.has("get_play_link")) server.registerTool("get_play_link", {
     title: "Play link", description: "The link where a person can play this game in the browser right now (free, no install).", inputSchema: {}, annotations: readOnly,
   }, async () => ok({ url: playUrl, note: "Opens in any modern browser on desktop or phone." }));
   return server;
@@ -112,12 +114,14 @@ export async function loadPublicGame(slug: string): Promise<PublicGame | null> {
   const db = await getDb();
   if (!db) return null;
   const [row] = await db
-    .select({ name: projects.name, slug: projects.publicSlug, listing: projects.listing, prompt: projects.prompt, publishedAt: projects.publishedAt })
+    .select({ id: projects.id, name: projects.name, slug: projects.publicSlug, listing: projects.listing, prompt: projects.prompt, publishedAt: projects.publishedAt, mcp: projects.mcp })
     .from(projects)
     .where(and(eq(projects.publicSlug, slug), isNotNull(projects.publishedVersion), isNotNull(projects.listing)))
     .limit(1);
   const listing = row ? normalizeListing(row.listing, row.name, row.prompt) : null;
-  return row?.slug && listing ? { name: row.name, slug: row.slug, listing, publishedAt: row.publishedAt ? row.publishedAt.toISOString() : null } : null;
+  const mcp = resolveMcpSettings(row?.mcp);
+  if (!mcp.enabled) return null;
+  return row?.slug && listing ? { id: row.id, mcp, name: row.name, slug: row.slug, listing, publishedAt: row.publishedAt ? row.publishedAt.toISOString() : null } : null;
 }
 
 export function gameDiscoveryCard(game: PublicGame, origin: string) {
@@ -125,7 +129,7 @@ export function gameDiscoveryCard(game: PublicGame, origin: string) {
     name: `amplify-game-${game.slug}`, title: `${game.name} (Amplify)`, description: game.listing.description, version: PROJECT_MCP_VERSION,
     transport: { type: "streamable-http", url: projectMcpUrl(origin, game.slug) },
     authentication: { required: false },
-    capabilities: { tools: ["get_info", "get_game_info", "get_faq", "search_content", "get_play_link"], readOnly: true },
+    capabilities: { tools: game.mcp?.tools ?? resolveMcpSettings(null).tools, readOnly: true },
     documentation: `${origin}/share/${game.slug}`,
   };
 }
@@ -161,6 +165,7 @@ export function registerProjectMcpRoutes(app: Express) {
       res.on("close", () => { void transport.close(); void server.close(); });
       await server.connect(transport);
       await transport.handleRequest(req, res, req.body);
+      if (game.id && req.body?.method === "tools/call" && typeof req.body?.params?.name === "string") void recordMcpUse(game.id, req.body.params.name.slice(0, 60));
       console.log(`[ProjectMCP] ${slug} ${req.body?.method ?? "?"}${req.body?.params?.name ? `:${req.body.params.name}` : ""}`);
     } catch (error) {
       console.error("[ProjectMCP] request failed", error instanceof Error ? error.message : error);
@@ -182,11 +187,35 @@ export function registerProjectMcpRoutes(app: Express) {
     try {
       const o = origin(req);
       const db = await getDb();
-      const rows = db ? await db.select({ name: projects.name, slug: projects.publicSlug, listing: projects.listing, prompt: projects.prompt }).from(projects)
+      const rows = db ? await db.select({ name: projects.name, slug: projects.publicSlug, listing: projects.listing, prompt: projects.prompt, mcp: projects.mcp }).from(projects)
         .where(and(isNotNull(projects.publicSlug), isNotNull(projects.publishedVersion), isNotNull(projects.listing))).orderBy(desc(projects.publishedAt)).limit(100) : [];
-      const games = rows.flatMap(r => { const l = r.slug ? normalizeListing(r.listing, r.name, r.prompt) : null; return r.slug && l ? [{ name: r.name, description: l.description, url: projectMcpUrl(o, r.slug), card: `${o}/share/${r.slug}/mcp.json` }] : []; });
+      const games = rows.flatMap(r => { const l = r.slug && resolveMcpSettings(r.mcp).enabled ? normalizeListing(r.listing, r.name, r.prompt) : null; return r.slug && l ? [{ name: r.name, description: l.description, url: projectMcpUrl(o, r.slug), card: `${o}/share/${r.slug}/mcp.json` }] : []; });
       res.setHeader("Cache-Control", "public, max-age=300");
       res.json({ name: "amplify", description: "Amplify builds games, apps and websites from a text description.", platform: { transport: { type: "streamable-http", url: `${o}/api/mcp` }, authentication: { required: true, scheme: "Bearer personal token from /tengingar" } }, games });
     } catch { res.status(500).json({ error: "unavailable" }); }
   });
+}
+
+/** One counter row per project, day and tool; no IPs or arguments are kept. Fail-soft. */
+export async function recordMcpUse(projectId: number, tool: string) {
+  try {
+    const db = await getDb();
+    if (!db) return;
+    await db.insert(projectMcpUsage).values({ projectId, day: new Date().toISOString().slice(0, 10), tool, calls: 1 })
+      .onConflictDoUpdate({ target: [projectMcpUsage.projectId, projectMcpUsage.day, projectMcpUsage.tool], set: { calls: sql`${projectMcpUsage.calls} + 1` } });
+  } catch (error) { console.warn("[ProjectMCP] usage log failed", error instanceof Error ? error.message : error); }
+}
+
+export async function getMcpUsage(projectId: number, days = 30) {
+  const db = await getDb();
+  if (!db) return { total: 0, byTool: [] as Array<{ tool: string; calls: number }>, byDay: [] as Array<{ day: string; calls: number }> };
+  const since = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+  const rows = await db.select().from(projectMcpUsage).where(and(eq(projectMcpUsage.projectId, projectId), gte(projectMcpUsage.day, since)));
+  const tool = new Map<string, number>(); const day = new Map<string, number>();
+  for (const r of rows) { tool.set(r.tool, (tool.get(r.tool) ?? 0) + r.calls); day.set(r.day, (day.get(r.day) ?? 0) + r.calls); }
+  return {
+    total: rows.reduce((a, r) => a + r.calls, 0),
+    byTool: [...tool].map(([t, calls]) => ({ tool: t, calls })).sort((a, b) => b.calls - a.calls),
+    byDay: [...day].map(([d, calls]) => ({ day: d, calls })).sort((a, b) => a.day.localeCompare(b.day)),
+  };
 }
