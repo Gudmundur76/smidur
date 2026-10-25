@@ -93,7 +93,7 @@ describe("registry idle", () => {
     expect(templateFor("incremental prestige game about fjord fishing")?.id).toBe("idle");
     expect(templateFor("quiz about idle gods")?.id).toBe("quiz");
     expect(templateFor("match-3 puzzle")?.id).toBe("match3");
-    expect(templateFor("a puzzle platformer")).toBeNull();
+    expect(templateFor("a puzzle platformer")?.id).toBe("platformer");
   });
 });
 describe("idle shell", () => {

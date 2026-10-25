@@ -55,7 +55,7 @@ describe("template registry", () => {
   it("selects match-3 for match-3 briefs only", () => {
     expect(templateFor("A match-3 game with Norse runes")?.id).toBe("match3");
     expect(templateFor("Candy Crush style gem puzzle")?.id).toBe("match3");
-    expect(templateFor("A side-scrolling platformer")).toBeNull();
+    expect(templateFor("A side-scrolling platformer")?.id).toBe("platformer");
     expect(templateFor(null)).toBeNull();
   });
   it("restores a locked file that the model changed or removed", () => {

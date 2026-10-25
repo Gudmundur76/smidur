@@ -94,7 +94,7 @@ describe("tafl core", () => {
   });
   it("is registered for tafl prompts and its core is locked", async () => {
     const t = templateFor("a Hnefatafl Viking board game with an AI opponent");
-    expect(t?.id).toBe("tafl"); expect(templateFor("make brandubh")?.id).toBe("tafl"); expect(templateFor("a puzzle platformer")).toBeNull();
+    expect(t?.id).toBe("tafl"); expect(templateFor("make brandubh")?.id).toBe("tafl"); expect(templateFor("a puzzle platformer")?.id).toBe("platformer");
     expect(TAFL_GUIDANCE).toContain("boardLayout("); expect(TAFL_GUIDANCE).not.toContain("shadowBlur(");
     const r = enforceTemplate([{ path: "src/game/tafl.ts", content: "x" }], t!); expect(r.restored).toContain("src/game/tafl.ts");
   });
