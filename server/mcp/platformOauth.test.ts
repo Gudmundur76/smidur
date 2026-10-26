@@ -32,3 +32,11 @@ describe("consent CSRF token", () => {
     expect(csrfValid("user-a", "pid-1", t + "x")).toBe(false);
   });
 });
+
+import { isKnownSpaRoute, NOINDEX_APP_ROUTES } from "../_core/static";
+describe("OAuth sign-in page routing", () => {
+  it("is a known SPA route (not a 404) and stays out of the index", () => {
+    expect(isKnownSpaRoute("/oauth/connect?pid=abc")).toBe(true);
+    expect(NOINDEX_APP_ROUTES.test("/oauth/connect")).toBe(true);
+  });
+});
