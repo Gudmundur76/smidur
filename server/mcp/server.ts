@@ -368,7 +368,7 @@ export function registerMcpRoutes(app: Express) {
     if (!token) {
       await authFailed();
       res.setHeader("WWW-Authenticate", `Bearer realm="amplify", resource_metadata="${platformResourceMetadataUrl(origin(req))}"`);
-      return jsonRpcError(res, 401, -32001, "Missing or malformed token. Create a personal token at https://amplify.is/tengingar and send 'Authorization: Bearer amp_…'.");
+      return jsonRpcError(res, 401, -32001, "Authentication required. Connect via OAuth (clients that support MCP authorization do this automatically) or create a personal key at https://amplify.is/tengingar and send 'Authorization: Bearer amp_…'.");
     }
     let identity: TokenIdentity | null = null;
     try {

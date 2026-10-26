@@ -17,6 +17,9 @@ import { COOKIE_NAME } from "@shared/const";
 const enabled = !!process.env.DATABASE_URL && !!process.env.MANUS_JWT_SECRET && process.env.OAUTH_E2E !== "off";
 const REDIR = "https://client.example/cb";
 const OPENID = `zz-oauth-e2e-${randomBytes(4).toString("hex")}`;
+/** Each run pretends to be a different client IP (TEST-NET-3), so the shared per-IP rate limits never carry over between runs. */
+const TEST_IP = `203.0.113.${1 + Math.floor(Math.random() * 254)}`;
+const f = (url: string, init: RequestInit = {}) => fetch(url, { ...init, headers: { ...(init.headers as Record<string, string> | undefined), "x-forwarded-for": TEST_IP } });
 const NAME = `zz-e2e-${randomBytes(3).toString("hex")}`;
 
 describe.skipIf(!enabled)("platform MCP: OAuth flow and tools (live routes, throwaway user)", { timeout: 60_000 }, () => {
@@ -28,17 +31,17 @@ describe.skipIf(!enabled)("platform MCP: OAuth flow and tools (live routes, thro
   const challenge = createHash("sha256").update(verifier).digest("base64url");
 
   const post = (path: string, body: Record<string, string>, withCookie = false) =>
-    fetch(B + path, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded", ...(withCookie ? { cookie } : {}) }, body: new URLSearchParams(body) });
+    f(B + path, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded", ...(withCookie ? { cookie } : {}) }, body: new URLSearchParams(body) });
   const authorize = (o: Record<string, string> = {}, withCookie = false) =>
-    fetch(`${B}/oauth/authorize?${new URLSearchParams({ response_type: "code", client_id: clientId, redirect_uri: REDIR, code_challenge: challenge, code_challenge_method: "S256", state: "st1", scope: "amplify:read", ...o })}`, { redirect: "manual", headers: withCookie ? { cookie } : {} });
+    f(`${B}/oauth/authorize?${new URLSearchParams({ response_type: "code", client_id: clientId, redirect_uri: REDIR, code_challenge: challenge, code_challenge_method: "S256", state: "st1", scope: "amplify:read", ...o })}`, { redirect: "manual", headers: withCookie ? { cookie } : {} });
   const token = (o: Record<string, string>) => post("/oauth/token", { client_id: clientId, ...o });
   const rpc = (accessToken: string | null, method = "tools/list") =>
-    fetch(`${B}/api/mcp`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}) }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method }) });
+    f(`${B}/api/mcp`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}) }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method }) });
   /** Runs authorize -> consent -> approve and returns the authorization code. */
   async function approve(scope: string) {
     const start = await authorize({ scope });
     const pid = new URL(start.headers.get("location")!, B).searchParams.get("pid")!;
-    const page = await (await fetch(`${B}/oauth/authorize?pid=${pid}`, { headers: { cookie } })).text();
+    const page = await (await f(`${B}/oauth/authorize?pid=${pid}`, { headers: { cookie } })).text();
     const csrf = /name="csrf" value="([^"]+)"/.exec(page)![1];
     const res = await post("/oauth/authorize", { pid, csrf, action: "approve" }, true);
     expect(res.status).toBe(303);
@@ -52,7 +55,7 @@ describe.skipIf(!enabled)("platform MCP: OAuth flow and tools (live routes, thro
   }
   async function connect(accessToken: string) {
     const c = new Client({ name: "e2e", version: "1" });
-    await c.connect(new StreamableHTTPClientTransport(new URL(`${B}/api/mcp`), { requestInit: { headers: { authorization: `Bearer ${accessToken}` } } }));
+    await c.connect(new StreamableHTTPClientTransport(new URL(`${B}/api/mcp`), { requestInit: { headers: { authorization: `Bearer ${accessToken}`, "x-forwarded-for": TEST_IP } } }));
     return c;
   }
   /** Safety guard: refuse to call a spending tool unless the throwaway user provably has 0 credits. */
@@ -65,6 +68,7 @@ describe.skipIf(!enabled)("platform MCP: OAuth flow and tools (live routes, thro
   beforeAll(async () => {
     const { registerMcpRoutes } = await import("./server");
     const { registerPlatformOauthRoutes } = await import("./platformOauth");
+    const { registerProjectMcpRoutes } = await import("./projectMcp");
     const { upsertUser, getCreditBalance, getDb } = await import("../db");
     const { creditsLedger } = await import("../../drizzle/schema");
     const { sdk } = await import("../_core/sdk");
@@ -78,6 +82,7 @@ describe.skipIf(!enabled)("platform MCP: OAuth flow and tools (live routes, thro
     app.set("trust proxy", true);
     registerMcpRoutes(app);
     registerPlatformOauthRoutes(app);
+    registerProjectMcpRoutes(app);
     await new Promise<void>(resolve => { server = app.listen(0, "127.0.0.1", resolve); });
     B = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   }, 60_000);
@@ -95,10 +100,10 @@ describe.skipIf(!enabled)("platform MCP: OAuth flow and tools (live routes, thro
   }, 60_000);
 
   it("advertises discovery metadata and a 401 that points at it", async () => {
-    const meta = await (await fetch(`${B}/.well-known/oauth-authorization-server`)).json() as Record<string, unknown>;
+    const meta = await (await f(`${B}/.well-known/oauth-authorization-server`)).json() as Record<string, unknown>;
     expect(meta.code_challenge_methods_supported).toEqual(["S256"]);
     expect(String(meta.registration_endpoint)).toMatch(/\/oauth\/register$/);
-    const res = await fetch(`${B}/.well-known/oauth-protected-resource/api/mcp`);
+    const res = await f(`${B}/.well-known/oauth-protected-resource/api/mcp`);
     expect(res.status).toBe(200);
     const unauth = await rpc(null);
     expect(unauth.status).toBe(401);
@@ -106,10 +111,19 @@ describe.skipIf(!enabled)("platform MCP: OAuth flow and tools (live routes, thro
     expect((await rpc("amp_not-a-real-token")).status).toBe(401);
   });
 
+  it("describes OAuth (not only personal keys) in /.well-known/mcp.json", async () => {
+    const card = await (await f(`${B}/.well-known/mcp.json`)).json() as { platform: { authentication: Record<string, unknown> } };
+    const auth = card.platform.authentication;
+    expect(auth.type).toBe("oauth2");
+    expect(auth.pkce).toEqual(["S256"]);
+    expect(String(auth.protected_resource_metadata)).toContain("/.well-known/oauth-protected-resource/api/mcp");
+    expect(String(auth.dynamic_client_registration)).toMatch(/\/oauth\/register$/);
+  });
+
   it("registers a client only with safe redirect URIs", async () => {
-    const bad = await fetch(`${B}/oauth/register`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ client_name: NAME, redirect_uris: ["http://evil.example/cb"] }) });
+    const bad = await f(`${B}/oauth/register`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ client_name: NAME, redirect_uris: ["http://evil.example/cb"] }) });
     expect(bad.status).toBe(400);
-    const ok = await fetch(`${B}/oauth/register`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ client_name: NAME, redirect_uris: [REDIR] }) });
+    const ok = await f(`${B}/oauth/register`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ client_name: NAME, redirect_uris: [REDIR] }) });
     expect(ok.status).toBe(201);
     clientId = ((await ok.json()) as { client_id: string }).client_id;
     expect(clientId.length).toBeGreaterThan(15);
@@ -130,9 +144,9 @@ describe.skipIf(!enabled)("platform MCP: OAuth flow and tools (live routes, thro
     const loc = start.headers.get("location")!;
     expect(loc).toContain("/oauth/connect?pid=");
     const pid = new URL(loc, B).searchParams.get("pid")!;
-    const anon = await fetch(`${B}/oauth/authorize?pid=${pid}`, { redirect: "manual" });
+    const anon = await f(`${B}/oauth/authorize?pid=${pid}`, { redirect: "manual" });
     expect(anon.headers.get("location")).toContain("/oauth/connect");
-    const page = await fetch(`${B}/oauth/authorize?pid=${pid}`, { headers: { cookie } });
+    const page = await f(`${B}/oauth/authorize?pid=${pid}`, { headers: { cookie } });
     expect(page.status).toBe(200);
     expect(page.headers.get("x-frame-options")).toBe("DENY");
     const html = await page.text();

@@ -239,7 +239,7 @@ export function registerProjectMcpRoutes(app: Express) {
         .where(and(isNotNull(projects.publicSlug), isNotNull(projects.publishedVersion), isNotNull(projects.listing))).orderBy(desc(projects.publishedAt)).limit(100) : [];
       const games = rows.flatMap(r => { const l = r.slug && resolveMcpSettings(r.mcp).enabled ? normalizeListing(r.listing, r.name, r.prompt) : null; return r.slug && l ? [{ name: r.name, description: l.description, url: projectMcpUrl(o, r.slug), card: `${o}/share/${r.slug}/mcp.json` }] : []; });
       res.setHeader("Cache-Control", "public, max-age=300");
-      res.json({ name: "amplify", description: "Amplify builds games, apps and websites from a text description.", platform: { transport: { type: "streamable-http", url: `${o}/api/mcp` }, authentication: { required: true, scheme: "Bearer personal token from /tengingar" } }, games });
+      res.json({ name: "amplify", description: "Amplify builds games, apps and websites from a text description.", platform: { transport: { type: "streamable-http", url: `${o}/api/mcp` }, authentication: { required: true, type: "oauth2", flows: ["authorization_code"], pkce: ["S256"], dynamic_client_registration: `${o}/oauth/register`, authorization_server_metadata: `${o}/.well-known/oauth-authorization-server`, protected_resource_metadata: `${o}/.well-known/oauth-protected-resource/api/mcp`, scopes: ["amplify:read", "amplify:build"], alternative: "Personal API key from /tengingar sent as a Bearer token" } }, games });
     } catch { res.status(500).json({ error: "unavailable" }); }
   });
 }
