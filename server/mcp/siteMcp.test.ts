@@ -21,7 +21,7 @@ describe("site MCP", () => {
     expect(searchPages(p, "zzzz")).toEqual([]);
   });
   it("registers only enabled read-only tools", () => {
-    const mcp = resolveMcpSettings({ enabled: true, tools: ["get_page", "submit_contact_form"] }, SITE_MCP_TOOLS.map(t => t.id));
+    const mcp = resolveMcpSettings({ enabled: true, tools: ["get_page", "bogus_tool"] }, SITE_MCP_TOOLS.map(t => t.id));
     expect(mcp.tools).toEqual(["get_page"]);
     const s = createSiteMcpServer({ id: 1, name: "X", slug: "x", description: "", pages: publicPagesFromSpec(pages), mcp }, "https://amplify.is");
     expect(Object.keys((s as unknown as { _registeredTools: object })._registeredTools)).toEqual(["get_page"]);

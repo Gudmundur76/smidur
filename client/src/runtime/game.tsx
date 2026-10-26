@@ -5,6 +5,7 @@ import { createPlayerStats, createWeaponRig, createWaveManager, createStyleMeter
  * delta time, live keyboard/pointer state, tiny WebAudio sound effects (no asset files) and an
  * in-memory best score (the frame has an opaque origin, so nothing persists).
  */
+import { submitScore } from "./score";
 import * as React from "react";
 
 export type GameLoopCallback = (dt: number, time: number) => void;
@@ -549,10 +550,12 @@ export type Animator = ReturnType<typeof createAnimator>;
 export function useBestScore(): [number, (score: number) => void] {
   const [best, setBest] = React.useState(0);
   const save = React.useCallback((score: number) => {
+    submitScore(score); // reported to the web leaderboard when published (self-reported, debounced, no-op elsewhere)
     setBest(current => (score > current ? score : current));
   }, []);
   return [best, save];
 }
 
 export * from "./systems";
-export const game = { useGameLoop, useKeys, usePointer, sfx, music, useBestScore, createFX, createPool, getGamepad, createAnimator, createPlayerStats, createWeaponRig, createWaveManager, createStyleMeter, createAugmentDeck, createOverdrive, createBossPhases, createTouchControls, createDamageNumbers };
+export { submitScore };
+export const game = { submitScore, useGameLoop, useKeys, usePointer, sfx, music, useBestScore, createFX, createPool, getGamepad, createAnimator, createPlayerStats, createWeaponRig, createWaveManager, createStyleMeter, createAugmentDeck, createOverdrive, createBossPhases, createTouchControls, createDamageNumbers };

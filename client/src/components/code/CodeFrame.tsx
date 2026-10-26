@@ -22,6 +22,8 @@ type Props = {
   title: string;
   onSubmit: CodeFrameSubmit;
   onList?: CodeFrameList;
+  /** Web leaderboard: the game reported a finished run (published games only). */
+  onScore?: (score: number, nick?: string) => void;
   onRuntimeError?: (error: CodeFrameRuntimeError) => void;
   /** Called when the frame finishes an automated playtest (Phase 50). */
   onPlaytest?: (report: CodeFramePlaytestReport) => void;
@@ -92,14 +94,14 @@ const ENTITY_ID = /^[a-z][a-z0-9-]{1,48}$/;
  * Runs a generated app inside `sandbox="allow-scripts allow-forms"` (opaque origin: no cookies, storage or network).
  * The only bridge is postMessage: form submissions are validated here and on the server before anything is stored.
  */
-export function CodeFrame({ bundle, css, title, onSubmit, onList, onRuntimeError, onPlaytest, autoPlaytest, onScreenshot, autoReview, reviewOnReady, onReady, onRoute, appKey, inspecting, onSelect, onSelectCancel, telegram, className }: Props) {
+export function CodeFrame({ bundle, css, title, onSubmit, onList, onScore, onRuntimeError, onPlaytest, autoPlaytest, onScreenshot, autoReview, reviewOnReady, onReady, onRoute, appKey, inspecting, onSelect, onSelectCancel, telegram, className }: Props) {
   const t = useT();
   // The message bridge is wired once; keep the translator fresh for language switches.
   const tRef = useRef(t);
   tRef.current = t;
   const frameRef = useRef<HTMLIFrameElement>(null);
-  const handlers = useRef({ onSubmit, onList, onRuntimeError, onPlaytest, autoPlaytest, onScreenshot, autoReview, reviewOnReady, onReady, onRoute, appKey, inspecting, onSelect, onSelectCancel, telegram });
-  handlers.current = { onSubmit, onList, onRuntimeError, onPlaytest, autoPlaytest, onScreenshot, autoReview, reviewOnReady, onReady, onRoute, appKey, inspecting, onSelect, onSelectCancel, telegram };
+  const handlers = useRef({ onSubmit, onList, onScore, onRuntimeError, onPlaytest, autoPlaytest, onScreenshot, autoReview, reviewOnReady, onReady, onRoute, appKey, inspecting, onSelect, onSelectCancel, telegram });
+  handlers.current = { onSubmit, onList, onScore, onRuntimeError, onPlaytest, autoPlaytest, onScreenshot, autoReview, reviewOnReady, onReady, onRoute, appKey, inspecting, onSelect, onSelectCancel, telegram };
 
   useEffect(() => {
     frameRef.current?.contentWindow?.postMessage({ protocol: CODE_FRAME_PROTOCOL, type: "amplify:inspect", on: inspecting === true }, "*");
@@ -151,6 +153,12 @@ export function CodeFrame({ bundle, css, title, onSubmit, onList, onRuntimeError
       }
       if (message.type === "amplify:select-cancel") {
         handlers.current.onSelectCancel?.();
+        return;
+      }
+      if (message.type === "amplify:score") {
+        const p = message.payload && typeof message.payload === "object" ? (message.payload as Record<string, unknown>) : {};
+        const score = typeof p.score === "number" ? p.score : NaN;
+        if (Number.isFinite(score) && score > 0) handlers.current.onScore?.(Math.floor(score), typeof p.nick === "string" ? p.nick.slice(0, 16) : undefined);
         return;
       }
       if (message.type === "amplify:submit") {

@@ -8,6 +8,7 @@
  * Phase 1 covers games only and exposes data that is already public on the game page (listing,
  * controls, FAQ, play link). Nothing here touches user data, writes, secrets or payments.
  */
+import { utcDay, webTop } from "../gameScores";
 import type { Express, Request, Response } from "express";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
@@ -68,15 +69,20 @@ export function searchListing(game: PublicGame, query: string, limit = 5) {
 }
 
 /** Anonymous top scores: best score per Telegram player across chats; never returns names or ids. */
+/** Web scores are self-reported by the game in the visitor's browser (anonymous nickname + random id), so they are bragging-rights data, not verified. */
+export async function webBoardFor(slug: string, limit: number, day?: string) {
+  const { rows, players, plays } = await webTop(slug, limit, day);
+  return { players, totalPlays: plays, top: rows.map(r => ({ rank: r.rank, score: r.score, nickname: r.nick })), note: "Self-reported by the game in the player's browser; nicknames are chosen by players and scores are not verified." };
+}
 export async function leaderboardFor(slug: string, limit: number) {
   const db = await getDb();
-  const note = "Only Telegram plays report scores; web plays are not included.";
+  const note = "Telegram scores come with the Telegram session; web scores are self-reported and unverified.";
   if (!db) return { available: false, note, top: [] };
   const rows = await db.select({ best: sql<number>`max(${telegramChatScores.bestScore})`, plays: sql<number>`sum(${telegramChatScores.plays})` })
     .from(telegramChatScores).where(eq(telegramChatScores.slug, slug)).groupBy(telegramChatScores.telegramUserId)
     .orderBy(sql`max(${telegramChatScores.bestScore}) desc`);
   const top = rows.slice(0, limit).map((r, i) => ({ rank: i + 1, score: Number(r.best) }));
-  return { available: true, players: rows.length, totalPlays: rows.reduce((n, r) => n + Number(r.plays), 0), top, note };
+  return { available: true, players: rows.length, totalPlays: rows.reduce((n, r) => n + Number(r.plays), 0), top, web: await webBoardFor(slug, limit), note };
 }
 export function createGameMcpServer(game: PublicGame, origin: string) {
   const allowed = new Set<string>(game.mcp?.tools ?? resolveMcpSettings(null).tools);
@@ -100,9 +106,18 @@ export function createGameMcpServer(game: PublicGame, origin: string) {
     inputSchema: { query: z.string().min(2).max(200).describe("Question or keywords, e.g. 'how do I move' or 'mobile'") }, annotations: readOnly,
   }, async ({ query }) => ok({ query, results: searchListing(game, query) }));
   if (allowed.has("get_leaderboard")) server.registerTool("get_leaderboard", {
-    title: "Leaderboard", description: "Top scores for this game from players who played it inside Telegram (the only place Amplify games report scores). Anonymous: ranks and scores only, no names. Web-only plays are not counted.",
+    title: "Leaderboard", description: "Top scores for this game. `top` = players inside Telegram (ranks and scores only, no names). `web` = players in the browser (self-reported, chosen nicknames, unverified). Anonymous.",
     inputSchema: { limit: z.number().int().min(1).max(25).default(10).describe("How many top scores to return") }, annotations: readOnly,
   }, async ({ limit }) => ok(await leaderboardFor(game.slug, limit)));
+  if (allowed.has("get_daily_challenge")) server.registerTool("get_daily_challenge", {
+    title: "Daily challenge", description: "Today's challenge: the best browser scores of the current UTC day (resets 00:00 UTC) and the link to play and beat them. Scores are self-reported and unverified.",
+    inputSchema: { limit: z.number().int().min(1).max(25).default(10).describe("How many of today's top scores to return") }, annotations: readOnly,
+  }, async ({ limit }) => {
+    const day = utcDay();
+    const board = await webBoardFor(game.slug, limit, day);
+    const next = new Date(`${day}T00:00:00Z`); next.setUTCDate(next.getUTCDate() + 1);
+    return ok({ game: game.name, dateUtc: day, resetsAtUtc: next.toISOString(), challenge: board.top[0] ? `Beat today's top score of ${board.top[0].score}.` : "Nobody has scored today yet. Be the first on today's board.", todayBoard: board, playUrl, note: board.note });
+  });
   if (allowed.has("get_play_link")) server.registerTool("get_play_link", {
     title: "Play link", description: "The link where a person can play this game in the browser right now (free, no install).", inputSchema: {}, annotations: readOnly,
   }, async () => ok({ url: playUrl, note: "Opens in any modern browser on desktop or phone." }));
@@ -207,7 +222,7 @@ export function registerProjectMcpRoutes(app: Express) {
           writeAuth = { scope: grant.scope, call: (method, path, body) => callAppAsMember(req, slug, grant, method, path, body) };
         }
       }
-      const server = game ? createGameMcpServer(game, origin(req)) : createSiteMcpServer(site!, origin(req), writeAuth);
+      const server = game ? createGameMcpServer(game, origin(req)) : createSiteMcpServer(site!, origin(req), writeAuth, clientIp(req));
       const useId = game?.id ?? site?.id;
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
       res.on("close", () => { void transport.close(); void server.close(); });

@@ -71,6 +71,18 @@ export default function PublishedPreview() {
     }
   };
 
+  /** Web leaderboard: anonymous random browser id (never an account); failures are silent, a score is never worth an error dialog. */
+  const scoreFromFrame = (score: number, nick?: string) => {
+    let visitorId = "";
+    try {
+      visitorId = localStorage.getItem("amplify_vid") ?? "";
+      if (!/^[a-f0-9]{16,32}$/.test(visitorId)) {
+        visitorId = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, "0")).join("");
+        localStorage.setItem("amplify_vid", visitorId);
+      }
+    } catch { return; }
+    void fetch("/api/public/game-score", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ slug, visitorId, score, nick }), keepalive: true }).catch(() => undefined);
+  };
   const listFromFrame: CodeFrameList = async entityId => {
     try {
       const result = await utils.entities.publicList.fetch({ slug, entityId });
@@ -108,7 +120,7 @@ export default function PublishedPreview() {
       </header>
       <main className="published-main">
         {isCode && version?.bundle
-          ? <CodeFrame bundle={version.bundle} css={version.css ?? ""} title={projectName} onSubmit={submitFromFrame} onList={listFromFrame} onRuntimeError={reportPublishedRuntimeError} appKey={slug} className="code-frame published-code-frame" />
+          ? <CodeFrame bundle={version.bundle} css={version.css ?? ""} title={projectName} onSubmit={submitFromFrame} onList={listFromFrame} onScore={isGame ? scoreFromFrame : undefined} onRuntimeError={reportPublishedRuntimeError} appKey={slug} className="code-frame published-code-frame" />
           : spec && <GeneratedAppRenderer spec={spec} projectId={0} projectName={projectName} activePageId={activePageId} onPageChange={setActivePageId} readOnly />}
       </main>
       {isGame && (

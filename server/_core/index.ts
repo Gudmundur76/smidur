@@ -6,6 +6,7 @@ import { registerWhiteLabelRoutes } from "../whiteLabel/http";
 import { registerMcpRoutes } from "../mcp/server";
 import { registerProjectMcpRoutes } from "../mcp/projectMcp";
 import { registerPlatformOauthRoutes } from "../mcp/platformOauth";
+import { registerGameScoreRoutes } from "../gameScores";
 import { registerMcpOauthRoutes } from "../mcp/oauth";
 import { registerAppBackendRoutes } from "../appRoutes";
 import { registerTelegramRoutes } from "../telegramRoutes";
@@ -155,6 +156,7 @@ async function startServer() {
   registerProjectMcpRoutes(app);
   registerMcpOauthRoutes(app);
   registerPlatformOauthRoutes(app);
+  registerGameScoreRoutes(app);
   registerWhiteLabelRoutes(app);
   // tRPC API
   app.use(

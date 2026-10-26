@@ -943,3 +943,19 @@ export const platformOauthGrants = pgTable("platform_oauth_grants", {
   refreshIndex: index("platform_oauth_grants_refresh_idx").on(table.refreshHash),
   userIndex: index("platform_oauth_grants_user_idx").on(table.userOpenId),
 }));
+
+/** Web play scores for published games (self-reported by the game runtime, one row per visitor per UTC day). Anonymous: visitorId is a random browser id, never an account. */
+export const gameScores = pgTable("game_scores", {
+  id: serial("id").primaryKey(),
+  slug: varchar("slug", { length: 80 }).notNull(),
+  visitorId: varchar("visitorId", { length: 40 }).notNull(),
+  day: varchar("day", { length: 10 }).notNull(),
+  nick: varchar("nick", { length: 24 }).notNull(),
+  bestScore: integer("bestScore").notNull(),
+  plays: integer("plays").default(1).notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull(),
+}, table => ({
+  visitorDayIdx: uniqueIndex("game_scores_visitor_day_idx").on(table.slug, table.visitorId, table.day),
+  boardIdx: index("game_scores_board_idx").on(table.slug, table.day, table.bestScore),
+}));
+export type GameScore = typeof gameScores.$inferSelect;

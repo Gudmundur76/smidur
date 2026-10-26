@@ -18,12 +18,12 @@ describe("project MCP", () => {
     expect(searchListing(game(), "touch mobile")[0].text).toMatch(/touch|phone|mobile/i);
     expect(searchListing(game(), "!")).toEqual([]);
   });
-  it("serves six read-only tools over MCP and nothing that writes", async () => {
+  it("serves seven read-only tools over MCP and nothing that writes", async () => {
     const [a, b] = InMemoryTransport.createLinkedPair();
     const client = new Client({ name: "t", version: "1" });
     await Promise.all([createGameMcpServer(game(), "https://amplify.is").connect(a), client.connect(b)]);
     const tools = (await client.listTools()).tools;
-    expect(tools.map(t => t.name).sort()).toEqual(["get_faq", "get_game_info", "get_info", "get_leaderboard", "get_play_link", "search_content"]);
+    expect(tools.map(t => t.name).sort()).toEqual(["get_daily_challenge", "get_faq", "get_game_info", "get_info", "get_leaderboard", "get_play_link", "search_content"]);
     expect(tools.every(t => t.annotations?.readOnlyHint === true && t.annotations?.destructiveHint === false)).toBe(true);
     const play = await client.callTool({ name: "get_play_link", arguments: {} });
     expect((play.structuredContent as { url: string }).url).toBe("https://amplify.is/share/rune-cascade");

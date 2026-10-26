@@ -2,16 +2,18 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { projectEntityRecords, projects, projectVersions } from "../../drizzle/schema";
-import { effectiveAccess } from "../../shared/appAccess";
+import { accessPolicy, canPerform, effectiveAccess } from "../../shared/appAccess";
 import { appSpecSchema, type AppPage, type AppSection, type AppSpec } from "../../shared/appSpec";
 import { resolveMcpSettings, SITE_MCP_TOOLS, type ProjectMcpSettings } from "../../shared/projectMcp";
-import { getDb } from "../db";
+import { createPublicEntityRecord, getDb } from "../db";
+import { alertOwner } from "../ownerAlerts";
+import { enforcePublicSubmitRateLimit, PublicSubmitRateLimitError } from "../publicSubmit";
 import { metaDescription } from "../publishedPages";
 
 /** Read-only MCP for published websites. Exposes only public page copy: no entities, records, forms or users. */
 export type PublicEntity = { id: string; label: string; pluralLabel: string; fields: Array<{ id: string; label: string; type: string }> };
 export type WritableEntity = PublicEntity & { fields: Array<{ id: string; label: string; type: string; required?: boolean; options?: string[] }> };
-export type PublicSite = { id: number; name: string; slug: string; description: string; pages: PublicPage[]; mcp: ProjectMcpSettings; entities?: PublicEntity[]; writable?: WritableEntity[] };
+export type PublicSite = { id: number; name: string; slug: string; description: string; pages: PublicPage[]; mcp: ProjectMcpSettings; entities?: PublicEntity[]; writable?: WritableEntity[]; forms?: PublicEntity[] };
 /** What an authenticated write tool needs: the grant's scope and a caller bound to that member's app session. */
 export type McpWriteAuth = { scope: string; call: (method: "POST" | "PATCH", path: string, body: unknown) => Promise<{ status: number; body: Record<string, unknown> }> };
 
@@ -100,10 +102,15 @@ export async function loadPublicSite(slug: string): Promise<PublicSite | null> {
   const parsed = appSpecSchema.safeParse(ver?.spec);
   if (!parsed.success) return null;
   const description = metaDescription(row.suggestion || row.prompt || "", 400);
-  return { id: row.id, name: row.name, slug: row.slug, description, pages: publicPagesFromSpec(parsed.data.pages), mcp, entities: selectedEntities(parsed.data, mcp.entities), writable: writableEntities(parsed.data, mcp.writeEntities) };
+  return { id: row.id, name: row.name, slug: row.slug, description, pages: publicPagesFromSpec(parsed.data.pages), mcp, entities: selectedEntities(parsed.data, mcp.entities), writable: writableEntities(parsed.data, mcp.writeEntities), forms: openForms(parsed.data) };
 }
 
-export function createSiteMcpServer(site: PublicSite, origin: string, auth?: McpWriteAuth) {
+/** Collections that anyone may add to without signing in (the site's own contact/booking/signup forms). Same rule createPublicEntityRecord enforces. */
+export function openForms(spec: AppSpec): PublicEntity[] {
+  return spec.entities.filter(e => canPerform(accessPolicy(effectiveAccess(e, spec)), "create", null))
+    .map(e => ({ id: e.id, label: e.label, pluralLabel: e.pluralLabel, fields: e.fields.map(f => ({ id: f.id, label: f.label, type: f.type })) }));
+}
+export function createSiteMcpServer(site: PublicSite, origin: string, auth?: McpWriteAuth, visitor = "mcp") {
   const allowed = new Set<string>(site.mcp.tools);
   const url = `${origin}/share/${site.slug}`;
   const server = new McpServer({ name: `amplify-${site.slug}`, version: "1.0.0" }, { instructions: `Read-only access to the public pages of ${site.name}.` });
@@ -125,8 +132,26 @@ export function createSiteMcpServer(site: PublicSite, origin: string, auth?: Mcp
     async ({ entity, limit, offset }) => { const r = await listRecords(site, entity, limit, offset); return r ? text(r) : noData(`Collection '${entity}' is not shared. Use list_entities.`); });
   if (hasData && allowed.has("get_item")) server.registerTool("get_item", { description: "One record of a shared collection by id.", inputSchema: { entity: z.string().max(50), id: z.number().int().positive() } },
     async ({ entity, id }) => { const r = await getRecord(site, entity, id); return r ? text(r) : noData("Not found."); });
-  const writable = site.writable ?? [];
   const recordSchema = z.record(z.string().max(60), z.union([z.string().max(2000), z.number(), z.boolean(), z.null()]));
+  const forms = site.forms ?? [];
+  if (allowed.has("submit_contact_form") && forms.length > 0) server.registerTool("submit_contact_form", {
+    description: `Send a message to the owner of ${site.name} through one of the site's open forms (no sign-in needed). It writes a real record the owner will read, so ALWAYS show the user exactly what will be sent and get their explicit OK, then call again with confirm=true. Never invent contact details: use only what the user gave you. Forms and fields: ${JSON.stringify(forms)}`,
+    inputSchema: { form: z.string().max(50), data: recordSchema, confirm: z.boolean().default(false) },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+  }, async ({ form, data, confirm }) => {
+    const f = forms.find(x => x.id === form);
+    if (!f) return noData(`Form '${form}' is not open. Valid forms: ${forms.map(x => x.id).join(", ")}`);
+    if (!confirm) return text({ preview: true, action: "send", site: site.name, form: f.label, data, next: "Show this to the user. Only after they explicitly agree, call again with confirm=true." });
+    try {
+      enforcePublicSubmitRateLimit(visitor, site.slug);
+      const rec = await createPublicEntityRecord({ publicSlug: site.slug, entityId: f.id, data });
+      alertOwner(`Ný skilaboð á ${site.name} (frá gervigreindarfulltrúa)`, [`Form: ${f.label}`, "Skoðaðu færsluna í stjórnborðinu. Efni skilaboðanna er ekki sent í tilkynningunni."], `mcp-form:${site.slug}`);
+      return text({ sent: true, id: rec.id, note: "The site owner will see this message." });
+    } catch (error) {
+      return noData(error instanceof PublicSubmitRateLimitError ? error.message : "Could not send. Check the fields and try again.");
+    }
+  });
+  const writable = site.writable ?? [];
   const canWrite = writable.length > 0 && auth && auth.scope.split(" ").includes("data:write");
   const confirmText = "Nothing is saved until confirm is true. First call with confirm=false (default) to get a preview, show it to the user in plain words, and only call again with confirm=true after they clearly agree.";
   const writeResult = (r: { status: number; body: Record<string, unknown> }) => (r.status >= 200 && r.status < 300 ? text(r.body.item ?? r.body) : noData(`Not saved (${r.status}): ${String(r.body.error ?? "rejected")}`));
