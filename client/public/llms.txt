@@ -1,38 +1,22 @@
 # Amplify
+> Amplify (amplify.is) is an Icelandic AI builder for 2D browser and Telegram games, websites and web apps. Describe a project, get real React/TypeScript code, a published URL and a public MCP endpoint. Games are in English; the site is Icelandic and English.
 
-> Amplify (amplify.is) er íslensk AI-smiðja og stofa í Reykjavík sem byggir vefsíður, vefforrit, markaðsefni og spilanlega 2D-vafraleiki (með valfrjálsum 3D-bakgrunni) með raunverulegum React/TypeScript-kóða. Notandinn lýsir verkefninu á íslensku; vélin skipuleggur, skrifar kóða, býr til myndefni (Visual Kit) og prófar sjálf, og stofan fer yfir áður en verkið er birt á eigin léni viðskiptavinar.
+- Delivery: engine builds run in minutes; studio-built sites take a first draft in about 7 days.
+- Ownership: code, domain and assets belong to the customer (ZIP, GitHub, own domain).
+- Credits: Single $4.99 (6), Creator $9.99 (18), Studio $29.99 (60); stored credit, unused credits refundable within 14 days.
 
-Amplify (English summary): an Icelandic, code-first AI website, app and game builder. Users describe a project in Icelandic and receive real React/TypeScript code, brand-consistent AI imagery, marketing copy, hosting on their own domain, GitHub sync and ZIP export. It also ships a browser game engine: 2D (painted, pixel or vector art with AI-generated sprites, parallax, tilemaps, lighting), optionally with a 3D backdrop, with leaderboards and touch controls; games are always built in English. Status: open to builders everywhere; buy build credits and start in the studio.
+## Pages
+- [Home (Icelandic)](https://amplify.is/): services, games, pricing, FAQ
+- [Home (English)](https://amplify.is/en): AI game maker for browser and Telegram games
+- [Game maker](https://amplify.is/en/game-maker): 2D games from a text prompt
+- [Website builder](https://amplify.is/en/website-builder)
+- [Web app builder](https://amplify.is/en/web-app-builder)
+- [Pricing](https://amplify.is/en/pricing)
+- [MCP](https://amplify.is/en/mcp) / [MCP (IS)](https://amplify.is/mcp): connect ChatGPT, Claude or Cursor (OAuth)
+- [White-label](https://amplify.is/en/white-label) / [samstarf (IS)](https://amplify.is/samstarf)
+- [Published projects](https://amplify.is/share/llms.txt)
 
-## Lykilatriði
-
-- Tungumál: íslenska sem grunnur; einnig enska, danska, norska, sænska og þýska (markaðir: Ísland, Norðurlönd, Evrópa, Norður-Ameríka).
-- Afhending: fyrsta útkast yfirleitt innan 7 daga.
-- Eignarhald: kóði, lén og myndefni eru eign viðskiptavinar (ZIP-útflutningur, GitHub-sync, Netlify, eigið lén).
-- Þjónusta: Vefsíður og öpp, Visual Kit, markaðsefni, lén og hýsing, leikjavél.
-- Pakkar: Grunnur (markaðssíða), Heildarúttekt & miðlar, Áframhald (stöðug þróun). Verð eftir umfangi.
-- Aðgangur: opið viðskiptavinum; byrjaðu á https://amplify.is/stofa (eða /en)
-
-## Síður
-
-- [Forsíða](https://amplify.is/): þjónusta, ferli, leikjavél, verkefni, verð og algengar spurningar
-- [English homepage](https://amplify.is/en): English version for international gamers and builders — an AI studio from Iceland that builds 2D browser games, websites and web apps from a text prompt; build credit packs Single 6 credits $4.99 / Creator 18 credits $9.99 / Studio 60 credits $29.99 (Telegram Stars: 250 / 600 / 1750), credits are stored credit on the account
-- [Algengar spurningar](https://amplify.is/#spurningar)
-- [Leikjavél](https://amplify.is/#leikjavel)
-- [Gallerí birtra verkefna](https://amplify.is/#verkefni)
-- [White-label samstarf](https://amplify.is/samstarf): eigin vef-, app- og leikjabyggjari undir eigin vörumerki, léni og tungumáli; áskriftarleiðir Game, Studio og Agency
-- [MCP-tenging](https://amplify.is/mcp): MCP-þjónn (https://amplify.is/api/mcp) til að lista og flytja út vefi, öpp og leiki úr Claude, Cursor eða Manus
-- [Game maker](https://amplify.is/en/game-maker): 2D browser games from a text prompt, automatic playtest, export
-- [Website builder](https://amplify.is/en/website-builder): real React code, own domain, ZIP export
-- [Web app builder](https://amplify.is/en/web-app-builder): sign-in, database and forms, tested on mobile and desktop
-- [Pricing](https://amplify.is/en/pricing): build credit packs in USD and Telegram Stars, refund terms
-- Icelandic versions: /leikjavel, /vefsmidur, /vefforrit, /verd
-- [Sitemap](https://amplify.is/sitemap.xml)
-
-## Verkefni unnin með Amplify
-
-- [Opnum samtalið](https://opnum.xyz/): kosningavefur fyrir þjóðaratkvæðagreiðslu 2026
-- [Novus](https://novus.is/): rekjanleg leit í íslenskum réttarheimildum með MCP-aðgangi
-- [Viðskiptastofan](https://vidskiptastofan.is/): þjónustuvefur fyrir skrifstofuaðstoð lítilla fyrirtækja
-- [JES Game Studios](https://amplify.is/share/jes-game-studios-4c15c8d882): kynningarvefur tölvuleikjastúdíós
-- [Arkitektastofan Vörður](https://amplify.is/share/arkitektastofan-vor-ur-fade8aaf3c): kynningarsíða arkitektastofu
+## Optional
+- [Full text](https://amplify.is/llms-full.txt)
+- [Data](https://amplify.is/data/llms.txt)
+- [Sitemap](https://amplify.is/sitemap-index.xml)

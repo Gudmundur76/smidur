@@ -49,7 +49,7 @@ function isoDate(value: Date | null) {
 }
 
 /** Bump when the static landing pages change materially. */
-const PAGES_LASTMOD = "2026-10-22";
+const PAGES_LASTMOD = "2026-10-26";
 export function publishedSitemapXml(origin: string, published: PublishedLite[]): string {
   const alt = [
     `<xhtml:link rel="alternate" hreflang="en" href="${origin}/en"/>`,
@@ -58,10 +58,10 @@ export function publishedSitemapXml(origin: string, published: PublishedLite[]):
   ].join("");
   // /stofa is the private studio (Disallow in robots.txt) until its landing ships — never list it here.
   const urls: string[] = [
-    `<url><loc>${origin}/en</loc>${alt}</url>`,
-    `<url><loc>${origin}/</loc>${alt}</url>`,
-    `<url><loc>${origin}/privacy</loc></url>`,
-    `<url><loc>${origin}/en/playable</loc></url>`,
+    `<url><loc>${origin}/en</loc><lastmod>${PAGES_LASTMOD}</lastmod>${alt}</url>`,
+    `<url><loc>${origin}/</loc><lastmod>${PAGES_LASTMOD}</lastmod>${alt}</url>`,
+    `<url><loc>${origin}/privacy</loc><lastmod>${PAGES_LASTMOD}</lastmod></url>`,
+    `<url><loc>${origin}/en/playable</loc><lastmod>${PAGES_LASTMOD}</lastmod></url>`,
     `<url><loc>${origin}/leikjavel</loc><lastmod>${PAGES_LASTMOD}</lastmod><xhtml:link rel="alternate" hreflang="is" href="${origin}/leikjavel"/><xhtml:link rel="alternate" hreflang="en" href="${origin}/en/game-maker"/></url>`,
     `<url><loc>${origin}/vefsmidur</loc><lastmod>${PAGES_LASTMOD}</lastmod><xhtml:link rel="alternate" hreflang="is" href="${origin}/vefsmidur"/><xhtml:link rel="alternate" hreflang="en" href="${origin}/en/website-builder"/></url>`,
     `<url><loc>${origin}/vefforrit</loc><lastmod>${PAGES_LASTMOD}</lastmod><xhtml:link rel="alternate" hreflang="is" href="${origin}/vefforrit"/><xhtml:link rel="alternate" hreflang="en" href="${origin}/en/web-app-builder"/></url>`,
@@ -70,11 +70,13 @@ export function publishedSitemapXml(origin: string, published: PublishedLite[]):
     `<url><loc>${origin}/en/website-builder</loc><lastmod>${PAGES_LASTMOD}</lastmod><xhtml:link rel="alternate" hreflang="is" href="${origin}/vefsmidur"/><xhtml:link rel="alternate" hreflang="en" href="${origin}/en/website-builder"/></url>`,
     `<url><loc>${origin}/en/web-app-builder</loc><lastmod>${PAGES_LASTMOD}</lastmod><xhtml:link rel="alternate" hreflang="is" href="${origin}/vefforrit"/><xhtml:link rel="alternate" hreflang="en" href="${origin}/en/web-app-builder"/></url>`,
     `<url><loc>${origin}/en/pricing</loc><lastmod>${PAGES_LASTMOD}</lastmod><xhtml:link rel="alternate" hreflang="is" href="${origin}/verd"/><xhtml:link rel="alternate" hreflang="en" href="${origin}/en/pricing"/></url>`,
-    `<url><loc>${origin}/personuvernd</loc></url>`,
-    `<url><loc>${origin}/whop-store.html</loc></url>`,
-    `<url><loc>${origin}/whop-terms.html</loc></url>`,
-    `<url><loc>${origin}/mcp</loc></url>`,
-    `<url><loc>${origin}/samstarf</loc></url>`,
+    `<url><loc>${origin}/personuvernd</loc><lastmod>${PAGES_LASTMOD}</lastmod></url>`,
+    `<url><loc>${origin}/whop-store.html</loc><lastmod>${PAGES_LASTMOD}</lastmod></url>`,
+    `<url><loc>${origin}/whop-terms.html</loc><lastmod>${PAGES_LASTMOD}</lastmod></url>`,
+    `<url><loc>${origin}/mcp</loc><lastmod>${PAGES_LASTMOD}</lastmod><xhtml:link rel="alternate" hreflang="is" href="${origin}/mcp"/><xhtml:link rel="alternate" hreflang="en" href="${origin}/en/mcp"/></url>`,
+    `<url><loc>${origin}/en/mcp</loc><lastmod>${PAGES_LASTMOD}</lastmod><xhtml:link rel="alternate" hreflang="is" href="${origin}/mcp"/><xhtml:link rel="alternate" hreflang="en" href="${origin}/en/mcp"/></url>`,
+    `<url><loc>${origin}/samstarf</loc><lastmod>${PAGES_LASTMOD}</lastmod><xhtml:link rel="alternate" hreflang="is" href="${origin}/samstarf"/><xhtml:link rel="alternate" hreflang="en" href="${origin}/en/white-label"/></url>`,
+    `<url><loc>${origin}/en/white-label</loc><lastmod>${PAGES_LASTMOD}</lastmod><xhtml:link rel="alternate" hreflang="is" href="${origin}/samstarf"/><xhtml:link rel="alternate" hreflang="en" href="${origin}/en/white-label"/></url>`,
     ...published.filter(project => !isPlaceholderProjectName(project.name)).map(
       project => `<url><loc>${origin}/share/${escapeXml(project.publicSlug)}</loc>${isoDate(project.publishedAt) ? `<lastmod>${isoDate(project.publishedAt)}</lastmod>` : ""}</url>`,
     ),
@@ -116,6 +118,7 @@ export function publishedHeadMarkup(project: PublishedDetail, origin: string, pu
     `<meta property="og:url" content="${url}" />`,
     `<meta property="og:image" content="${origin}/landing/og.png" />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
+    `<meta name="generator" content="geo-standard@2026.07" />`,
     `<meta name="robots" content="${isPlaceholderProjectName(project.name) ? "noindex,follow" : "index,follow"}" />`,
     pwaHeadMarkup(publicSlug, project.name),
     `<script type="application/ld+json">${JSON.stringify({
@@ -251,6 +254,7 @@ export function publishedGameHeadMarkup(page: PublishedGamePage, origin: string,
     `<meta name="twitter:title" content="${escapeXml(listing.title)}" />`,
     `<meta name="twitter:description" content="${escapeXml(listing.description)}" />`,
     `<meta name="twitter:image" content="${image}" />`,
+    `<meta name="generator" content="geo-standard@2026.07" />`,
     `<meta name="robots" content="index,follow,max-image-preview:large" />`,
     pwaHeadMarkup(publicSlug, page.name),
     jsonLd({ "@context": "https://schema.org", "@graph": graph }),
@@ -425,7 +429,7 @@ export function registerPublishedPages(app: Express) {
       if (!llmsCache || Date.now() - llmsCache.at > SITEMAP_CACHE_MS) {
         const staticPath = [path.resolve(import.meta.dirname, "public", "llms.txt"), path.resolve(import.meta.dirname, "..", "client", "public", "llms.txt")].find(file => fs.existsSync(file));
         if (!staticPath) return next();
-        llmsCache = { text: llmsWithGames(fs.readFileSync(staticPath, "utf8"), "https://amplify.is", await listPublishedGames()), at: Date.now() };
+        llmsCache = { text: fs.readFileSync(staticPath, "utf8"), at: Date.now() };
       }
       res.setHeader("Cache-Control", "public, max-age=300");
       res.type("text/plain; charset=utf-8").send(llmsCache.text);
@@ -443,7 +447,7 @@ export function registerPublishedPages(app: Express) {
         const root = roots.find(dir => fs.existsSync(path.join(dir, "llms.txt")));
         if (!root) return next();
         const base = llmsWithGames(fs.readFileSync(path.join(root, "llms.txt"), "utf8"), "https://amplify.is", await listPublishedGames());
-        const pages: Array<[string, string]> = [["/", "index.html"], ["/samstarf", "samstarf.html"], ["/mcp", "mcp.html"]];
+        const pages: Array<[string, string]> = [["/", "index.html"], ["/samstarf", "samstarf.html"], ["/mcp", "mcp.html"], ["/en/mcp", "en-mcp.html"], ["/en/white-label", "en-white-label.html"]];
         const sections = pages
           .filter(([, file]) => fs.existsSync(path.join(root, "landing", file)))
           .map(([route, file]) => `\n\n---\n\n# https://amplify.is${route === "/" ? "/" : route}\n\n${htmlToPlainText(fs.readFileSync(path.join(root, "landing", file), "utf8"))}`);

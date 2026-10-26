@@ -37,6 +37,7 @@ import { isTrustedBrowserOrigin } from "./origin";
 import { registerMediaProxy } from "../mediaProxy";
 import { registerGameAssetRoutes } from "../gameAssetRoutes";
 import { registerPublishedPages } from "../publishedPages";
+import { registerGeoDiscovery } from "../geoDiscovery";
 import { urlCanonicalMiddleware } from "../urlCanonical";
 import { registerModelUpload } from "../modelUpload";
 
@@ -176,6 +177,7 @@ async function startServer() {
   );
   // development mode uses Vite, production mode uses static files
   // Phase 63: dynamic sitemap + per-page head for published projects must win over the static shell.
+  registerGeoDiscovery(app);
   registerPublishedPages(app);
 
   if (process.env.NODE_ENV === "development") {

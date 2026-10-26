@@ -9,9 +9,9 @@
 <title>Amplify MCP — Tengdu AI-aðstoðarmanninn þinn</title>
 <meta name="description" content="MCP-þjónn Amplify: tengdu Claude, Cursor eða Manus, listaðu verkefni og fluttu vefi, öpp og leiki út á eigin hýsingu og lén.">
 <link rel="canonical" href="https://amplify.is/mcp">
-<link rel="alternate" hreflang="is" href="https://amplify.is/mcp">
+<link rel="alternate" hreflang="is" href="https://amplify.is/mcp"><link rel="alternate" hreflang="en" href="https://amplify.is/en/mcp">
 <link rel="alternate" hreflang="x-default" href="https://amplify.is/mcp">
-<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
+<meta name="generator" content="geo-standard@2026.07"><meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
 <meta name="theme-color" content="#07080a">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Amplify">
@@ -78,7 +78,7 @@
           "name": "Hvað get ég gert með Amplify MCP?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Listað verkefnin þín, sótt upplýsingar og smíðastöðu, og flutt hvaða verkefni sem er út sem tilbúinn static vef: vefsíðu, app eða leik. Þannig geturðu birt hann á eigin hýsingu og léni."
+            "text": "Listað verkefnin þín, sótt upplýsingar og smíðastöðu, smíðað og birt ný verkefni (með þinni heimild), og flutt hvaða verkefni sem er út sem tilbúinn static vef: vefsíðu, app eða leik. Þannig geturðu birt hann á eigin hýsingu og léni."
           }
         },
         {
@@ -86,7 +86,7 @@
           "name": "Hvernig fæ ég aðgang?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Skráðu þig inn á Amplify, opnaðu Tengingar og búðu til persónulegan API-lykil. Lykillinn sést aðeins einu sinni og þú getur afturkallað hann hvenær sem er."
+            "text": "Bættu slóðinni https://amplify.is/api/mcp við MCP-biðlarann. Hann skráir sig sjálfur og opnar Amplify-innskráningu þar sem þú samþykkir aðganginn. Persónulegur lykill undir Tengingar er valkostur."
           }
         },
         {
@@ -94,7 +94,7 @@
           "name": "Er þetta öruggt?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Já. Lykillinn veitir aðeins lesaðgang að þínum eigin verkefnum. Aðeins SHA-256 hash af honum er geymt, og hann getur hvorki breytt né eytt neinu."
+            "text": "Já. Heimildin „skoða“ (amplify:read) sér aðeins þín eigin verkefni og útflutning, og getur hvorki breytt né eytt neinu og eyðir ekki einingum. Heimildin „smíða“ (amplify:build) ræsir smíði og birtingu, og hvort tveggja biður um staðfestingu með kostnaði fyrst. Af lyklum er aðeins SHA-256 hash geymdur og hægt er að afturkalla aðgang hvenær sem er."
           }
         },
         {
@@ -346,8 +346,8 @@ pre.code .c{color:var(--dim)}
   <section class="s" id="tol" aria-labelledby="tol-title">
     <div class="wrap">
       <div class="s-head rv">
-        <div><p class="eyebrow">Tól</p><h2 id="tol-title">Fimm tól, <em>ein slóð.</em></h2></div>
-        <p class="lede">Endapunkturinn er <code>https://amplify.is/api/mcp</code> (Streamable HTTP) með Bearer-lykli.</p>
+        <div><p class="eyebrow">Tól</p><h2 id="tol-title">Níu tól, <em>ein slóð.</em></h2></div>
+        <p class="lede">Endapunkturinn er <code>https://amplify.is/api/mcp</code> (Streamable HTTP). Innskráning er OAuth 2.1: biðlarinn skráir sig sjálfur og þú samþykkir aðganginn. Persónulegur lykill er valkostur.</p>
       </div>
       <div class="rv" style="overflow-x:auto">
         <table class="tbl">
@@ -358,6 +358,10 @@ pre.code .c{color:var(--dim)}
             <tr><td><code>amplify_get_build_status</code></td><td>Staða nýjustu smíða, svo þú vitir hvenær ný útgáfa er tilbúin.</td></tr>
             <tr><td><code>amplify_export_project</code></td><td>Flytur verkefnið út sem static vef og skilar niðurhalsslóð á ZIP-skrá.</td></tr>
             <tr><td><code>amplify_read_export_file</code></td><td>Skilar einni skrá úr útflutningi, fyrir biðlara sem hlaða skrám upp einni og einni.</td></tr>
+            <tr><td><code>amplify_list_templates</code></td><td>Hvað Amplify getur smíðað og hvað módelvalið kostar í einingum. Kallaðu á það áður en þú smíðar.</td></tr>
+            <tr><td><code>amplify_create_project</code></td><td>Smíðar leik, vef eða app út frá lýsingu (heimild: smíða). Kostar einingar og biður um staðfestingu fyrst.</td></tr>
+            <tr><td><code>amplify_get_project_status</code></td><td>Staða smíðar, útgáfa og opinberar slóðir verkefnis.</td></tr>
+            <tr><td><code>amplify_publish_project</code></td><td>Birtir nýjustu útgáfu á opinberri slóð og gefur verkefninu eigin opinberan MCP-endapunkt (heimild: smíða).</td></tr>
           </tbody>
         </table>
       </div>
@@ -367,19 +371,17 @@ pre.code .c{color:var(--dim)}
     <div class="wrap">
       <div class="s-head rv">
         <div><p class="eyebrow">Uppsetning</p><h2 id="upp-title">Tilbúið á <em>tveimur mínútum.</em></h2></div>
-        <p class="lede">Búðu til lykil undir Tengingar og settu hann inn í stillingar MCP-biðlarans.</p>
+        <p class="lede">Settu bara slóðina inn. Biðlarar sem styðja MCP-auðkenningu opna Amplify-innskráningu og þú velur heimild: skoða (amplify:read) eða smíða (amplify:build).</p>
       </div>
       <div class="rv">
-<pre class="code"><span class="c">// mcp.json: Claude Desktop, Cursor og flestir MCP-biðlarar</span>
+<pre class="code"><span class="c">// Aðeins slóðin: biðlarinn sér um OAuth</span>
 {
   "mcpServers": {
-    "amplify": {
-      "url": "https://amplify.is/api/mcp",
-      "headers": { "Authorization": "Bearer amp_…" }
-    }
+    "amplify": { "url": "https://amplify.is/api/mcp" }
   }
 }</pre>
-        <p class="note">Lykillinn byrjar á <code>amp_</code> og sést aðeins einu sinni. Ef hann lekur geturðu afturkallað hann strax undir Tengingar.</p>
+        <p class="note">Valkostur án OAuth: búðu til persónulegan lykil undir Tengingar og bættu við <code>"headers": { "Authorization": "Bearer amp_…" }</code>. Lykillinn sést aðeins einu sinni og þú getur afturkallað hann strax.</p>
+        
       </div>
     </div>
   </section>
@@ -402,9 +404,9 @@ pre.code .c{color:var(--dim)}
       <div class="rv"><p class="eyebrow">Spurningar og svör</p><h2 id="mcpfaq-title">Um <em>MCP.</em></h2></div>
       <div class="rv">
         <details open><summary>Hvað er MCP?</summary><p>Model Context Protocol (MCP) er opinn staðall sem leyfir AI-aðstoðarmönnum á borð við Claude, Cursor og Manus að tengjast utanaðkomandi þjónustum með öruggum hætti.</p></details>
-        <details><summary>Hvað get ég gert með Amplify MCP?</summary><p>Listað verkefnin þín, sótt upplýsingar og smíðastöðu, og flutt hvaða verkefni sem er út sem tilbúinn static vef: vefsíðu, app eða leik. Þannig geturðu birt hann á eigin hýsingu og léni.</p></details>
-        <details><summary>Hvernig fæ ég aðgang?</summary><p>Skráðu þig inn á Amplify, opnaðu Tengingar og búðu til persónulegan API-lykil. Lykillinn sést aðeins einu sinni og þú getur afturkallað hann hvenær sem er.</p></details>
-        <details><summary>Er þetta öruggt?</summary><p>Já. Lykillinn veitir aðeins lesaðgang að þínum eigin verkefnum. Aðeins SHA-256 hash af honum er geymt, og hann getur hvorki breytt né eytt neinu.</p></details>
+        <details><summary>Hvað get ég gert með Amplify MCP?</summary><p>Listað verkefnin þín, sótt upplýsingar og smíðastöðu, smíðað og birt ný verkefni (með þinni heimild), og flutt hvaða verkefni sem er út sem tilbúinn static vef: vefsíðu, app eða leik. Þannig geturðu birt hann á eigin hýsingu og léni.</p></details>
+        <details><summary>Hvernig fæ ég aðgang?</summary><p>Bættu slóðinni https://amplify.is/api/mcp við MCP-biðlarann. Hann skráir sig sjálfur og opnar Amplify-innskráningu þar sem þú samþykkir aðganginn. Persónulegur lykill undir Tengingar er valkostur.</p></details>
+        <details><summary>Er þetta öruggt?</summary><p>Já. Heimildin „skoða“ (amplify:read) sér aðeins þín eigin verkefni og útflutning, og getur hvorki breytt né eytt neinu og eyðir ekki einingum. Heimildin „smíða“ (amplify:build) ræsir smíði og birtingu, og hvort tveggja biður um staðfestingu með kostnaði fyrst. Af lyklum er aðeins SHA-256 hash geymdur og hægt er að afturkalla aðgang hvenær sem er.</p></details>
         <details><summary>Get ég birt leik á eigin léni?</summary><p>Já. Til dæmis: flyttu leikinn út með amplify_export_project, sæktu ZIP-skrána og hladdu henni upp á Netlify, Vercel, Cloudflare Pages eða hvaða static hýsingu sem er undir þínu léni.</p></details>
       </div>
     </div>

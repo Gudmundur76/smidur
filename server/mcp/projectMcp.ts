@@ -16,6 +16,8 @@ import { and, desc, eq, gte, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { projectMcpUsage, projects, telegramChatScores } from "../../drizzle/schema";
 import { loadPublicSite, createSiteMcpServer } from "./siteMcp";
+import { SITE_MCP_TOOLS } from "../../shared/projectMcp";
+import { metaDescription } from "../publishedPages";
 import { resolveMcpSettings, type ProjectMcpSettings } from "../../shared/projectMcp";
 import { getDb } from "../db";
 import { amplifySubmitBase } from "../exportStatic";
@@ -240,7 +242,12 @@ export function registerProjectMcpRoutes(app: Express) {
     cors(res);
     try {
       const game = await loadPublicGame(String(req.params.slug));
-      if (!game) return void res.status(404).json({ error: "not_found" });
+      if (!game) {
+        const site = await loadPublicSite(String(req.params.slug));
+        if (!site) return void res.status(404).json({ error: "not_found" });
+        res.setHeader("Cache-Control", "public, max-age=300");
+        return void res.json({ name: `amplify-site-${site.slug}`, title: `${site.name} (Amplify)`, description: site.description, version: PROJECT_MCP_VERSION, transport: { type: "streamable-http", url: projectMcpUrl(origin(req), site.slug) }, authentication: { required: false }, capabilities: { tools: site.mcp.tools }, documentation: `${origin(req)}/share/${site.slug}` });
+      }
       res.setHeader("Cache-Control", "public, max-age=300");
       res.json(gameDiscoveryCard(game, origin(req)));
     } catch { res.status(500).json({ error: "unavailable" }); }
@@ -251,10 +258,11 @@ export function registerProjectMcpRoutes(app: Express) {
       const o = origin(req);
       const db = await getDb();
       const rows = db ? await db.select({ name: projects.name, slug: projects.publicSlug, listing: projects.listing, prompt: projects.prompt, mcp: projects.mcp }).from(projects)
-        .where(and(isNotNull(projects.publicSlug), isNotNull(projects.publishedVersion), isNotNull(projects.listing))).orderBy(desc(projects.publishedAt)).limit(100) : [];
-      const games = rows.flatMap(r => { const l = r.slug && resolveMcpSettings(r.mcp).enabled ? normalizeListing(r.listing, r.name, r.prompt) : null; return r.slug && l ? [{ name: r.name, description: l.description, url: projectMcpUrl(o, r.slug), card: `${o}/share/${r.slug}/mcp.json` }] : []; });
+        .where(and(isNotNull(projects.publicSlug), isNotNull(projects.publishedVersion))).orderBy(desc(projects.publishedAt)).limit(100) : [];
+      const games = rows.flatMap(r => { const l = r.listing && r.slug && resolveMcpSettings(r.mcp).enabled ? normalizeListing(r.listing, r.name, r.prompt) : null; return r.slug && l ? [{ name: r.name, description: l.description, url: projectMcpUrl(o, r.slug), card: `${o}/share/${r.slug}/mcp.json` }] : []; });
+      const sites = rows.flatMap(r => r.listing || !r.slug || !resolveMcpSettings(r.mcp, SITE_MCP_TOOLS.map(t => t.id)).enabled || /^(nytt-verkefni|amplify)-[a-f0-9]{8,12}$/.test(r.slug) ? [] : [{ name: r.name, description: metaDescription(r.prompt || "", 200), url: projectMcpUrl(o, r.slug), card: `${o}/share/${r.slug}/mcp.json` }]);
       res.setHeader("Cache-Control", "public, max-age=300");
-      res.json({ name: "amplify", description: "Amplify builds games, apps and websites from a text description.", platform: { transport: { type: "streamable-http", url: `${o}/api/mcp` }, authentication: { required: true, type: "oauth2", flows: ["authorization_code"], pkce: ["S256"], dynamic_client_registration: `${o}/oauth/register`, authorization_server_metadata: `${o}/.well-known/oauth-authorization-server`, protected_resource_metadata: `${o}/.well-known/oauth-protected-resource/api/mcp`, scopes: ["amplify:read", "amplify:build"], alternative: "Personal API key from /tengingar sent as a Bearer token" } }, games });
+      res.json({ name: "amplify", description: "Amplify builds games, apps and websites from a text description.", platform: { transport: { type: "streamable-http", url: `${o}/api/mcp` }, authentication: { required: true, type: "oauth2", flows: ["authorization_code"], pkce: ["S256"], dynamic_client_registration: `${o}/oauth/register`, authorization_server_metadata: `${o}/.well-known/oauth-authorization-server`, protected_resource_metadata: `${o}/.well-known/oauth-protected-resource/api/mcp`, scopes: ["amplify:read", "amplify:build"], alternative: "Personal API key from /tengingar sent as a Bearer token" } }, games, sites, agentCard: `${o}/.well-known/agent-card.json` });
     } catch { res.status(500).json({ error: "unavailable" }); }
   });
 }
