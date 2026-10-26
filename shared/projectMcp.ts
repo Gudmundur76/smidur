@@ -5,6 +5,7 @@ export const PROJECT_MCP_TOOLS = [
   { id: "get_faq", write: false, is: "Algengar spurningar", en: "FAQ" },
   { id: "search_content", write: false, is: "Leit í efni leiksins", en: "Search the game's content" },
   { id: "get_play_link", write: false, is: "Tengill til að spila", en: "Play link" },
+  { id: "get_leaderboard", write: false, is: "Stigatafla (nafnlaus, Telegram)", en: "Leaderboard (anonymous, Telegram)" },
 ] as const;
 /** Read-only tools for published websites (no write tools exist yet). */
 export const SITE_MCP_TOOLS = [

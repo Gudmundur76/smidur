@@ -13,7 +13,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { and, desc, eq, gte, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { projectMcpUsage, projects } from "../../drizzle/schema";
+import { projectMcpUsage, projects, telegramChatScores } from "../../drizzle/schema";
 import { loadPublicSite, createSiteMcpServer } from "./siteMcp";
 import { resolveMcpSettings, type ProjectMcpSettings } from "../../shared/projectMcp";
 import { getDb } from "../db";
@@ -67,6 +67,17 @@ export function searchListing(game: PublicGame, query: string, limit = 5) {
     .map(({ field, text }) => ({ field, text }));
 }
 
+/** Anonymous top scores: best score per Telegram player across chats; never returns names or ids. */
+export async function leaderboardFor(slug: string, limit: number) {
+  const db = await getDb();
+  const note = "Only Telegram plays report scores; web plays are not included.";
+  if (!db) return { available: false, note, top: [] };
+  const rows = await db.select({ best: sql<number>`max(${telegramChatScores.bestScore})`, plays: sql<number>`sum(${telegramChatScores.plays})` })
+    .from(telegramChatScores).where(eq(telegramChatScores.slug, slug)).groupBy(telegramChatScores.telegramUserId)
+    .orderBy(sql`max(${telegramChatScores.bestScore}) desc`);
+  const top = rows.slice(0, limit).map((r, i) => ({ rank: i + 1, score: Number(r.best) }));
+  return { available: true, players: rows.length, totalPlays: rows.reduce((n, r) => n + Number(r.plays), 0), top, note };
+}
 export function createGameMcpServer(game: PublicGame, origin: string) {
   const allowed = new Set<string>(game.mcp?.tools ?? resolveMcpSettings(null).tools);
   const playUrl = `${origin}/share/${game.slug}`;
@@ -88,6 +99,10 @@ export function createGameMcpServer(game: PublicGame, origin: string) {
     title: "Search game content", description: "Search the game's public description, features, controls and FAQ for a question or keyword.",
     inputSchema: { query: z.string().min(2).max(200).describe("Question or keywords, e.g. 'how do I move' or 'mobile'") }, annotations: readOnly,
   }, async ({ query }) => ok({ query, results: searchListing(game, query) }));
+  if (allowed.has("get_leaderboard")) server.registerTool("get_leaderboard", {
+    title: "Leaderboard", description: "Top scores for this game from players who played it inside Telegram (the only place Amplify games report scores). Anonymous: ranks and scores only, no names. Web-only plays are not counted.",
+    inputSchema: { limit: z.number().int().min(1).max(25).default(10).describe("How many top scores to return") }, annotations: readOnly,
+  }, async ({ limit }) => ok(await leaderboardFor(game.slug, limit)));
   if (allowed.has("get_play_link")) server.registerTool("get_play_link", {
     title: "Play link", description: "The link where a person can play this game in the browser right now (free, no install).", inputSchema: {}, annotations: readOnly,
   }, async () => ok({ url: playUrl, note: "Opens in any modern browser on desktop or phone." }));
