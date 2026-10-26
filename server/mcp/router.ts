@@ -2,6 +2,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { protectedProcedure, router } from "../_core/trpc";
 import { createApiToken, listApiTokens, revokeApiToken } from "./tokens";
+import { listOauthConnections, revokeOauthConnection } from "./platformOauth";
 
 /** Phase 83: personal MCP tokens (Icelandic UI messages). */
 export const apiTokensRouter = router({
@@ -20,6 +21,11 @@ export const apiTokensRouter = router({
     } catch (error) {
       throw new TRPCError({ code: "BAD_REQUEST", message: error instanceof Error ? error.message : "Ekki tókst að búa til lykil." });
     }
+  }),
+  oauthList: protectedProcedure.query(async ({ ctx }) => (await listOauthConnections(ctx.user.openId)).map(r => ({ id: r.id, name: r.name, scope: r.scope, createdAt: r.createdAt.toISOString() }))),
+  oauthRevoke: protectedProcedure.input(z.object({ id: z.number().int().positive() })).mutation(async ({ ctx, input }) => {
+    if (!(await revokeOauthConnection(ctx.user.openId, input.id))) throw new TRPCError({ code: "NOT_FOUND", message: "Tengingin fannst ekki." });
+    return { ok: true };
   }),
   revoke: protectedProcedure.input(z.object({ id: z.number().int().positive() })).mutation(async ({ ctx, input }) => {
     const done = await revokeApiToken(ctx.user.openId, input.id);

@@ -891,7 +891,7 @@ export const projectMcpUsage = pgTable("project_mcp_usage", {
 /** OAuth 2.1 (public clients, PKCE) for a project's MCP endpoint: dynamically registered clients. */
 export const mcpOauthClients = pgTable("mcp_oauth_clients", {
   clientId: varchar("clientId", { length: 64 }).primaryKey(),
-  projectId: integer("projectId").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  projectId: integer("projectId").references(() => projects.id, { onDelete: "cascade" }),
   name: varchar("name", { length: 120 }).notNull(),
   redirectUris: jsonb("redirectUris").$type<string[]>().notNull(),
   createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
@@ -919,4 +919,27 @@ export const mcpOauthGrants = pgTable("mcp_oauth_grants", {
   accessIndex: index("mcp_oauth_grants_access_idx").on(table.accessHash),
   refreshIndex: index("mcp_oauth_grants_refresh_idx").on(table.refreshHash),
   userIndex: index("mcp_oauth_grants_user_idx").on(table.appUserId),
+}));
+
+/** OAuth 2.1 for the Amplify platform MCP (amplify.is/api/mcp). A pending row (pendingId) becomes a code, then a refresh grant; each access token is a short-lived api_tokens row. */
+export const platformOauthGrants = pgTable("platform_oauth_grants", {
+  id: serial("id").primaryKey(),
+  pendingId: varchar("pendingId", { length: 40 }),
+  clientId: varchar("clientId", { length: 64 }).notNull().references(() => mcpOauthClients.clientId, { onDelete: "cascade" }),
+  userOpenId: varchar("userOpenId", { length: 64 }).references(() => users.openId, { onDelete: "cascade" }),
+  scope: varchar("scope", { length: 80 }).notNull(),
+  redirectUri: text("redirectUri").notNull(),
+  state: text("state").default("").notNull(),
+  codeChallenge: varchar("codeChallenge", { length: 128 }),
+  codeHash: varchar("codeHash", { length: 64 }),
+  expiresAt: timestamp("expiresAt", { withTimezone: true }),
+  accessTokenId: integer("accessTokenId"),
+  refreshHash: varchar("refreshHash", { length: 64 }),
+  refreshExpiresAt: timestamp("refreshExpiresAt", { withTimezone: true }),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+}, table => ({
+  pendingUnique: uniqueIndex("platform_oauth_grants_pending_unique").on(table.pendingId),
+  codeUnique: uniqueIndex("platform_oauth_grants_code_unique").on(table.codeHash),
+  refreshIndex: index("platform_oauth_grants_refresh_idx").on(table.refreshHash),
+  userIndex: index("platform_oauth_grants_user_idx").on(table.userOpenId),
 }));

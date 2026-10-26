@@ -22,6 +22,7 @@ import { registerPlatformTools } from "./platformTools";
 import { bearerToken, isApiTokenActive, verifyApiToken, type TokenIdentity } from "./tokens";
 import { clientIp, sharedRateBlocked, sharedRateHit } from "../sharedRateLimit";
 
+import { origin, platformResourceMetadataUrl } from "./platformOauth";
 export const MCP_PATH = "/api/mcp";
 export const MCP_DOWNLOAD_PREFIX = "/api/mcp/download/";
 const SERVER_NAME = "amplify-mcp-server";
@@ -366,7 +367,7 @@ export function registerMcpRoutes(app: Express) {
     const token = bearerToken(req.get("authorization"));
     if (!token) {
       await authFailed();
-      res.setHeader("WWW-Authenticate", 'Bearer realm="amplify", error="invalid_token"');
+      res.setHeader("WWW-Authenticate", `Bearer realm="amplify", resource_metadata="${platformResourceMetadataUrl(origin(req))}"`);
       return jsonRpcError(res, 401, -32001, "Missing or malformed token. Create a personal token at https://amplify.is/tengingar and send 'Authorization: Bearer amp_…'.");
     }
     let identity: TokenIdentity | null = null;
@@ -378,7 +379,7 @@ export function registerMcpRoutes(app: Express) {
     }
     if (!identity) {
       await authFailed();
-      res.setHeader("WWW-Authenticate", 'Bearer realm="amplify", error="invalid_token"');
+      res.setHeader("WWW-Authenticate", `Bearer realm="amplify", error="invalid_token", resource_metadata="${platformResourceMetadataUrl(origin(req))}"`);
       return jsonRpcError(res, 401, -32001, "Token is invalid, expired or revoked. Create a new one at https://amplify.is/tengingar.");
     }
     try {

@@ -52,7 +52,7 @@ function why(error: unknown): string {
 const toStructured = (value: unknown) => JSON.parse(JSON.stringify(value)) as Record<string, unknown>;
 
 export function hasBuildScope(identity: TokenIdentity) { return identity.scopes.includes(BUILD_SCOPE); }
-const NEED_SCOPE = "This key cannot build or publish. Create a new key at https://amplify.is/tengingar with “Allow building and publishing” ticked (existing keys stay read-only).";
+const NEED_SCOPE = "This connection is read-only. Reconnect Amplify and approve “Build and publish”, or create a new key at https://amplify.is/tengingar with “Allow building and publishing” ticked.";
 
 export function registerPlatformTools(server: import("@modelcontextprotocol/sdk/server/mcp.js").McpServer, identity: TokenIdentity, req: Request | undefined, origin: string) {
   const caller = async () => {

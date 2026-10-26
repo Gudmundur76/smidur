@@ -21,6 +21,7 @@ import TelegramStudio from "./pages/TelegramStudio";
 import TelegramLaunch from "./pages/TelegramLaunch";
 import Credits from "./pages/Credits";
 import Connections from "./pages/Connections";
+import OAuthConnect from "./pages/OAuthConnect";
 import Payments from "./pages/Payments";
 import Economics from "./pages/Economics";
 import MarketingStudio from "./pages/MarketingStudio";
@@ -73,6 +74,7 @@ function Router() {
       <Route path={"/tg/:slug"} component={TelegramPlay} />
       <Route path={"/inneign"} component={Credits} />
       <Route path={"/tengingar"} component={Connections} />
+      <Route path={"/oauth/connect"} component={OAuthConnect} />
       <Route path={"/greidslur"} component={Payments} />
       <Route path={"/white-label"} component={WhiteLabelAdmin} />
       <Route path={"/kostnadur"} component={Economics} />

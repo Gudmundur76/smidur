@@ -50,6 +50,18 @@ export default function Connections() {
   const tokens = trpc.apiTokens.list.useQuery(undefined, { enabled: isAuthenticated, retry: false });
   const create = trpc.apiTokens.create.useMutation();
   const revoke = trpc.apiTokens.revoke.useMutation();
+  const apps = trpc.apiTokens.oauthList.useQuery(undefined, { enabled: isAuthenticated, retry: false });
+  const revokeApp = trpc.apiTokens.oauthRevoke.useMutation();
+  const onRevokeApp = async (id: number, name: string) => {
+    if (!window.confirm(t(`Aftengja ${name}? Forritið missir aðgang strax.`, `Disconnect ${name}? It loses access immediately.`))) return;
+    try {
+      await revokeApp.mutateAsync({ id });
+      await utils.apiTokens.oauthList.invalidate();
+      toast.success(t("Tengingu slitið.", "Disconnected."));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t("Ekki tókst að aftengja.", "Could not disconnect."));
+    }
+  };
   const [name, setName] = useState("Manus");
   const [expiry, setExpiry] = useState<Expiry>(90);
   const [allowBuild, setAllowBuild] = useState(false);
@@ -198,6 +210,27 @@ export default function Connections() {
                       : t("rennur ekki út", "never expires")}
                   </span>
                   <button type="button" className="connections-icon-btn is-danger" onClick={() => onRevoke(token.id)} aria-label={t(`Afturkalla ${token.name}`, `Revoke ${token.name}`)} disabled={revoke.isPending}>
+                    <Trash2 size={15} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <section className="connections-card connections-list" aria-label={t("Tengd forrit", "Connected apps")}>
+          <h2>{t("Tengd forrit (OAuth)", "Connected apps (OAuth)")}</h2>
+          <p className="connections-muted">{t("Bættu https://amplify.is/api/mcp við ChatGPT, Claude eða Cursor og skráðu þig inn hér, enginn lykill þarf.", "Add https://amplify.is/api/mcp to ChatGPT, Claude or Cursor and sign in here, no key needed.")}</p>
+          {apps.data && apps.data.length === 0 && <p className="connections-muted">{t("Engin forrit tengd.", "No apps connected.")}</p>}
+          {apps.data && apps.data.length > 0 && (
+            <ul>
+              {apps.data.map(app => (
+                <li key={app.id}>
+                  <div><strong>{app.name}</strong></div>
+                  <span className="connections-muted">
+                    {app.scope.includes("amplify:build") ? t("Lesa og smíða", "Read and build") : t("Aðeins lesa", "Read only")}
+                    {" · "}{t(`tengt ${formatIsDateTime(app.createdAt)}`, `connected ${formatIsDateTime(app.createdAt, lang)}`)}
+                  </span>
+                  <button type="button" className="connections-icon-btn is-danger" onClick={() => onRevokeApp(app.id, app.name)} aria-label={t(`Aftengja ${app.name}`, `Disconnect ${app.name}`)} disabled={revokeApp.isPending}>
                     <Trash2 size={15} />
                   </button>
                 </li>

@@ -83,6 +83,10 @@
     {
       "path": "/ads",
       "title": "Playable product ads"
+    },
+    {
+      "path": "/oauth/connect",
+      "title": "Connect AI app"
     }
   ]
 }

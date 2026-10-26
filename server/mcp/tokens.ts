@@ -6,7 +6,7 @@
  * through the same requireProjectAccess checks the app uses.
  */
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull, like, not } from "drizzle-orm";
 import { apiTokens, users } from "../../drizzle/schema";
 import { getDb } from "../db";
 
@@ -70,14 +70,15 @@ export async function listApiTokens(openId: string): Promise<ApiTokenSummary[]> 
   const rows = await db.select().from(apiTokens)
     .where(and(eq(apiTokens.userOpenId, openId), isNull(apiTokens.revokedAt)))
     .orderBy(desc(apiTokens.createdAt));
-  return rows.map(summary);
+  // OAuth access tokens are short-lived and managed under "connected apps", not as personal keys.
+  return rows.filter(r => !r.name.startsWith("OAuth: ")).map(summary);
 }
 
 export async function createApiToken(openId: string, input: { name: string; expiresInDays?: number | null; allowBuild?: boolean }) {
   const db = requireDb(await getDb());
   const name = input.name.trim().slice(0, 80) || "MCP";
   const active = await db.select({ id: apiTokens.id }).from(apiTokens)
-    .where(and(eq(apiTokens.userOpenId, openId), isNull(apiTokens.revokedAt)));
+    .where(and(eq(apiTokens.userOpenId, openId), isNull(apiTokens.revokedAt), not(like(apiTokens.name, "OAuth: %"))));
   if (active.length >= MAX_TOKENS_PER_USER) throw new Error(`Hámark ${MAX_TOKENS_PER_USER} virkir lyklar. Afturkallaðu gamlan lykil fyrst.`);
   const { token, hash, prefix } = generateToken();
   const expiresAt = input.expiresInDays ? new Date(Date.now() + input.expiresInDays * 86_400_000) : null;
