@@ -6,14 +6,22 @@ export const PROJECT_MCP_TOOLS = [
   { id: "search_content", write: false, is: "Leit í efni leiksins", en: "Search the game's content" },
   { id: "get_play_link", write: false, is: "Tengill til að spila", en: "Play link" },
 ] as const;
-export type ProjectMcpToolId = (typeof PROJECT_MCP_TOOLS)[number]["id"];
+/** Read-only tools for published websites (no write tools exist yet). */
+export const SITE_MCP_TOOLS = [
+  { id: "get_info", write: false, is: "Yfirlit yfir vefinn", en: "Website overview" },
+  { id: "get_pages", write: false, is: "Listi yfir síður", en: "List of pages" },
+  { id: "get_page", write: false, is: "Texti einnar síðu", en: "Text of one page" },
+  { id: "search_content", write: false, is: "Leit í texta vefsins", en: "Search the site's text" },
+] as const;
+export type ProjectMcpToolId = (typeof PROJECT_MCP_TOOLS)[number]["id"] | (typeof SITE_MCP_TOOLS)[number]["id"];
 export type ProjectMcpSettings = { enabled: boolean; tools: ProjectMcpToolId[] };
 const ALL: ProjectMcpToolId[] = PROJECT_MCP_TOOLS.map(t => t.id);
+const KNOWN = new Set<string>([...ALL, ...SITE_MCP_TOOLS.map(t => t.id)]);
 
 /** null / garbage = defaults: on, every read-only tool. Unknown tool ids are dropped; write tools can never be listed. */
-export function resolveMcpSettings(raw: unknown): ProjectMcpSettings {
-  if (!raw || typeof raw !== "object") return { enabled: true, tools: [...ALL] };
+export function resolveMcpSettings(raw: unknown, available: ProjectMcpToolId[] = ALL): ProjectMcpSettings {
+  if (!raw || typeof raw !== "object") return { enabled: true, tools: [...available] };
   const v = raw as { enabled?: unknown; tools?: unknown };
-  const tools = Array.isArray(v.tools) ? ALL.filter(id => (v.tools as unknown[]).includes(id)) : [...ALL];
+  const tools = Array.isArray(v.tools) ? available.filter(id => KNOWN.has(id) && (v.tools as unknown[]).includes(id)) : [...available];
   return { enabled: v.enabled !== false, tools };
 }

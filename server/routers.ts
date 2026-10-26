@@ -8,7 +8,8 @@ import { eq } from "drizzle-orm";
 import { projects } from "../drizzle/schema";
 import { getDb, requireProjectAccess } from "./db";
 import { getMcpUsage } from "./mcp/projectMcp";
-import { PROJECT_MCP_TOOLS, resolveMcpSettings } from "../shared/projectMcp";
+import { PROJECT_MCP_TOOLS, SITE_MCP_TOOLS, resolveMcpSettings, type ProjectMcpToolId } from "../shared/projectMcp";
+const availableMcpTools = (listing: unknown): ProjectMcpToolId[] => (listing ? PROJECT_MCP_TOOLS : SITE_MCP_TOOLS).map(t => t.id);
 import { pingIndexNow, sharePageUrl } from "./indexNow";
 import { GAME_LOOKS, withGameLook } from "../shared/gameArt";
 import { listAppUsersForOwner, updateAppUserForOwner } from "./appRoutes";
@@ -692,8 +693,9 @@ export const appRouter = router({
         const { project, role } = await requireProjectAccess(db, ctx.user.openId, input.projectId);
         const published = Boolean(project.publishedVersion && project.publicSlug);
         return {
-          published, canEdit: role === "owner", slug: project.publicSlug, settings: resolveMcpSettings(project.mcp),
-          tools: PROJECT_MCP_TOOLS, usage: await getMcpUsage(project.id, 30),
+          published, canEdit: role === "owner", slug: project.publicSlug, kind: project.listing ? ("game" as const) : ("site" as const),
+          settings: resolveMcpSettings(project.mcp, availableMcpTools(project.listing)),
+          tools: project.listing ? PROJECT_MCP_TOOLS : SITE_MCP_TOOLS, usage: await getMcpUsage(project.id, 30),
         };
       } catch (error) { throw toAccessError(error); }
     }),
@@ -704,7 +706,7 @@ export const appRouter = router({
         if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database is not available" });
         try {
           const { project } = await requireProjectAccess(db, ctx.user.openId, input.projectId, "owner");
-          const settings = resolveMcpSettings({ enabled: input.enabled, tools: input.tools });
+          const settings = resolveMcpSettings({ enabled: input.enabled, tools: input.tools }, availableMcpTools(project.listing));
           await db.update(projects).set({ mcp: settings }).where(eq(projects.id, project.id));
           if (project.publicSlug) clearPublishedPageCache(project.publicSlug);
           return settings;

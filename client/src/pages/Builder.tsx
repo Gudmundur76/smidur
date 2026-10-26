@@ -573,7 +573,7 @@ export default function Builder() {
       ) : null}
       {view === "connect" ? (
         <div className="builder-pane-slot builder-ads-slot" style={{ overflow: "auto" }}>
-          <ConnectAiPanel projectId={project.id} game={isGameProject} />
+          <ConnectAiPanel projectId={project.id} />
         </div>
       ) : null}
       {view === "github" ? (

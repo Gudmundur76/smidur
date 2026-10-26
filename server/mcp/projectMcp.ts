@@ -14,6 +14,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { and, desc, eq, gte, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { projectMcpUsage, projects } from "../../drizzle/schema";
+import { loadPublicSite, createSiteMcpServer } from "./siteMcp";
 import { resolveMcpSettings, type ProjectMcpSettings } from "../../shared/projectMcp";
 import { getDb } from "../db";
 import { amplifySubmitBase } from "../exportStatic";
@@ -159,13 +160,15 @@ export function registerProjectMcpRoutes(app: Express) {
       const bySlug = await sharedRateHit(`pmcp:slug:${slug}`, SLUG_PER_MINUTE);
       if (!bySlug.ok) { res.setHeader("Retry-After", String(bySlug.retryAfterSec)); return rpcError(res, 429, -32002, "This game's MCP endpoint is busy. Retry shortly."); }
       const game = await loadPublicGame(slug);
-      if (!game) return rpcError(res, 404, -32004, "No published game with this slug.");
-      const server = createGameMcpServer(game, origin(req));
+      const site = game ? null : await loadPublicSite(slug);
+      if (!game && !site) return rpcError(res, 404, -32004, "No published project with this slug, or its MCP server is turned off.");
+      const server = game ? createGameMcpServer(game, origin(req)) : createSiteMcpServer(site!, origin(req));
+      const useId = game?.id ?? site?.id;
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
       res.on("close", () => { void transport.close(); void server.close(); });
       await server.connect(transport);
       await transport.handleRequest(req, res, req.body);
-      if (game.id && req.body?.method === "tools/call" && typeof req.body?.params?.name === "string") void recordMcpUse(game.id, req.body.params.name.slice(0, 60));
+      if (useId && req.body?.method === "tools/call" && typeof req.body?.params?.name === "string") void recordMcpUse(useId, req.body.params.name.slice(0, 60));
       console.log(`[ProjectMCP] ${slug} ${req.body?.method ?? "?"}${req.body?.params?.name ? `:${req.body.params.name}` : ""}`);
     } catch (error) {
       console.error("[ProjectMCP] request failed", error instanceof Error ? error.message : error);

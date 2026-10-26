@@ -5,9 +5,9 @@ import { trpc } from "@/lib/trpc";
 import { useLang, useT } from "@/lib/i18n";
 
 /** "Connect to AI": the project's public MCP endpoint, owner on/off + tool picker, usage and copy-paste setup. */
-type Props = { projectId: number; game: boolean };
+type Props = { projectId: number };
 
-export function ConnectAiPanel({ projectId, game }: Props) {
+export function ConnectAiPanel({ projectId }: Props) {
   const t = useT();
   const { lang } = useLang();
   const utils = trpc.useUtils();
@@ -25,19 +25,11 @@ export function ConnectAiPanel({ projectId, game }: Props) {
   if (info.isLoading) return <div className="export-panel"><Loader2 size={16} className="spin" aria-hidden="true" /></div>;
   const d = info.data;
   if (!d) return <div className="export-panel"><p>{t("Ekki tókst að sækja stillingar.", "Could not load the settings.")}</p></div>;
-  if (!game) {
-    return (
-      <div className="export-panel">
-        <h3><Plug size={16} aria-hidden="true" /> {t("Tengja við gervigreind", "Connect to AI")}</h3>
-        <p>{t("MCP-þjónn fyrir vefi og forrit kemur síðar. Í dag fá birtir leikir sinn eigin MCP-þjón.", "An MCP server for websites and apps is coming later. Today, published games get their own MCP server.")}</p>
-      </div>
-    );
-  }
   if (!d.published || !d.slug) {
     return (
       <div className="export-panel">
         <h3><Plug size={16} aria-hidden="true" /> {t("Tengja við gervigreind", "Connect to AI")}</h3>
-        <p>{t("Birtu leikinn fyrst. Þá fær hann sinn eigin MCP-þjón sem ChatGPT, Claude og Cursor geta notað.", "Publish the game first. It then gets its own MCP server that ChatGPT, Claude and Cursor can use.")}</p>
+        <p>{t("Birtu verkefnið fyrst. Þá fær það sinn eigin MCP-þjón sem ChatGPT, Claude og Cursor geta notað.", "Publish the project first. It then gets its own MCP server that ChatGPT, Claude and Cursor can use.")}</p>
       </div>
     );
   }
@@ -53,7 +45,7 @@ export function ConnectAiPanel({ projectId, game }: Props) {
   return (
     <div className="export-panel connect-ai">
       <h3><Plug size={16} aria-hidden="true" /> {t("Tengja við gervigreind", "Connect to AI")}</h3>
-      <p>{t("Leikurinn þinn er með opinberan MCP-þjón. Gervigreindaraðstoðarmenn geta spurt um leikinn og gefið notendum tengil til að spila. Aðeins lestrarverkfæri, engin innskráning, engin gögn notenda.", "Your game has a public MCP server. AI assistants can ask about the game and hand users a link to play. Read-only tools, no login, no user data.")}</p>
+      <p>{d.kind === "game" ? t("Leikurinn þinn er með opinberan MCP-þjón. Gervigreindaraðstoðarmenn geta spurt um leikinn og gefið notendum tengil til að spila. Aðeins lestrarverkfæri, engin innskráning, engin gögn notenda.", "Your game has a public MCP server. AI assistants can ask about the game and hand users a link to play. Read-only tools, no login, no user data.") : t("Vefurinn þinn er með opinberan MCP-þjón. Gervigreindaraðstoðarmenn geta lesið opinberu síðurnar og leitað í textanum. Aðeins lestur, engin innskráning, engin gögn notenda, engin form.", "Your website has a public MCP server. AI assistants can read the public pages and search the text. Read-only, no login, no user data, no forms.")}</p>
       <div className="connections-code-row">
         <code>{url}</code>
         <button type="button" className="connections-icon-btn" onClick={() => void copy("url", url)} aria-label={t("Afrita slóð", "Copy URL")}>{copied === "url" ? <Check size={15} /> : <Copy size={15} />}</button>
