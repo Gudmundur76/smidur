@@ -1,14 +1,53 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { and, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { projects, projectVersions } from "../../drizzle/schema";
-import { appSpecSchema, type AppPage, type AppSection } from "../../shared/appSpec";
+import { projectEntityRecords, projects, projectVersions } from "../../drizzle/schema";
+import { effectiveAccess } from "../../shared/appAccess";
+import { appSpecSchema, type AppPage, type AppSection, type AppSpec } from "../../shared/appSpec";
 import { resolveMcpSettings, SITE_MCP_TOOLS, type ProjectMcpSettings } from "../../shared/projectMcp";
 import { getDb } from "../db";
 import { metaDescription } from "../publishedPages";
 
 /** Read-only MCP for published websites. Exposes only public page copy: no entities, records, forms or users. */
-export type PublicSite = { id: number; name: string; slug: string; description: string; pages: PublicPage[]; mcp: ProjectMcpSettings };
+export type PublicEntity = { id: string; label: string; pluralLabel: string; fields: Array<{ id: string; label: string; type: string }> };
+export type PublicSite = { id: number; name: string; slug: string; description: string; pages: PublicPage[]; mcp: ProjectMcpSettings; entities?: PublicEntity[] };
+
+/**
+ * Data collections that may ever be exposed: effective access must be "public" (so contact forms, member data and
+ * submit-only inboxes are never eligible) and e-mail/phone fields are always stripped. Owner opt-in is applied on top.
+ */
+export function eligibleEntities(spec: AppSpec): PublicEntity[] {
+  return spec.entities.filter(e => effectiveAccess(e, spec) === "public").map(e => ({
+    id: e.id, label: e.label, pluralLabel: e.pluralLabel,
+    fields: e.fields.filter(f => f.type !== "email" && f.type !== "phone").map(f => ({ id: f.id, label: f.label, type: f.type })),
+  }));
+}
+export function selectedEntities(spec: AppSpec, chosen: string[]): PublicEntity[] {
+  const set = new Set(chosen);
+  return eligibleEntities(spec).filter(e => set.has(e.id));
+}
+function publicRecord(entity: PublicEntity, row: { id: number; data: Record<string, unknown>; createdAt: Date }) {
+  const data: Record<string, unknown> = {};
+  for (const f of entity.fields) if (f.id in row.data) data[f.id] = row.data[f.id];
+  return { id: row.id, createdAt: row.createdAt.toISOString(), ...data };
+}
+export async function listRecords(site: PublicSite, entityId: string, limit: number, offset: number) {
+  const entity = site.entities?.find(e => e.id === entityId);
+  const db = await getDb();
+  if (!entity || !db) return null;
+  const where = and(eq(projectEntityRecords.projectId, site.id), eq(projectEntityRecords.entityId, entityId));
+  const rows = await db.select({ id: projectEntityRecords.id, data: projectEntityRecords.data, createdAt: projectEntityRecords.createdAt }).from(projectEntityRecords).where(where).orderBy(desc(projectEntityRecords.id)).limit(limit).offset(offset);
+  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(projectEntityRecords).where(where);
+  return { entity: entity.id, total: n, offset, items: rows.map(r => publicRecord(entity, r)) };
+}
+export async function getRecord(site: PublicSite, entityId: string, id: number) {
+  const entity = site.entities?.find(e => e.id === entityId);
+  const db = await getDb();
+  if (!entity || !db) return null;
+  const [row] = await db.select({ id: projectEntityRecords.id, data: projectEntityRecords.data, createdAt: projectEntityRecords.createdAt }).from(projectEntityRecords)
+    .where(and(eq(projectEntityRecords.projectId, site.id), eq(projectEntityRecords.entityId, entityId), eq(projectEntityRecords.id, id))).limit(1);
+  return row ? publicRecord(entity, row) : null;
+}
 export type PublicPage = { path: string; title: string; text: string };
 
 function sectionText(s: AppSection): string[] {
@@ -49,7 +88,7 @@ export async function loadPublicSite(slug: string): Promise<PublicSite | null> {
   const parsed = appSpecSchema.safeParse(ver?.spec);
   if (!parsed.success) return null;
   const description = metaDescription(row.suggestion || row.prompt || "", 400);
-  return { id: row.id, name: row.name, slug: row.slug, description, pages: publicPagesFromSpec(parsed.data.pages), mcp };
+  return { id: row.id, name: row.name, slug: row.slug, description, pages: publicPagesFromSpec(parsed.data.pages), mcp, entities: selectedEntities(parsed.data, mcp.entities) };
 }
 
 export function createSiteMcpServer(site: PublicSite, origin: string) {
@@ -65,5 +104,14 @@ export function createSiteMcpServer(site: PublicSite, origin: string) {
     async ({ path }) => { const p = site.pages.find(x => x.path === path); return p ? text(p) : { isError: true, content: [{ type: "text" as const, text: `No page at ${path}. Use get_pages.` }] }; });
   if (allowed.has("search_content")) server.registerTool("search_content", { description: "Search the website's public text.", inputSchema: { query: z.string().min(2).max(200) } },
     async ({ query }) => text({ query, results: searchPages(site.pages, query) }));
+  const hasData = (site.entities?.length ?? 0) > 0;
+  const noData = (msg: string) => ({ isError: true, content: [{ type: "text" as const, text: msg }] });
+  if (hasData && allowed.has("list_entities")) server.registerTool("list_entities", { description: "Data collections the owner shares read-only, with their public fields.", inputSchema: {} },
+    async () => text(site.entities));
+  if (hasData && allowed.has("list_items")) server.registerTool("list_items", { description: "List records of a shared collection, newest first (max 50 per call).",
+    inputSchema: { entity: z.string().max(50), limit: z.number().int().min(1).max(50).default(20), offset: z.number().int().min(0).max(100000).default(0) } },
+    async ({ entity, limit, offset }) => { const r = await listRecords(site, entity, limit, offset); return r ? text(r) : noData(`Collection '${entity}' is not shared. Use list_entities.`); });
+  if (hasData && allowed.has("get_item")) server.registerTool("get_item", { description: "One record of a shared collection by id.", inputSchema: { entity: z.string().max(50), id: z.number().int().positive() } },
+    async ({ entity, id }) => { const r = await getRecord(site, entity, id); return r ? text(r) : noData("Not found."); });
   return server;
 }

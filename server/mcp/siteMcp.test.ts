@@ -27,3 +27,32 @@ describe("site MCP", () => {
     expect(Object.keys((s as unknown as { _registeredTools: object })._registeredTools)).toEqual(["get_page"]);
   });
 });
+
+import { eligibleEntities, selectedEntities } from "./siteMcp";
+import type { AppSpec } from "../../shared/appSpec";
+describe("site MCP data contract", () => {
+  const spec = {
+    pages: [{ sections: [{ type: "contact", entityId: "msg" }] }],
+    entities: [
+      { id: "post", label: "Post", pluralLabel: "Posts", access: "public", fields: [{ id: "title", label: "Title", type: "text" }, { id: "mail", label: "Mail", type: "email" }, { id: "tel", label: "Tel", type: "phone" }] },
+      { id: "msg", label: "Message", pluralLabel: "Messages", fields: [{ id: "body", label: "Body", type: "text" }] },
+      { id: "inquiry", label: "Inquiry", pluralLabel: "Inquiries", fields: [{ id: "body", label: "Body", type: "text" }] },
+      { id: "notes", label: "Note", pluralLabel: "Notes", access: "member-owned", fields: [{ id: "t", label: "T", type: "text" }] },
+      { id: "feed", label: "Feed", pluralLabel: "Feed", access: "members-shared", fields: [{ id: "t", label: "T", type: "text" }] },
+    ],
+  } as unknown as AppSpec;
+  it("only public-access collections are eligible; contact/inquiry/member data never", () => {
+    expect(eligibleEntities(spec).map(e => e.id)).toEqual(["post"]);
+  });
+  it("strips email and phone fields", () => {
+    expect(eligibleEntities(spec)[0].fields.map(f => f.id)).toEqual(["title"]);
+  });
+  it("owner opt-in is required and ineligible choices are ignored", () => {
+    expect(selectedEntities(spec, [])).toEqual([]);
+    expect(selectedEntities(spec, ["msg", "notes", "post"]).map(e => e.id)).toEqual(["post"]);
+  });
+  it("defaults to no exposed entities", () => {
+    expect(resolveMcpSettings(null, SITE_MCP_TOOLS.map(t => t.id)).entities).toEqual([]);
+    expect(resolveMcpSettings({ entities: ["post", "Bad id", 5] }, SITE_MCP_TOOLS.map(t => t.id)).entities).toEqual(["post"]);
+  });
+});

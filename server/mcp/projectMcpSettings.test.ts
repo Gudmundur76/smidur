@@ -7,16 +7,16 @@ const base = { name: "Rune Test", prompt: "A puzzle game", suggestion: null, pub
 
 describe("project MCP owner settings", () => {
   it("defaults to enabled with every read-only tool", () => {
-    expect(resolveMcpSettings(null)).toEqual({ enabled: true, tools: PROJECT_MCP_TOOLS.map(t => t.id) });
+    expect(resolveMcpSettings(null)).toEqual({ enabled: true, tools: PROJECT_MCP_TOOLS.map(t => t.id), entities: [] });
     expect(PROJECT_MCP_TOOLS.every(t => t.write === false)).toBe(true);
   });
   it("drops unknown or write-like tool ids and honours enabled=false", () => {
     const s = resolveMcpSettings({ enabled: false, tools: ["get_faq", "delete_everything", "submit_contact_form"] });
-    expect(s).toEqual({ enabled: false, tools: ["get_faq"] });
+    expect(s).toEqual({ enabled: false, tools: ["get_faq"], entities: [] });
   });
   it("registers only the tools the owner left on", async () => {
     const server = createGameMcpServer(
-      { name: "Rune Test", slug: "rune-test", publishedAt: null, listing: {} as never, mcp: { enabled: true, tools: ["get_faq"] } },
+      { name: "Rune Test", slug: "rune-test", publishedAt: null, listing: {} as never, mcp: { enabled: true, tools: ["get_faq"], entities: [] } },
       "https://amplify.is",
     );
     const registered = Object.keys((server as unknown as { _registeredTools: Record<string, unknown> })._registeredTools);

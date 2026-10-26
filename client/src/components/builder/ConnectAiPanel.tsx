@@ -15,8 +15,9 @@ export function ConnectAiPanel({ projectId }: Props) {
   const save = trpc.projects.setMcp.useMutation({ onSuccess: () => void utils.projects.mcp.invalidate({ projectId }) });
   const [enabled, setEnabled] = useState(true);
   const [tools, setTools] = useState<string[]>([]);
+  const [entities, setEntities] = useState<string[]>([]);
   const [copied, setCopied] = useState<string | null>(null);
-  useEffect(() => { if (info.data) { setEnabled(info.data.settings.enabled); setTools(info.data.settings.tools); } }, [info.data]);
+  useEffect(() => { if (info.data) { setEnabled(info.data.settings.enabled); setTools(info.data.settings.tools); setEntities(info.data.settings.entities ?? []); } }, [info.data]);
 
   const copy = async (id: string, text: string) => {
     try { await navigator.clipboard.writeText(text); setCopied(id); window.setTimeout(() => setCopied(null), 1600); } catch { /* clipboard blocked */ }
@@ -40,7 +41,7 @@ export function ConnectAiPanel({ projectId }: Props) {
     { id: "claude", title: "Claude", hint: t("Stillingar → Connectors → Add custom connector. Límdu slóðina. Í Claude Code:", "Settings → Connectors → Add custom connector. Paste the URL. In Claude Code:"), text: `claude mcp add --transport http ${name} ${url}` },
     { id: "cursor", title: "Cursor", hint: t("Settings → MCP → Add new, eða settu í ~/.cursor/mcp.json:", "Settings → MCP → Add new, or put this in ~/.cursor/mcp.json:"), text: JSON.stringify({ mcpServers: { [name]: { url } } }, null, 2) },
   ];
-  const dirty = enabled !== d.settings.enabled || tools.slice().sort().join() !== d.settings.tools.slice().sort().join();
+  const dirty = enabled !== d.settings.enabled || tools.slice().sort().join() !== d.settings.tools.slice().sort().join() || entities.slice().sort().join() !== (d.settings.entities ?? []).slice().sort().join();
   const toggleTool = (id: string) => setTools(cur => (cur.includes(id) ? cur.filter(x => x !== id) : [...cur, id]));
   return (
     <div className="export-panel connect-ai">
@@ -73,8 +74,21 @@ export function ConnectAiPanel({ projectId }: Props) {
           <span><code>{tool.id}</code> · {lang === "en" ? tool.en : tool.is}</span>
         </label>
       ))}
+      {d.kind === "site" && (
+        <>
+          <h4>{t("Gögn sem gervigreind má lesa", "Data AI assistants may read")}</h4>
+          {d.entities.length === 0 ? (
+            <small>{t("Engin opin gagnasöfn. Aðeins gagnasöfn með opinberum lesaðgangi koma til greina; samskiptaform, félagagögn og skilaboð eru aldrei afhjúpuð, og netföng og símanúmer eru falin.", "No shareable collections. Only collections with public read access qualify; contact forms, member data and messages are never exposed, and e-mail and phone fields are hidden.")}</small>
+          ) : d.entities.map(en => (
+            <label key={en.id} className="connections-check">
+              <input type="checkbox" checked={entities.includes(en.id)} disabled={!d.canEdit || !enabled} onChange={() => setEntities(cur => (cur.includes(en.id) ? cur.filter(x => x !== en.id) : [...cur, en.id]))} />
+              <span><code>{en.id}</code> · {en.pluralLabel}</span>
+            </label>
+          ))}
+        </>
+      )}
       {d.canEdit ? (
-        <button type="button" className="build-btn small" disabled={!dirty || save.isPending} onClick={() => save.mutate({ projectId, enabled, tools })}>
+        <button type="button" className="build-btn small" disabled={!dirty || save.isPending} onClick={() => save.mutate({ projectId, enabled, tools, entities })}>
           {save.isPending ? <Loader2 size={13} className="spin" /> : <Check size={13} />} {t("Vista", "Save")}
         </button>
       ) : <small>{t("Aðeins eigandi getur breytt þessu.", "Only the owner can change this.")}</small>}

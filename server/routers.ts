@@ -4,10 +4,11 @@ import { withAnimatedCharacters } from "./animatedSprites";
 import { encodeSelectionRequest, normalizeSelection } from "../shared/elementSelection";
 import { ensureGameListing, parseStoredListing } from "./gameListing";
 import { clearPublishedPageCache, isPlaceholderProjectName } from "./publishedPages";
-import { eq } from "drizzle-orm";
-import { projects } from "../drizzle/schema";
+import { and, eq } from "drizzle-orm";
+import { projects, projectVersions } from "../drizzle/schema";
 import { getDb, requireProjectAccess } from "./db";
 import { getMcpUsage } from "./mcp/projectMcp";
+import { eligibleEntities } from "./mcp/siteMcp";
 import { PROJECT_MCP_TOOLS, SITE_MCP_TOOLS, resolveMcpSettings, type ProjectMcpToolId } from "../shared/projectMcp";
 const availableMcpTools = (listing: unknown): ProjectMcpToolId[] => (listing ? PROJECT_MCP_TOOLS : SITE_MCP_TOOLS).map(t => t.id);
 import { pingIndexNow, sharePageUrl } from "./indexNow";
@@ -62,6 +63,13 @@ import { siteSnapshotSchema } from "./siteImport/types";
 import { SITE_IMPORT_URL_MAX } from "../shared/siteImport";
 import { DEFAULT_LOCALE, DEFAULT_MARKET, localeSchema, marketSchema } from "../shared/locales";
 import { z } from "zod";
+
+async function mcpEligibleEntities(db: NonNullable<Awaited<ReturnType<typeof getDb>>>, project: { id: number; publishedVersion: number | null }) {
+  if (!project.publishedVersion) return [];
+  const [ver] = await db.select({ spec: projectVersions.spec }).from(projectVersions).where(and(eq(projectVersions.projectId, project.id), eq(projectVersions.version, project.publishedVersion))).limit(1);
+  const parsed = appSpecSchema.safeParse(ver?.spec);
+  return parsed.success ? eligibleEntities(parsed.data) : [];
+}
 
 const promptInput = z.string().trim().min(10, "Lýstu hugmyndinni aðeins nánar.").max(2000, "Lýsingin má vera að hámarki 2.000 stafir.");
 /** Cheap pre-check so the App Architect (an LLM call) never runs for a user who cannot pay. The transaction re-checks atomically. */
@@ -696,17 +704,20 @@ export const appRouter = router({
           published, canEdit: role === "owner", slug: project.publicSlug, kind: project.listing ? ("game" as const) : ("site" as const),
           settings: resolveMcpSettings(project.mcp, availableMcpTools(project.listing)),
           tools: project.listing ? PROJECT_MCP_TOOLS : SITE_MCP_TOOLS, usage: await getMcpUsage(project.id, 30),
+          entities: project.listing ? [] : await mcpEligibleEntities(db, project),
         };
       } catch (error) { throw toAccessError(error); }
     }),
     setMcp: protectedProcedure
-      .input(z.object({ projectId: z.coerce.number().int().positive(), enabled: z.boolean(), tools: z.array(z.string().max(40)).max(20) }))
+      .input(z.object({ projectId: z.coerce.number().int().positive(), enabled: z.boolean(), tools: z.array(z.string().max(40)).max(20), entities: z.array(z.string().max(50)).max(30).default([]) }))
       .mutation(async ({ ctx, input }) => {
         const db = await getDb();
         if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database is not available" });
         try {
           const { project } = await requireProjectAccess(db, ctx.user.openId, input.projectId, "owner");
-          const settings = resolveMcpSettings({ enabled: input.enabled, tools: input.tools }, availableMcpTools(project.listing));
+          const settings = resolveMcpSettings({ enabled: input.enabled, tools: input.tools, entities: input.entities }, availableMcpTools(project.listing));
+          if (project.listing) settings.entities = [];
+          else { const ok = new Set((await mcpEligibleEntities(db, project)).map(e => e.id)); settings.entities = settings.entities.filter(e => ok.has(e)); }
           await db.update(projects).set({ mcp: settings }).where(eq(projects.id, project.id));
           if (project.publicSlug) clearPublishedPageCache(project.publicSlug);
           return settings;
