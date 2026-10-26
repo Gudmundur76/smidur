@@ -353,7 +353,7 @@ export async function createTelegramInvoice(body: Record<string, unknown>): Prom
   });
   const link = await d.api("createInvoiceLink", {
     title: item.title,
-    description: item.description,
+    description: `${item.description} Terms: amplify.is/terms`.slice(0, 255),
     payload: `tp:${row.id}`,
     currency: TELEGRAM_CURRENCY,
     prices: [{ label: item.title, amount: item.stars }],
@@ -458,8 +458,12 @@ async function handleCommand(message: NonNullable<Update["message"]>) {
     await d.api("sendMessage", { chat_id: chatId, text: "Payment help: describe the problem and the game name, and email hello@amplify.is. Purchases made with Telegram Stars can be refunded when an item was not delivered." });
     return;
   }
+  if (name === "/terms") {
+    await d.api("sendMessage", { chat_id: chatId, text: `Terms of Use and Refund Policy for Amplify games, in-game items and Studio credits: ${d.origin}/terms\nBy paying you agree to these terms. You must be 18 or older to buy.` });
+    return;
+  }
   if (name === "/help") {
-    await d.api("sendMessage", { chat_id: chatId, text: "Amplify games run right here in Telegram.\n\n/studio — build your own 2D game with AI\n/games — browse games\n/paysupport — help with a purchase" });
+    await d.api("sendMessage", { chat_id: chatId, text: "Amplify games run right here in Telegram.\n\n/studio — build your own 2D game with AI\n/games — browse games\n/paysupport — help with a purchase\n/terms — terms and refunds" });
     return;
   }
   // Phase 110: start payloads carry referrals and score challenges: <slug|studio>__r<id>__s<score>.
@@ -566,6 +570,7 @@ export async function configureTelegramBot(origin = "https://amplify.is") {
     { command: "games", description: "Browse games" },
     { command: "help", description: "How it works" },
     { command: "paysupport", description: "Help with a purchase" },
+    { command: "terms", description: "Terms and refunds" },
   ] });
   await call("setChatMenuButton", { menu_button: { type: "web_app", text: "Studio", web_app: { url: studioUrl(origin) } } });
   await call("setMyDescription", { description: "Play free browser games built with Amplify — and build your own. Describe a 2D game in plain English, the Amplify AI engine builds it and you can play and share it right here in Telegram." });

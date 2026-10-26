@@ -177,7 +177,7 @@ export async function studioInvoice(body: Record<string, unknown>): Promise<Tele
   });
   const link = await d.api("createInvoiceLink", {
     title: `Amplify ${pack.title}`.slice(0, 32),
-    description: `${pack.description} Credits are added to your Amplify Game Studio account.`.slice(0, 255),
+    description: `${pack.description} Credits are added to your Amplify Game Studio account. Terms: amplify.is/terms`.slice(0, 255),
     payload: `tc:${row.id}`,
     currency: TELEGRAM_CURRENCY,
     prices: [{ label: `${pack.credits} credits`, amount: pack.stars }],
