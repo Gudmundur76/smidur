@@ -887,3 +887,36 @@ export const projectMcpUsage = pgTable("project_mcp_usage", {
 }, table => ({
   pk: primaryKey({ columns: [table.projectId, table.day, table.tool] }),
 }));
+
+/** OAuth 2.1 (public clients, PKCE) for a project's MCP endpoint: dynamically registered clients. */
+export const mcpOauthClients = pgTable("mcp_oauth_clients", {
+  clientId: varchar("clientId", { length: 64 }).primaryKey(),
+  projectId: integer("projectId").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  name: varchar("name", { length: 120 }).notNull(),
+  redirectUris: jsonb("redirectUris").$type<string[]>().notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+}, table => ({
+  projectIndex: index("mcp_oauth_clients_project_idx").on(table.projectId),
+}));
+/** One row per user consent: holds the one-time code, then the hashed access/refresh tokens (never the raw values). */
+export const mcpOauthGrants = pgTable("mcp_oauth_grants", {
+  id: serial("id").primaryKey(),
+  projectId: integer("projectId").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  clientId: varchar("clientId", { length: 64 }).notNull().references(() => mcpOauthClients.clientId, { onDelete: "cascade" }),
+  appUserId: integer("appUserId").notNull().references(() => appUsers.id, { onDelete: "cascade" }),
+  scope: varchar("scope", { length: 80 }).notNull(),
+  redirectUri: text("redirectUri").notNull(),
+  codeHash: varchar("codeHash", { length: 64 }),
+  codeChallenge: varchar("codeChallenge", { length: 128 }),
+  codeExpiresAt: timestamp("codeExpiresAt", { withTimezone: true }),
+  accessHash: varchar("accessHash", { length: 64 }),
+  accessExpiresAt: timestamp("accessExpiresAt", { withTimezone: true }),
+  refreshHash: varchar("refreshHash", { length: 64 }),
+  refreshExpiresAt: timestamp("refreshExpiresAt", { withTimezone: true }),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+}, table => ({
+  codeUnique: uniqueIndex("mcp_oauth_grants_code_unique").on(table.codeHash),
+  accessIndex: index("mcp_oauth_grants_access_idx").on(table.accessHash),
+  refreshIndex: index("mcp_oauth_grants_refresh_idx").on(table.refreshHash),
+  userIndex: index("mcp_oauth_grants_user_idx").on(table.appUserId),
+}));

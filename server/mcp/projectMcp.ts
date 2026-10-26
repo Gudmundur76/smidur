@@ -20,6 +20,19 @@ import { getDb } from "../db";
 import { amplifySubmitBase } from "../exportStatic";
 import { clientIp, sharedRateHit } from "../sharedRateLimit";
 import { parseStoredListing } from "../gameListing";
+import { WRITE_MCP_TOOLS } from "../../shared/projectMcp";
+import { drizzleAppStore, resolveAppContext } from "../appRoutes";
+import { handleAppApi, hashToken } from "../appBackend";
+import { bearerFrom, hasScope, unauthorized, verifyMcpBearer, type McpGrant } from "./oauth";
+import type { McpWriteAuth } from "./siteMcp";
+
+/** Runs one app-API call as the OAuth member: a one-token store makes the grant act as that user's session, and nothing else. */
+async function callAppAsMember(req: Request, slug: string, grant: McpGrant, method: "POST" | "PATCH", path: string, body: unknown) {
+  const ctx = await resolveAppContext(slug, req);
+  if ("error" in ctx) return { status: ctx.status, body: { ok: false, error: ctx.error } };
+  const store = { ...drizzleAppStore, findSession: async (h: string) => (h === hashToken(grant.token) ? { appUserId: grant.appUserId, projectId: ctx.projectId, expiresAt: grant.expiresAt } : undefined) };
+  return handleAppApi({ method, path, query: {}, body, token: grant.token }, ctx, store);
+}
 import { clipText, fallbackGameListing, type GameListing } from "../../shared/gameListing";
 
 export const PROJECT_MCP_VERSION = "1.0.0";
@@ -162,7 +175,24 @@ export function registerProjectMcpRoutes(app: Express) {
       const game = await loadPublicGame(slug);
       const site = game ? null : await loadPublicSite(slug);
       if (!game && !site) return rpcError(res, 404, -32004, "No published project with this slug, or its MCP server is turned off.");
-      const server = game ? createGameMcpServer(game, origin(req)) : createSiteMcpServer(site!, origin(req));
+      let writeAuth: McpWriteAuth | undefined;
+      if (site) {
+        const calls = (Array.isArray(req.body) ? req.body : [req.body]).filter((m: { method?: string }) => m?.method === "tools/call");
+        const wantsWrite = calls.some((m: { params?: { name?: string } }) => WRITE_MCP_TOOLS.includes(m?.params?.name as never));
+        const token = bearerFrom(req);
+        const hasWrites = (site.writable?.length ?? 0) > 0 && site.mcp.tools.some(t => WRITE_MCP_TOOLS.includes(t));
+        if (token || (wantsWrite && hasWrites)) {
+          const grant = token ? await verifyMcpBearer(token, site.id) : null;
+          if (!grant) return unauthorized(res, origin(req), slug, token ? "invalid_token" : undefined);
+          if (wantsWrite && !hasScope(grant.scope, "data:write")) return unauthorized(res, origin(req), slug, "insufficient_scope");
+          if (wantsWrite) {
+            const wr = await sharedRateHit(`pmcp:write:${grant.grantId}`, 20);
+            if (!wr.ok) { res.setHeader("Retry-After", String(wr.retryAfterSec)); return rpcError(res, 429, -32002, "Too many changes. Retry shortly."); }
+          }
+          writeAuth = { scope: grant.scope, call: (method, path, body) => callAppAsMember(req, slug, grant, method, path, body) };
+        }
+      }
+      const server = game ? createGameMcpServer(game, origin(req)) : createSiteMcpServer(site!, origin(req), writeAuth);
       const useId = game?.id ?? site?.id;
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
       res.on("close", () => { void transport.close(); void server.close(); });

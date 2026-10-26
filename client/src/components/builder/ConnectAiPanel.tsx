@@ -16,8 +16,9 @@ export function ConnectAiPanel({ projectId }: Props) {
   const [enabled, setEnabled] = useState(true);
   const [tools, setTools] = useState<string[]>([]);
   const [entities, setEntities] = useState<string[]>([]);
+  const [writeEntities, setWriteEntities] = useState<string[]>([]);
   const [copied, setCopied] = useState<string | null>(null);
-  useEffect(() => { if (info.data) { setEnabled(info.data.settings.enabled); setTools(info.data.settings.tools); setEntities(info.data.settings.entities ?? []); } }, [info.data]);
+  useEffect(() => { if (info.data) { setEnabled(info.data.settings.enabled); setTools(info.data.settings.tools); setEntities(info.data.settings.entities ?? []); setWriteEntities(info.data.settings.writeEntities ?? []); } }, [info.data]);
 
   const copy = async (id: string, text: string) => {
     try { await navigator.clipboard.writeText(text); setCopied(id); window.setTimeout(() => setCopied(null), 1600); } catch { /* clipboard blocked */ }
@@ -41,7 +42,7 @@ export function ConnectAiPanel({ projectId }: Props) {
     { id: "claude", title: "Claude", hint: t("Stillingar → Connectors → Add custom connector. Límdu slóðina. Í Claude Code:", "Settings → Connectors → Add custom connector. Paste the URL. In Claude Code:"), text: `claude mcp add --transport http ${name} ${url}` },
     { id: "cursor", title: "Cursor", hint: t("Settings → MCP → Add new, eða settu í ~/.cursor/mcp.json:", "Settings → MCP → Add new, or put this in ~/.cursor/mcp.json:"), text: JSON.stringify({ mcpServers: { [name]: { url } } }, null, 2) },
   ];
-  const dirty = enabled !== d.settings.enabled || tools.slice().sort().join() !== d.settings.tools.slice().sort().join() || entities.slice().sort().join() !== (d.settings.entities ?? []).slice().sort().join();
+  const dirty = enabled !== d.settings.enabled || tools.slice().sort().join() !== d.settings.tools.slice().sort().join() || entities.slice().sort().join() !== (d.settings.entities ?? []).slice().sort().join() || writeEntities.slice().sort().join() !== (d.settings.writeEntities ?? []).slice().sort().join();
   const toggleTool = (id: string) => setTools(cur => (cur.includes(id) ? cur.filter(x => x !== id) : [...cur, id]));
   return (
     <div className="export-panel connect-ai">
@@ -85,10 +86,22 @@ export function ConnectAiPanel({ projectId }: Props) {
               <span><code>{en.id}</code> · {en.pluralLabel}</span>
             </label>
           ))}
+          {d.writeCandidates.length > 0 && (
+            <>
+              <h4>{t("Gögn sem gervigreind má skrifa í", "Data AI assistants may write to")}</h4>
+              <small>{t("Aðeins með innskráningu notanda í appinu og staðfestingu í hverri aðgerð. Aðgangsreglur gagnasafnsins gilda áfram. Ekkert eyðingarverkfæri er til. Kveikja þarf líka á create_item / update_item hér að ofan.", "Requires the app member to sign in, plus a confirmation for every change. The collection's access rule still applies. There is no delete tool. Also turn on create_item / update_item above.")}</small>
+              {d.writeCandidates.map(en => (
+                <label key={en.id} className="connections-check">
+                  <input type="checkbox" checked={writeEntities.includes(en.id)} disabled={!d.canEdit || !enabled} onChange={() => setWriteEntities(cur => (cur.includes(en.id) ? cur.filter(x => x !== en.id) : [...cur, en.id]))} />
+                  <span><code>{en.id}</code> · {en.pluralLabel}</span>
+                </label>
+              ))}
+            </>
+          )}
         </>
       )}
       {d.canEdit ? (
-        <button type="button" className="build-btn small" disabled={!dirty || save.isPending} onClick={() => save.mutate({ projectId, enabled, tools, entities })}>
+        <button type="button" className="build-btn small" disabled={!dirty || save.isPending} onClick={() => save.mutate({ projectId, enabled, tools, entities, writeEntities })}>
           {save.isPending ? <Loader2 size={13} className="spin" /> : <Check size={13} />} {t("Vista", "Save")}
         </button>
       ) : <small>{t("Aðeins eigandi getur breytt þessu.", "Only the owner can change this.")}</small>}

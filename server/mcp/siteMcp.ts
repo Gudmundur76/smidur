@@ -10,7 +10,19 @@ import { metaDescription } from "../publishedPages";
 
 /** Read-only MCP for published websites. Exposes only public page copy: no entities, records, forms or users. */
 export type PublicEntity = { id: string; label: string; pluralLabel: string; fields: Array<{ id: string; label: string; type: string }> };
-export type PublicSite = { id: number; name: string; slug: string; description: string; pages: PublicPage[]; mcp: ProjectMcpSettings; entities?: PublicEntity[] };
+export type WritableEntity = PublicEntity & { fields: Array<{ id: string; label: string; type: string; required?: boolean; options?: string[] }> };
+export type PublicSite = { id: number; name: string; slug: string; description: string; pages: PublicPage[]; mcp: ProjectMcpSettings; entities?: PublicEntity[]; writable?: WritableEntity[] };
+/** What an authenticated write tool needs: the grant's scope and a caller bound to that member's app session. */
+export type McpWriteAuth = { scope: string; call: (method: "POST" | "PATCH", path: string, body: unknown) => Promise<{ status: number; body: Record<string, unknown> }> };
+
+/** Collections the owner allowed AI writes into. Every write still runs through handleAppApi, so the entity's access rule applies. */
+export function writableEntities(spec: AppSpec, chosen: string[]): WritableEntity[] {
+  const set = new Set(chosen);
+  return spec.entities.filter(e => set.has(e.id)).map(e => ({
+    id: e.id, label: e.label, pluralLabel: e.pluralLabel,
+    fields: e.fields.map(f => ({ id: f.id, label: f.label, type: f.type, required: f.required, options: f.options?.map(o => o.value) })),
+  }));
+}
 
 /**
  * Data collections that may ever be exposed: effective access must be "public" (so contact forms, member data and
@@ -88,10 +100,10 @@ export async function loadPublicSite(slug: string): Promise<PublicSite | null> {
   const parsed = appSpecSchema.safeParse(ver?.spec);
   if (!parsed.success) return null;
   const description = metaDescription(row.suggestion || row.prompt || "", 400);
-  return { id: row.id, name: row.name, slug: row.slug, description, pages: publicPagesFromSpec(parsed.data.pages), mcp, entities: selectedEntities(parsed.data, mcp.entities) };
+  return { id: row.id, name: row.name, slug: row.slug, description, pages: publicPagesFromSpec(parsed.data.pages), mcp, entities: selectedEntities(parsed.data, mcp.entities), writable: writableEntities(parsed.data, mcp.writeEntities) };
 }
 
-export function createSiteMcpServer(site: PublicSite, origin: string) {
+export function createSiteMcpServer(site: PublicSite, origin: string, auth?: McpWriteAuth) {
   const allowed = new Set<string>(site.mcp.tools);
   const url = `${origin}/share/${site.slug}`;
   const server = new McpServer({ name: `amplify-${site.slug}`, version: "1.0.0" }, { instructions: `Read-only access to the public pages of ${site.name}.` });
@@ -113,5 +125,26 @@ export function createSiteMcpServer(site: PublicSite, origin: string) {
     async ({ entity, limit, offset }) => { const r = await listRecords(site, entity, limit, offset); return r ? text(r) : noData(`Collection '${entity}' is not shared. Use list_entities.`); });
   if (hasData && allowed.has("get_item")) server.registerTool("get_item", { description: "One record of a shared collection by id.", inputSchema: { entity: z.string().max(50), id: z.number().int().positive() } },
     async ({ entity, id }) => { const r = await getRecord(site, entity, id); return r ? text(r) : noData("Not found."); });
+  const writable = site.writable ?? [];
+  const recordSchema = z.record(z.string().max(60), z.union([z.string().max(2000), z.number(), z.boolean(), z.null()]));
+  const canWrite = writable.length > 0 && auth && auth.scope.split(" ").includes("data:write");
+  const confirmText = "Nothing is saved until confirm is true. First call with confirm=false (default) to get a preview, show it to the user in plain words, and only call again with confirm=true after they clearly agree.";
+  const writeResult = (r: { status: number; body: Record<string, unknown> }) => (r.status >= 200 && r.status < 300 ? text(r.body.item ?? r.body) : noData(`Not saved (${r.status}): ${String(r.body.error ?? "rejected")}`));
+  if (canWrite && allowed.has("create_item")) server.registerTool("create_item", {
+    description: `Create a record in a collection as the signed-in member. ${confirmText} Collections and fields: ${JSON.stringify(writable)}`,
+    inputSchema: { entity: z.string().max(50), data: recordSchema, confirm: z.boolean().default(false) },
+  }, async ({ entity, data, confirm }) => {
+    if (!writable.some(e => e.id === entity)) return noData(`Collection '${entity}' does not accept AI writes.`);
+    if (!confirm) return text({ preview: true, action: "create", entity, data, next: "Ask the user to confirm, then call again with confirm=true." });
+    return writeResult(await auth!.call("POST", `/data/${entity}`, { data }));
+  });
+  if (canWrite && allowed.has("update_item")) server.registerTool("update_item", {
+    description: `Change fields of an existing record the signed-in member is allowed to edit. ${confirmText}`,
+    inputSchema: { entity: z.string().max(50), id: z.number().int().positive(), data: recordSchema, confirm: z.boolean().default(false) },
+  }, async ({ entity, id, data, confirm }) => {
+    if (!writable.some(e => e.id === entity)) return noData(`Collection '${entity}' does not accept AI writes.`);
+    if (!confirm) return text({ preview: true, action: "update", entity, id, data, next: "Ask the user to confirm, then call again with confirm=true." });
+    return writeResult(await auth!.call("PATCH", `/data/${entity}/${id}`, { data }));
+  });
   return server;
 }

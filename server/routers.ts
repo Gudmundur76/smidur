@@ -9,7 +9,7 @@ import { projects, projectVersions } from "../drizzle/schema";
 import { getDb, requireProjectAccess } from "./db";
 import { getMcpUsage } from "./mcp/projectMcp";
 import { eligibleEntities } from "./mcp/siteMcp";
-import { PROJECT_MCP_TOOLS, SITE_MCP_TOOLS, resolveMcpSettings, type ProjectMcpToolId } from "../shared/projectMcp";
+import { PROJECT_MCP_TOOLS, SITE_MCP_TOOLS, WRITE_MCP_TOOLS, resolveMcpSettings, type ProjectMcpToolId } from "../shared/projectMcp";
 const availableMcpTools = (listing: unknown): ProjectMcpToolId[] => (listing ? PROJECT_MCP_TOOLS : SITE_MCP_TOOLS).map(t => t.id);
 import { pingIndexNow, sharePageUrl } from "./indexNow";
 import { GAME_LOOKS, withGameLook } from "../shared/gameArt";
@@ -69,6 +69,14 @@ async function mcpEligibleEntities(db: NonNullable<Awaited<ReturnType<typeof get
   const [ver] = await db.select({ spec: projectVersions.spec }).from(projectVersions).where(and(eq(projectVersions.projectId, project.id), eq(projectVersions.version, project.publishedVersion))).limit(1);
   const parsed = appSpecSchema.safeParse(ver?.spec);
   return parsed.success ? eligibleEntities(parsed.data) : [];
+}
+
+/** Every collection of the published app (id, labels, access rule) — candidates for owner-approved AI writes. */
+async function mcpAllEntities(db: NonNullable<Awaited<ReturnType<typeof getDb>>>, project: { id: number; publishedVersion: number | null }) {
+  if (!project.publishedVersion) return [];
+  const [ver] = await db.select({ spec: projectVersions.spec }).from(projectVersions).where(and(eq(projectVersions.projectId, project.id), eq(projectVersions.version, project.publishedVersion))).limit(1);
+  const parsed = appSpecSchema.safeParse(ver?.spec);
+  return parsed.success ? parsed.data.entities.map(e => ({ id: e.id, label: e.label, pluralLabel: e.pluralLabel, access: e.access ?? "legacy" })) : [];
 }
 
 const promptInput = z.string().trim().min(10, "Lýstu hugmyndinni aðeins nánar.").max(2000, "Lýsingin má vera að hámarki 2.000 stafir.");
@@ -705,19 +713,21 @@ export const appRouter = router({
           settings: resolveMcpSettings(project.mcp, availableMcpTools(project.listing)),
           tools: project.listing ? PROJECT_MCP_TOOLS : SITE_MCP_TOOLS, usage: await getMcpUsage(project.id, 30),
           entities: project.listing ? [] : await mcpEligibleEntities(db, project),
+          writeCandidates: project.listing ? [] : await mcpAllEntities(db, project),
         };
       } catch (error) { throw toAccessError(error); }
     }),
     setMcp: protectedProcedure
-      .input(z.object({ projectId: z.coerce.number().int().positive(), enabled: z.boolean(), tools: z.array(z.string().max(40)).max(20), entities: z.array(z.string().max(50)).max(30).default([]) }))
+      .input(z.object({ projectId: z.coerce.number().int().positive(), enabled: z.boolean(), tools: z.array(z.string().max(40)).max(20), entities: z.array(z.string().max(50)).max(30).default([]), writeEntities: z.array(z.string().max(50)).max(30).default([]) }))
       .mutation(async ({ ctx, input }) => {
         const db = await getDb();
         if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database is not available" });
         try {
           const { project } = await requireProjectAccess(db, ctx.user.openId, input.projectId, "owner");
-          const settings = resolveMcpSettings({ enabled: input.enabled, tools: input.tools, entities: input.entities }, availableMcpTools(project.listing));
-          if (project.listing) settings.entities = [];
+          const settings = resolveMcpSettings({ enabled: input.enabled, tools: input.tools, entities: input.entities, writeEntities: input.writeEntities }, availableMcpTools(project.listing));
+          if (project.listing) { settings.entities = []; settings.writeEntities = []; settings.tools = settings.tools.filter(t => !WRITE_MCP_TOOLS.includes(t)); }
           else { const ok = new Set((await mcpEligibleEntities(db, project)).map(e => e.id)); settings.entities = settings.entities.filter(e => ok.has(e)); }
+          if (!project.listing) { const known = new Set((await mcpAllEntities(db, project)).map(e => e.id)); settings.writeEntities = settings.writeEntities.filter(e => known.has(e)); }
           await db.update(projects).set({ mcp: settings }).where(eq(projects.id, project.id));
           if (project.publicSlug) clearPublishedPageCache(project.publicSlug);
           return settings;

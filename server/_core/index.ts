@@ -5,6 +5,7 @@ import { qaEnabled } from "../gameQa";
 import { registerWhiteLabelRoutes } from "../whiteLabel/http";
 import { registerMcpRoutes } from "../mcp/server";
 import { registerProjectMcpRoutes } from "../mcp/projectMcp";
+import { registerMcpOauthRoutes } from "../mcp/oauth";
 import { registerAppBackendRoutes } from "../appRoutes";
 import { registerTelegramRoutes } from "../telegramRoutes";
 import { registerWhopRoutes, registerWhopWebhook } from "../whopRoutes";
@@ -151,6 +152,7 @@ async function startServer() {
   // Phase 83: Amplify MCP server (personal tokens) + export downloads.
   registerMcpRoutes(app);
   registerProjectMcpRoutes(app);
+  registerMcpOauthRoutes(app);
   registerWhiteLabelRoutes(app);
   // tRPC API
   app.use(
