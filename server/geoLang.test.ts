@@ -23,11 +23,12 @@ describe("language routing", () => {
     expect(countryForRequest({})).toBeNull();
     expect(clientIp({ "x-forwarded-for": "::ffff:1.2.3.4, 5.6.7.8" })).toBe("1.2.3.4");
     expect(decideLang({ headers: { "cf-connecting-ip": "157.157.1.1", "accept-language": "en-US" } }).lang).toBe("is");
-    expect(decideLang({ headers: { "cf-connecting-ip": "8.8.8.8", "accept-language": "is" } }).lang).toBe("en");
+    expect(decideLang({ headers: { "cf-connecting-ip": "8.8.8.8", "accept-language": "is" } }).lang).toBe("is");
   });
-  it("Iceland gets Icelandic, every other country English, even with Icelandic browser", () => {
+  it("Iceland gets Icelandic, other countries English unless the browser prefers Icelandic", () => {
     expect(decideLang({ headers: { "cf-ipcountry": "IS", "accept-language": "en-US" } }).lang).toBe("is");
-    expect(decideLang({ headers: { "cf-ipcountry": "DE", "accept-language": "is" } }).lang).toBe("en");
+    expect(decideLang({ headers: { "cf-ipcountry": "DE", "accept-language": "is" } })).toMatchObject({ lang: "is", source: "accept-language" });
+    expect(decideLang({ headers: { "cf-ipcountry": "DE", "accept-language": "de-DE,is;q=0.5" } }).lang).toBe("en");
   });
   it("falls back to Accept-Language, then English", () => {
     expect(langFromAcceptLanguage("is-IS,is;q=0.9")).toBe("is");

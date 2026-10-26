@@ -85,6 +85,9 @@ export function decideLang(input: { query?: string | null; cookie?: string | nul
   const country = countryForRequest(input.headers);
   if (input.query === "is" || input.query === "en") return { lang: input.query, source: "query", country };
   if (input.cookie === "is" || input.cookie === "en") return { lang: input.cookie, source: "cookie", country };
+  // An explicit Icelandic browser preference wins over the edge country (a visitor abroad with is-IS gets Icelandic).
+  const acceptFirst = first(input.headers["accept-language"]);
+  if ((acceptFirst ?? "").trim().toLowerCase().startsWith("is")) return { lang: "is", source: "accept-language", country };
   const byCountry = langForCountry(country);
   if (byCountry) return { lang: byCountry, source: "country", country };
   return { lang: langFromAcceptLanguage(first(input.headers["accept-language"])), source: "accept-language", country };
