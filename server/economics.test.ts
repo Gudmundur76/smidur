@@ -170,7 +170,7 @@ describe("resolveUsdIskRate", () => {
 
 describe("getOpenRouterKeyStatus", () => {
   afterEach(() => resetOpenRouterKeyCache());
-  const env = { OPENROUTER_API_KEY: "sk-or-v1-secret-test-key" };
+  const env = { OPENROUTER_API_KEY: "test-openrouter-key" };
 
   it("returns null without calling OpenRouter when no key is configured", async () => {
     const fetchImpl = vi.fn();
@@ -185,7 +185,7 @@ describe("getOpenRouterKeyStatus", () => {
     expect(JSON.stringify(first)).not.toContain("sk-or");
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("https://openrouter.ai/api/v1/key");
-    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer sk-or-v1-secret-test-key");
+    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer test-openrouter-key");
     await getOpenRouterKeyStatus(fetchImpl as unknown as typeof fetch, env, 30_000);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     await getOpenRouterKeyStatus(fetchImpl as unknown as typeof fetch, env, 62_000);
