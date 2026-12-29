@@ -50,8 +50,8 @@ export class Runner {
   private starting: Promise<void> | null = null;
   private checkAt = 0;
 
-  /** `connectFiles` lets the container reach its files. It lasts as long as one container and may be repeated. */
-  constructor(private container: Container, private setup: () => Promise<Setup>, private connectFiles: () => Promise<void>) {}
+  /** `connect` lets the container reach its files and data. It lasts as long as one container and may be repeated. */
+  constructor(private container: Container, private setup: () => Promise<Setup>, private connect: () => Promise<void>) {}
 
   async fetch(request: Request): Promise<Response> {
     if (!this.container.running || Date.now() >= this.checkAt) {
@@ -73,7 +73,7 @@ export class Runner {
     const outdated = label !== undefined && label !== version;
     const waitForBuilds = outdated && (await this.isBuilding());
     if (outdated && !waitForBuilds) await this.stop();
-    await this.connectFiles();
+    await this.connect();
     if (!this.container.running) {
       this.container.start({ image: setup.image, instance: "standard-2", enableInternet: true, env: setup.env, labels: { version } });
     }

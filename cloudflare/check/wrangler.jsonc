@@ -1,0 +1,9 @@
+{
+  // Never deployed. See worker.ts.
+  "$schema": "https://unpkg.com/wrangler@4/config-schema.json",
+  "name": "database-check",
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-29",
+  "durable_objects": { "bindings": [{ "name": "DATABASE", "class_name": "Database" }] },
+  "exports": { "Database": { "type": "durable-object", "storage": "sqlite" } }
+}

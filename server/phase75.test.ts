@@ -82,7 +82,7 @@ describe("Phase 75 — wiring", () => {
   });
   it("adoption is locked, editor-only and requires the build's own version to still be current", () => {
     const adopt = db.slice(db.indexOf("export async function adoptBuildCandidate"));
-    expect(adopt).toContain("pg_advisory_xact_lock");
+    expect(adopt).toContain("lockUntilCommit(tx, projectCodeLockKey(projectId))");
     expect(adopt).toContain('"editor"');
     expect(adopt).toContain("project.currentVersion !== build.resultVersion");
     expect(adopt).toContain("CandidateStaleError");

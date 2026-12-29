@@ -1,3 +1,5 @@
+// First: some modules read their settings when they load.
+import "dotenv/config";
 import { assertSafeDevDatabase, registerDevLogin, registerDevStorage } from "./devMode";
 import { handlePaypalWebhook } from "../paypal";
 import { findChrome } from "../gameQa/chrome";
@@ -14,7 +16,6 @@ import { registerWhopRoutes, registerWhopWebhook } from "../whopRoutes";
 import { registerGeoRoutes } from "../geoLang";
 import { hostCapacity } from "../hostCapacity";
 import { isCodeSaveRequest, isVisualReviewRequest } from "./bodyLimits";
-import "dotenv/config";
 import express from "express";
 import { createServer } from "http";
 import { registerGameRooms } from "../gameRooms";
@@ -23,7 +24,7 @@ import { registerOAuthRoutes } from "./oauth";
 import { registerAmplifyLogin } from "./amplifyLogin";
 import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
-import { closeDb, pingDatabase } from "../db";
+import { closeDb, pingDatabase, prepareDatabase } from "../db";
 import { createContext } from "./context";
 import { validateRuntimeEnv } from "./env";
 import { serveStatic } from "./static";
@@ -46,6 +47,7 @@ import { unfinishedBuilds } from "../codegen/worker";
 async function startServer() {
   validateRuntimeEnv();
   assertSafeDevDatabase();
+  await prepareDatabase();
   const app = express();
   const server = createServer(app);
   registerGameRooms(server);

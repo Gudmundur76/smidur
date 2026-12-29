@@ -17,6 +17,7 @@ import {
   type MarketingVisuals,
   type MasterFamily,
 } from "../../shared/marketing";
+import { forUpdate, lockUntilCommit } from "../_core/sqlDialect";
 import { InsufficientCreditsError, getDb, requireProjectAccess, type ProjectMemberRole } from "../db";
 
 export const MAX_CAMPAIGNS_PER_PROJECT = 20;
@@ -121,7 +122,7 @@ async function balanceOf(tx: Pick<Db, "select">, ownerOpenId: string) {
 
 /** Debits credits under the same per-user advisory lock as builds, so concurrent requests cannot overdraw. */
 export async function debitCredits(tx: Tx, input: { ownerOpenId: string; projectId: number; amount: number; idempotencyKey: string; reason: string }) {
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.ownerOpenId}))`);
+  await lockUntilCommit(tx, input.ownerOpenId);
   if ((await balanceOf(tx, input.ownerOpenId)) < input.amount) throw new InsufficientCreditsError();
   await tx.insert(creditsLedger).values({ ownerOpenId: input.ownerOpenId, projectId: input.projectId, amount: -input.amount, idempotencyKey: input.idempotencyKey, reason: input.reason });
 }
@@ -215,7 +216,7 @@ export type CampaignPatch = {
 export async function updateCampaign(actorOpenId: string, campaignId: number, patch: CampaignPatch, expectedRevision?: number) {
   const db = await requireDb();
   return db.transaction(async tx => {
-    await tx.execute(sql`select id from ${marketingCampaigns} where ${marketingCampaigns.id} = ${campaignId} for update`);
+    await forUpdate(tx.select({ id: marketingCampaigns.id }).from(marketingCampaigns).where(eq(marketingCampaigns.id, campaignId)));
     const { row } = await campaignWithAccess(tx, actorOpenId, campaignId, "editor");
     if (expectedRevision !== undefined && row.revision !== expectedRevision) throw new RevisionConflictError();
     const current = toCampaign(row);
@@ -258,7 +259,7 @@ export async function deleteCampaign(actorOpenId: string, campaignId: number) {
 export async function setCampaignVisual(actorOpenId: string, campaignId: number, family: MasterFamily, image: MarketingImage) {
   const db = await requireDb();
   return db.transaction(async tx => {
-    await tx.execute(sql`select id from ${marketingCampaigns} where ${marketingCampaigns.id} = ${campaignId} for update`);
+    await forUpdate(tx.select({ id: marketingCampaigns.id }).from(marketingCampaigns).where(eq(marketingCampaigns.id, campaignId)));
     const { row } = await campaignWithAccess(tx, actorOpenId, campaignId, "editor");
     const current = toCampaign(row);
     const [updated] = await tx.update(marketingCampaigns).set({ visuals: { ...current.visuals, [family]: image }, revision: row.revision + 1 }).where(eq(marketingCampaigns.id, campaignId)).returning();
@@ -269,7 +270,7 @@ export async function setCampaignVisual(actorOpenId: string, campaignId: number,
 export async function setCampaignLogo(actorOpenId: string, campaignId: number, logo: NonNullable<MarketingBrand["logo"]>) {
   const db = await requireDb();
   return db.transaction(async tx => {
-    await tx.execute(sql`select id from ${marketingCampaigns} where ${marketingCampaigns.id} = ${campaignId} for update`);
+    await forUpdate(tx.select({ id: marketingCampaigns.id }).from(marketingCampaigns).where(eq(marketingCampaigns.id, campaignId)));
     const { row } = await campaignWithAccess(tx, actorOpenId, campaignId, "editor");
     const current = toCampaign(row);
     const [updated] = await tx.update(marketingCampaigns).set({ brand: { ...current.brand, logo }, revision: row.revision + 1 }).where(eq(marketingCampaigns.id, campaignId)).returning();
@@ -297,7 +298,7 @@ export async function refundCopyGeneration(actorOpenId: string, projectId: numbe
 export async function saveGeneratedCopy(actorOpenId: string, campaignId: number, copy: MarketingCopy, imageIdea: string) {
   const db = await requireDb();
   return db.transaction(async tx => {
-    await tx.execute(sql`select id from ${marketingCampaigns} where ${marketingCampaigns.id} = ${campaignId} for update`);
+    await forUpdate(tx.select({ id: marketingCampaigns.id }).from(marketingCampaigns).where(eq(marketingCampaigns.id, campaignId)));
     const { row } = await campaignWithAccess(tx, actorOpenId, campaignId, "editor");
     const current = toCampaign(row);
     const brief = current.brief.imageDirection || !imageIdea ? current.brief : { ...current.brief, imageDirection: imageIdea };
@@ -314,7 +315,7 @@ export async function startImageJob(input: { actorOpenId: string; campaignId: nu
   const db = await requireDb();
   await expireStaleJobs(db, input.campaignId);
   return db.transaction(async tx => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.actorOpenId}))`);
+    await lockUntilCommit(tx, input.actorOpenId);
     const { row, project } = await campaignWithAccess(tx, input.actorOpenId, input.campaignId, "editor");
     const [sameFamily] = await tx.select({ id: marketingImageJobs.id }).from(marketingImageJobs).where(and(eq(marketingImageJobs.campaignId, input.campaignId), eq(marketingImageJobs.family, input.family), eq(marketingImageJobs.status, "running"))).limit(1);
     if (sameFamily) throw new CampaignLimitError("Mynd í þessu sniði er þegar í vinnslu.");
@@ -342,7 +343,7 @@ export async function completeImageJob(jobId: number, image: MarketingImage, usa
       .where(and(eq(marketingImageJobs.id, jobId), eq(marketingImageJobs.status, "running")))
       .returning();
     if (!job) return false;
-    await tx.execute(sql`select id from ${marketingCampaigns} where ${marketingCampaigns.id} = ${job.campaignId} for update`);
+    await forUpdate(tx.select({ id: marketingCampaigns.id }).from(marketingCampaigns).where(eq(marketingCampaigns.id, job.campaignId)));
     const row = await loadCampaignRow(tx, job.campaignId);
     const current = toCampaign(row);
     await tx.update(marketingCampaigns).set({ visuals: { ...current.visuals, [job.family]: image }, revision: row.revision + 1 }).where(eq(marketingCampaigns.id, job.campaignId));

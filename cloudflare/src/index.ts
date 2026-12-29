@@ -1,13 +1,18 @@
 /**
  * Runs the original builder on Cloudflare: this Worker answers for the stored files itself and passes everything else
- * to one container with the ordinary server from this repository. Setup is described in ../README.md.
+ * to one container with the ordinary server from this repository. The container's data is in a Durable Object and its
+ * files in a bucket; it reaches both at addresses that only exist inside it. Setup is described in ../README.md.
  */
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
+import { Database } from "./database";
 import { FILES_PATH, serveContainerFile, servePublicFile, type FileStore } from "./files";
 import { Runner } from "./runner";
 
+export { Database };
+
 interface Env {
   BUILDER: DurableObjectNamespace<Builder>;
+  DATABASE: DurableObjectNamespace<Database>;
   FILES: R2Bucket;
   OLD_FILES_ORIGIN?: string;
   HIDE_FROM_SEARCH?: string;
@@ -19,15 +24,42 @@ interface Env {
 }
 
 const FILES_HOST = "files.internal";
-const REQUIRED = ["DATABASE_URL", "OPENROUTER_API_KEY", "AMPLIFY_LOGIN_EMAILS"] as const;
+const DATABASE_HOST = "database.internal";
+const REQUIRED = ["OPENROUTER_API_KEY", "AMPLIFY_LOGIN_EMAILS"] as const;
+
+/** Set once the data has been moved, so that this is not asked for every visitor. */
+let filled = false;
+
+/** The one object of its kind. It stays in the EU, and the container runs where its object may be. */
+function only<T extends DurableObject<Env>>(namespace: DurableObjectNamespace<T>): DurableObjectStub<T> {
+  try {
+    return namespace.jurisdiction("eu").getByName("builder");
+  } catch (error) {
+    // `wrangler dev` on a computer has no jurisdictions.
+    if (!String(error).includes("not implemented in workerd")) throw error;
+    return namespace.getByName("builder");
+  }
+}
 
 const filesOf = (env: Env): FileStore => ({ bucket: env.FILES, oldOrigin: env.OLD_FILES_ORIGIN });
+const randomKey = () => crypto.randomUUID() + crypto.randomUUID();
 const text = (body: string, status: number) => new Response(`${body}\n`, { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
 
 /** Answers http://files.internal, an address that only exists inside the container. */
 export class FileGateway extends WorkerEntrypoint<Env> {
   fetch(request: Request): Promise<Response> {
     return serveContainerFile(request, filesOf(this.env));
+  }
+}
+
+/**
+ * Answers http://database.internal, but only when the server asks. The container also has a browser that plays the games
+ * that users make, and a page in it can send requests to any address.
+ */
+export class DatabaseGateway extends WorkerEntrypoint<Env, { key: string }> {
+  async fetch(request: Request): Promise<Response> {
+    if (request.headers.get("Authorization") !== `Bearer ${this.ctx.props.key}`) return new Response("Forbidden", { status: 403 });
+    return only(this.env.DATABASE).fetch(request);
   }
 }
 
@@ -44,16 +76,21 @@ export class Builder extends DurableObject<Env> {
         env: {
           NODE_ENV: "production",
           PORT: "3000",
-          MANUS_JWT_SECRET: await this.keep("session-secret", () => crypto.randomUUID() + crypto.randomUUID()),
+          MANUS_JWT_SECRET: await this.keep("session-secret", randomKey),
           PUBLIC_APP_ORIGIN: origin,
           PUBLIC_SITE_ORIGIN: origin,
           ...settings,
           AMPLIFY_PUBLIC_ORIGIN: origin,
           AMPLIFY_FILES_URL: `http://${FILES_HOST}`,
+          AMPLIFY_DATABASE_URL: `http://${DATABASE_HOST}`,
+          AMPLIFY_DATABASE_KEY: await this.databaseKey(),
         },
       };
     },
-    () => this.ctx.container!.interceptOutboundHttp(FILES_HOST, this.ctx.exports.FileGateway),
+    async () => {
+      await this.ctx.container!.interceptOutboundHttp(FILES_HOST, this.ctx.exports.FileGateway);
+      await this.ctx.container!.interceptOutboundHttp(DATABASE_HOST, this.ctx.exports.DatabaseGateway({ props: { key: await this.databaseKey() } }));
+    },
   );
 
   async fetch(request: Request): Promise<Response> {
@@ -62,8 +99,14 @@ export class Builder extends DurableObject<Env> {
       return await this.runner.fetch(request);
     } catch (error) {
       console.error(JSON.stringify({ message: "builder unavailable", error: error instanceof Error ? error.message : String(error) }));
+      const { problem } = await only(this.env.DATABASE).copied().catch(() => ({ problem: null }));
+      if (problem) return text(`Það tókst ekki að sækja gögnin með DATABASE_URL: ${problem}`, 503);
       return text("Smiðurinn svarar ekki eins og er. Reyndu aftur eftir smástund.\nThe builder is not answering right now. Please try again in a moment.", 503);
     }
+  }
+
+  private databaseKey(): Promise<string> {
+    return this.keep("database-key", randomKey);
   }
 
   /** A value that is chosen once and then kept, so that restarts neither sign people out nor change the address. */
@@ -81,10 +124,11 @@ export default {
     const { pathname } = new URL(request.url);
     if (pathname.startsWith(FILES_PATH)) return servePublicFile(request, filesOf(env));
     if (env.HIDE_FROM_SEARCH && pathname === "/robots.txt") return text("User-agent: *\nDisallow: /", 200);
-    const missing = REQUIRED.filter(name => !env[name]);
+    const missing: string[] = REQUIRED.filter(name => !env[name]);
+    // Only needed until the data has been moved.
+    if (!env.DATABASE_URL && !(filled ||= (await only(env.DATABASE).copied()).done)) missing.unshift("DATABASE_URL");
     if (missing.length) return text(`Það vantar stillingar á Workerinn: ${missing.join(", ")}\nSjá cloudflare/README.md.`, 503);
-    // In the EU, next to the database. The container runs where its Durable Object may run.
-    const response = await env.BUILDER.jurisdiction("eu").getByName("builder").fetch(request);
+    const response = await only(env.BUILDER).fetch(request);
     if (!env.HIDE_FROM_SEARCH || response.webSocket) return response;
     const hidden = new Response(response.body, response);
     hidden.headers.set("X-Robots-Tag", "noindex, nofollow");

@@ -6,8 +6,9 @@
  * through the same requireProjectAccess checks the app uses.
  */
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { and, desc, eq, isNull, like, not } from "drizzle-orm";
+import { and, desc, eq, isNull, not } from "drizzle-orm";
 import { apiTokens, users } from "../../drizzle/schema";
+import { startsWith } from "../_core/sqlDialect";
 import { getDb } from "../db";
 
 export const TOKEN_PREFIX = "amp_";
@@ -78,7 +79,7 @@ export async function createApiToken(openId: string, input: { name: string; expi
   const db = requireDb(await getDb());
   const name = input.name.trim().slice(0, 80) || "MCP";
   const active = await db.select({ id: apiTokens.id }).from(apiTokens)
-    .where(and(eq(apiTokens.userOpenId, openId), isNull(apiTokens.revokedAt), not(like(apiTokens.name, "OAuth: %"))));
+    .where(and(eq(apiTokens.userOpenId, openId), isNull(apiTokens.revokedAt), not(startsWith(apiTokens.name, "OAuth: "))));
   if (active.length >= MAX_TOKENS_PER_USER) throw new Error(`Hámark ${MAX_TOKENS_PER_USER} virkir lyklar. Afturkallaðu gamlan lykil fyrst.`);
   const { token, hash, prefix } = generateToken();
   const expiresAt = input.expiresInDays ? new Date(Date.now() + input.expiresInDays * 86_400_000) : null;

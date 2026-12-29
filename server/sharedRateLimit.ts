@@ -1,11 +1,12 @@
 /**
- * Phase 93 — fixed-window rate limits shared by every server instance (Postgres `rate_windows`).
+ * Phase 93 — fixed-window rate limits shared by every server instance (table `rate_windows`).
  *
  * In-memory limits only hold per process; with several instances behind the load balancer an
  * attacker simply gets N× the budget. One atomic upsert per check keeps the count global. If the
  * database is unavailable the check falls back to a per-process window (fail-safe, never open).
  */
-import { sql } from "drizzle-orm";
+import { and, eq, gt, lt, lte, sql } from "drizzle-orm";
+import { rateWindows } from "../drizzle/schema";
 import { getDb } from "./db";
 
 export type RateResult = { ok: boolean; count: number; retryAfterSec: number };
@@ -29,20 +30,20 @@ export async function sharedRateHit(key: string, limit: number, windowMs = 60_00
   try {
     const db = await getDb();
     if (!db) throw new Error("no db");
-    const seconds = windowMs / 1000;
-    const rows = await db.execute(sql`
-      INSERT INTO "rate_windows" ("key", "windowStart", "count") VALUES (${safeKey}, now(), 1)
-      ON CONFLICT ("key") DO UPDATE SET
-        "count" = CASE WHEN "rate_windows"."windowStart" <= now() - make_interval(secs => ${seconds}) THEN 1 ELSE "rate_windows"."count" + 1 END,
-        "windowStart" = CASE WHEN "rate_windows"."windowStart" <= now() - make_interval(secs => ${seconds}) THEN now() ELSE "rate_windows"."windowStart" END
-      RETURNING "count", GREATEST(1, CEIL(EXTRACT(EPOCH FROM ("windowStart" + make_interval(secs => ${seconds}) - now()))))::int AS "retry"`);
-    const row = (Array.isArray(rows) ? rows[0] : (rows as any).rows?.[0]) as { count: number; retry: number } | undefined;
+    const at = new Date(now);
+    const over = lte(rateWindows.windowStart, new Date(now - windowMs));
+    const [row] = await db.insert(rateWindows).values({ key: safeKey, windowStart: at, count: 1 }).onConflictDoUpdate({
+      target: rateWindows.key,
+      set: {
+        count: sql`case when ${over} then 1 else ${rateWindows.count} + 1 end`,
+        windowStart: sql`case when ${over} then ${sql.param(at, rateWindows.windowStart)} else ${rateWindows.windowStart} end`,
+      },
+    }).returning({ count: rateWindows.count, windowStart: rateWindows.windowStart });
     if (now - lastSweep > 10 * 60_000) {
       lastSweep = now;
-      void db.execute(sql`DELETE FROM "rate_windows" WHERE "windowStart" < now() - interval '1 hour'`).catch(() => undefined);
+      void db.delete(rateWindows).where(lt(rateWindows.windowStart, new Date(now - 60 * 60_000))).catch(() => undefined);
     }
-    const count = Number(row?.count ?? 1);
-    return { ok: count <= limit, count, retryAfterSec: Number(row?.retry ?? 1) };
+    return { ok: row.count <= limit, count: row.count, retryAfterSec: Math.max(1, Math.ceil((row.windowStart.getTime() + windowMs - now) / 1000)) };
   } catch {
     return memoryHit(safeKey, limit, windowMs, now, true);
   }
@@ -54,12 +55,9 @@ export async function sharedRateBlocked(key: string, limit: number, windowMs = 6
   try {
     const db = await getDb();
     if (!db) throw new Error("no db");
-    const seconds = windowMs / 1000;
-    const rows = await db.execute(sql`
-      SELECT "count" FROM "rate_windows"
-      WHERE "key" = ${safeKey} AND "windowStart" > now() - make_interval(secs => ${seconds})`);
-    const row = (Array.isArray(rows) ? rows[0] : (rows as any).rows?.[0]) as { count: number } | undefined;
-    return Number(row?.count ?? 0) > limit;
+    const [row] = await db.select({ count: rateWindows.count }).from(rateWindows)
+      .where(and(eq(rateWindows.key, safeKey), gt(rateWindows.windowStart, new Date(now - windowMs)))).limit(1);
+    return (row?.count ?? 0) > limit;
   } catch {
     const entry = memory.get(safeKey);
     return Boolean(entry && now - entry.start < windowMs && entry.count > limit);

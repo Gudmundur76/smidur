@@ -1,5 +1,4 @@
-import { and, count, desc, eq, gte, inArray, ne, sql, type SQL } from "drizzle-orm";
-import type { AnyPgColumn } from "drizzle-orm/pg-core";
+import { and, count, desc, eq, gte, inArray, ne, sql } from "drizzle-orm";
 import {
   auditEvents,
   creditsLedger,
@@ -26,6 +25,7 @@ import {
   type InsightField,
   type InsightsPeriod,
 } from "../shared/insights";
+import { utcDay } from "./_core/sqlDialect";
 import { getDb, requireProjectAccess } from "./db";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -138,10 +138,6 @@ export class InsightsAccessError extends Error {
   }
 }
 
-function utcDay(column: AnyPgColumn): SQL<string> {
-  return sql<string>`to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD')`;
-}
-
 type EntityInfo = { id: string; label: string; fields: InsightField[] };
 
 function specEntities(spec: unknown): EntityInfo[] {
@@ -234,8 +230,8 @@ export async function loadProjectInsights(actorOpenId: string, projectId: number
       .limit(1),
     db
       .select({
-        total: sql<number>`coalesce(sum(${creditsLedger.amount}), 0)::int`,
-        period: sql<number>`coalesce(sum(case when ${creditsLedger.createdAt} >= ${since.toISOString()}::timestamptz then ${creditsLedger.amount} else 0 end), 0)::int`,
+        total: sql<number>`cast(coalesce(sum(${creditsLedger.amount}), 0) as integer)`,
+        period: sql<number>`cast(coalesce(sum(case when ${gte(creditsLedger.createdAt, since)} then ${creditsLedger.amount} else 0 end), 0) as integer)`,
       })
       .from(creditsLedger)
       .where(eq(creditsLedger.projectId, projectId)),

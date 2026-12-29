@@ -15,11 +15,21 @@
     {
       "class_name": "Builder",
       "scheduling_policy": "durable_object",
-      "images": { "app": { "dockerfile": "../Dockerfile", "build_context": ".." } }
+      "images": { "app": { "dockerfile": "../Dockerfile", "build_context": ".." } },
+      "observability": { "enabled": true }
     }
   ],
-  "durable_objects": { "bindings": [{ "name": "BUILDER", "class_name": "Builder" }] },
-  "exports": { "Builder": { "type": "durable-object", "storage": "sqlite" } },
+  "durable_objects": {
+    "bindings": [
+      { "name": "BUILDER", "class_name": "Builder" },
+      { "name": "DATABASE", "class_name": "Database" }
+    ]
+  },
+  "exports": {
+    "Builder": { "type": "durable-object", "storage": "sqlite" },
+    // All the builder's data is in here. Removing this line, or the Worker, deletes it.
+    "Database": { "type": "durable-object", "storage": "sqlite" }
+  },
   // No name: the first deploy makes the bucket.
   "r2_buckets": [{ "binding": "FILES" }],
 

@@ -190,7 +190,7 @@ describe("AMPLIFY_LOGIN_EMAILS", () => {
 });
 
 /** Adds four throwaway accounts and removes them again. Skipped when there is no database, like the other database tests. */
-describe.skipIf(!process.env.DATABASE_URL)("the account that an address opens (real database)", () => {
+describe.skipIf(!process.env.DATABASE_URL && !process.env.AMPLIFY_DATABASE_URL)("the account that an address opens (real database)", () => {
   const run = Date.now().toString(36);
   const openIds = ["partner", "first", "second", "similar"].map(name => `zz-mail-${name}-${run}`);
 

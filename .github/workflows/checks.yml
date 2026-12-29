@@ -36,6 +36,10 @@ jobs:
           sudo systemctl start postgresql.service
           sudo -u postgres psql -c "alter user postgres password 'test'"
           pnpm exec drizzle-kit push --force
+      - name: Start a database like the one the builder has on Cloudflare
+        run: |
+          npx --yes wrangler@4 dev --config cloudflare/check/wrangler.jsonc --port 8787 > wrangler.log 2>&1 &
+          curl -sS --retry 60 --retry-delay 1 --retry-all-errors -o /dev/null http://127.0.0.1:8787/
       # Each of these runs even when the one before it failed, so that one run shows everything.
       - run: pnpm check
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
@@ -49,24 +53,68 @@ jobs:
       # After the build: the export tests put its runtime files in the zip.
       - run: pnpm test
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        env:
+          DATABASE_CHECK_URL: http://127.0.0.1:8787
+      - name: The database tests again, on Cloudflare's database
+        run: pnpm exec vitest run --no-file-parallelism server/database.test.ts server/amplifyLogin.test.ts server/mcp/platformOauthFlow.test.ts server/mcp/scoresAndForm.test.ts
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        env:
+          AMPLIFY_DATABASE_URL: http://127.0.0.1:8787/tests
+      - name: The built server moves the data there and starts
+        run: |
+          PORT=3100 node dist/index.js > server.log 2>&1 &
+          curl -sS --fail --retry 60 --retry-delay 1 --retry-all-errors http://127.0.0.1:3100/api/health/ready || { cat server.log; exit 1; }
+          grep "Copied everything" server.log
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        env:
+          AMPLIFY_DATABASE_URL: http://127.0.0.1:8787/server
 
   container:
-    name: The image that Cloudflare runs
+    name: The whole setup on Cloudflare
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
       - run: docker build -t smidur .
-      - name: Start it and wait for an answer
+      - name: Start the image alone and wait for an answer
         run: |
           docker run -d --name smidur -p 3000:3000 -e DATABASE_URL=postgresql://nobody:none@127.0.0.1:1/none smidur
           curl -sS --fail --retry 60 --retry-delay 1 --retry-all-errors http://127.0.0.1:3000/api/health
       # The playtest browser reports 15 seconds after the start.
       - run: sleep 20 && docker logs smidur
         if: ${{ !cancelled() }}
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          package-manager-cache: false
-      - name: Try the setup in cloudflare/ without uploading anything
+      - name: Set up the old database, with one published project
+        run: |
+          sudo systemctl start postgresql.service
+          sudo -u postgres psql -c "alter user postgres password 'test'" -c "alter system set listen_addresses = '*'"
+          echo "host all all 172.16.0.0/12 scram-sha-256" | sudo tee -a "$(sudo -u postgres psql -Atc 'show hba_file')"
+          sudo systemctl restart postgresql.service
+          corepack enable && pnpm install --frozen-lockfile
+          DATABASE_URL=postgresql://postgres:test@127.0.0.1:5432/postgres pnpm exec drizzle-kit push --force
+          psql postgresql://postgres:test@127.0.0.1:5432/postgres -v ON_ERROR_STOP=1 <<'SQL'
+          insert into users ("openId", name) values ('anna', 'Anna');
+          insert into projects ("ownerOpenId", "idempotencyKey", name, prompt, "publicSlug", "publishedVersion", "publishedAt")
+            values ('anna', 'a', 'Fluttur leikur', 'Leikur', 'fluttur-leikur', 1, now());
+          insert into project_versions ("projectId", "ownerOpenId", version, prompt, suggestion, "appType", spec)
+            values (1, 'anna', 1, 'Leikur', '', 'generic', '{}');
+          SQL
+      - name: Start the Worker, which starts the container, which moves the data
+        run: |
+          echo 'DATABASE_URL="postgresql://postgres:test@172.17.0.1:5432/postgres"' > cloudflare/.dev.vars
+          printf 'OPENROUTER_API_KEY="none"\nAMPLIFY_LOGIN_EMAILS="anna@example.com"\n' >> cloudflare/.dev.vars
+          npx --yes wrangler@4 dev --config cloudflare/wrangler.jsonc --port 8787 > wrangler.log 2>&1 &
+          curl -sS --retry 100 --retry-delay 3 --retry-all-errors -o /dev/null http://127.0.0.1:8787/robots.txt
+          curl -sS --max-time 150 http://127.0.0.1:8787/share/fluttur-leikur | grep "Fluttur leikur" > /dev/null || { cat wrangler.log; docker logs "$(docker ps -aq --latest)"; exit 1; }
+      - name: Only the server in the container can reach the database, not the browser that plays users' games
+        run: |
+          docker exec "$(docker ps --format '{{.Names}}' | grep Builder | grep -v proxy)" node -e "
+            const ask = headers => fetch('http://database.internal', { method: 'POST', headers, body: JSON.stringify({ sql: 'select 1', params: [] }) }).then(answer => answer.status);
+            Promise.all([ask({}), ask({ Authorization: 'Bearer ' }), ask({ Authorization: 'Bearer ' + process.env.AMPLIFY_DATABASE_KEY })])
+              .then(got => { console.log(got.join()); process.exit(got.join() === '403,403,200' ? 0 : 1); });"
+      - name: Try the setup without uploading anything
         run: npx --yes wrangler@4 deploy --dry-run --config cloudflare/wrangler.jsonc
+        if: ${{ !cancelled() }}

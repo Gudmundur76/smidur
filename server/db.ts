@@ -1,7 +1,8 @@
-import { and, asc, count, desc, eq, getTableColumns, gt, inArray, isNull, like, lt, ne, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, getTableColumns, gt, inArray, isNull, lt, ne, sql } from "drizzle-orm";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
+import { onSqlite } from "../drizzle/table";
 import { aiUsageEvents, auditEvents, buildCandidates, authIdentities, betaFeedback, creditsLedger, InsertUser, projectBuilds, projectEntityRecords, projectInvites, projectMemberships, projectVersions, projects, slugRedirects, siteImports, users, type InsertAiUsageEvent, type ProjectBuild } from "../drizzle/schema";
 import { appSpecSchema, validateEntityRecord, type AppSpec } from "../shared/appSpec";
 import { accessPolicy, canPerform, effectiveAccess, hiddenFieldsForRead } from "../shared/appAccess";
@@ -11,6 +12,8 @@ import { applyDesignToSpec, designSpecSchema, type DesignSpec } from "../shared/
 import { buildInjectedDesignSpec, inferGeneratedAppType, injectDesignPlan, type DesignPlan } from "./design";
 import type { FeedbackCategory } from "./feedback";
 import { ENV } from "./_core/env";
+import { containsText, forUpdate, jsonListHasId, lockUntilCommit, startsWith } from "./_core/sqlDialect";
+import { askDatabase, openSqlite } from "./_core/sqliteDb";
 import { BUILD_COST_CREDITS, VISUAL_ASSET_COST_CREDITS } from "../shared/const";
 import { clampBuildModelColumn } from "./economics";
 import { premiumSurchargeRefund, type ModelChoiceId } from "../shared/aiModels";
@@ -40,6 +43,7 @@ let _db: ReturnType<typeof drizzle> | null = null;
 let _client: ReturnType<typeof postgres> | null = null;
 
 export async function getDb() {
+  if (onSqlite) return (_db ??= openSqlite(await askDatabase()) as NonNullable<typeof _db>);
   if (!_db && ENV.databaseUrl) {
     try {
       _client = postgres(ENV.databaseUrl, { max: 2, prepare: false, ssl: "require" });
@@ -50,6 +54,13 @@ export async function getDb() {
     }
   }
   return _db;
+}
+
+/** Runs before the server answers: brings the tables in its own database up to date and, the first time, fetches the data. */
+export async function prepareDatabase() {
+  if (!onSqlite) return;
+  const ask = await askDatabase();
+  if (ENV.databaseUrl) await (await import("./_core/copyFromPostgres")).copyFromPostgres(ask, ENV.databaseUrl);
 }
 
 export async function closeDb() {
@@ -474,7 +485,7 @@ export async function rollbackProjectVersion(ownerOpenId: string, projectId: num
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   return db.transaction(async tx => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${projectCodeLockKey(projectId)}))`);
+    await lockUntilCommit(tx, projectCodeLockKey(projectId));
     const [running] = await tx.select({ id: projectBuilds.id, updatedAt: projectBuilds.updatedAt }).from(projectBuilds).where(and(eq(projectBuilds.projectId, projectId), eq(projectBuilds.status, "running"))).limit(1);
     if (running) {
       if (Date.now() - running.updatedAt.getTime() > BUILD_STALE_MS) await failBuildInTx(tx, running.id, "Byggingin rann út á tíma og var stöðvuð.");
@@ -550,7 +561,7 @@ export async function createProjectDraft(input: { ownerOpenId: string; idempoten
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   return db.transaction(async tx => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.ownerOpenId}))`);
+    await lockUntilCommit(tx, input.ownerOpenId);
     const existing = await tx.select().from(projects).where(and(eq(projects.ownerOpenId, input.ownerOpenId), eq(projects.idempotencyKey, input.idempotencyKey))).limit(1);
     if (existing[0]) return existing[0];
     const [balanceRow] = await tx.select({ balance: sql<number>`coalesce(sum(${creditsLedger.amount}), 0)` }).from(creditsLedger).where(eq(creditsLedger.ownerOpenId, input.ownerOpenId));
@@ -576,9 +587,9 @@ export async function createProjectVersion(input: { ownerOpenId: string; project
   if (!db) throw new Error("Database is not available");
   const chargeCredits = input.chargeCredits ?? true;
   return db.transaction(async tx => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.ownerOpenId}))`);
+    await lockUntilCommit(tx, input.ownerOpenId);
     // Phase 66: same project lock as build completion/manual saves so max(version)+1 cannot race.
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${projectCodeLockKey(input.projectId)}))`);
+    await lockUntilCommit(tx, projectCodeLockKey(input.projectId));
     const { project } = await requireProjectAccess(tx, input.ownerOpenId, input.projectId, "editor");
     if (chargeCredits) {
       const [balanceRow] = await tx.select({ balance: sql<number>`coalesce(sum(${creditsLedger.amount}), 0)` }).from(creditsLedger).where(eq(creditsLedger.ownerOpenId, input.ownerOpenId));
@@ -641,7 +652,7 @@ export async function reserveVisualAssetGeneration(input: { ownerOpenId: string;
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   return db.transaction(async tx => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.ownerOpenId}))`);
+    await lockUntilCommit(tx, input.ownerOpenId);
     const { project } = await requireProjectAccess(tx, input.ownerOpenId, input.projectId, "editor");
     const chargeKey = visualChargeKey(input.projectId, input.requestKey);
     const [replay] = await tx.select({ id: creditsLedger.id }).from(creditsLedger).where(and(eq(creditsLedger.ownerOpenId, input.ownerOpenId), eq(creditsLedger.idempotencyKey, chargeKey))).limit(1);
@@ -666,7 +677,7 @@ export async function persistVisualAsset(input: { ownerOpenId: string; projectId
   if (!db) throw new Error("Database is not available");
   const asset = visualAssetSchema.parse(input.asset);
   return db.transaction(async tx => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${projectCodeLockKey(input.projectId)}))`);
+    await lockUntilCommit(tx, projectCodeLockKey(input.projectId));
     const { project } = await requireProjectAccess(tx, input.ownerOpenId, input.projectId, "editor");
     const [version] = await tx.select().from(projectVersions).where(and(eq(projectVersions.projectId, input.projectId), eq(projectVersions.version, project.currentVersion))).limit(1);
     if (!version) throw new Error("Project version not found");
@@ -684,7 +695,7 @@ export async function persistVisualAssets(input: { ownerOpenId: string; projectI
   const incoming = input.assets.map(asset => visualAssetSchema.parse(asset));
   if (!incoming.length) return null;
   return db.transaction(async tx => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${projectCodeLockKey(input.projectId)}))`);
+    await lockUntilCommit(tx, projectCodeLockKey(input.projectId));
     const { project } = await requireProjectAccess(tx, input.ownerOpenId, input.projectId, "editor");
     const [version] = await tx.select().from(projectVersions).where(and(eq(projectVersions.projectId, input.projectId), eq(projectVersions.version, project.currentVersion))).limit(1);
     if (!version) throw new Error("Project version not found");
@@ -701,7 +712,7 @@ export async function archiveVisualAsset(input: { ownerOpenId: string; projectId
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   return db.transaction(async tx => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${projectCodeLockKey(input.projectId)}))`);
+    await lockUntilCommit(tx, projectCodeLockKey(input.projectId));
     const { project } = await requireProjectAccess(tx, input.ownerOpenId, input.projectId, "editor");
     const [version] = await tx.select().from(projectVersions).where(and(eq(projectVersions.projectId, input.projectId), eq(projectVersions.version, project.currentVersion))).limit(1);
     if (!version) throw new Error("Project version not found");
@@ -735,7 +746,7 @@ export async function refundOrphanedVisualCharges(options: { assetIdFor: (projec
     .select({ ownerOpenId: creditsLedger.ownerOpenId, projectId: creditsLedger.projectId, amount: creditsLedger.amount, key: creditsLedger.idempotencyKey })
     .from(creditsLedger)
     .innerJoin(projects, eq(projects.id, creditsLedger.projectId))
-    .where(and(like(creditsLedger.idempotencyKey, "visual:%"), lt(creditsLedger.amount, 0), lt(creditsLedger.createdAt, olderThan), gt(creditsLedger.createdAt, newerThan)))
+    .where(and(startsWith(creditsLedger.idempotencyKey, "visual:"), lt(creditsLedger.amount, 0), lt(creditsLedger.createdAt, olderThan), gt(creditsLedger.createdAt, newerThan)))
     .orderBy(creditsLedger.id)
     .limit(Math.max(1, Math.min(500, options.limit ?? 200)));
   let refunded = 0;
@@ -749,13 +760,13 @@ export async function refundOrphanedVisualCharges(options: { assetIdFor: (projec
     const assetId = options.assetIdFor(charge.projectId, requestKey);
     const projectId = charge.projectId;
     const done = await db.transaction(async tx => {
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${charge.ownerOpenId}))`);
+      await lockUntilCommit(tx, charge.ownerOpenId);
       const [refund] = await tx.select({ id: creditsLedger.id }).from(creditsLedger).where(and(eq(creditsLedger.ownerOpenId, charge.ownerOpenId), eq(creditsLedger.idempotencyKey, refundKey))).limit(1);
       if (refund) return false;
       const [delivered] = await tx
         .select({ id: projectVersions.id })
         .from(projectVersions)
-        .where(and(eq(projectVersions.projectId, projectId), sql`${projectVersions.spec} -> 'visualKit' -> 'assets' @> ${JSON.stringify([{ id: assetId }])}::jsonb`))
+        .where(and(eq(projectVersions.projectId, projectId), jsonListHasId(projectVersions.spec, ["visualKit", "assets"], assetId)))
         .limit(1);
       if (delivered) return false;
       if (options.dryRun) {
@@ -823,7 +834,7 @@ export async function listEntityRecords(ownerOpenId: string, projectId: number, 
   const { project, spec } = await getCurrentProjectSpec(db, ownerOpenId, projectId);
   if (!spec.entities.some(entity => entity.id === entityId)) throw new Error("Entity not found");
   const filters = [eq(projectEntityRecords.ownerOpenId, project.ownerOpenId), eq(projectEntityRecords.projectId, projectId), eq(projectEntityRecords.entityId, entityId)];
-  if (options.search) filters.push(sql`${projectEntityRecords.data}::text ILIKE ${`%${options.search}%`}`);
+  if (options.search) filters.push(containsText(projectEntityRecords.data, options.search));
   const where = and(...filters);
   const offset = (options.page - 1) * options.pageSize;
   const [records, [{ total }]] = await Promise.all([
@@ -948,9 +959,9 @@ export async function startProjectBuild(input: { actorOpenId: string; projectId:
   if (!db) throw new Error("Database is not available");
   try {
     return await db.transaction(async tx => {
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.actorOpenId}))`);
+      await lockUntilCommit(tx, input.actorOpenId);
       // Same per-project lock as manual saves and rollbacks: version/build transitions of one project are serialized.
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${projectCodeLockKey(input.projectId)}))`);
+      await lockUntilCommit(tx, projectCodeLockKey(input.projectId));
       const { project } = await requireProjectAccess(tx, input.actorOpenId, input.projectId, "editor");
       const [base] = await tx.select({ version: projectVersions.version, kind: projectVersions.kind }).from(projectVersions).where(and(eq(projectVersions.projectId, input.projectId), eq(projectVersions.version, project.currentVersion))).limit(1);
       if (!base) throw new BuildLimitError("Engin útgáfa fannst til að byggja á.");
@@ -1052,8 +1063,8 @@ export async function completeProjectBuild(input: { buildId: number; files: Arra
   if (!target) return null;
   return db.transaction(async tx => {
     // Same lock order as start/save/rollback/design/Visual Kit writers: project lock before the build row.
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${projectCodeLockKey(target.projectId)}))`);
-    const [build] = await tx.select().from(projectBuilds).where(and(eq(projectBuilds.id, input.buildId), eq(projectBuilds.status, "running"))).for("update").limit(1);
+    await lockUntilCommit(tx, projectCodeLockKey(target.projectId));
+    const [build] = await forUpdate(tx.select().from(projectBuilds).where(and(eq(projectBuilds.id, input.buildId), eq(projectBuilds.status, "running"))).limit(1));
     if (!build) return null;
     const [base] = await tx.select().from(projectVersions).where(and(eq(projectVersions.projectId, build.projectId), eq(projectVersions.version, build.baseVersion ?? 0))).limit(1);
     if (!base) throw new Error("Grunnútgáfan fannst ekki.");
@@ -1157,7 +1168,7 @@ export async function createStartedProject(input: { ownerOpenId: string; idempot
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   return db.transaction(async tx => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.ownerOpenId}))`);
+    await lockUntilCommit(tx, input.ownerOpenId);
     const [existing] = await tx.select().from(projects).where(and(eq(projects.ownerOpenId, input.ownerOpenId), eq(projects.idempotencyKey, input.idempotencyKey))).limit(1);
     if (existing) {
       const [firstBuild] = await tx.select({ id: projectBuilds.id }).from(projectBuilds).where(eq(projectBuilds.projectId, existing.id)).orderBy(projectBuilds.createdAt).limit(1);
@@ -1207,7 +1218,7 @@ export async function applyBuildPlan(input: { buildId: number; suggestion: strin
   if (!db) throw new Error("Database is not available");
   const spec = appSpecSchema.parse(input.spec);
   return db.transaction(async tx => {
-    const [build] = await tx.select().from(projectBuilds).where(and(eq(projectBuilds.id, input.buildId), eq(projectBuilds.status, "running"))).for("update").limit(1);
+    const [build] = await forUpdate(tx.select().from(projectBuilds).where(and(eq(projectBuilds.id, input.buildId), eq(projectBuilds.status, "running"))).limit(1));
     if (!build) return null;
     const [version] = await tx.update(projectVersions)
       .set({ suggestion: input.suggestion.slice(0, 20000), spec, appType: spec.appType })
@@ -1240,7 +1251,7 @@ export async function setProjectDesign(input: { actorOpenId: string; projectId: 
   if (!db) throw new Error("Database is not available");
   const design = designSpecSchema.parse(input.design);
   return db.transaction(async tx => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${projectCodeLockKey(input.projectId)}))`);
+    await lockUntilCommit(tx, projectCodeLockKey(input.projectId));
     const { project } = await requireProjectAccess(tx, input.actorOpenId, input.projectId, "editor");
     const [running] = await tx.select({ id: projectBuilds.id, updatedAt: projectBuilds.updatedAt }).from(projectBuilds).where(and(eq(projectBuilds.projectId, input.projectId), eq(projectBuilds.status, "running"))).limit(1);
     if (running) {
@@ -1301,7 +1312,7 @@ export async function saveManualCodeVersion(input: { actorOpenId: string; projec
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   return db.transaction(async tx => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${projectCodeLockKey(input.projectId)}))`);
+    await lockUntilCommit(tx, projectCodeLockKey(input.projectId));
     const { project } = await requireProjectAccess(tx, input.actorOpenId, input.projectId, "editor");
     if (project.currentVersion !== input.baseVersion) throw new StaleBaseVersionError();
     const [running] = await tx.select({ id: projectBuilds.id, updatedAt: projectBuilds.updatedAt }).from(projectBuilds).where(and(eq(projectBuilds.projectId, input.projectId), eq(projectBuilds.status, "running"))).limit(1);
@@ -1515,14 +1526,14 @@ export async function adoptBuildCandidate(actorOpenId: string, projectId: number
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   return db.transaction(async tx => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${projectCodeLockKey(projectId)}))`);
+    await lockUntilCommit(tx, projectCodeLockKey(projectId));
     const { project } = await requireProjectAccess(tx, actorOpenId, projectId, "editor");
     const [running] = await tx.select({ id: projectBuilds.id }).from(projectBuilds).where(and(eq(projectBuilds.projectId, projectId), eq(projectBuilds.status, "running"))).limit(1);
     if (running) throw new BuildInProgressError();
     const [build] = await tx.select().from(projectBuilds).where(and(eq(projectBuilds.id, buildId), eq(projectBuilds.projectId, projectId))).limit(1);
     if (!build || build.status !== "succeeded" || !build.resultVersion) throw new Error("Build not found");
     if (project.currentVersion !== build.resultVersion) throw new CandidateStaleError();
-    const [candidate] = await tx.select().from(buildCandidates).where(eq(buildCandidates.buildId, buildId)).for("update").limit(1);
+    const [candidate] = await forUpdate(tx.select().from(buildCandidates).where(eq(buildCandidates.buildId, buildId)).limit(1));
     if (!candidate) throw new Error("Candidate not found");
     const [result] = await tx.select().from(projectVersions).where(and(eq(projectVersions.projectId, projectId), eq(projectVersions.version, build.resultVersion))).limit(1);
     if (!result) throw new Error("Version not found");

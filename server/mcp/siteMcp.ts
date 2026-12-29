@@ -51,7 +51,7 @@ export async function listRecords(site: PublicSite, entityId: string, limit: num
   if (!entity || !db) return null;
   const where = and(eq(projectEntityRecords.projectId, site.id), eq(projectEntityRecords.entityId, entityId));
   const rows = await db.select({ id: projectEntityRecords.id, data: projectEntityRecords.data, createdAt: projectEntityRecords.createdAt }).from(projectEntityRecords).where(where).orderBy(desc(projectEntityRecords.id)).limit(limit).offset(offset);
-  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(projectEntityRecords).where(where);
+  const [{ n }] = await db.select({ n: sql<number>`cast(count(*) as integer)` }).from(projectEntityRecords).where(where);
   return { entity: entity.id, total: n, offset, items: rows.map(r => publicRecord(entity, r)) };
 }
 export async function getRecord(site: PublicSite, entityId: string, id: number) {

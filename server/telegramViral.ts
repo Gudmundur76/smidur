@@ -74,9 +74,9 @@ export const drizzleReferralStore: ReferralStore = {
   async stats(inviter) {
     const handle = await db();
     const [row] = await handle.select({
-      invited: sql<number>`count(*)::int`,
-      qualified: sql<number>`count(${telegramReferrals.qualifiedAt})::int`,
-      rewarded: sql<number>`count(${telegramReferrals.rewardedAt})::int`,
+      invited: sql<number>`cast(count(*) as integer)`,
+      qualified: sql<number>`cast(count(${telegramReferrals.qualifiedAt}) as integer)`,
+      rewarded: sql<number>`cast(count(${telegramReferrals.rewardedAt}) as integer)`,
     }).from(telegramReferrals).where(eq(telegramReferrals.inviterTelegramId, inviter));
     return { invited: row?.invited ?? 0, qualified: row?.qualified ?? 0, creditsEarned: (row?.rewarded ?? 0) * TELEGRAM_REFERRAL_BONUS };
   },

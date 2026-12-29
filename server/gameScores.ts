@@ -5,7 +5,7 @@
  * knows how. We therefore treat them as casual bragging-rights data: bounded, rate limited, anonymous
  * (random browser id + a nickname, never an account) and always labelled "self-reported" when shown.
  */
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import type { Express } from "express";
 import { gameScores } from "../drizzle/schema";
 import { getDb, getPublishedProjectBySlug } from "./db";
@@ -42,9 +42,9 @@ export async function submitWebScore(p: ParsedScore, now = new Date()) {
   await db.insert(gameScores).values({ slug: p.slug, visitorId: p.visitorId, day, nick: p.nick, bestScore: p.score })
     .onConflictDoUpdate({
       target: [gameScores.slug, gameScores.visitorId, gameScores.day],
-      set: { bestScore: sql`GREATEST(${gameScores.bestScore}, ${p.score})`, plays: sql`${gameScores.plays} + 1`, nick: p.nick, updatedAt: now },
+      set: { bestScore: sql`case when ${gameScores.bestScore} > ${p.score} then ${gameScores.bestScore} else ${p.score} end`, plays: sql`${gameScores.plays} + 1`, nick: p.nick, updatedAt: now },
     });
-  const [better] = await db.select({ n: sql<number>`count(distinct ${gameScores.visitorId})::int` }).from(gameScores)
+  const [better] = await db.select({ n: sql<number>`cast(count(distinct ${gameScores.visitorId}) as integer)` }).from(gameScores)
     .where(and(eq(gameScores.slug, p.slug), sql`${gameScores.bestScore} > ${p.score}`));
   return { rankAllTime: (better?.n ?? 0) + 1 };
 }
@@ -54,8 +54,14 @@ export async function webTop(slug: string, limit: number, day?: string): Promise
   const db = await getDb();
   if (!db) return { rows: [], players: 0, plays: 0 };
   const where = day ? and(eq(gameScores.slug, slug), eq(gameScores.day, day)) : eq(gameScores.slug, slug);
-  const per = await db.select({ nick: sql<string>`(array_agg(${gameScores.nick} order by ${gameScores.bestScore} desc))[1]`, best: sql<number>`max(${gameScores.bestScore})`, plays: sql<number>`sum(${gameScores.plays})` })
-    .from(gameScores).where(where).groupBy(gameScores.visitorId).orderBy(sql`max(${gameScores.bestScore}) desc`);
+  // Each visitor's rows, best first; the first one gives the nickname and the score.
+  const ranked = db.select({
+    nick: gameScores.nick,
+    best: gameScores.bestScore,
+    plays: sql<number>`sum(${gameScores.plays}) over (partition by ${gameScores.visitorId})`.as("total_plays"),
+    place: sql<number>`row_number() over (partition by ${gameScores.visitorId} order by ${gameScores.bestScore} desc)`.as("place"),
+  }).from(gameScores).where(where).as("ranked");
+  const per = await db.select({ nick: ranked.nick, best: ranked.best, plays: ranked.plays }).from(ranked).where(eq(ranked.place, 1)).orderBy(desc(ranked.best));
   return {
     rows: per.slice(0, limit).map((r, i) => ({ rank: i + 1, score: Number(r.best), nick: r.nick })),
     players: per.length,
