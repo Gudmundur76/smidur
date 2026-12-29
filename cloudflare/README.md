@@ -4,7 +4,8 @@ Sami þjónn og keyrir á Manus, í einum gámi (Cloudflare Containers) á prufu
 `https://smidur-prufa.<undirlén>.workers.dev`. Ekkert á amplify.is breytist.
 
 - **Þjónninn** er byggður úr `Dockerfile` í rótinni. Workerinn í `src/` ræsir hann og sendir umferðina áfram.
-- **Skrár** eru í R2. Skrá sem vantar er sótt á gömlu slóðina í fyrsta sinn sem einhver biður um hana.
+- **Skrár** eru í R2. Þegar gögnin eru komin sækir þjónninn allar skrár sem þau nefna á gömlu slóðina, og þarf hana ekki
+  eftir það. Taflan `file_copy` í gagnagrunninum segir hve margar þær voru og hverjar fundust ekki.
 - **Gagnagrunnurinn** er innbyggður (SQLite í Durable Object, innan ESB). Þjónninn sækir gögnin í hann úr Neon í
   fyrstu ræsingu og þarf Neon ekki eftir það.
 - **Innskráning** er með reikningi á app.amplify.is.

@@ -99,19 +99,27 @@ jobs:
           insert into users ("openId", name) values ('anna', 'Anna');
           insert into projects ("ownerOpenId", "idempotencyKey", name, prompt, "publicSlug", "publishedVersion", "publishedAt")
             values ('anna', 'a', 'Fluttur leikur', 'Leikur', 'fluttur-leikur', 1, now());
-          insert into project_versions ("projectId", "ownerOpenId", version, prompt, suggestion, "appType", spec)
-            values (1, 'anna', 1, 'Leikur', '', 'generic', '{}');
+          insert into project_versions ("projectId", "ownerOpenId", version, prompt, suggestion, "appType", spec, bundle)
+            values (1, 'anna', 1, 'Leikur', '', 'generic', '{}', 'const mynd = "/manus-storage/visual-kit/mynd_1a2b3c4d.png";');
           SQL
+          mkdir -p old/manus-storage/visual-kit && echo "gamla myndin" > old/manus-storage/visual-kit/mynd_1a2b3c4d.png
       - name: Start the Worker, which starts the container, which moves the data
         run: |
+          python3 -m http.server 9000 --bind 127.0.0.1 --directory old > /dev/null 2>&1 &
           echo 'DATABASE_URL="postgresql://postgres:test@172.17.0.1:5432/postgres"' > cloudflare/.dev.vars
-          printf 'OPENROUTER_API_KEY="none"\nAMPLIFY_LOGIN_EMAILS="anna@example.com"\n' >> cloudflare/.dev.vars
+          printf 'OPENROUTER_API_KEY="none"\nAMPLIFY_LOGIN_EMAILS="anna@example.com"\nOLD_FILES_ORIGIN="http://127.0.0.1:9000"\n' >> cloudflare/.dev.vars
           npx --yes wrangler@4 dev --config cloudflare/wrangler.jsonc --port 8787 > wrangler.log 2>&1 &
           curl -sS --retry 100 --retry-delay 3 --retry-all-errors -o /dev/null http://127.0.0.1:8787/robots.txt
           curl -sS --max-time 150 http://127.0.0.1:8787/share/fluttur-leikur | grep "Fluttur leikur" > /dev/null || { cat wrangler.log; docker logs "$(docker ps -aq --latest)"; exit 1; }
+          echo "BUILDER=$(docker ps --format '{{.Names}}' | grep Builder | grep -v proxy)" >> "$GITHUB_ENV"
+      - name: The files have come along too, before anybody asked for them
+        run: |
+          timeout 60 sh -c 'until docker logs "$BUILDER" 2>&1 | grep "\[Files\] Brought over 1 of 1"; do sleep 1; done' || { docker logs "$BUILDER"; exit 1; }
+          pkill -f "http.server 9000"
+          curl -sS --fail http://127.0.0.1:8787/manus-storage/visual-kit/mynd_1a2b3c4d.png | grep "gamla myndin"
       - name: Only the server in the container can reach the database, not the browser that plays users' games
         run: |
-          docker exec "$(docker ps --format '{{.Names}}' | grep Builder | grep -v proxy)" node -e "
+          docker exec "$BUILDER" node -e "
             const ask = headers => fetch('http://database.internal', { method: 'POST', headers, body: JSON.stringify({ sql: 'select 1', params: [] }) }).then(answer => answer.status);
             Promise.all([ask({}), ask({ Authorization: 'Bearer ' }), ask({ Authorization: 'Bearer ' + process.env.AMPLIFY_DATABASE_KEY })])
               .then(got => { console.log(got.join()); process.exit(got.join() === '403,403,200' ? 0 : 1); });"
