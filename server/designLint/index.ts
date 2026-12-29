@@ -9,7 +9,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { buildCodeFrameDocument } from "../../shared/codeFrame";
-import { findChrome, launchBrowser, openPage, type Page } from "../gameQa/chrome";
+import { answerQaRequest, findChrome, launchBrowser, openPage, qaFetchPatterns, REMOTE_BROWSER, type Page } from "../gameQa/chrome";
 import { DESIGN_PAGE_SCRIPT } from "./pageScript";
 
 export type DesignFinding = {
@@ -117,16 +117,9 @@ function serial<T>(job: () => Promise<T>): Promise<T> {
   return next;
 }
 
-async function loadDocument(page: Page, url: string, html: string) {
-  await page.send("Fetch.enable", { patterns: [{ urlPattern: url, requestStage: "Request" }] });
-  page.on("Fetch.requestPaused", params => {
-    void page.send("Fetch.fulfillRequest", {
-      requestId: params.requestId,
-      responseCode: 200,
-      responseHeaders: [{ name: "Content-Type", value: "text/html; charset=utf-8" }, { name: "Cache-Control", value: "no-store" }],
-      body: Buffer.from(html, "utf8").toString("base64"),
-    }).catch(() => undefined);
-  });
+async function loadDocument(page: Page, url: string, html: string, remote: boolean) {
+  await page.send("Fetch.enable", { patterns: qaFetchPatterns(url, remote) });
+  page.on("Fetch.requestPaused", params => void answerQaRequest(page, params, url, html));
   await page.send("Page.enable");
   await page.send("Runtime.enable");
   const loaded = new Promise<void>(resolve => {
@@ -164,7 +157,7 @@ export function lintDesign(input: DesignLintInput): Promise<DesignLintResult> {
       const html = buildCodeFrameDocument({ bundle: input.bundle, css: input.css, origin: input.origin, title: input.title ?? "Site" });
       const url = `${input.origin}/__amplify_qa__/${randomBytes(12).toString("hex")}`;
       await page.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-      await loadDocument(page, url, html);
+      await loadDocument(page, url, html, chrome === REMOTE_BROWSER);
       await sleep(2_500);
       // :focus-visible only matches script focus after keyboard use, so press Tab once like a keyboard user.
       for (const type of ["keyDown", "keyUp"] as const) await page.send("Input.dispatchKeyEvent", { type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 }).catch(() => undefined);
