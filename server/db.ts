@@ -60,7 +60,8 @@ export async function getDb() {
 export async function prepareDatabase() {
   if (!onSqlite) return;
   const ask = await askDatabase();
-  if (ENV.databaseUrl) await (await import("./_core/copyFromPostgres")).copyFromPostgres(ask, ENV.databaseUrl);
+  const oldDatabase = ENV.databaseUrl || process.env.AMPLIFY_OLD_DATABASE_API;
+  if (oldDatabase) await (await import("./_core/copyFromPostgres")).copyFromPostgres(ask, oldDatabase);
 }
 
 export async function closeDb() {

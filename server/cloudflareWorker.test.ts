@@ -1,7 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createLocalJWKSet, jwtVerify } from "jose";
 import { serveContainerFile, servePublicFile, type FileStore } from "../cloudflare/src/files";
+import { AUDIENCE, createKey, createPass, publicHalf } from "../cloudflare/src/oldDatabase";
 import { forwarded, Runner, type Container } from "../cloudflare/src/runner";
 import { OPENROUTER_DEFAULT_MODELS } from "./codegen/llm";
 import { storageGetSignedUrl, storagePublicUrl, storagePut } from "./storage";
@@ -95,6 +97,19 @@ describe("stored files on Cloudflare", () => {
     for (const method of ["PUT", "POST", "DELETE"]) expect((await open("visual-kit/a.png", method)).status).toBe(405);
     for (const odd of ["", "..%2fsecret", "a//b", "a%2f..%2fb", "%E0%A4%A", "a%00b"]) expect((await open(odd)).status, odd).toBe(404);
     expect(copied).toEqual([]);
+  });
+});
+
+describe("the pass to the old database", () => {
+  it("can be checked with the public half of the key, which gives nothing else away", async () => {
+    const key = await createKey();
+    const shown = publicHalf(key);
+    expect(Object.keys(shown).sort()).toEqual(["alg", "crv", "kid", "kty", "use", "x", "y"]);
+    const pass = await createPass(key, SITE);
+    const { payload } = await jwtVerify(pass, createLocalJWKSet({ keys: [shown] }), { issuer: SITE, audience: AUDIENCE });
+    expect([payload.role, payload.exp! - payload.iat!]).toEqual(["authenticated", 3600]);
+    const other = publicHalf({ ...(await createKey()), kid: key.kid });
+    await expect(jwtVerify(pass, createLocalJWKSet({ keys: [other] }))).rejects.toThrow("signature");
   });
 });
 

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { assetProvenance, creditsLedger, projectDailyViews, projects, projectVersions, slugRedirects, users } from "../drizzle/schema";
 import { postgresTables, toSqlite } from "../drizzle/sqlite";
 import { onSqlite } from "../drizzle/table";
@@ -25,6 +25,16 @@ describe.skipIf(!url || onSqlite)("moving the data out of PostgreSQL", { timeout
     return ask;
   };
   const rows = <T extends PgTable>(ask: Ask, table: T) => openSqlite(ask).select().from(toSqlite(postgresTables({ table })[0]) as T as PgTable) as unknown as Promise<Array<T["$inferSelect"]>>;
+  /** Neon's Data API is PostgREST, which has PostgreSQL write the answer as JSON in the same way. */
+  const dataApi = "http://old-database.internal";
+  const answerLikeDataApi = async (path: string, query: URLSearchParams) => {
+    const db = (await store.getDb())!;
+    const rows = path === "/id_counters"
+      ? "select replace(sequencename, '_id_seq', '') as name, last_value as last from pg_sequences where schemaname = 'public' and last_value is not null"
+      : `select ${query.get("select")!.replace(/\w+/g, '"$&"')} from "${path.slice(1)}" order by ${query.get("order")!.replace(/(\w+)\.asc/g, '"$1" asc')} limit ${query.get("limit")} offset ${query.get("offset")}`;
+    const [{ body }] = (await db.execute(sql.raw(`select coalesce(json_agg(t), '[]')::text as body from (${rows}) t`))) as unknown as Array<{ body: string }>;
+    return new Response(body, { headers: { "Content-Type": "application/json" } });
+  };
   const copyState = async (ask: Ask) => (await ask({ sql: "SELECT finishedAt IS NOT NULL, problem FROM database_copy", params: [] })).rows[0];
 
   beforeAll(async () => {
@@ -42,6 +52,7 @@ describe.skipIf(!url || onSqlite)("moving the data out of PostgreSQL", { timeout
     await store.upsertUser({ openId: `${openId}-farinn`, name: null });
     await db.delete(users).where(eq(users.openId, `${openId}-farinn`));
   });
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
   afterAll(async () => {
     const db = (await store.getDb())!;
     await db.delete(users).where(eq(users.openId, openId));
@@ -49,11 +60,21 @@ describe.skipIf(!url || onSqlite)("moving the data out of PostgreSQL", { timeout
     await store.closeDb();
   });
 
-  it("gives the same rows, and new ones get the numbers that would have come next", async () => {
+  it.each([
+    // As Neon gives it to somebody who wants to paste it.
+    ["PostgreSQL", `psql '${url}${url.includes("?") ? "&" : "?"}sslmode=require&channel_binding=require'\n`],
+    ["Neon's Data API", dataApi],
+  ])("gives the same rows from %s, and new ones get the numbers that would have come next", async (_name, address) => {
     const db = (await store.getDb())!;
     const ask = await empty();
-    // As Neon gives it to somebody who wants to paste it.
-    await copyFromPostgres(ask, `psql '${url}${url.includes("?") ? "&" : "?"}sslmode=require&channel_binding=require'\n`);
+    vi.stubEnv("AMPLIFY_DATABASE_KEY", "lykill");
+    const realFetch = fetch;
+    vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+      const { origin, pathname, searchParams } = new URL(input);
+      if (origin !== dataApi) return realFetch(input, init);
+      return new Headers(init?.headers).get("Authorization") === "Bearer lykill" ? answerLikeDataApi(pathname, searchParams) : new Response("Forbidden", { status: 403 });
+    });
+    await copyFromPostgres(ask, address);
     expect(await copyState(ask)).toEqual([1, null]);
     const user = (await rows(ask, users)).find(row => row.openId === openId)!;
     expect(user).toEqual((await db.select().from(users).where(eq(users.openId, openId)))[0]);

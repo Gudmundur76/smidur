@@ -6,6 +6,7 @@
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import { Database } from "./database";
 import { FILES_PATH, serveContainerFile, servePublicFile, type FileStore } from "./files";
+import { createKey, createPass, KEYS_PATH, publicHalf, type Key } from "./oldDatabase";
 import { Runner } from "./runner";
 
 export { Database };
@@ -18,14 +19,15 @@ interface Env {
   HIDE_FROM_SEARCH?: string;
   AMPLIFY_PUBLIC_ORIGIN?: string;
   MANUS_JWT_SECRET?: string;
-  DATABASE_URL?: string;
-  OPENROUTER_API_KEY?: string;
   AMPLIFY_LOGIN_EMAILS?: string;
+  /** Where the data is moved from: PostgreSQL itself, or its Data API. */
+  DATABASE_URL?: string;
+  OLD_DATABASE_API?: string;
 }
 
 const FILES_HOST = "files.internal";
 const DATABASE_HOST = "database.internal";
-const REQUIRED = ["OPENROUTER_API_KEY", "AMPLIFY_LOGIN_EMAILS"] as const;
+const OLD_DATABASE_HOST = "old-database.internal";
 
 /** Set once the data has been moved, so that this is not asked for every visitor. */
 let filled = false;
@@ -58,13 +60,25 @@ export class FileGateway extends WorkerEntrypoint<Env> {
 }
 
 /**
- * Answers http://database.internal, but only when the server asks. The container also has a browser that plays the games
- * that users make, and a page in it can send requests to any address.
+ * True when the server is asking. The container also has a browser that plays the games that users make, and a page in it
+ * can send requests to any address.
  */
+const isServer = (request: Request, key: string) => request.headers.get("Authorization") === `Bearer ${key}`;
+
+/** Answers http://database.internal. */
 export class DatabaseGateway extends WorkerEntrypoint<Env, { key: string }> {
   async fetch(request: Request): Promise<Response> {
-    if (request.headers.get("Authorization") !== `Bearer ${this.ctx.props.key}`) return new Response("Forbidden", { status: 403 });
+    if (!isServer(request, this.ctx.props.key)) return new Response("Forbidden", { status: 403 });
     return only(this.env.DATABASE).fetch(request);
+  }
+}
+
+/** Answers http://old-database.internal while the data is being moved. It can only be read. */
+export class OldDatabaseGateway extends WorkerEntrypoint<Env, { key: string; pass: string }> {
+  async fetch(request: Request): Promise<Response> {
+    if (!isServer(request, this.ctx.props.key) || request.method !== "GET") return new Response("Forbidden", { status: 403 });
+    const { pathname, search } = new URL(request.url);
+    return fetch(`${this.env.OLD_DATABASE_API}${pathname}${search}`, { headers: { Authorization: `Bearer ${this.ctx.props.pass}` } });
   }
 }
 
@@ -89,12 +103,16 @@ export class Builder extends DurableObject<Env> {
           AMPLIFY_FILES_URL: `http://${FILES_HOST}`,
           AMPLIFY_DATABASE_URL: `http://${DATABASE_HOST}`,
           AMPLIFY_DATABASE_KEY: await this.databaseKey(),
+          ...(this.env.OLD_DATABASE_API ? { AMPLIFY_OLD_DATABASE_API: `http://${OLD_DATABASE_HOST}` } : {}),
         },
       };
     },
     async () => {
+      const key = await this.databaseKey();
       await this.ctx.container!.interceptOutboundHttp(FILES_HOST, this.ctx.exports.FileGateway);
-      await this.ctx.container!.interceptOutboundHttp(DATABASE_HOST, this.ctx.exports.DatabaseGateway({ props: { key: await this.databaseKey() } }));
+      await this.ctx.container!.interceptOutboundHttp(DATABASE_HOST, this.ctx.exports.DatabaseGateway({ props: { key } }));
+      const oldKey = this.env.OLD_DATABASE_API ? await this.oldDatabaseKey() : null;
+      if (oldKey) await this.ctx.container!.interceptOutboundHttp(OLD_DATABASE_HOST, this.ctx.exports.OldDatabaseGateway({ props: { key, pass: await createPass(oldKey, this.origin) } }));
     },
   );
 
@@ -104,8 +122,20 @@ export class Builder extends DurableObject<Env> {
       return await this.runner.fetch(request);
     } catch (error) {
       const { problem } = await only(this.env.DATABASE).copied().catch(() => ({ problem: null }));
-      return problem ? text(`Það tókst ekki að sækja gögnin með DATABASE_URL: ${problem}`, 503) : unavailable(error);
+      return problem ? text(`Það tókst ekki að sækja gögnin úr gamla gagnagrunninum: ${problem}`, 503) : unavailable(error);
     }
+  }
+
+  /** What Neon checks the passes with (oldDatabase.ts). Empty once the data has been moved. */
+  async publicKeys(): Promise<Array<ReturnType<typeof publicHalf>>> {
+    const key = await this.oldDatabaseKey();
+    return key ? [publicHalf(key)] : [];
+  }
+
+  private async oldDatabaseKey(): Promise<Key | null> {
+    if (!(await only(this.env.DATABASE).copied()).done) return this.keep("old-database-key", createKey);
+    await this.ctx.storage.delete("old-database-key");
+    return null;
   }
 
   private databaseKey(): Promise<string> {
@@ -113,10 +143,13 @@ export class Builder extends DurableObject<Env> {
   }
 
   /** A value that is chosen once and then kept, so that restarts neither sign people out nor change the address. */
-  private async keep(name: string, choose: () => string): Promise<string> {
-    const kept = await this.ctx.storage.get<string>(name);
+  private async keep<T>(name: string, choose: () => T | Promise<T>): Promise<T> {
+    const kept = await this.ctx.storage.get<T>(name);
     if (kept) return kept;
-    const chosen = choose();
+    const chosen = await choose();
+    // Somebody else may have been first in the meantime.
+    const other = await this.ctx.storage.get<T>(name);
+    if (other) return other;
     await this.ctx.storage.put(name, chosen);
     return chosen;
   }
@@ -126,9 +159,10 @@ async function answer(request: Request, env: Env): Promise<Response> {
   const { pathname } = new URL(request.url);
   if (pathname.startsWith(FILES_PATH)) return servePublicFile(request, filesOf(env));
   if (env.HIDE_FROM_SEARCH && pathname === "/robots.txt") return text("User-agent: *\nDisallow: /", 200);
-  const missing: string[] = REQUIRED.filter(name => !env[name]);
+  if (pathname === KEYS_PATH) return Response.json({ keys: await only(env.BUILDER).publicKeys() }, { headers: { "Cache-Control": "no-store" } });
+  const missing = env.AMPLIFY_LOGIN_EMAILS ? [] : ["AMPLIFY_LOGIN_EMAILS"];
   // Only needed until the data has been moved.
-  if (!env.DATABASE_URL && !(filled ||= (await only(env.DATABASE).copied()).done)) missing.unshift("DATABASE_URL");
+  if (!env.DATABASE_URL && !env.OLD_DATABASE_API && !(filled ||= (await only(env.DATABASE).copied()).done)) missing.unshift("DATABASE_URL");
   if (missing.length) return text(`Það vantar stillingar á Workerinn: ${missing.join(", ")}\nSjá cloudflare/README.md.`, 503);
   const response = await only(env.BUILDER).fetch(request);
   if (!env.HIDE_FROM_SEARCH || response.webSocket) return response;
