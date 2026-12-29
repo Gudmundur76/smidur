@@ -23,7 +23,8 @@ Sami þjónn og keyrir á Manus, í einum gámi (Cloudflare Containers) á prufu
 3. **Leyndarmál**, þegar fyrsta uppsetningin er búin: Settings → Variables and Secrets.
    - `DATABASE_URL`: tengistrengurinn úr skrefi 1. Má eyða þegar gögnin eru komin. Líka má sleppa honum, sjá „Gögnin
      flutt án tengistrengs“
-   - `OPENROUTER_API_KEY`: textar, kóði, myndir og hljóð. Allt annað virkar án hans
+   - `OPENROUTER_API_KEY`: valkvætt. Einfaldara er að opna `/api/openrouter/connect` sem stjórnandi þegar smiðurinn er
+     kominn í gang og samþykkja hjá OpenRouter. Lykillinn er fyrir texta, kóða, myndir og hljóð; allt annað virkar án hans
    - `AMPLIFY_LOGIN_EMAILS`: hverjir komast inn, sjá næsta kafla
    - `TRIPO_API_KEY`: valkvætt, fyrir hreyfanlegar persónur
 4. Opnaðu slóðina. Fyrst eftir uppsetningu geta liðið nokkrar mínútur þar til gámurinn svarar, því þá flytjast gögnin.
@@ -51,8 +52,9 @@ sem eru í smíðum klárast.
 Workerinn getur lesið Neon-greinina í gegnum Data API með aðgangspassa sem hann undirritar sjálfur. Þá fer lykilorðið að
 gagnagrunninum aldrei úr Neon.
 
-1. Keyrðu þetta á greininni í Neon, eftir að kveikt hefur verið á Data API á henni. Þjónustan sem gefur út passana er
-   „Other“, JWKS-slóðin `https://<slóð smiðsins>/.well-known/old-database-keys.json` og JWT Audience `smidur`.
+1. Kveiktu á Data API á greininni í Neon. Þjónustan sem gefur út passana er „Other“, JWKS-slóðin
+   `https://<slóð smiðsins>/.well-known/old-database-keys.json` og JWT Audience `smidur`. Keyrðu svo þetta á henni og ýttu
+   á „Refresh schema cache“:
 
    ```sql
    create view id_counters as select replace(sequencename, '_id_seq', '') as name, last_value as last

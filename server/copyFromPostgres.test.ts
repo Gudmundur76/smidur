@@ -33,6 +33,7 @@ describe.skipIf(!url || onSqlite)("moving the data out of PostgreSQL", { timeout
       ? "select replace(sequencename, '_id_seq', '') as name, last_value as last from pg_sequences where schemaname = 'public' and last_value is not null"
       : `select ${query.get("select")!.replace(/\w+/g, '"$&"')} from "${path.slice(1)}" order by ${query.get("order")!.replace(/(\w+)\.asc/g, '"$1" asc')} limit ${query.get("limit")} offset ${query.get("offset")}`;
     const [{ body }] = (await db.execute(sql.raw(`select coalesce(json_agg(t), '[]')::text as body from (${rows}) t`))) as unknown as Array<{ body: string }>;
+    if (body.length > 3_000_000) return Response.json({ code: "", message: "response is too large (max is 3000000 bytes)" }, { status: 400 });
     return new Response(body, { headers: { "Content-Type": "application/json" } });
   };
   const copyState = async (ask: Ask) => (await ask({ sql: "SELECT finishedAt IS NOT NULL, problem FROM database_copy", params: [] })).rows[0];

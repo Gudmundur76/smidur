@@ -104,7 +104,8 @@ async function signIn(users: Users, account: Account, accountEmail: string | nul
   return user;
 }
 
-function message(req: Request, res: Response, status: number, is: string, en: string) {
+/** A page with one sentence and a way back. */
+export function message(req: Request, res: Response, status: number, is: string, en: string) {
   const icelandic = /^is\b/i.test(req.get("accept-language") ?? "");
   res.setHeader("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'");
   res.status(status).type("html").send(`<!doctype html><html lang="${icelandic ? "is" : "en"}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Amplify</title>

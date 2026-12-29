@@ -21,7 +21,10 @@ import { createServer } from "http";
 import { registerGameRooms } from "../gameRooms";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./oauth";
+import { onSqlite } from "../../drizzle/table";
 import { registerAmplifyLogin } from "./amplifyLogin";
+import { registerOpenRouterConnect } from "./openRouterKey";
+import { askDatabase } from "./sqliteDb";
 import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
 import { closeDb, pingDatabase, prepareDatabase } from "../db";
@@ -150,6 +153,7 @@ async function startServer() {
   registerDevStorage(app);
   registerOAuthRoutes(app);
   registerAmplifyLogin(app);
+  if (onSqlite) await registerOpenRouterConnect(app, await askDatabase());
   registerMarketingRoutes(app);
   registerSocialRoutes(app);
   registerExportRoutes(app);

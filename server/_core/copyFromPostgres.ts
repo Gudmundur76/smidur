@@ -90,7 +90,12 @@ async function copyTable(from: Source, to: ReturnType<typeof openSqlite>, table:
     chunkBytes = 0;
   };
   for (let offset = 0, limit = 5; ; ) {
-    const page = await from.page(table, key, limit, offset);
+    const page = await from.page(table, key, limit, offset).catch(error => {
+      if (limit === 1) throw error;
+      return null;
+    });
+    // Neon refuses to send more than 10 MB at a time, so less is asked for.
+    if (!page) { limit = Math.ceil(limit / 4); continue; }
     let pageBytes = 1;
     for (const row of page) {
       const bytes = JSON.stringify(row).length;
@@ -101,7 +106,7 @@ async function copyTable(from: Source, to: ReturnType<typeof openSqlite>, table:
     }
     if (page.length < limit) break;
     offset += page.length;
-    limit = Math.min(PAGE_ROWS, Math.max(1, Math.round((limit * PAGE_BYTES) / pageBytes)));
+    limit = Math.min(PAGE_ROWS, limit * 4, Math.max(1, Math.round((limit * PAGE_BYTES) / pageBytes)));
   }
   await flush();
   return copied;
