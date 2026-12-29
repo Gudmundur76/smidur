@@ -9,7 +9,12 @@
   "workers_dev": true,
   // Settings made in the dashboard survive a deploy.
   "keep_vars": true,
-  "observability": { "enabled": true, "traces": { "enabled": true } },
+  // Each visit asks the database many times. Errors and messages are all logged, but not every request.
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "invocation_logs": false },
+    "traces": { "enabled": true, "head_sampling_rate": 0.05 }
+  },
 
   "containers": [
     {

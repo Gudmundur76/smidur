@@ -45,6 +45,11 @@ const filesOf = (env: Env): FileStore => ({ bucket: env.FILES, oldOrigin: env.OL
 const randomKey = () => crypto.randomUUID() + crypto.randomUUID();
 const text = (body: string, status: number) => new Response(`${body}\n`, { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
 
+function unavailable(error: unknown): Response {
+  console.error(JSON.stringify({ message: "builder unavailable", error: error instanceof Error ? error.message : String(error) }));
+  return text("Smiðurinn svarar ekki eins og er. Reyndu aftur eftir smástund.\nThe builder is not answering right now. Please try again in a moment.", 503);
+}
+
 /** Answers http://files.internal, an address that only exists inside the container. */
 export class FileGateway extends WorkerEntrypoint<Env> {
   fetch(request: Request): Promise<Response> {
@@ -98,10 +103,8 @@ export class Builder extends DurableObject<Env> {
     try {
       return await this.runner.fetch(request);
     } catch (error) {
-      console.error(JSON.stringify({ message: "builder unavailable", error: error instanceof Error ? error.message : String(error) }));
       const { problem } = await only(this.env.DATABASE).copied().catch(() => ({ problem: null }));
-      if (problem) return text(`Það tókst ekki að sækja gögnin með DATABASE_URL: ${problem}`, 503);
-      return text("Smiðurinn svarar ekki eins og er. Reyndu aftur eftir smástund.\nThe builder is not answering right now. Please try again in a moment.", 503);
+      return problem ? text(`Það tókst ekki að sækja gögnin með DATABASE_URL: ${problem}`, 503) : unavailable(error);
     }
   }
 
@@ -119,19 +122,21 @@ export class Builder extends DurableObject<Env> {
   }
 }
 
+async function answer(request: Request, env: Env): Promise<Response> {
+  const { pathname } = new URL(request.url);
+  if (pathname.startsWith(FILES_PATH)) return servePublicFile(request, filesOf(env));
+  if (env.HIDE_FROM_SEARCH && pathname === "/robots.txt") return text("User-agent: *\nDisallow: /", 200);
+  const missing: string[] = REQUIRED.filter(name => !env[name]);
+  // Only needed until the data has been moved.
+  if (!env.DATABASE_URL && !(filled ||= (await only(env.DATABASE).copied()).done)) missing.unshift("DATABASE_URL");
+  if (missing.length) return text(`Það vantar stillingar á Workerinn: ${missing.join(", ")}\nSjá cloudflare/README.md.`, 503);
+  const response = await only(env.BUILDER).fetch(request);
+  if (!env.HIDE_FROM_SEARCH || response.webSocket) return response;
+  const hidden = new Response(response.body, response);
+  hidden.headers.set("X-Robots-Tag", "noindex, nofollow");
+  return hidden;
+}
+
 export default {
-  async fetch(request, env) {
-    const { pathname } = new URL(request.url);
-    if (pathname.startsWith(FILES_PATH)) return servePublicFile(request, filesOf(env));
-    if (env.HIDE_FROM_SEARCH && pathname === "/robots.txt") return text("User-agent: *\nDisallow: /", 200);
-    const missing: string[] = REQUIRED.filter(name => !env[name]);
-    // Only needed until the data has been moved.
-    if (!env.DATABASE_URL && !(filled ||= (await only(env.DATABASE).copied()).done)) missing.unshift("DATABASE_URL");
-    if (missing.length) return text(`Það vantar stillingar á Workerinn: ${missing.join(", ")}\nSjá cloudflare/README.md.`, 503);
-    const response = await only(env.BUILDER).fetch(request);
-    if (!env.HIDE_FROM_SEARCH || response.webSocket) return response;
-    const hidden = new Response(response.body, response);
-    hidden.headers.set("X-Robots-Tag", "noindex, nofollow");
-    return hidden;
-  },
+  fetch: (request, env) => answer(request, env).catch(unavailable),
 } satisfies ExportedHandler<Env>;
