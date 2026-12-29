@@ -46,6 +46,11 @@ function releaseSlot() {
   waiting.shift()?.();
 }
 
+/** Builds that would be lost if this process stopped now, running or waiting for a slot. */
+export function unfinishedBuilds() {
+  return activeBuilds + waiting.length;
+}
+
 export function userFacingFailure(error: unknown) {
   let reason: string;
   if (error instanceof CodeOutputError || error instanceof CodegenModelError) {

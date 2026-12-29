@@ -1,4 +1,4 @@
-import { OAUTH_STATE_COOKIE, encodeOAuthState } from "@shared/const";
+import { AMPLIFY_LOGIN_PATH, OAUTH_STATE_COOKIE, encodeOAuthState } from "@shared/const";
 import { canonicalOrigin, canonicalUrlFor } from "@shared/canonicalHost";
 import { rememberReturnPath } from "./lib/returnPath";
 
@@ -46,6 +46,11 @@ const beginLogin = (returnTo?: string) => {
     window.localStorage.setItem("amplify.devName", name);
     const target = returnTo || window.location.pathname + window.location.search;
     window.location.assign(`/api/dev/login?name=${encodeURIComponent(name)}&returnTo=${encodeURIComponent(target)}`);
+    return;
+  }
+  if (window.__MANUS_CONFIG__?.amplifyLogin) {
+    const target = returnTo || window.location.pathname + window.location.search;
+    window.location.assign(`${AMPLIFY_LOGIN_PATH}?returnTo=${encodeURIComponent(target)}`);
     return;
   }
   if (returnTo) rememberReturnPath(returnTo);

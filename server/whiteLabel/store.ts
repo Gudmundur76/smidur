@@ -1,6 +1,7 @@
 import { and, desc, eq, gte, inArray, like, lt, notLike, or, isNull, sql } from "drizzle-orm";
 import { creditPurchases, creditsLedger, projects, tenantDomains, tenants, users, type Tenant, type User } from "../../drizzle/schema";
 import { getDb } from "../db";
+import { publicHost } from "../_core/origin";
 import {
   WL_RESERVED_SLUGS,
   WL_SLUG_PATTERN,
@@ -45,7 +46,7 @@ export function isServedStatus(status: string): boolean {
 }
 
 export function isMainHost(host: string): boolean {
-  return MAIN_HOSTS.has(host) || /\.manus\.computer$/.test(host) || /\.manus\.space$/.test(host) || /\.apps\.whop\.com$/.test(host);
+  return MAIN_HOSTS.has(host) || host === publicHost() || /\.manus\.computer$/.test(host) || /\.manus\.space$/.test(host) || /\.apps\.whop\.com$/.test(host);
 }
 
 // ---------------------------------------------------------------------------

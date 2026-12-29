@@ -20,6 +20,7 @@ import { createServer } from "http";
 import { registerGameRooms } from "../gameRooms";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./oauth";
+import { registerAmplifyLogin } from "./amplifyLogin";
 import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
 import { closeDb, pingDatabase } from "../db";
@@ -40,6 +41,7 @@ import { registerPublishedPages } from "../publishedPages";
 import { registerGeoDiscovery } from "../geoDiscovery";
 import { urlCanonicalMiddleware } from "../urlCanonical";
 import { registerModelUpload } from "../modelUpload";
+import { unfinishedBuilds } from "../codegen/worker";
 
 async function startServer() {
   validateRuntimeEnv();
@@ -126,6 +128,8 @@ async function startServer() {
   app.get("/api/health/host", async (_req, res) => {
     res.json(await hostCapacity());
   });
+  // Asked before the container is replaced after a deploy (cloudflare/src/runner.ts).
+  app.get("/api/health/builds", (_req, res) => res.json({ builds: unfinishedBuilds() }));
   app.get("/api/health/ready", async (_req, res) => {
     res.setHeader("Cache-Control", "no-store");
     const startedAt = Date.now();
@@ -143,6 +147,7 @@ async function startServer() {
   registerDevLogin(app);
   registerDevStorage(app);
   registerOAuthRoutes(app);
+  registerAmplifyLogin(app);
   registerMarketingRoutes(app);
   registerSocialRoutes(app);
   registerExportRoutes(app);

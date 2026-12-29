@@ -119,3 +119,7 @@ client/public/runtime/
 .local-storage/
 .env.local
 server/zz-*
+
+# Cloudflare (cloudflare/)
+.wrangler/
+.dev.vars

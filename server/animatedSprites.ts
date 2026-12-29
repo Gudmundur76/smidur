@@ -16,7 +16,7 @@ import type { GameSprite, GameStyle2d } from "@shared/gameArt";
 import { ensureDonor, runBlenderScript, withBlenderSlot, type DonorName } from "./blenderRuntime";
 import { generateTextFreeImage } from "./imageProvider";
 import { bakeSpriteAtlas, type SpriteGrade } from "./spriteBake";
-import { storageGetSignedUrl, storagePut } from "./storage";
+import { storagePublicUrl, storagePut } from "./storage";
 import { tripoImageToModel } from "./tripo";
 
 export type CharacterRig = "armed" | "unarmed" | "undead";
@@ -187,7 +187,7 @@ export async function generateAnimatedSprite(input: {
     // 1. Reference image (stored so Tripo can fetch it by URL).
     const reference = await generateTextFreeImage({ prompt: referencePrompt(input.sprite, input.style, input.palette), aspect: "1:1", quality: "standard", ...(input.signal ? { signal: input.signal } : {}) });
     const storedRef = await storagePut(`visual-kit/${input.assetId}-ref.jpg`, reference.buffer, "image/jpeg");
-    const refUrl = await storageGetSignedUrl(storedRef.key);
+    const refUrl = await storagePublicUrl(storedRef.key);
     log(`reference ready (${((Date.now() - started) / 1000).toFixed(0)}s)`);
     // 2. Image → textured GLB.
     const tripoStarted = Date.now();

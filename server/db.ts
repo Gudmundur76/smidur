@@ -1,4 +1,4 @@
-import { and, count, desc, eq, getTableColumns, gt, inArray, like, lt, ne, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, getTableColumns, gt, inArray, isNull, like, lt, ne, sql } from "drizzle-orm";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
@@ -179,6 +179,16 @@ export async function getUserByOpenId(openId: string) {
   if (!db) return undefined;
   const result = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
   return result.length > 0 ? result[0] : undefined;
+}
+
+/** The oldest account that uses this address. Accounts inside a partner's builder are separate and never match. */
+export async function getUserByEmail(email: string) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const [user] = await db.select().from(users)
+    .where(and(sql`lower(${users.email}) = ${email.trim().toLowerCase()}`, isNull(users.tenantId)))
+    .orderBy(asc(users.id)).limit(1);
+  return user;
 }
 
 export async function getUserByAuthIdentity(provider: "manus" | "neon", providerSubject: string) {

@@ -9,6 +9,7 @@ import { fallbackGameListing, gameDimensionOfSpec, gameKeyArtKey, isGameSpec, ty
 import { getDb, resolveSlugRedirect } from "./db";
 import { parseStoredListing } from "./gameListing";
 import { storageGetSignedUrl } from "./storage";
+import { publicOrigin } from "./_core/origin";
 import { pwaHeadMarkup, registerPublishedPwa } from "./publishedPwa";
 
 /** Phase 63 — SEO for published projects: dynamic sitemap.xml + per-page head on /share/:slug. */
@@ -83,7 +84,7 @@ export function publishedSitemapXml(origin: string, published: PublishedLite[]):
   ];
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n  ${urls.join("\n  ")}\n</urlset>\n`;
 }
-export async function buildPublishedSitemap(origin = "https://amplify.is"): Promise<string> {
+export async function buildPublishedSitemap(origin = publicOrigin()): Promise<string> {
   return publishedSitemapXml(origin, await listPublishedProjects());
 }
 
@@ -446,11 +447,11 @@ export function registerPublishedPages(app: Express) {
         const roots = [path.resolve(import.meta.dirname, "public"), path.resolve(import.meta.dirname, "..", "client", "public")];
         const root = roots.find(dir => fs.existsSync(path.join(dir, "llms.txt")));
         if (!root) return next();
-        const base = llmsWithGames(fs.readFileSync(path.join(root, "llms.txt"), "utf8"), "https://amplify.is", await listPublishedGames());
+        const base = llmsWithGames(fs.readFileSync(path.join(root, "llms.txt"), "utf8"), publicOrigin(), await listPublishedGames());
         const pages: Array<[string, string]> = [["/", "index.html"], ["/samstarf", "samstarf.html"], ["/mcp", "mcp.html"], ["/en/mcp", "en-mcp.html"], ["/en/white-label", "en-white-label.html"]];
         const sections = pages
           .filter(([, file]) => fs.existsSync(path.join(root, "landing", file)))
-          .map(([route, file]) => `\n\n---\n\n# https://amplify.is${route === "/" ? "/" : route}\n\n${htmlToPlainText(fs.readFileSync(path.join(root, "landing", file), "utf8"))}`);
+          .map(([route, file]) => `\n\n---\n\n# ${publicOrigin()}${route === "/" ? "/" : route}\n\n${htmlToPlainText(fs.readFileSync(path.join(root, "landing", file), "utf8"))}`);
         llmsFullCache = { text: `${base.trimEnd()}${sections.join("")}\n`, at: Date.now() };
       }
       res.setHeader("Cache-Control", "public, max-age=300");
@@ -485,7 +486,7 @@ export function registerPublishedPages(app: Express) {
       const shellPath = path.resolve(import.meta.dirname, "public", "index.html");
       if (!fs.existsSync(shellPath)) return next();
       const shell = fs.readFileSync(shellPath, "utf8");
-      const lookup = await publishedPageParts(slug, "https://amplify.is");
+      const lookup = await publishedPageParts(slug, publicOrigin());
       if (lookup.status === "error") return next();
       if (lookup.status === "missing") {
         // Renamed project: permanent redirect from the old slug so links and rankings follow.
@@ -533,7 +534,7 @@ export function applyPageParts(shell: string, parts: PageParts): string {
 /** Returns the shell with per-project head tags (and crawler body for games), or null when not published. */
 export async function injectPublishedHead(shell: string, slug: string): Promise<string | null> {
   if (!/^[a-z0-9-]{1,80}$/.test(slug) || !shell.includes("<head>")) return null;
-  const lookup = await publishedPageParts(slug, "https://amplify.is");
+  const lookup = await publishedPageParts(slug, publicOrigin());
   if (lookup.status !== "found") return null;
   return applyPageParts(shell, lookup.parts);
 }

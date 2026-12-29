@@ -4,7 +4,8 @@ const MAIN_HOSTS = new Set(["amplify.is", "www.amplify.is", "localhost", "127.0.
 
 export function isMainClientHost(hostname: string): boolean {
   const host = hostname.toLowerCase().replace(/\.+$/, "");
-  return MAIN_HOSTS.has(host) || MAIN_HOST_SUFFIXES.some(suffix => host.endsWith(suffix));
+  const own = typeof window === "undefined" ? undefined : window.__MANUS_CONFIG__?.publicHost;
+  return MAIN_HOSTS.has(host) || host === own || MAIN_HOST_SUFFIXES.some(suffix => host.endsWith(suffix));
 }
 
 /** Slug from "/w/<slug>/..." on Amplify's own hosts. */

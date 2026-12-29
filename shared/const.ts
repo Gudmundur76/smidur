@@ -17,6 +17,9 @@ export const DEFAULT_PROJECT_NAME = "Nýtt verkefni";
 // victim's browser.
 export const OAUTH_STATE_COOKIE = "__Host-oauth_state";
 
+// Where "Sign in" goes when the app signs people in through app.amplify.is (server/_core/amplifyLogin.ts).
+export const AMPLIFY_LOGIN_PATH = "/api/login";
+
 // `state` carries the callback redirect URI (used at token exchange) plus the
 // CSRF nonce. Defined here so the client encoder and server decoder never drift.
 export type OAuthState = { redirectUri: string; nonce?: string };
