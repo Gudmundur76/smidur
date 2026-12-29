@@ -123,3 +123,4 @@ server/zz-*
 # Cloudflare (cloudflare/)
 .wrangler/
 .dev.vars
+worker-configuration.d.ts

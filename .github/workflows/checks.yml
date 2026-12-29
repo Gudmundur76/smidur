@@ -39,6 +39,11 @@ jobs:
       # Each of these runs even when the one before it failed, so that one run shows everything.
       - run: pnpm check
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      - name: Types of the Worker in cloudflare/
+        run: |
+          npx --yes wrangler@4 types --config cloudflare/wrangler.jsonc cloudflare/worker-configuration.d.ts
+          pnpm exec tsc -p cloudflare
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
       - run: pnpm build
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
       # After the build: the export tests put its runtime files in the zip.
@@ -59,3 +64,9 @@ jobs:
       # The playtest browser reports 15 seconds after the start.
       - run: sleep 20 && docker logs smidur
         if: ${{ !cancelled() }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Try the setup in cloudflare/ without uploading anything
+        run: npx --yes wrangler@4 deploy --dry-run --config cloudflare/wrangler.jsonc
