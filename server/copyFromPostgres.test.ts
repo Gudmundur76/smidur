@@ -52,7 +52,8 @@ describe.skipIf(!url || onSqlite)("moving the data out of PostgreSQL", { timeout
   it("gives the same rows, and new ones get the numbers that would have come next", async () => {
     const db = (await store.getDb())!;
     const ask = await empty();
-    await copyFromPostgres(ask, url);
+    // As Neon gives it to somebody who wants to paste it.
+    await copyFromPostgres(ask, `psql '${url}${url.includes("?") ? "&" : "?"}sslmode=require&channel_binding=require'\n`);
     expect(await copyState(ask)).toEqual([1, null]);
     const user = (await rows(ask, users)).find(row => row.openId === openId)!;
     expect(user).toEqual((await db.select().from(users).where(eq(users.openId, openId)))[0]);
@@ -75,6 +76,8 @@ describe.skipIf(!url || onSqlite)("moving the data out of PostgreSQL", { timeout
     const ask = await empty();
     const wrong = new URL(url);
     wrong.pathname = "/engin-slik";
+    await expect(copyFromPostgres(ask, "ekki slóð")).rejects.toThrow();
+    expect(await copyState(ask)).toEqual([0, "Invalid URL"]);
     await expect(copyFromPostgres(ask, wrong.href)).rejects.toThrow();
     expect(await copyState(ask)).toEqual([0, expect.stringContaining("engin-slik")]);
     // Half of the data had arrived when it stopped.

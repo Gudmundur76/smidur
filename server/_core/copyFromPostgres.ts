@@ -18,6 +18,13 @@ const CHUNK_ROWS = 100;
 type Row = Record<string, unknown>;
 const statement = (text: string, ...params: Value[]): Statement => ({ sql: text, params });
 
+/** The address out of what was pasted. Neon also gives it inside a psql command, and with a setting that only psql knows. */
+function addressIn(pasted: string): string {
+  const address = new URL(/postgres(?:ql)?:\/\/[^\s'"]+/.exec(pasted)?.[0] ?? pasted);
+  address.searchParams.delete("channel_binding");
+  return address.href;
+}
+
 /** Copies one table and gives the number of rows. */
 async function copyTable(from: PostgresJsDatabase, to: PostgresJsDatabase, table: PgTable, key: string[]): Promise<number> {
   const twin = toSqlite(table);
@@ -93,7 +100,7 @@ export async function copyFromPostgres(ask: Ask, url: string): Promise<void> {
 async function copyAll(ask: Ask, url: string): Promise<number> {
   const tables = new Map(postgresTables(schema).map(table => [getTableName(table), table]));
   const to = openSqlite(ask);
-  const client = postgres(url, { max: 1, prepare: false, ssl: "require" });
+  const client = postgres(addressIn(url), { max: 1, prepare: false, ssl: "require" });
   try {
     let rows = 0;
     // One moment in time for all tables, even if somebody is still using the old database.
