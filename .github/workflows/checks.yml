@@ -17,6 +17,9 @@ jobs:
     name: Types, tests and build
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      DATABASE_URL: postgresql://postgres:test@127.0.0.1:5432/postgres
+      MANUS_JWT_SECRET: only-for-these-tests
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -25,12 +28,19 @@ jobs:
           package-manager-cache: false
       - id: install
         run: corepack enable && pnpm install --frozen-lockfile
+      # The server only talks to a database over TLS, as Neon requires. The runner's own PostgreSQL has a certificate.
+      - name: Set up an empty database for the tests
+        run: |
+          sudo systemctl start postgresql.service
+          sudo -u postgres psql -c "alter user postgres password 'test'"
+          pnpm exec drizzle-kit push --force
       # Each of these runs even when the one before it failed, so that one run shows everything.
       - run: pnpm check
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-      - run: pnpm test
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
       - run: pnpm build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      # After the build: the export tests put its runtime files in the zip.
+      - run: pnpm test
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
 
   container:

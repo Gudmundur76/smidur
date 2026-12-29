@@ -3,10 +3,11 @@ import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { inArray } from "drizzle-orm";
 import express, { type Express } from "express";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { COOKIE_NAME } from "@shared/const";
-import type { InsertUser, User } from "../drizzle/schema";
+import { users as usersTable, type InsertUser, type User } from "../drizzle/schema";
 import { loginAccess, registerAmplifyLogin } from "./_core/amplifyLogin";
 import { sdk } from "./_core/sdk";
 
@@ -185,5 +186,29 @@ describe("AMPLIFY_LOGIN_EMAILS", () => {
     expect(loginAccess("anna@example.is", "*, anna@example.is=old@example.com")).toEqual({ accountEmail: "old@example.com" });
     expect(loginAccess("jon@example.is", "*, anna@example.is=old@example.com")).toEqual({ accountEmail: null });
     expect(loginAccess("", "*")).toEqual({ accountEmail: null });
+  });
+});
+
+/** Adds four throwaway accounts and removes them again. Skipped when there is no database, like the other database tests. */
+describe.skipIf(!process.env.DATABASE_URL)("the account that an address opens (real database)", () => {
+  const run = Date.now().toString(36);
+  const openIds = ["partner", "first", "second", "similar"].map(name => `zz-mail-${name}-${run}`);
+
+  afterAll(async () => {
+    const { getDb } = await import("./db");
+    await (await getDb())!.delete(usersTable).where(inArray(usersTable.openId, openIds));
+  });
+
+  it("is the oldest one with exactly that address in any case, and never one inside a partner's builder", async () => {
+    const { getDb, getUserByEmail } = await import("./db");
+    const [partner, first, second, similar] = openIds;
+    await (await getDb())!.insert(usersTable).values([
+      { openId: partner, email: `zz-${run}@example.is`, tenantId: 1 },
+      { openId: first, email: `ZZ-${run}@Example.is` },
+      { openId: second, email: `zz-${run}@example.is` },
+      { openId: similar, email: `x-zz-${run}@example.is` },
+    ]);
+    expect((await getUserByEmail(` zz-${run}@EXAMPLE.is`))?.openId).toBe(first);
+    expect(await getUserByEmail(`zz-${run}@example`)).toBeUndefined();
   });
 });
