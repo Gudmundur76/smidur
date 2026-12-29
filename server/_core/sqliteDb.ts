@@ -95,9 +95,12 @@ export function openSqlite(ask: Ask): PostgresJsDatabase {
 /** Questions, the first step of a transaction and a commit give the same result when they are sent again. */
 const canRepeat = (call: Call) => !("batch" in call) && (!("sql" in call) || (call.transaction === undefined ? isRead(call.sql) : call.step === 0));
 
-/** Asks the Durable Object. The address is answered by the Worker in cloudflare/src, which makes the key and gives it here. */
+/** Shows the Worker in cloudflare/src that the server is asking. The Worker makes the key and gives it to the server. */
+export const serverHeaders = () => ({ Authorization: `Bearer ${process.env.AMPLIFY_DATABASE_KEY ?? ""}` });
+
+/** Asks the Durable Object. The address is answered by the Worker in cloudflare/src and by nobody else. */
 export function overHttp(address: string, pause = 200): Ask {
-  const headers = { "Content-Type": "application/json", Authorization: `Bearer ${process.env.AMPLIFY_DATABASE_KEY ?? ""}` };
+  const headers = { "Content-Type": "application/json", ...serverHeaders() };
   return async call => {
     const body = JSON.stringify(call);
     for (let attempt = 1; ; attempt++) {

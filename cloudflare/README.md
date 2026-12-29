@@ -21,8 +21,9 @@ Sami þjónn og keyrir á Manus, í einum gámi (Cloudflare Containers) á prufu
    - Deploy command: `npx wrangler@4 deploy --config cloudflare/wrangler.jsonc`
    - Build variable: `SKIP_DEPENDENCY_INSTALL` = `1` (Docker sér um pakkana)
 3. **Leyndarmál**, þegar fyrsta uppsetningin er búin: Settings → Variables and Secrets.
-   - `DATABASE_URL`: tengistrengurinn úr skrefi 1. Má eyða þegar gögnin eru komin
-   - `OPENROUTER_API_KEY`: textar, kóði, myndir og hljóð
+   - `DATABASE_URL`: tengistrengurinn úr skrefi 1. Má eyða þegar gögnin eru komin. Líka má sleppa honum, sjá „Gögnin
+     flutt án tengistrengs“
+   - `OPENROUTER_API_KEY`: textar, kóði, myndir og hljóð. Allt annað virkar án hans
    - `AMPLIFY_LOGIN_EMAILS`: hverjir komast inn, sjá næsta kafla
    - `TRIPO_API_KEY`: valkvætt, fyrir hreyfanlegar persónur
 4. Opnaðu slóðina. Fyrst eftir uppsetningu geta liðið nokkrar mínútur þar til gámurinn svarar, því þá flytjast gögnin.
@@ -44,6 +45,24 @@ sem eru í smíðum klárast.
 - **Að fara til baka í tíma:** Cloudflare geymir 30 daga sögu, en það þarf nokkrar línur af kóða í `src/database.ts` til
   að endurheimta hana (`onNextSessionRestoreBookmark`).
 - **Varúð:** ef Workernum er eytt, eða `Database` tekið út úr `wrangler.jsonc`, eyðast öll gögnin.
+
+### Gögnin flutt án tengistrengs
+
+Workerinn getur lesið Neon-greinina í gegnum Data API með aðgangspassa sem hann undirritar sjálfur. Þá fer lykilorðið að
+gagnagrunninum aldrei úr Neon.
+
+1. Keyrðu þetta á greininni í Neon, eftir að kveikt hefur verið á Data API á henni. Þjónustan sem gefur út passana er
+   „Other“, JWKS-slóðin `https://<slóð smiðsins>/.well-known/old-database-keys.json` og JWT Audience `smidur`.
+
+   ```sql
+   create view id_counters as select replace(sequencename, '_id_seq', '') as name, last_value as last
+     from pg_sequences where schemaname = 'public' and last_value is not null;
+   grant usage on schema public to authenticated;
+   grant select on all tables in schema public to authenticated;
+   grant select on all sequences in schema public to authenticated;
+   ```
+2. Settu slóð Data API í `OLD_DATABASE_API` í stað `DATABASE_URL` og opnaðu smiðinn.
+3. Slökktu á Data API þegar gögnin eru komin. Workerinn hendir lyklinum sínum þá líka.
 
 ## Hverjir komast inn
 
