@@ -19,7 +19,9 @@ jobs:
     timeout-minutes: 20
     env:
       DATABASE_URL: postgresql://postgres:test@127.0.0.1:5432/postgres
+      # Sessions are only valid when both of these are set.
       MANUS_JWT_SECRET: only-for-these-tests
+      MANUS_PROJECT_ID: checks
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
