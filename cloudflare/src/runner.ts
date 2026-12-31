@@ -10,7 +10,10 @@ const STOP_MS = 25_000;
 const RECHECK_MS = 60_000;
 const SIGTERM = 15;
 
-type StartOptions = { image: string; instance: "standard-2"; enableInternet: boolean; env: Record<string, string>; labels: Record<string, string> };
+/** Four processors, because Chromium plays the games here without a graphics card and Blender draws characters. Only what they use is paid for. */
+const SIZE = { vcpu: 4, memoryMib: 6144, diskMb: 12_000 };
+
+type StartOptions = { image: string; instance: typeof SIZE; enableInternet: boolean; env: Record<string, string>; labels: Record<string, string> };
 /** The part of ctx.container that is used here. */
 export type Container = {
   readonly running: boolean;
@@ -75,7 +78,7 @@ export class Runner {
     if (outdated && !waitForBuilds) await this.stop();
     await this.connect();
     if (!this.container.running) {
-      this.container.start({ image: setup.image, instance: "standard-2", enableInternet: true, env: setup.env, labels: { version } });
+      this.container.start({ image: setup.image, instance: SIZE, enableInternet: true, env: setup.env, labels: { version } });
     }
     // Set again for a running container too: the timeout is lost when the Durable Object restarts.
     await this.container.setInactivityTimeout(IDLE_MS);

@@ -83,7 +83,7 @@ netfang er staðfest, svo annars gæti ókunnugur skráð það og lent á reikn
 
 - **Slepptu lyklum sem senda eitthvað út eða taka við greiðslum** (`TELEGRAM_*`, `WHOP_*`, `STRIPE_*`, `PAYPAL_*`,
   `POSTIZ_*`, `GITHUB_*`) á meðan þetta er prufa. Gagnagrunnurinn er afrit með raunverulegum notendum.
-- **Kostnaður:** gámurinn (standard-2) sofnar klukkustund eftir síðustu heimsókn. Í gangi kostar hann um $0,06 á
+- **Kostnaður:** gámurinn (4 örgjörvar, 6 GB minni) sofnar klukkustund eftir síðustu heimsókn. Í gangi kostar hann um $0,06 á
   klukkustund án álags og mest um $0,13, miðað við verðskrá í desember 2026.
 - **Leikjaprófun:** Chromium er í gámnum. Línan `[Game QA] chromium probe` í loggum segir hvort það fer í gang. Ef ekki
   má tengja fjarvafra með `GAME_QA_BROWSER_WS`, eins og á Manus.
