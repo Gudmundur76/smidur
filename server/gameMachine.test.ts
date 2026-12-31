@@ -182,8 +182,9 @@ describe("opinber les-hráðatakmarkanir", () => {
     expect(() => enforcePublicReadRateLimit("5.6.7.8", "test-app-x1", now + 32)).not.toThrow();
   });
 
-  it("visitorKey tekur fyrstu X-Forwarded-For tengingu", () => {
-    expect(visitorKey({ headers: { "x-forwarded-for": "9.9.9.9, 10.0.0.1" } })).toBe("9.9.9.9");
+  it("visitorKey notar IP-töluna frá proxy-þjóninum, ekki þá sem sendandinn skrifar sjálfur", () => {
+    expect(visitorKey({ headers: { "cf-connecting-ip": "203.0.113.9", "x-forwarded-for": "9.9.9.9, 203.0.113.9" } })).toBe("203.0.113.9");
+    expect(visitorKey({ headers: { "x-forwarded-for": "9.9.9.9, 203.0.113.9" } })).toBe("203.0.113.9");
     expect(visitorKey({ headers: {}, socket: { remoteAddress: "1.1.1.1" } })).toBe("1.1.1.1");
   });
 });

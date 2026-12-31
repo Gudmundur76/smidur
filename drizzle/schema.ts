@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, date, doublePrecision, index, integer, jsonb, pgEnum, pgTable, primaryKey, serial, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/pg-core";
+import { boolean, check, date, doublePrecision, index, integer, jsonb, pgEnum, primaryKey, serial, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/pg-core";
+import { pgTable } from "./table";
 
 export const userRoleEnum = pgEnum("user_role", ["user", "admin"]);
 export const authProviderEnum = pgEnum("auth_provider", ["manus", "neon", "telegram"]);

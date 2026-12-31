@@ -28,13 +28,30 @@ export function parseOrigin(candidate: string): ParsedOrigin | null {
   return { origin: `${url.protocol}//${host}`, host, hostname, url };
 }
 
-/** Production origins plus any extra exact origins from APP_PUBLIC_ORIGINS (comma separated). */
+/** Production origins, the public origin and any extra exact origins from APP_PUBLIC_ORIGINS (comma separated). */
 export function configuredOrigins(env: NodeJS.ProcessEnv = process.env): Set<string> {
   const extra = (env.APP_PUBLIC_ORIGINS ?? "")
     .split(",")
     .map(value => parseOrigin(value.trim())?.origin)
     .filter((value): value is string => Boolean(value));
-  return new Set([...PRODUCTION_ORIGINS, ...extra]);
+  return new Set([...PRODUCTION_ORIGINS, publicOrigin(env), ...extra]);
+}
+
+/** Origin of an https address, or of an http address on this machine. Null for anything else. */
+export function secureOrigin(value: string | undefined): string | null {
+  const parsed = parseOrigin((value ?? "").trim());
+  const local = parsed?.hostname === "localhost" || parsed?.hostname === "127.0.0.1";
+  return parsed && (parsed.url.protocol === "https:" || local) ? parsed.origin : null;
+}
+
+/** The address visitors use: https://amplify.is unless AMPLIFY_PUBLIC_ORIGIN names another one (cloudflare/README.md). */
+export function publicOrigin(env: NodeJS.ProcessEnv = process.env): string {
+  return secureOrigin(env.AMPLIFY_PUBLIC_ORIGIN) ?? PRODUCTION_ORIGINS[0];
+}
+
+/** Host name of publicOrigin(): this app itself, as opposed to a partner's own domain. */
+export function publicHost(env: NodeJS.ProcessEnv = process.env): string {
+  return new URL(publicOrigin(env)).hostname;
 }
 
 function normalizeHost(value: string | undefined) {

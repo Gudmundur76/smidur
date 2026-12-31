@@ -1,6 +1,7 @@
 import type { Express, Request, Response } from "express";
 import { and, desc, isNotNull } from "drizzle-orm";
 import { getDb } from "./db";
+import { publicOrigin } from "./_core/origin";
 import { projects } from "../drizzle/schema";
 import { parseStoredListing } from "./gameListing";
 import { WHOP_PACKS } from "../shared/whop";
@@ -8,7 +9,7 @@ import { STUDIO_PACKS } from "../shared/telegramStudio";
 import { resolveMcpSettings } from "../shared/projectMcp";
 
 /** GEO standard v1.1: raw data directory, per-section llms.txt files and an agent card. */
-const ORIGIN = "https://amplify.is";
+const ORIGIN = publicOrigin();
 const UPDATED = "2026-10-26";
 const CACHE = "public, max-age=300, s-maxage=3600";
 

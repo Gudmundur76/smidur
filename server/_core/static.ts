@@ -3,6 +3,7 @@ import express, { type Express } from "express";
 import fs from "node:fs";
 import path from "node:path";
 import { landingRedirect } from "../geoLang";
+import { publicHost } from "./origin";
 
 const NON_PAGE_PREFIXES = ["/api/", "/assets/", "/runtime/", "/manus-storage/"];
 
@@ -61,7 +62,7 @@ export const NOINDEX_APP_ROUTES = /^\/(ads|stofa|projects|inneign|tengingar|oaut
 const CANONICAL_HOSTS = new Set(["amplify.is", "www.amplify.is"]);
 /** True when the SPA has a page for this path. Partner (white-label) domains own their own routes. */
 export function isKnownSpaRoute(requestPath: string, host = "amplify.is"): boolean {
-  if (!CANONICAL_HOSTS.has(host.toLowerCase())) return true;
+  if (!CANONICAL_HOSTS.has(host.toLowerCase()) && host.toLowerCase() !== publicHost()) return true;
   const pathname = (requestPath.split("?", 1)[0] || "/").replace(/\/+$/, "") || "/";
   return KNOWN_SPA_ROUTES.some(pattern => pattern.test(pathname));
 }

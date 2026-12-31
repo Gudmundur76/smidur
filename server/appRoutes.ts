@@ -7,6 +7,7 @@ import { appSessions, appUsers, projectEntityRecords, projects, projectVersions 
 import { appSpecSchema } from "../shared/appSpec";
 import { APP_USER_ROLES, type AppUserRole } from "../shared/appAccess";
 import { sdk } from "./_core/sdk";
+import { containsText, jsonText, textAsNumber } from "./_core/sqlDialect";
 import { handlePaymentsApi } from "./appPayments";
 import { appRateLimit, handleAppApi, resolveViewer, rateKind, type AppContext, type AppRecord, type AppStore, type AppUser } from "./appBackend";
 import { getDb, getPublishedProjectBySlug, requireProjectAccess } from "./db";
@@ -63,19 +64,18 @@ export const drizzleAppStore: AppStore = {
     const filters: SQL[] = [eq(projectEntityRecords.projectId, query.projectId), eq(projectEntityRecords.entityId, query.entityId)];
     if (query.authorId !== undefined) filters.push(eq(projectEntityRecords.authorAppUserId, query.authorId));
     for (const [key, value] of Object.entries(query.where)) {
-      filters.push(value === null
-        ? sql`${projectEntityRecords.data}->>${key} is null`
-        : sql`${projectEntityRecords.data}->>${key} = ${String(value)}`);
+      const text = jsonText(projectEntityRecords.data, key);
+      filters.push(value === null ? sql`${text} is null` : sql`${text} = ${String(value)}`);
     }
-    if (query.search) filters.push(sql`${projectEntityRecords.data}::text ILIKE ${`%${query.search.replace(/[%_\\]/g, "\\$&")}%`}`);
+    if (query.search) filters.push(containsText(projectEntityRecords.data, query.search));
     const where = and(...filters);
     let order: SQL;
     if (!query.sort) order = desc(projectEntityRecords.id);
     else if (query.sort.field === "createdAt") order = query.sort.dir === "asc" ? asc(projectEntityRecords.createdAt) : desc(projectEntityRecords.createdAt);
     else if (query.sort.field === "updatedAt") order = query.sort.dir === "asc" ? asc(projectEntityRecords.updatedAt) : desc(projectEntityRecords.updatedAt);
     else {
-      const text = sql`${projectEntityRecords.data}->>${query.sort.field}`;
-      const expr = query.sort.numeric ? sql`(case when ${text} ~ '^-?[0-9]+(\\.[0-9]+)?$' then (${text})::numeric end)` : text;
+      const text = jsonText(projectEntityRecords.data, query.sort.field);
+      const expr = query.sort.numeric ? textAsNumber(text) : text;
       order = query.sort.dir === "asc" ? sql`${expr} asc nulls last` : sql`${expr} desc nulls last`;
     }
     const [rows, totals] = await Promise.all([

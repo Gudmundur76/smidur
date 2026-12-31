@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, desc, eq, gt, isNull, lt } from "drizzle-orm";
 import { socialConnections, socialMedia, socialOauthStates, socialShares, type SocialConnectionRow, type SocialShareRow } from "../../drizzle/schema";
 import type { InstagramPostType, ShareChannelState, ShareMode } from "../../shared/social";
+import { forUpdate } from "../_core/sqlDialect";
 import { getDb } from "../db";
 
 /** Phase 35 — persistence for Postiz connections and shares. */
@@ -23,8 +24,8 @@ export async function saveConnection(input: { ownerOpenId: string; organizationI
   const db = await requireDb();
   const now = new Date();
   return db.transaction(async tx => {
-    const [existing] = await tx.select({ id: socialConnections.id, organizationId: socialConnections.organizationId }).from(socialConnections)
-      .where(and(eq(socialConnections.ownerOpenId, input.ownerOpenId), eq(socialConnections.provider, "postiz"))).limit(1).for("update");
+    const [existing] = await forUpdate(tx.select({ id: socialConnections.id, organizationId: socialConnections.organizationId }).from(socialConnections)
+      .where(and(eq(socialConnections.ownerOpenId, input.ownerOpenId), eq(socialConnections.provider, "postiz"))).limit(1));
     if (existing) {
       // A different workspace makes earlier upload ids meaningless.
       if (existing.organizationId !== input.organizationId) await tx.delete(socialMedia).where(eq(socialMedia.connectionId, existing.id));

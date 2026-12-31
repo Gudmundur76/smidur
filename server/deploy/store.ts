@@ -1,5 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { deployConnections, siteDeployments, type DeployConnectionRow, type SiteDeploymentRow } from "../../drizzle/schema";
+import { forUpdate } from "../_core/sqlDialect";
 import { sealToken, openToken } from "../_core/tokenSeal";
 import { getDb } from "../db";
 
@@ -22,8 +23,8 @@ export async function saveConnection(input: { ownerOpenId: string; accountName: 
   const db = await requireDb();
   const tokenCiphertext = sealToken(input.token, input.ownerOpenId);
   const now = new Date();
-  const [existing] = await db.select({ id: deployConnections.id }).from(deployConnections)
-    .where(and(eq(deployConnections.ownerOpenId, input.ownerOpenId), eq(deployConnections.provider, "netlify"))).limit(1).for("update");
+  const [existing] = await forUpdate(db.select({ id: deployConnections.id }).from(deployConnections)
+    .where(and(eq(deployConnections.ownerOpenId, input.ownerOpenId), eq(deployConnections.provider, "netlify"))).limit(1));
   if (existing) {
     await db.update(deployConnections).set({ accountName: input.accountName, tokenCiphertext, status: "active", updatedAt: now }).where(eq(deployConnections.id, existing.id));
     return existing.id;
@@ -59,8 +60,8 @@ export async function getSiteDeployment(projectId: number): Promise<SiteDeployme
 export async function saveSiteDeployment(input: { projectId: number; ownerOpenId: string; siteId: string; siteName: string; deployUrl: string; state: string; customDomain?: string | null; lastVersion?: number | null }) {
   const db = await requireDb();
   const now = new Date();
-  const [existing] = await db.select({ id: siteDeployments.id }).from(siteDeployments)
-    .where(and(eq(siteDeployments.projectId, input.projectId), eq(siteDeployments.provider, "netlify"))).limit(1).for("update");
+  const [existing] = await forUpdate(db.select({ id: siteDeployments.id }).from(siteDeployments)
+    .where(and(eq(siteDeployments.projectId, input.projectId), eq(siteDeployments.provider, "netlify"))).limit(1));
   if (existing) {
     await db.update(siteDeployments).set({
       siteId: input.siteId,

@@ -217,6 +217,8 @@ export async function handleAppApi(request: AppApiRequest, app: AppContext, stor
     const parsed = parseListQuery(request.query, declared);
     if (!parsed.ok) return fail(400, parsed.error);
     for (const field of hidden) if (field in parsed.value.where) return fail(400, `Ekki er hægt að sía eftir ${field}.`);
+    // The order alone would reveal how the hidden values compare.
+    if (parsed.value.sort && hidden.has(parsed.value.sort.field)) return fail(400, `Ekki er hægt að raða eftir ${parsed.value.sort.field}.`);
     const scopeToAuthor = !seesAll(policy, "read", viewer) || (parsed.value.mine && viewer);
     if (parsed.value.mine && !viewer) return denied("sjá þínar færslur");
     const result = await store.listRecords({

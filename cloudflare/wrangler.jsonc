@@ -1,0 +1,51 @@
+{
+  // The original builder on Cloudflare, at a trial address. Setup: README.md in this folder.
+  "$schema": "https://unpkg.com/wrangler@4/config-schema.json",
+  "name": "smidur-prufa",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-29",
+  "upload_source_maps": true,
+  // Only https://smidur-prufa.<account>.workers.dev. Nothing on amplify.is is touched.
+  "workers_dev": true,
+  // Settings made in the dashboard survive a deploy.
+  "keep_vars": true,
+  // Each visit asks the database many times. Errors and messages are all logged, but not every request.
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "invocation_logs": false },
+    "traces": { "enabled": true, "head_sampling_rate": 0.05 }
+  },
+
+  "containers": [
+    {
+      "class_name": "Builder",
+      "scheduling_policy": "durable_object",
+      "images": { "app": { "dockerfile": "../Dockerfile", "build_context": ".." } },
+      "observability": { "enabled": true }
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      { "name": "BUILDER", "class_name": "Builder" },
+      { "name": "DATABASE", "class_name": "Database" }
+    ]
+  },
+  "exports": {
+    "Builder": { "type": "durable-object", "storage": "sqlite" },
+    // All the builder's data is in here. Removing this line, or the Worker, deletes it.
+    "Database": { "type": "durable-object", "storage": "sqlite" }
+  },
+  // No name: the first deploy makes the bucket.
+  "r2_buckets": [{ "binding": "FILES" }],
+
+  // Every value here, and every secret, is also passed to the builder as an environment variable.
+  "vars": {
+    "MANUS_PROJECT_ID": "smidur-cloudflare",
+    "AMPLIFY_LOGIN_ISSUER": "https://app.amplify.is",
+    // Files that are not in the bucket yet are copied from here when they are first needed.
+    "OLD_FILES_ORIGIN": "https://smidur-ontgpr4b.manus.space",
+    // The Manus models are not available here, so they are left out of the chain.
+    "CODEGEN_MODELS": "openrouter:google/gemini-3.8-flash,openrouter:deepseek/deepseek-v4.1-flash",
+    "HIDE_FROM_SEARCH": "1"
+  }
+}

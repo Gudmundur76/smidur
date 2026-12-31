@@ -11,7 +11,7 @@
 import { TOUCH_PROBE, analyzeTouchControls, type TouchButtonInfo } from "./touchControls";
 import sharp from "sharp";
 import { buildCodeFrameDocument } from "../../shared/codeFrame";
-import { findChrome, launchBrowser, openPage, type Page } from "./chrome";
+import { answerQaRequest, findChrome, launchBrowser, openPage, qaFetchPatterns, REMOTE_BROWSER, type Page } from "./chrome";
 import { randomBytes } from "node:crypto";
 import { analyzeLayout, LAYOUT_PROBE, type LayoutFindings, type LayoutSnapshot } from "./layout";
 import { analyzeGoal, analyzePause, analyzeProgress, analyzeRestart, analyzeTouch, COMPLETE_TEXT, emptyDeep, findGoal, mergeDeep, NEXT_RE, OVER_TEXT, RETRY_RE, type DeepReport, type TouchProbe } from "./deep";
@@ -220,18 +220,12 @@ async function touch(page: Page, x: number, y: number, holdMs = 120) {
 /**
  * The game document never touches HTTP: the browser asks for a loopback URL on the app origin and
  * the request is answered from memory (Fetch interception), so runtime, CSP and /manus-storage
- * assets behave exactly as on the share page while nothing is exposed on the server.
+ * assets behave exactly as on the share page while nothing is exposed on the server. A remote
+ * browser gets those other files relayed too, because it cannot reach this server's loopback address.
  */
-async function loadGame(page: Page, url: string, html: string, failed: string[]) {
-  await page.send("Fetch.enable", { patterns: [{ urlPattern: url, requestStage: "Request" }] });
-  page.on("Fetch.requestPaused", params => {
-    void page.send("Fetch.fulfillRequest", {
-      requestId: params.requestId,
-      responseCode: 200,
-      responseHeaders: [{ name: "Content-Type", value: "text/html; charset=utf-8" }, { name: "Cache-Control", value: "no-store" }],
-      body: Buffer.from(html, "utf8").toString("base64"),
-    }).catch(() => undefined);
-  });
+async function loadGame(page: Page, url: string, html: string, failed: string[], remote: boolean) {
+  await page.send("Fetch.enable", { patterns: qaFetchPatterns(url, remote) });
+  page.on("Fetch.requestPaused", params => void answerQaRequest(page, params, url, html));
   await page.send("Page.enable");
   await page.send("Runtime.enable");
   await page.send("Network.enable").catch(() => undefined);
@@ -744,6 +738,7 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
   const html = buildCodeFrameDocument({ bundle: input.bundle, css: input.css, origin: options.origin, title: input.title ?? "Game" });
   const url = `${options.origin}/__amplify_qa__/${randomBytes(12).toString("hex")}`;
   const report: PlaytestReport = { ...skipped(""), ran: true, skipped: undefined };
+  const remote = chrome === REMOTE_BROWSER;
   const failed: string[] = [];
   const layout: LayoutFindings = { hard: [], warnings: [] };
   const touchWarnings: string[] = [];
@@ -765,7 +760,7 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
     const page = await openPage(browser.cdp);
     await page.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
     let deepAll: DeepReport = emptyDeep();
-    await loadGame(page, url, html, failed);
+    await loadGame(page, url, html, failed, remote);
     await sleep(3_500);
     const before = await evaluate<{ text: string; canvas: string | null }>(page, PAGE_STATE);
     const title = await screenshot(page);
@@ -860,7 +855,7 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
       await mobile.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
       await mobile.send("Emulation.setUserAgentOverride", { userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0 Mobile Safari/537.36" });
       await mobile.send("Emulation.setCPUThrottlingRate", { rate: 2 });
-      await loadGame(mobile, url, html, failed);
+      await loadGame(mobile, url, html, failed, remote);
       await sleep(3_500);
       const mTitle = await screenshot(mobile);
       const mStart = await evaluate<{ off?: boolean }>(mobile, FIND_START);
@@ -904,7 +899,7 @@ async function runPlaytest(input: PlaytestInput, options: PlaytestOptions, chrom
         await portrait.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
         await portrait.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
         await portrait.send("Emulation.setUserAgentOverride", { userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0 Mobile Safari/537.36" });
-        await loadGame(portrait, url, html, failed);
+        await loadGame(portrait, url, html, failed, remote);
         await sleep(3_000);
         await pressStart(portrait, "touch", 390, 844);
         await sleep(2_000);

@@ -1,6 +1,7 @@
 import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { betaCodes, betaSignups, projects } from "../drizzle/schema";
+import { forUpdate } from "./_core/sqlDialect";
 import { getDb } from "./db";
 import { metaDescription } from "./publishedPages";
 
@@ -111,12 +112,11 @@ export async function redeemBetaCode(openId: string, rawCode: string): Promise<{
     // Phase 66: one code per user — reject a second redeem cleanly instead of a raw 23505.
     const [already] = await tx.select({ id: betaCodes.id }).from(betaCodes).where(eq(betaCodes.usedByOpenId, openId)).limit(1);
     if (already) throw new BetaCodeInvalidError();
-    const [row] = await tx
+    const [row] = await forUpdate(tx
       .select({ id: betaCodes.id })
       .from(betaCodes)
       .where(and(eq(betaCodes.code, code), isNull(betaCodes.usedByOpenId)))
-      .for("update")
-      .limit(1);
+      .limit(1));
     if (!row) throw new BetaCodeInvalidError();
     await tx
       .update(betaCodes)

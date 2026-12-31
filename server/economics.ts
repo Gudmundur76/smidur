@@ -159,7 +159,7 @@ export async function loadEconomicsReport(input: { days: EconomicsPeriod; now?: 
     db
       .select({
         chargedCredits: sql<number>`coalesce(sum(case when ${creditsLedger.amount} < 0 then -${creditsLedger.amount} else 0 end), 0)`,
-        refundedCredits: sql<number>`coalesce(sum(case when ${creditsLedger.amount} > 0 and (${creditsLedger.idempotencyKey} ilike '%refund%' or ${creditsLedger.reason} ilike '%refund%' or ${creditsLedger.reason} ilike '%endurgreið%') then ${creditsLedger.amount} else 0 end), 0)`,
+        refundedCredits: sql<number>`coalesce(sum(case when ${creditsLedger.amount} > 0 and (lower(${creditsLedger.idempotencyKey}) like '%refund%' or lower(${creditsLedger.reason}) like '%refund%' or lower(${creditsLedger.reason}) like '%endurgreið%') then ${creditsLedger.amount} else 0 end), 0)`,
       })
       .from(creditsLedger)
       .where(gte(creditsLedger.createdAt, since)),

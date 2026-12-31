@@ -14,6 +14,7 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { projects, projectVersions, telegramPurchases as tgPurchases } from "../drizzle/schema";
+import { onSqlite } from "../drizzle/table";
 import { getDb } from "./db";
 import {
   decodeStartParam,
@@ -129,7 +130,7 @@ export const drizzleTelegramStore: TelegramStore = {
   async markPaid(id, chargeId) {
     const db = await getDb();
     if (!db) return false;
-    const rows = await db.update(tgPurchases).set({ status: "paid", chargeId, paidAt: sql`now()` })
+    const rows = await db.update(tgPurchases).set({ status: "paid", chargeId, paidAt: new Date() })
       .where(and(eq(tgPurchases.id, id), eq(tgPurchases.status, "pending"))).returning({ id: tgPurchases.id });
     return rows.length > 0;
   },
@@ -153,12 +154,12 @@ export const drizzleTelegramStore: TelegramStore = {
     const db = await getDb();
     if (!db) return false;
     const rows = await db.execute(sql`
-      update telegram_purchases set "consumedAt" = now()
+      update telegram_purchases set "consumedAt" = ${sql.param(new Date(), tgPurchases.consumedAt)}
       where id = (
         select id from telegram_purchases
         where "projectId" = ${projectId} and "telegramUserId" = ${telegramUserId} and "itemId" = ${itemId}
           and status = 'paid' and consumable = true and "consumedAt" is null
-        order by "paidAt" asc nulls last, id asc limit 1 for update skip locked
+        order by "paidAt" asc nulls last, id asc limit 1${sql.raw(onSqlite ? "" : " for update skip locked")}
       ) returning id`);
     const list = (rows as unknown as { rows?: unknown[] }).rows ?? (rows as unknown as unknown[]);
     return Array.isArray(list) && list.length > 0;

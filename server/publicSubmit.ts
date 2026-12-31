@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { clientIp } from "./sharedRateLimit";
 
 /** Public form submissions from published apps (no login). Two windows: per visitor+app and per app overall. */
 const WINDOW_MS = 10 * 60_000;
@@ -40,11 +41,13 @@ export function enforcePublicSubmitRateLimit(visitor: string, slug: string, now 
   hit(appKey, MAX_PER_APP, now);
 }
 
-/** Best-effort visitor key: first X-Forwarded-For hop (set by the platform proxy), else the socket address. */
-export function visitorKey(req: { headers: Record<string, string | string[] | undefined>; socket?: { remoteAddress?: string } }) {
-  const forwarded = req.headers["x-forwarded-for"];
-  const first = (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(",")[0]?.trim();
-  return (first || req.socket?.remoteAddress || "unknown").slice(0, 64);
+/**
+ * Visitor key for the public rate limits: the address our own proxy reports (see clientIp). The first
+ * X-Forwarded-For hop is written by the caller, so keying on it let anyone reset a limit, including the
+ * sign-in limit of generated apps, by sending a new made-up address with every request.
+ */
+export function visitorKey(req: Parameters<typeof clientIp>[0]) {
+  return clientIp(req);
 }
 
 export const publicSubmitInputSchema = z.object({

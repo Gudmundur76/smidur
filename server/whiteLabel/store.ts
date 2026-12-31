@@ -1,6 +1,8 @@
-import { and, desc, eq, gte, inArray, like, lt, notLike, or, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt, not, or, isNull, sql } from "drizzle-orm";
 import { creditPurchases, creditsLedger, projects, tenantDomains, tenants, users, type Tenant, type User } from "../../drizzle/schema";
 import { getDb } from "../db";
+import { publicHost } from "../_core/origin";
+import { startsWith } from "../_core/sqlDialect";
 import {
   WL_RESERVED_SLUGS,
   WL_SLUG_PATTERN,
@@ -45,7 +47,7 @@ export function isServedStatus(status: string): boolean {
 }
 
 export function isMainHost(host: string): boolean {
-  return MAIN_HOSTS.has(host) || /\.manus\.computer$/.test(host) || /\.manus\.space$/.test(host) || /\.apps\.whop\.com$/.test(host);
+  return MAIN_HOSTS.has(host) || host === publicHost() || /\.manus\.computer$/.test(host) || /\.manus\.space$/.test(host) || /\.apps\.whop\.com$/.test(host);
 }
 
 // ---------------------------------------------------------------------------
@@ -255,19 +257,19 @@ export type TenantPeriodFacts = {
 
 export async function tenantPeriodFacts(tenantId: number, from: Date, to: Date): Promise<TenantPeriodFacts> {
   const d = await db();
-  const prefix = `t${tenantId}:%`;
+  const prefix = `t${tenantId}:`;
   const [customers] = await d.select({ n: sql<number>`count(*)` }).from(users).where(eq(users.tenantId, tenantId));
-  const [projectCount] = await d.select({ n: sql<number>`count(*)` }).from(projects).where(like(projects.ownerOpenId, prefix));
+  const [projectCount] = await d.select({ n: sql<number>`count(*)` }).from(projects).where(startsWith(projects.ownerOpenId, prefix));
   const sales = await d.select({ currency: creditPurchases.currency, minor: sql<number>`coalesce(sum(${creditPurchases.amountMinor}),0)`, isk: sql<number>`coalesce(sum(${creditPurchases.amountIsk}),0)`, n: sql<number>`count(*)` })
     .from(creditPurchases)
     .where(and(eq(creditPurchases.tenantId, tenantId), eq(creditPurchases.status, "paid"), gte(creditPurchases.paidAt, from), lt(creditPurchases.paidAt, to)))
     .groupBy(creditPurchases.currency);
   // Charges and their refunds; purchases, grants and welcome credits are not consumption.
   const [consumed] = await d.select({ total: sql<number>`coalesce(-sum(${creditsLedger.amount}),0)` }).from(creditsLedger).where(and(
-    like(creditsLedger.ownerOpenId, prefix),
+    startsWith(creditsLedger.ownerOpenId, prefix),
     gte(creditsLedger.createdAt, from),
     lt(creditsLedger.createdAt, to),
-    or(isNull(creditsLedger.idempotencyKey), and(notLike(creditsLedger.idempotencyKey, "stripe:%"), notLike(creditsLedger.idempotencyKey, "admin-grant:%"), notLike(creditsLedger.idempotencyKey, "wl-signup%"))),
+    or(isNull(creditsLedger.idempotencyKey), and(...["stripe:", "admin-grant:", "wl-signup"].map(source => not(startsWith(creditsLedger.idempotencyKey, source))))),
     or(sql`${creditsLedger.amount} < 0`, sql`${creditsLedger.idempotencyKey} is not null`),
   ));
   const currencies = [...new Set(sales.map(row => row.currency))];

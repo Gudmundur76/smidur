@@ -1,3 +1,5 @@
+import { onSqlite } from "../../drizzle/table";
+
 // Platform values are read at use time. See the Webdev service/authentication skills.
 export const ENV = {
   get appId() { return process.env.MANUS_PROJECT_ID ?? ""; },
@@ -15,6 +17,8 @@ export const ENV = {
 
 export function validateRuntimeEnv() {
   if (process.env.NODE_ENV === "test") return;
+  // The builder has its own database, and DATABASE_URL is only where the data came from (copyFromPostgres.ts).
+  if (onSqlite) return;
   if (!ENV.databaseUrl) {
     throw new Error("DATABASE_URL vantar. Stilltu Neon PostgreSQL connection string áður en serverinn er ræstur.");
   }

@@ -52,7 +52,7 @@ export const drizzleChatScoreStore: ChatScoreStore = {
       .onConflictDoUpdate({
         target: [telegramChatScores.slug, telegramChatScores.chatInstance, telegramChatScores.telegramUserId],
         set: {
-          bestScore: sql`GREATEST(${telegramChatScores.bestScore}, ${score})`,
+          bestScore: sql`case when ${telegramChatScores.bestScore} > ${score} then ${telegramChatScores.bestScore} else ${score} end`,
           plays: sql`${telegramChatScores.plays} + 1`,
           name,
           updatedAt: new Date(),
@@ -60,12 +60,12 @@ export const drizzleChatScoreStore: ChatScoreStore = {
       });
   },
   async rank(slug, chat, score) {
-    const [row] = await (await db()).select({ n: sql<number>`count(*)::int` }).from(telegramChatScores)
+    const [row] = await (await db()).select({ n: sql<number>`cast(count(*) as integer)` }).from(telegramChatScores)
       .where(and(eq(telegramChatScores.slug, slug), eq(telegramChatScores.chatInstance, chat), sql`${telegramChatScores.bestScore} > ${score}`));
     return (row?.n ?? 0) + 1;
   },
   async players(slug, chat) {
-    const [row] = await (await db()).select({ n: sql<number>`count(*)::int` }).from(telegramChatScores)
+    const [row] = await (await db()).select({ n: sql<number>`cast(count(*) as integer)` }).from(telegramChatScores)
       .where(and(eq(telegramChatScores.slug, slug), eq(telegramChatScores.chatInstance, chat)));
     return row?.n ?? 0;
   },

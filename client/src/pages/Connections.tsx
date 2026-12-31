@@ -219,7 +219,7 @@ export default function Connections() {
         </section>
         <section className="connections-card connections-list" aria-label={t("Tengd forrit", "Connected apps")}>
           <h2>{t("Tengd forrit (OAuth)", "Connected apps (OAuth)")}</h2>
-          <p className="connections-muted">{t("Bættu https://amplify.is/api/mcp við ChatGPT, Claude eða Cursor og skráðu þig inn hér, enginn lykill þarf.", "Add https://amplify.is/api/mcp to ChatGPT, Claude or Cursor and sign in here, no key needed.")}</p>
+          <p className="connections-muted">{t(`Bættu ${window.location.origin}/api/mcp við ChatGPT, Claude eða Cursor og skráðu þig inn hér, enginn lykill þarf.`, `Add ${window.location.origin}/api/mcp to ChatGPT, Claude or Cursor and sign in here, no key needed.`)}</p>
           {apps.data && apps.data.length === 0 && <p className="connections-muted">{t("Engin forrit tengd.", "No apps connected.")}</p>}
           {apps.data && apps.data.length > 0 && (
             <ul>

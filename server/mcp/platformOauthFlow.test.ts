@@ -2,7 +2,7 @@
  * End-to-end test of the Amplify platform MCP: OAuth 2.1 (DCR + PKCE + consent + refresh) and the read / build tools.
  * It starts the real routes on a random port and uses the real database with a throwaway user, which it removes afterwards.
  * It never spends credits (the test user has none) and never starts a build.
- * Skipped automatically when DATABASE_URL / MANUS_JWT_SECRET are not set. Force a skip with OAUTH_E2E=off.
+ * Skipped automatically when there is no database or MANUS_JWT_SECRET is not set. Force a skip with OAUTH_E2E=off.
  */
 import { createHash, randomBytes } from "node:crypto";
 import type { Server } from "node:http";
@@ -14,7 +14,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { COOKIE_NAME } from "@shared/const";
 
-const enabled = !!process.env.DATABASE_URL && !!process.env.MANUS_JWT_SECRET && process.env.OAUTH_E2E !== "off";
+const enabled = !!(process.env.DATABASE_URL || process.env.AMPLIFY_DATABASE_URL) && !!process.env.MANUS_JWT_SECRET && process.env.OAUTH_E2E !== "off";
 const REDIR = "https://client.example/cb";
 const OPENID = `zz-oauth-e2e-${randomBytes(4).toString("hex")}`;
 /** Each run pretends to be a different client IP (TEST-NET-3), so the shared per-IP rate limits never carry over between runs. */

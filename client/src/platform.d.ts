@@ -2,7 +2,7 @@ export {};
 declare global {
   interface Window {
     __MANUS_CONFIG__?: {
-      projectId: string; oauthPortalUrl: string; apiUrl: string; apiBrowserKey: string; devLogin?: boolean;
+      projectId: string; oauthPortalUrl: string; apiUrl: string; apiBrowserKey: string; devLogin?: boolean; amplifyLogin?: boolean; publicHost?: string;
     };
   }
 }

@@ -12,13 +12,14 @@
  *   pack prices can be validated.
  */
 import { grantPendingReferralRewards, qualifyReferral, recordReferral, referralSummary } from "./telegramViral";
-import { and, eq, gte, like, ne, sql } from "drizzle-orm";
+import { and, eq, gte, ne, sql } from "drizzle-orm";
 import { authIdentities, creditsLedger, projectBuilds, projects, telegramCreditPurchases, users } from "../drizzle/schema";
 import { ONE_YEAR_MS } from "@shared/const";
 import { findStudioPack, STAR_NET_USD, STUDIO_PACKS, telegramOpenId, type StudioPack } from "../shared/telegramStudio";
 import { TELEGRAM_CURRENCY } from "../shared/telegram";
 import { getCreditBalance, getDb } from "./db";
 import { sdk } from "./_core/sdk";
+import { startsWith } from "./_core/sqlDialect";
 import {
   authenticateTelegram,
   botUsername,
@@ -241,27 +242,27 @@ export type StudioEconomics = {
 export async function studioEconomics(days = 30): Promise<StudioEconomics> {
   const handle = await db();
   const since = new Date(Date.now() - days * 24 * 60 * 60_000);
-  const tgOwner = like(projects.ownerOpenId, "tg\\_%");
+  const tgOwner = startsWith(projects.ownerOpenId, "tg_");
   const [purchaseRows, buildRows, userRows] = await Promise.all([
     handle.select({
       packId: telegramCreditPurchases.packId,
-      sold: sql<number>`count(*)::int`,
-      stars: sql<number>`coalesce(sum(${telegramCreditPurchases.stars}),0)::int`,
-      credits: sql<number>`coalesce(sum(${telegramCreditPurchases.credits}),0)::int`,
-      buyers: sql<number>`count(distinct ${telegramCreditPurchases.ownerOpenId})::int`,
+      sold: sql<number>`cast(count(*) as integer)`,
+      stars: sql<number>`cast(coalesce(sum(${telegramCreditPurchases.stars}), 0) as integer)`,
+      credits: sql<number>`cast(coalesce(sum(${telegramCreditPurchases.credits}), 0) as integer)`,
+      buyers: sql<number>`cast(count(distinct ${telegramCreditPurchases.ownerOpenId}) as integer)`,
     }).from(telegramCreditPurchases)
       .where(and(eq(telegramCreditPurchases.status, "paid"), gte(telegramCreditPurchases.paidAt, since)))
       .groupBy(telegramCreditPurchases.packId),
     handle.select({
       kind: projectBuilds.kind,
       status: projectBuilds.status,
-      n: sql<number>`count(*)::int`,
-      cost: sql<number>`coalesce(sum(${projectBuilds.costMicroUsd}),0)::bigint`,
-      credits: sql<number>`coalesce(sum(${projectBuilds.creditsCharged}),0)::int`,
+      n: sql<number>`cast(count(*) as integer)`,
+      cost: sql<number>`cast(coalesce(sum(${projectBuilds.costMicroUsd}), 0) as bigint)`,
+      credits: sql<number>`cast(coalesce(sum(${projectBuilds.creditsCharged}), 0) as integer)`,
     }).from(projectBuilds).innerJoin(projects, eq(projects.id, projectBuilds.projectId))
       .where(and(tgOwner, gte(projectBuilds.createdAt, since), ne(projectBuilds.kind, "manual")))
       .groupBy(projectBuilds.kind, projectBuilds.status),
-    handle.select({ n: sql<number>`count(*)::int` }).from(users).where(like(users.openId, "tg\\_%")),
+    handle.select({ n: sql<number>`cast(count(*) as integer)` }).from(users).where(startsWith(users.openId, "tg_")),
   ]);
   const starsSold = purchaseRows.reduce((sum, row) => sum + Number(row.stars), 0);
   const revenueUsd = round2(starsSold * STAR_NET_USD);

@@ -1,3 +1,5 @@
+// First: some modules read their settings when they load.
+import "dotenv/config";
 import { assertSafeDevDatabase, registerDevLogin, registerDevStorage } from "./devMode";
 import { handlePaypalWebhook } from "../paypal";
 import { findChrome } from "../gameQa/chrome";
@@ -14,15 +16,19 @@ import { registerWhopRoutes, registerWhopWebhook } from "../whopRoutes";
 import { registerGeoRoutes } from "../geoLang";
 import { hostCapacity } from "../hostCapacity";
 import { isCodeSaveRequest, isVisualReviewRequest } from "./bodyLimits";
-import "dotenv/config";
 import express from "express";
 import { createServer } from "http";
 import { registerGameRooms } from "../gameRooms";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./oauth";
+import { onSqlite } from "../../drizzle/table";
+import { registerAmplifyLogin } from "./amplifyLogin";
+import { registerOpenRouterConnect } from "./openRouterKey";
+import { copyOldFiles } from "./copyOldFiles";
+import { askDatabase } from "./sqliteDb";
 import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
-import { closeDb, pingDatabase } from "../db";
+import { closeDb, pingDatabase, prepareDatabase } from "../db";
 import { createContext } from "./context";
 import { validateRuntimeEnv } from "./env";
 import { serveStatic } from "./static";
@@ -40,10 +46,12 @@ import { registerPublishedPages } from "../publishedPages";
 import { registerGeoDiscovery } from "../geoDiscovery";
 import { urlCanonicalMiddleware } from "../urlCanonical";
 import { registerModelUpload } from "../modelUpload";
+import { unfinishedBuilds } from "../codegen/worker";
 
 async function startServer() {
   validateRuntimeEnv();
   assertSafeDevDatabase();
+  await prepareDatabase();
   const app = express();
   const server = createServer(app);
   registerGameRooms(server);
@@ -126,6 +134,8 @@ async function startServer() {
   app.get("/api/health/host", async (_req, res) => {
     res.json(await hostCapacity());
   });
+  // Asked before the container is replaced after a deploy (cloudflare/src/runner.ts).
+  app.get("/api/health/builds", (_req, res) => res.json({ builds: unfinishedBuilds() }));
   app.get("/api/health/ready", async (_req, res) => {
     res.setHeader("Cache-Control", "no-store");
     const startedAt = Date.now();
@@ -143,6 +153,8 @@ async function startServer() {
   registerDevLogin(app);
   registerDevStorage(app);
   registerOAuthRoutes(app);
+  registerAmplifyLogin(app);
+  if (onSqlite) await registerOpenRouterConnect(app, await askDatabase());
   registerMarketingRoutes(app);
   registerSocialRoutes(app);
   registerExportRoutes(app);
@@ -209,6 +221,11 @@ async function startServer() {
       .catch(error => console.warn("[Marketing] Orphaned job sweep failed", error instanceof Error ? error.message : error));
     // Visual Kit: refund images that were charged but never delivered (process died mid-generation).
     startVisualChargeRecovery();
+    if (onSqlite && process.env.OLD_FILES_ORIGIN) {
+      void askDatabase()
+        .then(copyOldFiles)
+        .catch(error => console.warn("[Files] The old files could not be brought over", error instanceof Error ? error.message : error));
+    }
     // QA gate health: log once per boot whether this container can start Chromium and open a tab,
     // so a silently skipped playtest always has a visible reason in the production logs.
     setTimeout(() => {

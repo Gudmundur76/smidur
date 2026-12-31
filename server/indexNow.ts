@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { publicHost } from "./_core/origin";
 
 /** IndexNow (Bing, Yandex, Naver, Seznam): tells search engines about new/changed public URLs. Fail-soft, production only. */
 const HOST = "amplify.is";
@@ -30,7 +31,8 @@ export async function pingIndexNow(
   urls: string[],
   options: { staticDir?: string; fetchImpl?: typeof fetch; now?: number; force?: boolean } = {},
 ): Promise<"sent" | "skipped"> {
-  if (!options.force && process.env.NODE_ENV !== "production") return "skipped";
+  // The key and the listed addresses belong to amplify.is, so a copy on another address must stay quiet.
+  if (publicHost() !== HOST || (!options.force && process.env.NODE_ENV !== "production")) return "skipped";
   const key = findIndexNowKey(options.staticDir ?? path.resolve(import.meta.dirname, "public"));
   if (!key) return "skipped";
   const now = options.now ?? Date.now();

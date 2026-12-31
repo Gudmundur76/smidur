@@ -298,3 +298,42 @@ export async function openPage(cdp: CdpClient) {
   };
 }
 export type Page = Awaited<ReturnType<typeof openPage>>;
+
+const RELAY_TIMEOUT_MS = 30_000;
+type PausedRequest = { requestId: string; request: { url: string; method: string } };
+
+/** Requests of a QA page that this server answers: only the document, or the whole app origin for a remote browser. */
+export function qaFetchPatterns(url: string, remote: boolean) {
+  return [{ urlPattern: remote ? `${new URL(url).origin}/*` : url, requestStage: "Request" }];
+}
+/**
+ * Answers one paused request of a QA page. The document comes from memory. A remote browser runs on another
+ * machine, where 127.0.0.1 is not this server, so its requests for the runtime, fonts and images are read
+ * here and passed on. The browser is a third party: only GETs to our own origin are ever fetched for it.
+ */
+export async function answerQaRequest(page: Pick<Page, "send">, paused: PausedRequest, url: string, html: string): Promise<void> {
+  const { requestId, request } = paused;
+  try {
+    let status = 200;
+    let headers = [{ name: "Content-Type", value: "text/html; charset=utf-8" }];
+    let body = Buffer.from(html, "utf8");
+    if (request.url !== url) {
+      if (request.method !== "GET" || new URL(request.url).origin !== new URL(url).origin) throw new Error("not relayed");
+      const response = await fetch(request.url, { redirect: "manual", signal: AbortSignal.timeout(RELAY_TIMEOUT_MS) });
+      status = response.status;
+      headers = ["content-type", "location"].flatMap(name => {
+        const value = response.headers.get(name);
+        return value ? [{ name, value }] : [];
+      });
+      body = Buffer.from(await response.arrayBuffer());
+    }
+    await page.send("Fetch.fulfillRequest", {
+      requestId,
+      responseCode: status,
+      responseHeaders: [...headers, { name: "Cache-Control", value: "no-store" }],
+      body: body.toString("base64"),
+    }, RELAY_TIMEOUT_MS);
+  } catch {
+    await page.send("Fetch.failRequest", { requestId, errorReason: "Failed" }).catch(() => undefined);
+  }
+}

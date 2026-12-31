@@ -1,3 +1,5 @@
+import { publicHost, secureOrigin } from "./origin";
+
 // Only these public values may reach the browser. Never serialize process.env.
 export function publicPlatformConfig(env: NodeJS.ProcessEnv = process.env) {
   return {
@@ -7,6 +9,9 @@ export function publicPlatformConfig(env: NodeJS.ProcessEnv = process.env) {
     apiBrowserKey: env.MANUS_API_BROWSER_KEY ?? "",
     // Local developer mode only (never in production): the client signs in via /api/dev/login.
     devLogin: env.NODE_ENV !== "production" && env.AMPLIFY_DEV_MODE === "1",
+    // Sign in with the account on app.amplify.is instead of Manus (server/_core/amplifyLogin.ts).
+    amplifyLogin: secureOrigin(env.AMPLIFY_LOGIN_ISSUER) !== null,
+    publicHost: publicHost(env),
   };
 }
 

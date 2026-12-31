@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { accessPolicy, canPerform, needsAppUsers, normalizeAccess } from "../shared/appAccess";
 import { appSpecSchema, createGeneratedAppSpec, type AppSpec } from "../shared/appSpec";
-import { handleAppApi, hashPassword, parseListQuery, verifyPassword, type AppContext, type AppRecord, type AppStore, type AppUser } from "./appBackend";
+import { appRateLimit, handleAppApi, hashPassword, parseListQuery, verifyPassword, type AppContext, type AppRecord, type AppStore, type AppUser } from "./appBackend";
+import { visitorKey } from "./publicSubmit";
 
 function memoryStore(): AppStore & { users: AppUser[]; records: (AppRecord & { projectId: number; entityId: string })[] } {
   const users: AppUser[] = [];
@@ -123,6 +124,10 @@ describe("Phase 69 — innskráning notenda appsins", () => {
     store.users[0].disabled = true;
     expect((await call("POST", "/auth/signin", { body: { email: "a@b.is", password: "lykilord-123" } })).status).toBe(403);
   });
+  it("a made-up X-Forwarded-For does not reset the sign-in limit", () => {
+    const attempt = (i: number) => appRateLimit("auth", visitorKey({ headers: { "x-forwarded-for": `198.51.100.${i}, 203.0.113.9` } }), "xff-app");
+    expect(Array.from({ length: 50 }, (_, i) => attempt(i)).filter(Boolean)).toHaveLength(12);
+  });
   it("a token from another project is ignored", async () => {
     const token = await signUp("x@y.is");
     const other = await handleAppApi({ method: "GET", path: "/auth/me", body: {}, query: {}, token }, { ...app, projectId: 8 }, store);
@@ -188,6 +193,18 @@ describe("Phase 69 — CRUD eftir aðgangsreglum", () => {
     const item = (list.body.items as Array<{ data: Record<string, unknown> }>)[0];
     expect(item.data).toEqual({ player: "Óli", points: 42 });
     expect((await call("GET", "/data/score", { query: { where: '{"email":"oli@o.is"}' } })).status).toBe(400);
+  });
+  it("refuses sorting by hidden email/phone, but staff may still sort by them", async () => {
+    for (const [player, email] of [["Óli", "b@o.is"], ["Una", "a@o.is"]]) await call("POST", "/data/score", { body: { data: { player, email } } });
+    const member = await signUp("m@m.is");
+    for (const sort of ["email", "-email"]) {
+      expect((await call("GET", "/data/score", { query: { sort } })).status).toBe(400);
+      expect((await call("GET", "/data/score", { token: member, query: { sort } })).status).toBe(400);
+    }
+    expect((await call("GET", "/data/score", { query: { sort: "player" } })).status).toBe(200);
+    store.users[0].role = "staff";
+    const list = await call("GET", "/data/score", { token: member, query: { sort: "email" } });
+    expect((list.body.items as Array<{ data: { player: string } }>).map(item => item.data.player)).toEqual(["Una", "Óli"]);
   });
   it("validates data against the spec and rejects unknown entities", async () => {
     const token = await signUp("v@v.is");

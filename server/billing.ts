@@ -1,10 +1,11 @@
 import Stripe from "stripe";
 import { PREVIEW_HOST, configuredOrigins } from "./_core/origin";
-import { and, desc, eq, like, ne, sql } from "drizzle-orm";
+import { and, desc, eq, ne, sql } from "drizzle-orm";
 import { creditPurchases, creditsLedger, stripeEvents, type CreditPurchase } from "../drizzle/schema";
 import { formatIsk, getCreditPack, toStripeIskAmount } from "../shared/creditPacks";
 import { getDb } from "./db";
 import { notifyOwner } from "./_core/notification";
+import { startsWith } from "./_core/sqlDialect";
 import { alertOwner } from "./ownerAlerts";
 
 /**
@@ -159,14 +160,14 @@ function drizzleTx(tx: DrizzleTx): BillingTx {
       return row;
     },
     async balanceOf(ownerOpenId) {
-      const [row] = await tx.select({ total: sql<number>`coalesce(sum(${creditsLedger.amount}), 0)::int` }).from(creditsLedger).where(eq(creditsLedger.ownerOpenId, ownerOpenId));
+      const [row] = await tx.select({ total: sql<number>`cast(coalesce(sum(${creditsLedger.amount}), 0) as integer)` }).from(creditsLedger).where(eq(creditsLedger.ownerOpenId, ownerOpenId));
       return Number(row?.total ?? 0);
     },
     async revokedForPurchase(ownerOpenId, purchaseId) {
       const [row] = await tx
-        .select({ total: sql<number>`coalesce(sum(${creditsLedger.amount}), 0)::int` })
+        .select({ total: sql<number>`cast(coalesce(sum(${creditsLedger.amount}), 0) as integer)` })
         .from(creditsLedger)
-        .where(and(eq(creditsLedger.ownerOpenId, ownerOpenId), like(creditsLedger.idempotencyKey, `stripe-refund:${purchaseId}:%`)));
+        .where(and(eq(creditsLedger.ownerOpenId, ownerOpenId), startsWith(creditsLedger.idempotencyKey, `stripe-refund:${purchaseId}:`)));
       return -Number(row?.total ?? 0);
     },
   };

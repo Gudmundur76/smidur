@@ -216,9 +216,9 @@ export const drizzlePaymentsStore: PaymentsStore = {
     const db = await database();
     const rows = await db.select({
       currency: appOrders.currency,
-      paid: sql<number>`coalesce(sum(${appOrders.amount}), 0)::int`,
-      fees: sql<number>`coalesce(sum(${appOrders.feeAmount}), 0)::int`,
-      count: sql<number>`count(*)::int`,
+      paid: sql<number>`cast(coalesce(sum(${appOrders.amount}), 0) as integer)`,
+      fees: sql<number>`cast(coalesce(sum(${appOrders.feeAmount}), 0) as integer)`,
+      count: sql<number>`cast(count(*) as integer)`,
     }).from(appOrders).where(and(eq(appOrders.projectId, projectId), eq(appOrders.status, "paid"))).groupBy(appOrders.currency);
     return rows.filter(row => isAppCurrency(row.currency)).map(row => ({ ...row, currency: row.currency as AppCurrency }));
   },
